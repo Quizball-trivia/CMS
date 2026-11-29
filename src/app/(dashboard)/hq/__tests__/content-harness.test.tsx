@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { allowanceRows } from '../content/plain';
 import type { HarnessOverview, HarnessShowPack, HarnessShowQuestion } from '@/types';
 
 const h = vi.hoisted(() => ({
@@ -452,7 +453,39 @@ it('shows each subscription: working, free, or used up and until when', () => {
   expect(within(subs).getByText('Used up until Fri 00:00')).toBeTruthy();
   expect(within(subs).getByText('Free')).toBeTruthy();
   expect(within(subs).getByText('Needs a new login')).toBeTruthy();
-  expect(within(subs).getByText(/42% used · resets Fri 00:00/)).toBeTruthy();
+  expect(within(subs).getByText('42% used · 58% left · resets Fri 00:00')).toBeTruthy();
+  expect(within(subs).getByRole('img', { name: '5-hour allowance: 42% used, 58% left' })).toBeTruthy();
+  // A Claude subscription always shows both allowances; Codex says it has no figure.
+  expect(within(subs).getAllByText('no reading yet').length).toBeGreaterThan(0);
+  expect(within(subs).getByText('Codex does not tell us how much of its allowance is used.')).toBeTruthy();
+});
+
+describe('a subscription\'s allowances', () => {
+  const at = Date.parse('2026-11-29T12:00:00Z');
+  const win = (utilization: number | null, resets_at: string | null, status = 'allowed') => ({ status, utilization, resets_at });
+  it('says how much is used and left, and when it resets', () => {
+    const rows = allowanceRows({ provider: 'claude', softPct: 90, windows: { five_hour: win(0.374, '2026-11-29T14:00:00Z'), seven_day: win(0.93, '2026-12-01T21:00:00Z') } }, at);
+    expect(rows).toEqual([
+      { key: 'five_hour', label: '5-hour allowance', used: 37, left: 63, resets: '2026-11-29T14:00:00Z', note: null, high: false },
+      { key: 'seven_day', label: 'Weekly allowance', used: 93, left: 7, resets: '2026-12-01T21:00:00Z', note: null, high: true },
+    ]);
+  });
+  it('counts a spent allowance as fully used, and one that has reset as unused', () => {
+    const rows = allowanceRows({ provider: 'claude', softPct: 90, windows: { five_hour: win(0.6, '2026-11-29T11:00:00Z'), seven_day: win(null, '2026-12-01T21:00:00Z', 'rejected') } }, at);
+    expect(rows[0]).toMatchObject({ used: 0, left: 100, resets: null, note: 'nothing used since it reset' });
+    expect(rows[1]).toMatchObject({ used: 100, left: 0, resets: '2026-12-01T21:00:00Z', high: true });
+  });
+  it('says so when there is no reading, and never shows a number it does not have', () => {
+    const rows = allowanceRows({ provider: 'claude', softPct: 90, windows: { five_hour: win(null, '2026-11-29T14:00:00Z') } }, at);
+    expect(rows[0]).toMatchObject({ used: null, left: null, note: 'no reading yet', resets: '2026-11-29T14:00:00Z' });
+    expect(rows[1]).toMatchObject({ key: 'seven_day', used: null, note: 'no reading yet', resets: null });
+    expect(allowanceRows({ provider: 'codex', softPct: 90, windows: {} }, at)).toEqual([]);
+  });
+  it('keeps a share inside 0 to 100 and shows other live allowances after the two main ones', () => {
+    const rows = allowanceRows({ provider: 'claude', softPct: 90, windows: { seven_day_opus: win(1.4, '2026-12-01T21:00:00Z'), old: win(0.5, '2026-11-01T00:00:00Z') } }, at);
+    expect(rows.map((r) => r.key)).toEqual(['five_hour', 'seven_day', 'seven_day_opus']);
+    expect(rows[2]).toMatchObject({ label: 'Weekly Opus allowance', used: 100, left: 0 });
+  });
 });
 
 it('says why the agents are quiet: every subscription used up, the daily limit, or nothing to do', () => {

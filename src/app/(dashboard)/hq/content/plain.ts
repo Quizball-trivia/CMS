@@ -86,6 +86,44 @@ const WINDOW_LABEL: Record<string, string> = { five_hour: '5-hour allowance', se
 export const windowLabel = (key: string) => WINDOW_LABEL[key] ?? key.replace(/_/g, ' ');
 
 type Seat = HarnessOverview['accounts'][number];
+
+/** One allowance of a subscription: how much is used and left (whole percent), or why that is not known. */
+export interface AllowanceRow {
+  key: string;
+  label: string;
+  /** 0-100, or null when there is no reading. */
+  used: number | null;
+  left: number | null;
+  /** When the allowance resets, if it has not yet. */
+  resets: string | null;
+  /** Said in place of, or after, the numbers. */
+  note: string | null;
+  /** At or over the share where the agents stop using this subscription. */
+  high: boolean;
+}
+
+/** The two allowances every Claude subscription has. */
+const CLAUDE_WINDOWS = ['five_hour', 'seven_day'];
+
+/**
+ * A subscription's allowances for its card. A Claude subscription always shows its 5-hour and weekly allowance,
+ * so a missing reading is said out loud instead of leaving the card empty. An allowance that has reset since the
+ * last run is unused: every run reports both, so no newer reading means no run since.
+ */
+export function allowanceRows(a: Pick<Seat, 'provider' | 'windows' | 'softPct'>, now: number = Date.now()): AllowanceRow[] {
+  const stored = a.windows ?? {};
+  const live = (key: string) => !stored[key]?.resets_at || Date.parse(stored[key]!.resets_at as string) > now;
+  const keys = a.provider === 'claude' ? [...CLAUDE_WINDOWS, ...Object.keys(stored).filter((k) => !CLAUDE_WINDOWS.includes(k) && live(k))] : Object.keys(stored).filter(live);
+  return keys.map((key): AllowanceRow => {
+    const w = stored[key];
+    const row = (used: number | null, resets: string | null, note: string | null): AllowanceRow => ({ key, label: windowLabel(key), used, left: used === null ? null : 100 - used, resets, note, high: used !== null && used >= a.softPct });
+    if (!w) return row(null, null, 'no reading yet');
+    if (!live(key)) return row(0, null, 'nothing used since it reset');
+    if (w.status === 'rejected') return row(100, w.resets_at, null);
+    if (typeof w.utilization !== 'number' || !Number.isFinite(w.utilization)) return row(null, w.resets_at, 'no reading yet');
+    return row(Math.min(100, Math.max(0, Math.round(w.utilization * 100))), w.resets_at, null);
+  });
+}
 export type SeatState = { kind: 'off' | 'login' | 'used-up' | 'working' | 'free'; label: string; until: string | null };
 
 /** When a used-up seat comes back: the latest of its block and of every allowance that is spent. */
