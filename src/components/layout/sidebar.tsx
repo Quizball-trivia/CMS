@@ -102,10 +102,11 @@ export function Sidebar({ variant = 'rail' }: { variant?: 'rail' | 'drawer' }) {
   const name = user?.nickname || user?.email || 'Signed in';
   const initial = (user?.nickname || user?.email || '?').trim()[0]?.toUpperCase() ?? '?';
 
+  // Below dialogs (z-50): a wide dialog, like a game preview, must cover the menu, not slide under it.
   return (
     <aside
       data-nav-wide={variant === 'drawer' ? '' : undefined}
-      className={cn('flex flex-col bg-ink text-slate-300', variant === 'drawer' ? 'h-full w-full' : 'sticky top-0 z-[100] hidden h-screen w-20 shrink-0 md:flex navwide:w-64')}
+      className={cn('flex flex-col bg-ink text-slate-300', variant === 'drawer' ? 'h-full w-full' : 'sticky top-0 z-40 hidden h-screen w-20 shrink-0 md:flex navwide:w-64')}
     >
       <Link
         href={cmsRole(user?.role) === 'partner_staff' ? FREECROCO_ROOT : '/hq'}
