@@ -4,10 +4,10 @@ import { useHqClock } from '@/hooks';
 import { cn } from '@/lib/utils';
 import type { HarnessOverview } from '@/types';
 import { Panel, Section } from '../hq-ui';
-import { georgianTime, seatState, windowLabel, type SeatState } from './plain';
+import { allowanceRows, georgianTime, seatState, type SeatState } from './plain';
 
 // The subscriptions the agents run on, one card each: is it working, free or
-// used up (and until when), and how much of its allowance is spent. So when
+// used up (and until when), and how much of each allowance is used and left. So when
 // the agents go quiet, the reason is on screen.
 
 const TONE: Record<SeatState['kind'], string> = {
@@ -34,7 +34,7 @@ export function Seats({ data }: { data: HarnessOverview }) {
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {seats.map((a) => {
           const st = seatState(a, now);
-          const windows = Object.entries(a.windows ?? {}).filter(([, w]) => !w.resets_at || Date.parse(w.resets_at) > now);
+          const rows = allowanceRows(a, now);
           return (
             <Panel key={a.id} as="article" className="space-y-2 p-4">
               <div className="flex items-start justify-between gap-2">
@@ -45,25 +45,22 @@ export function Seats({ data }: { data: HarnessOverview }) {
                 <span className={cn('rounded px-1.5 py-0.5 text-[12px] font-medium', TONE[st.kind])}>{st.label}</span>
               </div>
               {st.kind === 'login' && <p className="text-[13px] text-red-700">Someone has to sign this subscription in again on the worker.</p>}
-              {windows.map(([key, w]) => {
-                const pct = typeof w.utilization === 'number' ? Math.round(w.utilization * 100) : null;
-                return (
-                  <div key={key} className="text-[12px] text-slate-600">
-                    <div className="flex justify-between">
-                      <span>{windowLabel(key)}</span>
-                      <span className="tabular-nums">
-                        {w.status === 'rejected' ? 'spent' : pct !== null ? `${pct}% used` : ''}
-                        {w.resets_at ? ` · resets ${georgianTime(w.resets_at)}` : ''}
-                      </span>
-                    </div>
-                    {pct !== null && (
-                      <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100" aria-hidden>
-                        <div className={cn('h-full', pct >= a.softPct ? 'bg-amber-500' : 'bg-emerald-500')} style={{ width: `${Math.min(100, pct)}%` }} />
-                      </div>
-                    )}
+              {rows.map((r) => (
+                <div key={r.key} className="text-[12px] text-slate-600">
+                  <div className="flex flex-wrap justify-between gap-x-2">
+                    <span>{r.label}</span>
+                    <span className="tabular-nums">
+                      {[r.used !== null ? `${r.used}% used · ${r.left}% left` : null, r.note, r.resets ? `resets ${georgianTime(r.resets)}` : null].filter(Boolean).join(' · ')}
+                    </span>
                   </div>
-                );
-              })}
+                  {r.used !== null && (
+                    <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100" role="img" aria-label={`${r.label}: ${r.used}% used, ${r.left}% left`}>
+                      <div className={cn('h-full', r.high ? 'bg-amber-500' : 'bg-emerald-500')} style={{ width: `${r.used}%` }} />
+                    </div>
+                  )}
+                </div>
+              ))}
+              {a.provider === 'codex' && rows.length === 0 && <p className="text-[12px] text-slate-500">Codex does not tell us how much of its allowance is used.</p>}
               <p className="text-[12px] tabular-nums text-slate-500">
                 {a.runsToday ?? 0} runs today
                 {st.kind !== 'working' && (a.running ?? 0) > 0 ? ` · ${a.running} still finishing` : ''}
