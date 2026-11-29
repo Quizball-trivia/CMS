@@ -470,9 +470,9 @@ describe('a subscription\'s allowances', () => {
       { key: 'seven_day', label: 'Weekly allowance', used: 93, left: 7, resets: '2026-12-01T21:00:00Z', note: null, high: true },
     ]);
   });
-  it('counts a spent allowance as fully used, and one that has reset as unused', () => {
+  it('counts a spent allowance as fully used, and gives no number for one past its reset', () => {
     const rows = allowanceRows({ provider: 'claude', softPct: 90, windows: { five_hour: win(0.6, '2026-11-29T11:00:00Z'), seven_day: win(null, '2026-12-01T21:00:00Z', 'rejected') } }, at);
-    expect(rows[0]).toMatchObject({ used: 0, left: 100, resets: null, note: 'nothing used since it reset' });
+    expect(rows[0]).toMatchObject({ used: null, left: null, resets: null, note: 'no run since it reset' });
     expect(rows[1]).toMatchObject({ used: 100, left: 0, resets: '2026-12-01T21:00:00Z', high: true });
   });
   it('says so when there is no reading, and never shows a number it does not have', () => {

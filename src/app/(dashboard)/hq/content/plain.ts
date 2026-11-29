@@ -107,8 +107,8 @@ const CLAUDE_WINDOWS = ['five_hour', 'seven_day'];
 
 /**
  * A subscription's allowances for its card. A Claude subscription always shows its 5-hour and weekly allowance,
- * so a missing reading is said out loud instead of leaving the card empty. An allowance that has reset since the
- * last run is unused: every run reports both, so no newer reading means no run since.
+ * so a missing reading is said out loud instead of leaving the card empty. Only a reading that is still current
+ * gives a number.
  */
 export function allowanceRows(a: Pick<Seat, 'provider' | 'windows' | 'softPct'>, now: number = Date.now()): AllowanceRow[] {
   const stored = a.windows ?? {};
@@ -118,7 +118,8 @@ export function allowanceRows(a: Pick<Seat, 'provider' | 'windows' | 'softPct'>,
     const w = stored[key];
     const row = (used: number | null, resets: string | null, note: string | null): AllowanceRow => ({ key, label: windowLabel(key), used, left: used === null ? null : 100 - used, resets, note, high: used !== null && used >= a.softPct });
     if (!w) return row(null, null, 'no reading yet');
-    if (!live(key)) return row(0, null, 'nothing used since it reset');
+    // Past its reset with no newer reading: most likely untouched, but that is a guess, so no number is shown.
+    if (!live(key)) return row(null, null, 'no run since it reset');
     if (w.status === 'rejected') return row(100, w.resets_at, null);
     if (typeof w.utilization !== 'number' || !Number.isFinite(w.utilization)) return row(null, w.resets_at, 'no reading yet');
     return row(Math.min(100, Math.max(0, Math.round(w.utilization * 100))), w.resets_at, null);
