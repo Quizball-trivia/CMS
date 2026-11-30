@@ -361,7 +361,7 @@ it('shows a ready pack question by question and lets a person swap one and appro
   expect(within(second).getByText('Flagged')).toBeTruthy();
   expect(within(second).getByText('The record was broken in 2025.')).toBeTruthy();
   expect(within(second).getByText('მცდარია')).toBeTruthy();
-  fireEvent.click(within(second).getByRole('button', { name: 'Swap question 2' }));
+  fireEvent.click(within(second).getByRole('button', { name: 'Change question 2' }));
   expect(h.swapShowMutate).toHaveBeenCalledWith({ id: 'sp1', index: 1, seen: '2026-11-26T10:00:00Z' }, expect.anything());
 
   fireEvent.click(screen.getByRole('button', { name: 'Approve and load for the show' }));
@@ -381,14 +381,36 @@ it('closes the approval question when the pack changes underneath it', () => {
   expect(screen.queryByRole('button', { name: 'Approve and load' })).toBeNull();
 });
 
-it('does not let anyone approve or swap while the checker is still working', () => {
+it('does not let anyone approve while the checker is still working, nor change a question while flagged ones are swapped', () => {
   h.data = withShow(showPack('checking', [showQ(0), showQ(1, { check: 'unchecked' })]));
   render(<HqContentPage />);
   open('Monday show');
   expect(screen.getByRole('status').textContent).toMatch(/The checker is verifying 1 of 2 questions/);
   expect((screen.getByRole('button', { name: 'Approve and load for the show' }) as HTMLButtonElement).disabled).toBe(true);
-  expect(screen.queryByRole('button', { name: /Swap question/ })).toBeNull();
+  // Another question can be changed meanwhile; only saving waits for the checker.
+  expect(screen.getByRole('button', { name: 'Change question 1' })).toBeTruthy();
   expect(within(screen.getByRole('article', { name: 'Question 2' })).getByText('Being checked')).toBeTruthy();
+  cleanup();
+  h.data = withShow(showPack('flagged', [showQ(0), showQ(1, { check: 'flagged' })]));
+  render(<HqContentPage />);
+  open('Monday show');
+  expect(screen.queryByRole('button', { name: /Change question/ })).toBeNull();
+});
+
+it('lets a person change a question of an approved pack, and says the show keeps the earlier version until it is saved', () => {
+  h.data = withShow(showPack('approved', [showQ(0), showQ(1)]), { loaded: true, loadedIsThisPack: true });
+  const view = render(<HqContentPage />);
+  open('Monday show');
+  fireEvent.click(screen.getByRole('button', { name: 'Change question 2' }));
+  expect(h.swapShowMutate).toHaveBeenCalledWith({ id: 'sp1', index: 1, seen: '2026-11-26T10:00:00Z' }, expect.anything());
+  // The changed pack comes back checked: not approved any more, the show still holding what was approved.
+  h.data = withShow({ ...showPack('ready', [showQ(0), showQ(1, { prompt: { ka: 'ახალი კითხვა' } })]), updatedAt: '2026-11-26T10:05:00Z' }, { loaded: true, loadedIsThisPack: true });
+  view.rerender(<HqContentPage />);
+  expect(screen.getByRole('status').textContent).toMatch(/Changed but not saved: 2 questions, 2 checked\. The show still has the version approved earlier until you save this one\./);
+  fireEvent.click(screen.getByRole('button', { name: 'Save and load for the show' }));
+  expect(screen.getByText(/It replaces the version approved earlier/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Save and load' }));
+  expect(h.approveShowMutate).toHaveBeenCalledWith({ id: 'sp1', seen: '2026-11-26T10:05:00Z' }, expect.anything());
 });
 
 it('shows an approved pack as loaded, warns when another pack was loaded by hand, and can ask for a new pack before approval', () => {
@@ -419,7 +441,7 @@ it('locks every show pack button while a change is on its way, and still opens w
   open('Monday show');
   expect((screen.getByRole('button', { name: 'Approve and load for the show' }) as HTMLButtonElement).disabled).toBe(true);
   expect((screen.getByRole('button', { name: /New pack/ }) as HTMLButtonElement).disabled).toBe(true);
-  expect(screen.queryByRole('button', { name: /Swap question/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: /Change question/ })).toBeNull();
   h.showChanging = false;
   cleanup();
   h.data = { ...overview(), show: undefined };

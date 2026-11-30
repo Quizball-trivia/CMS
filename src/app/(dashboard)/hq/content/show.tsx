@@ -11,10 +11,11 @@ import type { HarnessShow, HarnessShowPack, HarnessShowQuestion, HarnessShowText
 import { EmptyState, errorMessage, Panel, Section } from '../hq-ui';
 
 // The Monday show (ორშაბათობა): the agents prepare the question pack for the
-// next show night and check every question; a person reads it, swaps what
+// next show night and check every question; a person reads it, changes what
 // they don't like and approves it. Approving loads it for the hosts. This is
 // the one place in the Content tab where a person approves: the questions are
-// read out live.
+// read out live. A question can still be changed after approval: the show
+// keeps the approved version until the changed pack is saved.
 
 const KIND_LABEL: Record<string, string> = {
   true_false: 'True or false',
@@ -42,10 +43,18 @@ export function showStatus(show: HarnessShow, paused: boolean): { tone: 'ok' | '
       ? { tone: 'ok', text: `Approved${p.approvedBy ? ` by ${p.approvedBy}` : ''} and loaded for the show.` }
       : { tone: 'attention', text: 'Approved here, but the pack stored for the show is a different one: someone loaded another by hand afterwards.' };
   }
-  if (p.status === 'checking') return { tone: 'working', text: `The checker is verifying ${p.counts.checking} of ${p.counts.total} questions.` };
-  if (p.status === 'flagged') return { tone: 'working', text: `The checker flagged ${p.counts.flagged} question${p.counts.flagged === 1 ? '' : 's'}; they are being swapped for new ones.` };
+  // Changed after it was approved: nothing reaches the show until it is saved again.
+  const earlier = changedAfterApproval(show) ? ' The show still has the version approved earlier until you save this one.' : '';
+  if (p.status === 'checking') return { tone: 'working', text: `The checker is verifying ${p.counts.checking} of ${p.counts.total} questions.${earlier}` };
+  if (p.status === 'flagged') return { tone: 'working', text: `The checker flagged ${p.counts.flagged} question${p.counts.flagged === 1 ? '' : 's'}; they are being swapped for new ones.${earlier}` };
   const rest = [p.counts.flagged ? `${p.counts.flagged} flagged` : '', p.counts.notChecked ? `${p.counts.notChecked} not checked` : ''].filter(Boolean).join(', ');
+  if (earlier) return { tone: 'attention', text: `Changed but not saved: ${p.counts.total} questions, ${p.counts.ok} checked${rest ? `, ${rest}` : ''}.${earlier}` };
   return { tone: 'attention', text: `Ready for you: ${p.counts.total} questions, ${p.counts.ok} checked${rest ? `, ${rest}` : ''}. Read it and approve.` };
+}
+
+/** The pack was approved and loaded, and a question was changed since: the show still holds the approved version. */
+export function changedAfterApproval(show: HarnessShow): boolean {
+  return !!show.pack && show.pack.status !== 'approved' && show.loadedIsThisPack;
 }
 
 const TONE: Record<string, string> = {
@@ -63,7 +72,7 @@ export function ShowSummary({ show, paused, onOpen }: { show: HarnessShow; pause
       <div className={cn('flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm', TONE[s.tone])}>
         <span>{s.text}</span>
         <Button size="sm" variant="outline" onClick={onOpen}>
-          {show.pack?.status === 'ready' ? 'Review the pack' : 'Open'}
+          {show.pack?.status === 'ready' ? (changedAfterApproval(show) ? 'Save the changes' : 'Review the pack') : 'Open'}
         </Button>
       </div>
     </Section>
@@ -106,8 +115,8 @@ function Question({ q, n, canSwap, onSwap, swapping }: { q: HarnessShowQuestion;
           <CheckChip q={q} />
         </div>
         {canSwap && (
-          <Button size="sm" variant="ghost" onClick={onSwap} disabled={swapping} aria-label={`Swap question ${n}`}>
-            {swapping ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <Repeat className="mr-1 h-3.5 w-3.5" />} Swap
+          <Button size="sm" variant="outline" onClick={onSwap} disabled={swapping} aria-label={`Change question ${n}`}>
+            {swapping ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <Repeat className="mr-1 h-3.5 w-3.5" />} Change
           </Button>
         )}
       </div>
@@ -174,9 +183,13 @@ function Pack({ pack, show }: { pack: HarnessShowPack; show: HarnessShow }) {
   const confirm = asked && asked.seen === seen ? asked.what : null;
   const setConfirm = (what: 'approve' | 'new' | null) => setAsked(what ? { what, seen } : null);
   const [swappingIndex, setSwappingIndex] = useState<number | null>(null);
-  // One change at a time: a swap sends the whole pack back to the checker.
+  // One request at a time. A question can be changed before approval, after it, and while other questions are
+  // still with the checker; not while the agents are swapping flagged ones themselves.
   const changing = useShowPackChanging();
   const ready = pack.status === 'ready' && !changing;
+  const canChange = pack.status !== 'flagged' && !changing;
+  const wasApproved = pack.status === 'approved';
+  const resave = changedAfterApproval(show);
   const unsure = pack.counts.flagged + pack.counts.notChecked;
 
   const doSwap = (index: number) => {
@@ -184,8 +197,13 @@ function Pack({ pack, show }: { pack: HarnessShowPack; show: HarnessShow }) {
     swap.mutate(
       { id: pack.id, index, seen: pack.updatedAt },
       {
-        onSuccess: () => toast.success('Swapped. The new question is being checked.'),
-        onError: (e) => toast.error(errorMessage(e, 'Could not swap the question')),
+        onSuccess: () =>
+          toast.success(
+            wasApproved || resave
+              ? 'Changed. The new question is being checked. The show keeps the earlier pack until you save this one.'
+              : 'Changed. The new question is being checked.'
+          ),
+        onError: (e) => toast.error(errorMessage(e, 'Could not change the question')),
         onSettled: () => setSwappingIndex(null),
       }
     );
@@ -193,7 +211,7 @@ function Pack({ pack, show }: { pack: HarnessShowPack; show: HarnessShow }) {
   const run = () => {
     const done = { onSettled: () => setConfirm(null) };
     if (confirm === 'approve')
-      approve.mutate({ id: pack.id, seen: pack.updatedAt }, { ...done, onSuccess: () => toast.success('Approved and loaded for the show.'), onError: (e) => toast.error(errorMessage(e, 'Could not approve the pack')) });
+      approve.mutate({ id: pack.id, seen: pack.updatedAt }, { ...done, onSuccess: () => toast.success(resave ? 'Saved. This is now the pack the show plays.' : 'Approved and loaded for the show.'), onError: (e) => toast.error(errorMessage(e, 'Could not approve the pack')) });
     else fresh.mutate(pack.id, { ...done, onSuccess: () => toast.success('A new pack is being prepared.'), onError: (e) => toast.error(errorMessage(e, 'Could not start a new pack')) });
   };
   const busy = approve.isPending || fresh.isPending;
@@ -203,12 +221,12 @@ function Pack({ pack, show }: { pack: HarnessShowPack; show: HarnessShow }) {
       {pack.status !== 'approved' && (
         <div className="flex flex-wrap gap-2">
           <Button onClick={() => setConfirm('approve')} disabled={!ready}>
-            Approve and load for the show
+            {resave ? 'Save and load for the show' : 'Approve and load for the show'}
           </Button>
           <Button variant="outline" onClick={() => setConfirm('new')} disabled={changing}>
             <RefreshCw className="mr-1 h-4 w-4" /> New pack
           </Button>
-          {pack.status !== 'ready' && <span className="self-center text-[13px] text-slate-600">You can approve once every question has been checked.</span>}
+          {pack.status !== 'ready' && <span className="self-center text-[13px] text-slate-600">You can {resave ? 'save' : 'approve'} once every question has been checked.</span>}
         </div>
       )}
 
@@ -225,7 +243,7 @@ function Pack({ pack, show }: { pack: HarnessShowPack; show: HarnessShow }) {
           </header>
           {r.questions.map((q) => (
             // index is the question's place in the whole show, so it is also its number on screen.
-            <Question key={`${q.index}-${q.prompt?.ka ?? q.answer?.ka ?? ''}`} q={q} n={q.index + 1} canSwap={ready} swapping={swappingIndex === q.index} onSwap={() => doSwap(q.index)} />
+            <Question key={`${q.index}-${q.prompt?.ka ?? q.answer?.ka ?? ''}`} q={q} n={q.index + 1} canSwap={canChange} swapping={swappingIndex === q.index} onSwap={() => doSwap(q.index)} />
           ))}
         </Panel>
       ))}
@@ -239,7 +257,7 @@ function Pack({ pack, show }: { pack: HarnessShowPack; show: HarnessShow }) {
             {pack.removed.map((r, i) => (
               <li key={i} className="space-y-1 px-4 py-2.5 text-sm">
                 <div className="text-[12px] text-slate-600">
-                  {KIND_LABEL[r.kind ?? ''] ?? 'Question'} · {r.by === 'checker' ? 'removed by the checker' : 'swapped by a person'}
+                  {KIND_LABEL[r.kind ?? ''] ?? 'Question'} · {r.by === 'checker' ? 'removed by the checker' : 'changed by a person'}
                 </div>
                 <Both t={r.text} />
                 {r.note && <p className="rounded-md bg-red-50 px-2.5 py-1.5 text-[13px] text-red-800">{r.note}</p>}
@@ -252,12 +270,12 @@ function Pack({ pack, show }: { pack: HarnessShowPack; show: HarnessShow }) {
       <Dialog open={confirm !== null} onOpenChange={(o) => !o && !busy && setConfirm(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{confirm === 'approve' ? 'Approve this pack?' : 'Throw this pack away?'}</DialogTitle>
+            <DialogTitle>{confirm === 'approve' ? (resave ? 'Save this pack?' : 'Approve this pack?') : 'Throw this pack away?'}</DialogTitle>
             <DialogDescription>
               {confirm === 'approve'
                 ? `These ${pack.counts.total} questions are loaded for the show on ${showDay(show.eventDate)} and the hosts read them out. ${
                     unsure ? `${unsure} question${unsure === 1 ? ' is' : 's are'} flagged or not checked: read ${unsure === 1 ? 'it' : 'them'} first. ` : ''
-                  }${show.loaded ? 'A pack is already stored for this show; this one replaces it.' : ''}`
+                  }${show.loaded ? (resave ? 'It replaces the version approved earlier.' : 'A pack is already stored for this show; this one replaces it.') : ''}`
                 : 'The agents build a completely new pack and check it again. That takes a few minutes.'}
             </DialogDescription>
           </DialogHeader>
@@ -267,7 +285,7 @@ function Pack({ pack, show }: { pack: HarnessShowPack; show: HarnessShow }) {
             </Button>
             <Button onClick={run} disabled={busy}>
               {busy && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
-              {confirm === 'approve' ? 'Approve and load' : 'Build a new pack'}
+              {confirm === 'approve' ? (resave ? 'Save and load' : 'Approve and load') : 'Build a new pack'}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -282,7 +300,7 @@ export function Show({ show, paused }: { show: HarnessShow; paused: boolean }) {
   return (
     <Section
       title="Monday show"
-      description={`ორშაბათობა, episode ${show.episode} · ${showDay(show.eventDate)}, 22:00 Georgian time. The agents prepare and check the questions. You read them, swap what you don't like and approve: only then are they loaded for the hosts.`}
+      description={`ორშაბათობა, episode ${show.episode} · ${showDay(show.eventDate)}, 22:00 Georgian time. The agents prepare and check the questions. You read them, change what you don't like and approve: only then are they loaded for the hosts. You can still change a question after approving, until the show starts.`}
     >
       <div className="space-y-3">
         <div role="status" className={cn('rounded-lg border px-4 py-3 text-sm', TONE[s.tone])}>
