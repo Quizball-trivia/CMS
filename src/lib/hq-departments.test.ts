@@ -14,15 +14,15 @@ describe('departments', () => {
       expect(d.home).toBe(`/hq/${d.key}`);
       expect(DEPARTMENT_LOOK[d.key].hex).toMatch(/^#[0-9a-f]{6}$/);
     }
-    // Nothing links to a page that was removed.
-    for (const href of [...hrefs, ...HQ_ANALYTICS_TOOLS.map((t) => t.href)]) expect(href).not.toMatch(/^\/(analytics|settings)$|^\/hq\/(board|builds|team|people|director|goals|inbox|schedules|activity|departments)/);
+    // Nothing links to a page that was removed (/analytics came back as the PostHog-style Dashboards).
+    for (const href of [...hrefs, ...HQ_ANALYTICS_TOOLS.map((t) => t.href)]) expect(href).not.toMatch(/^\/settings$|^\/hq\/(board|builds|team|people|director|goals|inbox|schedules|activity|departments)/);
   });
 
   it('keeps the pages about players under Analytics, Player activity only for the allowed account', () => {
     const seen = (email: string | null) => HQ_ANALYTICS_TOOLS.filter((t) => canSeeTool(t, email)).map((t) => t.href);
-    expect(seen(ACTIVITY_ALLOWED_EMAIL)).toEqual(['/audience', '/persons', '/activity']);
-    expect(seen('someone@quizball.com')).toEqual(['/audience', '/persons']);
-    expect(seen(null)).toEqual(['/audience', '/persons']);
+    expect(seen(ACTIVITY_ALLOWED_EMAIL)).toEqual(['/analytics', '/analytics/persons', '/audience', '/persons', '/activity']);
+    expect(seen('someone@quizball.com')).toEqual(['/analytics', '/analytics/persons', '/audience', '/persons']);
+    expect(seen(null)).toEqual(['/analytics', '/analytics/persons', '/audience', '/persons']);
     expect(canSeeTool({}, null)).toBe(true);
     expect(dept('marketing').tools.map((t) => t.href)).toEqual(['/retention', '/announcements', '/users', '/stats']);
   });
