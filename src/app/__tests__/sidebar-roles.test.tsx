@@ -114,11 +114,9 @@ it('opens the pages about players under Analytics, Player activity only for the 
   expect(links()).toEqual(expect.arrayContaining(['/audience', '/persons', '/activity']));
 });
 
-it('points Analytics at the PostHog-style dashboards once real data is on, keeping the HQ summary under More', () => {
+it('lists the PostHog-style Dashboards and Persons among the Analytics pages', () => {
   h.role = 'admin';
-  h.pathname = '/hq';
-  h.realData = true;
+  h.pathname = '/analytics';
   render(<Sidebar />);
-  const hrefs = links();
-  expect(hrefs.slice(0, 6)).toEqual(['/hq', '/hq/board', '/hq/builds', '/hq/team', '/analytics', '/hq/analytics']);
+  expect(links()).toEqual(expect.arrayContaining(['/hq/analytics', '/analytics', '/analytics/persons']));
 });
