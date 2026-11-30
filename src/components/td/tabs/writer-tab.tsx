@@ -591,10 +591,11 @@ function Jobs({ jobs, onReview }: { jobs: WriterJob[]; onReview: (filter: TdWrit
             {jobs.map((job) => {
               const status = STATUS[job.status];
               const notes = [
-                job.error ? { text: job.error, danger: true } : null,
-                !job.error && job.stopReason ? { text: writerStopReasonText(job.stopReason), danger: false } : null,
-                job.publishError ? { text: writerPublishErrorText(job.publishError), danger: true } : null,
-              ].filter((n): n is { text: string; danger: boolean } => n !== null);
+                job.error ? { key: 'error', text: job.error, danger: true } : null,
+                !job.error && job.stopReason ? { key: 'stop', text: writerStopReasonText(job.stopReason), danger: false } : null,
+                job.publishError ? { key: 'publish', text: writerPublishErrorText(job.publishError), danger: true } : null,
+              ].filter((n): n is { key: string; text: string; danger: boolean } => n !== null);
+              const notesId = `writer-job-notes-${job.id}`;
               return (
                 <Fragment key={job.id}>
                   <TableRow className={cn(notes.length > 0 && 'border-b-0')}>
@@ -610,7 +611,7 @@ function Jobs({ jobs, onReview }: { jobs: WriterJob[]; onReview: (filter: TdWrit
                     </TableCell>
                     <TableCell className={cn('text-right text-sm tabular-nums', job.toReview > 0 && 'font-semibold text-amber-700')}>{job.toReview}</TableCell>
                     <TableCell className="text-right text-sm tabular-nums">{job.rejected}</TableCell>
-                    <TableCell>
+                    <TableCell aria-describedby={notes.length > 0 ? notesId : undefined}>
                       <span className={cn('inline-flex rounded-full px-2 py-0.5 text-xs font-semibold', status.className)}>{status.label}</span>
                       {job.autoPublish && (
                         <span className="mt-1 flex w-fit items-center gap-1 rounded-md bg-violet-50 px-1.5 py-0.5 text-[10px] font-bold text-violet-700">
@@ -638,9 +639,9 @@ function Jobs({ jobs, onReview }: { jobs: WriterJob[]; onReview: (filter: TdWrit
                   </TableRow>
                   {notes.length > 0 && (
                     <TableRow className="hover:bg-transparent">
-                      <TableCell colSpan={9} className="whitespace-normal pt-0 pb-3">
+                      <TableCell id={notesId} colSpan={9} className="whitespace-normal pt-0 pb-3">
                         {notes.map((n) => (
-                          <p key={n.text} className={cn('max-w-3xl text-xs leading-snug break-words', n.danger ? 'text-(--td-danger)' : 'text-amber-800')}>
+                          <p key={n.key} className={cn('max-w-[min(48rem,calc(100vw-3rem))] text-xs leading-snug break-words', n.danger ? 'text-(--td-danger)' : 'text-amber-800')}>
                             {n.text}
                           </p>
                         ))}

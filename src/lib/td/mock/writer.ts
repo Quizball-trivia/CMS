@@ -402,7 +402,7 @@ export function advance(db: MockDb, now: number): void {
     }
     const row = createRow(ctx, job.mode, { data, note: `AI მწერალი · ${job.id.slice(0, 8)}` });
     job.rowIds.push(row.id);
-    writer.verdicts[row.id] = inventedVerdict(job.made, row.contentVersion);
+    writer.verdicts[row.id] = inventedVerdict(job.made, row.contentVersion, job.difficulty);
     job.made++;
     if (job.made % 4 === 0) {
       job.rejects.push(inventedReject(job.made));
@@ -507,10 +507,11 @@ export async function releasePending(db: MockDb, now: number): Promise<void> {
   }
 }
 
-function inventedVerdict(n: number, contentVersion: number): MockVerdict {
+/** Inside the job's band, as the writer's judge keeps it. */
+function inventedVerdict(n: number, contentVersion: number, difficulty: TdWriterDifficulty): MockVerdict {
   return {
     contentVersion,
-    difficulty: 3 + (n % 2),
+    difficulty: BAND[difficulty][0] + (n % 2),
     factReason: `The invented league's archive agrees (mock check ${n + 1}).`,
     factSource: 'https://example.org/invented-league',
     judgeReason: n % 2 ? 'One answer only; the question does not give it away.' : 'Fine, at the house level.',
