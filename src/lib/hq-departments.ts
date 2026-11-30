@@ -135,6 +135,8 @@ export const HQ_DEPARTMENTS: HqDepartmentInfo[] = [
 
 /** Pages about players and numbers that belong to the whole company, listed under Analytics. */
 export const HQ_ANALYTICS_TOOLS: HqDepartmentTool[] = [
+  { title: 'Dashboards', href: '/analytics', icon: ChartColumn, description: 'Every PostHog dashboard, from our own data.' },
+  { title: 'Persons', href: '/analytics/persons', icon: Users, description: 'Every member, guest and Freecroco player, PostHog-style.' },
   { title: 'Audience', href: '/audience', icon: Globe2, description: 'Who plays, where they come from, which games.' },
   { title: 'Player journeys', href: '/persons', icon: UserSearch, description: 'What one real player did, step by step.' },
   // The page itself redirects anyone but ACTIVITY_ALLOWED_EMAIL, so only list it for them.
