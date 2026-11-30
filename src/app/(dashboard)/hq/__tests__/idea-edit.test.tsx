@@ -47,8 +47,17 @@ it('says what is wrong before anything is sent', () => {
   expect(draftsProblem(drafts)).toBeNull();
   drafts[1]!.values.deadline = 'soon';
   expect(draftsProblem(drafts)).toBe('Ready by (optional): not a date');
+  drafts[1]!.values.deadline = '2026-02-30';
+  expect(draftsProblem(drafts)).toBe('Ready by (optional): not a date');
+  drafts[1]!.values.deadline = '2026-12-31';
+  expect(draftsProblem(drafts)).toBeNull();
   drafts[1]!.on = false;
   expect(draftsProblem(drafts)).toMatch(/Every step is switched off/);
+  // An emoji counts as two, as it does on the server.
+  const task = startDrafts([step('Put a task…', { type: 'engineering', title: `${'a'.repeat(139)}🏆`, what: 'Two players take turns.', prompt: 'x'.repeat(40) })]);
+  expect(draftsProblem(task)).toMatch(/What to build: at most 140 characters \(now 141\)/);
+  // A direction left empty takes the direction away: allowed.
+  expect(draftsProblem(startDrafts([step('Remove the direction for Georgia', { type: 'direction', categoryId: CAT, text: '' })]))).toBeNull();
 });
 
 it('lets a person change a step, leave one out, and accept', () => {

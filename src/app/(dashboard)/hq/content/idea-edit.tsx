@@ -68,7 +68,8 @@ const FIELDS: Record<string, Field[]> = {
       ],
     },
   ],
-  direction: [{ key: 'text', label: 'What the writers should do more or less of', kind: 'long', min: 1, max: 1000, rows: 3 }],
+  // Left empty, the step takes the direction away: that is a step the server accepts too.
+  direction: [{ key: 'text', label: 'What the writers should do more or less of (empty takes the direction away)', kind: 'long', min: 0, max: 1000, rows: 3 }],
   engineering: [
     { key: 'title', label: 'What to build', kind: 'text', min: 3, max: 140 },
     { key: 'what', label: 'What it is and why', kind: 'long', min: 10, max: 1000, rows: 3 },
@@ -110,10 +111,13 @@ function fieldProblem(f: Field, raw: string): string | null {
   }
   if (f.kind === 'date') {
     if (v === '') return f.optional ? null : `${f.label}: pick a date`;
-    return /^\d{4}-\d{2}-\d{2}$/.test(v) ? null : `${f.label}: not a date`;
+    // A real day: 2026-02-30 has the shape of a date and is not one.
+    const t = /^\d{4}-\d{2}-\d{2}$/.test(v) ? Date.parse(`${v}T00:00:00Z`) : NaN;
+    return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === v ? null : `${f.label}: not a date`;
   }
   if (f.kind === 'choice') return f.options!.some((o) => o.value === v) ? null : `${f.label}: pick one`;
-  const length = [...v].length;
+  // Counted the way the server counts (an emoji is two), so what passes here is saved there.
+  const length = v.length;
   if (length < (f.min ?? 0)) return f.min === 1 ? `${f.label}: cannot be empty` : `${f.label}: at least ${f.min} characters`;
   return length > f.max! ? `${f.label}: at most ${f.max} characters (now ${length})` : null;
 }
