@@ -402,7 +402,7 @@ export function advance(db: MockDb, now: number): void {
     }
     const row = createRow(ctx, job.mode, { data, note: `AI მწერალი · ${job.id.slice(0, 8)}` });
     job.rowIds.push(row.id);
-    writer.verdicts[row.id] = inventedVerdict(job.made, row.contentVersion);
+    writer.verdicts[row.id] = inventedVerdict(job.made, row.contentVersion, job.difficulty);
     job.made++;
     if (job.made % 4 === 0) {
       job.rejects.push(inventedReject(job.made));
@@ -425,7 +425,7 @@ export function advance(db: MockDb, now: number): void {
 
 /** The mock's sample, as the API's: one row in ten, by its id. */
 export const mockSampled = (rowId: string) => [...rowId].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % 10 === 0;
-const BAND: Record<TdWriterDifficulty, [number, number]> = { easy: [1, 3], house: [2, 3], hard: [4, 5] };
+const BAND: Record<TdWriterDifficulty, [number, number]> = { easy: [1, 3], house: [3, 4], hard: [4, 5] };
 
 /** As the API's auto-publish at a job's finish: fully checked, unchanged, not the sample, under the mode's cap →
  *  approved by the writer, marked. */
@@ -507,13 +507,14 @@ export async function releasePending(db: MockDb, now: number): Promise<void> {
   }
 }
 
-function inventedVerdict(n: number, contentVersion: number): MockVerdict {
+/** Inside the job's band, as the writer's judge keeps it. */
+function inventedVerdict(n: number, contentVersion: number, difficulty: TdWriterDifficulty): MockVerdict {
   return {
     contentVersion,
-    difficulty: 2 + (n % 2),
+    difficulty: BAND[difficulty][0] + (n % 2),
     factReason: `The invented league's archive agrees (mock check ${n + 1}).`,
     factSource: 'https://example.org/invented-league',
-    judgeReason: n % 2 ? 'One answer only; the question does not give it away.' : 'Fine, one step easier than ours.',
+    judgeReason: n % 2 ? 'One answer only; the question does not give it away.' : 'Fine, in the band the job asked for.',
     autoPublishedAt: null,
   };
 }

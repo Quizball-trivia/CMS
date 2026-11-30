@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { Bot, CalendarClock, ClipboardCheck, Hourglass, ListChecks, Loader2, PenLine, Sparkles, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -590,47 +590,65 @@ function Jobs({ jobs, onReview }: { jobs: WriterJob[]; onReview: (filter: TdWrit
           <TableBody>
             {jobs.map((job) => {
               const status = STATUS[job.status];
+              const notes = [
+                job.error ? { key: 'error', text: job.error, danger: true } : null,
+                !job.error && job.stopReason ? { key: 'stop', text: writerStopReasonText(job.stopReason), danger: false } : null,
+                job.publishError ? { key: 'publish', text: writerPublishErrorText(job.publishError), danger: true } : null,
+              ].filter((n): n is { key: string; text: string; danger: boolean } => n !== null);
+              const notesId = `writer-job-notes-${job.id}`;
               return (
-                <TableRow key={job.id}>
-                  <TableCell className="whitespace-nowrap text-sm">{formatGeorgiaTime(job.createdAt)}</TableCell>
-                  <TableCell className="text-sm">{job.requestedBy?.name ?? t('Daily schedule')}</TableCell>
-                  <TableCell className="text-sm">{MODE_LABEL[job.mode]}</TableCell>
-                  <TableCell className="max-w-56 text-sm">
-                    <span className="line-clamp-2">{[job.categoryTitle, job.topic].filter(Boolean).join(' · ') || '—'}</span>
-                    {job.difficulty && job.difficulty !== 'house' && <span className="block text-xs text-(--td-text-3)">{WRITER_DIFFICULTY_LABEL[job.difficulty]}</span>}
-                  </TableCell>
-                  <TableCell className="text-right text-sm tabular-nums">
-                    {job.made} / {job.requested}
-                  </TableCell>
-                  <TableCell className={cn('text-right text-sm tabular-nums', job.toReview > 0 && 'font-semibold text-amber-700')}>{job.toReview}</TableCell>
-                  <TableCell className="text-right text-sm tabular-nums">{job.rejected}</TableCell>
-                  <TableCell>
-                    <span className={cn('inline-flex rounded-full px-2 py-0.5 text-xs font-semibold', status.className)}>{status.label}</span>
-                    {job.error && <span className="mt-1 block max-w-64 text-xs text-(--td-danger)">{job.error}</span>}
-                    {!job.error && job.stopReason && <span className="mt-1 block max-w-64 text-xs text-amber-800">{writerStopReasonText(job.stopReason)}</span>}
-                    {job.autoPublish && (
-                      <span className="mt-1 flex w-fit items-center gap-1 rounded-md bg-violet-50 px-1.5 py-0.5 text-[10px] font-bold text-violet-700">
-                        <Sparkles className="size-3" />
-                        {t('Automatic: {n}', { n: job.autoPublished })}
-                      </span>
-                    )}
-                    {job.publishError && <span className="mt-1 block max-w-64 text-xs text-(--td-danger)">{writerPublishErrorText(job.publishError)}</span>}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap text-right">
-                    {active(job) && (
-                      <Button size="sm" variant="ghost" onClick={() => void cancel(job)} disabled={cancelling === job.id} aria-label={t('Stop')}>
-                        <X className="size-4" />
-                        {t('Stop')}
-                      </Button>
-                    )}
-                    {(job.made > 0 || job.rejected > 0) && (
-                      <Button size="sm" variant="ghost" onClick={() => setOpen(job.id)}>
-                        <ListChecks className="size-4" />
-                        {t('See the questions')}
-                      </Button>
-                    )}
-                  </TableCell>
-                </TableRow>
+                <Fragment key={job.id}>
+                  <TableRow className={cn(notes.length > 0 && 'border-b-0')}>
+                    <TableCell className="whitespace-nowrap text-sm">{formatGeorgiaTime(job.createdAt)}</TableCell>
+                    <TableCell className="text-sm">{job.requestedBy?.name ?? t('Daily schedule')}</TableCell>
+                    <TableCell className="text-sm">{MODE_LABEL[job.mode]}</TableCell>
+                    <TableCell className="max-w-56 text-sm">
+                      <span className="line-clamp-2">{[job.categoryTitle, job.topic].filter(Boolean).join(' · ') || '—'}</span>
+                      {job.difficulty && job.difficulty !== 'house' && <span className="block text-xs text-(--td-text-3)">{WRITER_DIFFICULTY_LABEL[job.difficulty]}</span>}
+                    </TableCell>
+                    <TableCell className="text-right text-sm tabular-nums">
+                      {job.made} / {job.requested}
+                    </TableCell>
+                    <TableCell className={cn('text-right text-sm tabular-nums', job.toReview > 0 && 'font-semibold text-amber-700')}>{job.toReview}</TableCell>
+                    <TableCell className="text-right text-sm tabular-nums">{job.rejected}</TableCell>
+                    <TableCell aria-describedby={notes.length > 0 ? notesId : undefined}>
+                      <span className={cn('inline-flex rounded-full px-2 py-0.5 text-xs font-semibold', status.className)}>{status.label}</span>
+                      {job.autoPublish && (
+                        <span className="mt-1 flex w-fit items-center gap-1 rounded-md bg-violet-50 px-1.5 py-0.5 text-[10px] font-bold text-violet-700">
+                          <Sparkles className="size-3" />
+                          {t('Automatic: {n}', { n: job.autoPublished })}
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-right">
+                      <div className="flex flex-col items-end gap-1">
+                        {active(job) && (
+                          <Button size="sm" variant="ghost" onClick={() => void cancel(job)} disabled={cancelling === job.id} aria-label={t('Stop')}>
+                            <X className="size-4" />
+                            {t('Stop')}
+                          </Button>
+                        )}
+                        {(job.made > 0 || job.rejected > 0) && (
+                          <Button size="sm" variant="ghost" onClick={() => setOpen(job.id)}>
+                            <ListChecks className="size-4" />
+                            {t('See the questions')}
+                          </Button>
+                        )}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                  {notes.length > 0 && (
+                    <TableRow className="hover:bg-transparent">
+                      <TableCell id={notesId} colSpan={9} className="whitespace-normal pt-0 pb-3">
+                        {notes.map((n) => (
+                          <p key={n.key} className={cn('max-w-[min(48rem,calc(100vw-3rem))] text-xs leading-snug break-words', n.danger ? 'text-(--td-danger)' : 'text-amber-800')}>
+                            {n.text}
+                          </p>
+                        ))}
+                      </TableCell>
+                    </TableRow>
+                  )}
+                </Fragment>
               );
             })}
           </TableBody>

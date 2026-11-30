@@ -127,7 +127,7 @@ describe('AI drafts to review', () => {
     const penalty = (await within(section).findByText(/Which club of the invented league plays in Riverton/)).closest('li')!;
     expect(within(penalty).getByText('Riverton FC')).toBeTruthy();
     expect(within(penalty).getByText('Also accepted: Riverton')).toBeTruthy();
-    expect(within(penalty).getByText('Difficulty 2/5')).toBeTruthy();
+    expect(within(penalty).getByText('Difficulty 3/5')).toBeTruthy();
     expect(within(penalty).getByText('Draft')).toBeTruthy();
     expect(within(penalty).getByText(/The invented league's archive agrees/)).toBeTruthy();
     expect(within(penalty).getByRole('link', { name: 'Source' }).getAttribute('href')).toBe('https://example.org/invented-league');
@@ -288,13 +288,13 @@ describe('jobs', () => {
     const { container } = renderTd(<TdWriterTab />);
     expect(await within(await review()).findByText('Nothing waits')).toBeTruthy();
     const generate = (await screen.findAllByRole('combobox', { name: 'Difficulty' }))[0]!;
-    expect(generate.textContent).toBe('Betsson’s style, a little easier');
+    expect(generate.textContent).toBe('Betsson’s style, medium or hard');
     await choose(generate, 'Hard');
     fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
     await waitFor(async () => expect((await admin.writer.overview()).jobs[0]?.difficulty).toBe('hard'));
 
     const daily = container.querySelector<HTMLElement>('#writer-schedule-penalty-questions-difficulty')!;
-    expect(daily.textContent).toBe('Betsson’s style, a little easier');
+    expect(daily.textContent).toBe('Betsson’s style, medium or hard');
     await choose(daily, 'Easy');
     fireEvent.click(within(daily.closest('div.grid')!).getByRole('button', { name: 'Save' }));
     await waitFor(async () => expect((await admin.writer.overview()).schedules.find((s) => s.mode === 'penalty-questions')!.difficulty).toBe('easy'));

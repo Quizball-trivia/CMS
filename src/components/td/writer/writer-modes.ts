@@ -27,7 +27,7 @@ export const writerToReviewTotal = (overview: Pick<TdWriterOverview, 'toReview'>
 
 export const WRITER_DIFFICULTIES: readonly TdWriterDifficulty[] = ['house', 'easy', 'hard'];
 export const WRITER_DIFFICULTY_LABEL: Record<TdWriterDifficulty, string> = {
-  house: t('Betsson’s style, a little easier'),
+  house: t('Betsson’s style, medium or hard'),
   easy: t('Easy'),
   hard: t('Hard'),
 };
