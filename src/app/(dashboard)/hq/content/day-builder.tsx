@@ -51,7 +51,7 @@ function page(source: string): { href: string; host: string } | null {
 }
 
 /** A Minuto round: which goal, and the minute with the official record that confirmed it. */
-function GoalFacts({ goal }: { goal: NonNullable<HarnessDayRound['goal']> }) {
+function GoalFacts({ goal, status }: { goal: NonNullable<HarnessDayRound['goal']>; status: HarnessDayRound['status'] }) {
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-[13px] text-slate-700">
       <dt className="text-slate-500">Match</dt>
@@ -75,7 +75,8 @@ function GoalFacts({ goal }: { goal: NonNullable<HarnessDayRound['goal']> }) {
             {goal.official.scorer ? ` (${goal.official.scorer})` : ''}
           </span>
         ) : (
-          <span className="ml-2 text-slate-500">not checked against the official record yet</span>
+          // A dropped round may have failed the check (its reason says why); only a round still on its way is waiting for it.
+          <span className="ml-2 text-slate-500">{status === 'dropped' ? 'no official record attached' : 'not checked against the official record yet'}</span>
         )}
       </dd>
     </dl>
@@ -99,7 +100,7 @@ function RoundCard({ r, now }: { r: HarnessDayRound; now: number }) {
         {r.subject}
         {r.names?.ka && <span className="ml-2 text-[14px] font-normal text-slate-500">{r.names.ka}</span>}
       </div>
-      {r.goal && <GoalFacts goal={r.goal} />}
+      {r.goal && <GoalFacts goal={r.goal} status={r.status} />}
       {r.profile && (
         <p className="text-[12.5px] text-slate-600">
           {[r.profile.confed, r.profile.position, r.profile.foot ? `${r.profile.foot}-footed` : null, `born ${r.profile.born}`].filter(Boolean).join(' · ')}

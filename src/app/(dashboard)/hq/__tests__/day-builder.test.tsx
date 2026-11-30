@@ -211,5 +211,7 @@ it('shows Minuto\'s duel pool and candidates, and a goal round with its minute a
   expect(within(ready).queryByRole('button', { name: 'Show the Georgian' })).toBeNull();
   const dropped = screen.getByRole('listitem', { name: 'Round 32' });
   expect(within(dropped).getByText(/Why: the official minute is not ours/)).toBeTruthy();
-  expect(within(dropped).getByText('not checked against the official record yet')).toBeTruthy();
+  // A dropped round does not claim to be waiting for the check it may have failed.
+  expect(within(dropped).getByText('no official record attached')).toBeTruthy();
+  expect(within(dropped).queryByText('not checked against the official record yet')).toBeNull();
 });
