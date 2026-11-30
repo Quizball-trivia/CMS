@@ -129,6 +129,9 @@ export const harnessApi = {
   swapShowQuestion(id: string, index: number, seen: string) {
     return apiClient.post<{ id: string; status: string }>(`${BASE}/show/${encodeURIComponent(id)}/swap`, { index, seen });
   },
+  checkShowPack(id: string) {
+    return apiClient.post<{ id: string; status: string; sent: number }>(`${BASE}/show/${encodeURIComponent(id)}/check`, {});
+  },
   newShowPack(id: string) {
     return apiClient.post<{ id: string; status: string }>(`${BASE}/show/${encodeURIComponent(id)}/new`, {});
   },

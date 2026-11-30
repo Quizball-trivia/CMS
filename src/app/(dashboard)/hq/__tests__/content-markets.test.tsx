@@ -43,6 +43,7 @@ vi.mock('@/hooks', () => ({
   useDismissHarnessAsk: () => idle(),
   useSwapShowQuestion: () => idle(),
   useNewShowPack: () => idle(),
+  useCheckShowPack: () => idle(),
   useApproveShowPack: () => idle(),
   useShowPackChanging: () => false,
   useCreateHarnessIdea: () => ({ mutate: h.ideaMutate, isPending: h.sending }),

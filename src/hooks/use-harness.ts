@@ -138,6 +138,10 @@ export function useSwapShowQuestion() {
   return useHarnessMutation((v: { id: string; index: number; seen: string }) => harnessApi.swapShowQuestion(v.id, v.index, v.seen), SHOW_CHANGE);
 }
 
+export function useCheckShowPack() {
+  return useHarnessMutation((id: string) => harnessApi.checkShowPack(id), SHOW_CHANGE);
+}
+
 export function useNewShowPack() {
   return useHarnessMutation((id: string) => harnessApi.newShowPack(id), SHOW_CHANGE);
 }
