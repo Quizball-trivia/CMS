@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Check, ExternalLink, Lightbulb, Loader2, Radar, Send, X } from 'lucide-react';
+import { Check, ExternalLink, Lightbulb, Loader2, Pencil, Radar, Send, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -13,6 +13,7 @@ import { formatRelative } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
 import type { HarnessIdea, HarnessIdeaKind, HarnessMarket } from '@/types';
 import { EmptyState, errorMessage, Panel, Section } from '../hq-ui';
+import { draftsToSend, editableStep, IdeaEdit, type StepDraft } from './idea-edit';
 import { inScope, MarketChip, marketName, MARKETS, type MarketScope } from './markets';
 
 // Ideas: what could be made next. The Market Scout suggests; anyone on the
@@ -96,7 +97,24 @@ function IdeaCard({ idea, paused }: { idea: HarnessIdea; paused: boolean }) {
   const accept = useAcceptHarnessIdea();
   const refuse = useRefuseHarnessIdea();
   const [refusing, setRefusing] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [reason, setReason] = useState('');
+  const canEdit = idea.actions.some((a) => editableStep(a));
+  const acceptChanged = (drafts: Array<StepDraft | null>) => {
+    // The steps that will be done, in the order the server keeps them: its results count along this list.
+    const kept = drafts.flatMap((d) => (d?.on ? [{ valid: true, summary: '', action: d.step }] : []));
+    accept.mutate(
+      { id: idea.id, actions: draftsToSend(drafts) },
+      {
+        onSuccess: (r) => {
+          const bad = r.results.filter((x) => !x.ok).length;
+          if (bad) toast.error(`${r.results.length - bad} done, ${bad} could not be done`);
+          else toast.success(acceptedMessage({ actions: kept }, r.results));
+        },
+        onError: (e) => toast.error(errorMessage(e, 'Could not accept')),
+      }
+    );
+  };
   const mine = idea.source === 'person';
   const link = safeLink(idea.sourceUrl);
   const busy = accept.isPending || refuse.isPending;
@@ -136,7 +154,8 @@ function IdeaCard({ idea, paused }: { idea: HarnessIdea; paused: boolean }) {
           <p className="mt-0.5 whitespace-pre-line">{idea.plan}</p>
         </div>
       )}
-      {(idea.status === 'open' || idea.status === 'accepted') && <Steps idea={idea} />}
+      {(idea.status === 'accepted' || (idea.status === 'open' && !editing)) && <Steps idea={idea} />}
+      {idea.status === 'open' && editing && <IdeaEdit ideaId={idea.id} actions={idea.actions} busy={busy} onAccept={acceptChanged} onBack={() => setEditing(false)} />}
 
       {idea.status === 'accepted' && <p className="text-[13px] font-medium text-emerald-700">Accepted{idea.decidedBy ? ` by ${idea.decidedBy}` : ''}.</p>}
       {idea.status === 'refused' && (
@@ -147,13 +166,13 @@ function IdeaCard({ idea, paused }: { idea: HarnessIdea; paused: boolean }) {
         </p>
       )}
 
-      {idea.status === 'open' && !refusing && (
+      {idea.status === 'open' && !refusing && !editing && (
         <div className="flex flex-wrap gap-2">
           <Button
             size="sm"
             disabled={busy}
             onClick={() =>
-              accept.mutate(idea.id, {
+              accept.mutate({ id: idea.id }, {
                 onSuccess: (r) => {
                   const bad = r.results.filter((x) => !x.ok).length;
                   if (bad) toast.error(`${r.results.length - bad} done, ${bad} could not be done`);
@@ -166,6 +185,11 @@ function IdeaCard({ idea, paused }: { idea: HarnessIdea; paused: boolean }) {
             {accept.isPending ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Check className="mr-1.5 h-4 w-4" />}
             {idea.actions.some((a) => a.valid) ? 'Accept' : 'Keep on the list'}
           </Button>
+          {canEdit && (
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => setEditing(true)}>
+              <Pencil className="mr-1.5 h-4 w-4" /> Edit
+            </Button>
+          )}
           <Button size="sm" variant="ghost" disabled={busy} onClick={() => setRefusing(true)}>
             <X className="mr-1.5 h-4 w-4" /> {mine ? 'Drop' : 'Refuse'}
           </Button>

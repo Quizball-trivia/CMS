@@ -102,8 +102,9 @@ export const harnessApi = {
   scoutIdeas(market: HarnessMarket) {
     return apiClient.post<{ started: true; market: HarnessMarket }>(`${BASE}/ideas/scout`, { market });
   },
-  acceptIdea(id: string) {
-    return apiClient.post<{ id: string; status: 'accepted'; results: Array<{ index: number; ok: boolean; error?: string }> }>(`${BASE}/ideas/${encodeURIComponent(id)}/accept`, {});
+  /** `actions`: the idea's steps as a person changed them, one entry per step, null for a step left out. Without it the idea is accepted as it is. */
+  acceptIdea(id: string, actions?: unknown[]) {
+    return apiClient.post<{ id: string; status: 'accepted'; results: Array<{ index: number; ok: boolean; error?: string }> }>(`${BASE}/ideas/${encodeURIComponent(id)}/accept`, actions ? { actions } : {});
   },
   refuseIdea(id: string, reason: string) {
     return apiClient.post<{ id: string; status: 'refused' }>(`${BASE}/ideas/${encodeURIComponent(id)}/refuse`, { reason });
