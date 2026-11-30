@@ -28,7 +28,7 @@ export const harnessApi = {
     return apiClient.get<{ items: HarnessDayRound[] }>(`${BASE}/days/${encodeURIComponent(game)}/rounds`);
   },
   buildDays(game: string) {
-    return apiClient.post<{ built: string[]; ordered: number }>(`${BASE}/days/${encodeURIComponent(game)}/build`, {});
+    return apiClient.post<{ built: string[]; ordered: number; pooled?: number }>(`${BASE}/days/${encodeURIComponent(game)}/build`, {});
   },
   /** What players wrote to us, with the Feedback Reader's recap. */
   feedback(): Promise<HarnessFeedback> {

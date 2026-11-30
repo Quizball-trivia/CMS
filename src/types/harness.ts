@@ -623,6 +623,10 @@ export interface HarnessDayGame {
   /** The builder is choosing footballers right now. */
   planning: boolean;
   agent: 'active' | 'paused' | 'missing';
+  /** Minuto only: its duel pool, topped up from ready goals when a difficulty is below its minimum. */
+  pool?: { storing: boolean; min: Record<DayDifficulty, number>; enabled: Record<DayDifficulty, number>; movedLately: number };
+  /** Minuto only: goals not planned yet, of the ones two sources and official data agree on. */
+  candidatesLeft?: Record<DayDifficulty, number>;
 }
 
 export interface HarnessDays {
@@ -648,5 +652,17 @@ export interface HarnessDayRound {
   names: Record<string, string> | null;
   /** The clues in Georgian, as a sample of the translation. */
   georgian: string[];
+  /** Minuto: the goal the round is about, the minute, and the official record that confirmed it. */
+  goal?: {
+    line: string | null;
+    date: string | null;
+    match: string;
+    competition: string;
+    scorer: string;
+    scoreAfter: string | null;
+    penalty: boolean;
+    minute: string | null;
+    official: { minute: string; source: string; scorer: string } | null;
+  } | null;
   updatedAt: string;
 }

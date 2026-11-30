@@ -19,8 +19,9 @@ import { EmptyState, errorMessage, HQ_LABEL, LoadErrorState, Panel, RefreshError
 /** What each step means, in the game's own terms: `unit` is what a round is about (a footballer, a list). */
 const STEPS: Array<{ key: keyof HarnessDayGame['rounds']; label: string; hint: string | ((unit: string) => string) }> = [
   { key: 'planned', label: 'Named', hint: (unit) => `A ${unit} was chosen; nothing is written yet` },
-  { key: 'written', label: 'Written', hint: 'Written with the pages it comes from, waiting for the fact check' },
-  { key: 'checked', label: 'Checked', hint: 'Confirmed against the web, waiting for translation' },
+  // A Minuto goal is never written: it is taken as it is from goals two sources and official data agree on.
+  { key: 'written', label: 'Written', hint: (unit) => (unit === 'goal' ? 'Taken from the checked candidates, waiting for the official-record check' : 'Written with the pages it comes from, waiting for the fact check') },
+  { key: 'checked', label: 'Checked', hint: (unit) => (unit === 'goal' ? 'The official match record has the same minute; waiting for translation' : 'Confirmed against the web, waiting for translation') },
   { key: 'localized', label: 'Translated', hint: 'In every language, waiting for the translations to be checked' },
   { key: 'ready', label: 'Ready', hint: 'Translations checked, waiting to go into a day' },
 ];
@@ -49,6 +50,38 @@ function page(source: string): { href: string; host: string } | null {
   }
 }
 
+/** A Minuto round: which goal, and the minute with the official record that confirmed it. */
+function GoalFacts({ goal }: { goal: NonNullable<HarnessDayRound['goal']> }) {
+  return (
+    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-[13px] text-slate-700">
+      <dt className="text-slate-500">Match</dt>
+      <dd>
+        {goal.match}
+        {goal.date ? ` · ${goal.date}` : ''}
+        {goal.competition ? ` · ${goal.competition}` : ''}
+      </dd>
+      <dt className="text-slate-500">Goal</dt>
+      <dd>
+        {goal.scorer}
+        {goal.penalty ? ' (penalty)' : ''}
+        {goal.scoreAfter ? `, made it ${goal.scoreAfter}` : ''}
+      </dd>
+      <dt className="text-slate-500">Minute</dt>
+      <dd>
+        <strong className="font-semibold text-slate-950">{goal.minute ?? '?'}</strong>
+        {goal.official ? (
+          <span className={cn('ml-2', goal.official.minute === goal.minute ? 'text-emerald-700' : 'text-red-700')}>
+            official record: {goal.official.minute}
+            {goal.official.scorer ? ` (${goal.official.scorer})` : ''}
+          </span>
+        ) : (
+          <span className="ml-2 text-slate-500">not checked against the official record yet</span>
+        )}
+      </dd>
+    </dl>
+  );
+}
+
 function RoundCard({ r, now }: { r: HarnessDayRound; now: number }) {
   const [georgian, setGeorgian] = useState(false);
   const st = STATUS[r.status];
@@ -66,6 +99,7 @@ function RoundCard({ r, now }: { r: HarnessDayRound; now: number }) {
         {r.subject}
         {r.names?.ka && <span className="ml-2 text-[14px] font-normal text-slate-500">{r.names.ka}</span>}
       </div>
+      {r.goal && <GoalFacts goal={r.goal} />}
       {r.profile && (
         <p className="text-[12.5px] text-slate-600">
           {[r.profile.confed, r.profile.position, r.profile.foot ? `${r.profile.foot}-footed` : null, `born ${r.profile.born}`].filter(Boolean).join(' · ')}
@@ -192,6 +226,8 @@ function GameCard({ g, allPaused }: { g: HarnessDayGame; allPaused: boolean }) {
             {g.storing ? 'Turn storing off' : 'Turn storing on'}
           </button>
         </div>
+        {g.pool && <PoolPanel g={g} pool={g.pool} />}
+        {g.candidatesLeft && <CandidatesLeft g={g} left={g.candidatesLeft} />}
         {g.builtLately.length > 0 && (
           <p>
             Built lately: {g.builtLately.map((b) => `${b.day} (${formatRelative(b.at, now)})`).join(', ')}.
@@ -223,7 +259,8 @@ function GameCard({ g, allPaused }: { g: HarnessDayGame; allPaused: boolean }) {
           title="Runs by itself every half hour; this does it now"
           onClick={() =>
             build.mutate(g.game, {
-              onSuccess: (r) => toast.success(r.built.length ? `Built ${r.built.join(', ')}.` : r.ordered ? `Asked for ${r.ordered} more ${g.unit ?? 'round'}s.` : 'Nothing to do right now.'),
+              onSuccess: (r) =>
+                toast.success(r.built.length ? `Built ${r.built.join(', ')}.` : r.pooled ? `Moved ${r.pooled} into the duel pool.` : r.ordered ? `Asked for ${r.ordered} more ${g.unit ?? 'round'}s.` : 'Nothing to do right now.'),
               onError: (e) => toast.error(errorMessage(e, 'Could not start it')),
             })
           }
@@ -237,6 +274,60 @@ function GameCard({ g, allPaused }: { g: HarnessDayGame; allPaused: boolean }) {
   );
 }
 
+/**
+ * Minuto: how many days the goals still to choose from would make. Once easy has run out, medium goals take easy places
+ * (each such day says so), so easy and medium count together for those places.
+ */
+export function candidateDays(left: Record<'easy' | 'medium' | 'hard', number>, perDay: Record<'easy' | 'medium' | 'hard', number>): number {
+  const per = (n: number, d: number) => (d > 0 ? Math.floor(n / d) : Infinity);
+  return Math.min(per(left.hard, perDay.hard), per(left.medium, perDay.medium), per(left.easy + left.medium, perDay.easy + perDay.medium));
+}
+
+function CandidatesLeft({ g, left }: { g: HarnessDayGame; left: Record<'easy' | 'medium' | 'hard', number> }) {
+  const days = candidateDays(left, g.perDay);
+  return (
+    <p>
+      Goals left to choose from: {left.easy} easy, {left.medium} medium, {left.hard} hard, enough for about {days} more {days === 1 ? 'day' : 'days'}
+      {left.easy < days * g.perDay.easy ? ' (medium goals take the easy places once easy runs out)' : ''}.
+      {days < g.ahead && <span className="text-amber-800"> That is fewer than {g.ahead}: new candidates are needed soon.</span>}
+    </p>
+  );
+}
+
+/** Minuto: the duel pool against its minimum, and the switch that lets ready goals top it up. */
+function PoolPanel({ g, pool }: { g: HarnessDayGame; pool: NonNullable<HarnessDayGame['pool']> }) {
+  const setPolicy = useSetHarnessPolicy();
+  const short = (['easy', 'medium', 'hard'] as const).filter((d) => pool.enabled[d] < pool.min[d]);
+  return (
+    <div className={cn('rounded-xl border px-3.5 py-3', pool.storing ? 'border-emerald-200 bg-emerald-50' : 'border-slate-200 bg-slate-50')} aria-label={`${g.label} duel pool`}>
+      <p className={cn('font-medium', pool.storing ? 'text-emerald-900' : 'text-slate-900')}>{pool.storing ? 'Topping up the duel pool is on.' : 'Topping up the duel pool is off.'}</p>
+      <p className="text-slate-700">
+        In the duel pool: {pool.enabled.easy} easy, {pool.enabled.medium} medium, {pool.enabled.hard} hard (the minimum is {pool.min.easy}, {pool.min.medium}, {pool.min.hard}).{' '}
+        {short.length === 0 ? 'Nothing is short.' : `Short: ${short.join(', ')}.`}
+        {pool.movedLately > 0 ? ` ${pool.movedLately} ${pool.movedLately === 1 ? 'goal' : 'goals'} moved in over the last 7 days.` : ''}
+      </p>
+      <p className="text-slate-700">
+        {pool.storing
+          ? 'When a difficulty is below its minimum, ready goals move into the pool. Days come first: goals the missing days can use stay for them.'
+          : 'Ready goals only go into days. Turn this on to let them also fill the duel pool where it is short.'}
+      </p>
+      <button
+        type="button"
+        disabled={setPolicy.isPending}
+        onClick={() =>
+          setPolicy.mutate(
+            { key: `days.${g.game}.pool_store`, value: !pool.storing },
+            { onSuccess: () => toast.success(pool.storing ? 'The duel pool is left alone now.' : 'Ready goals will top up the duel pool where it is short.'), onError: (e) => toast.error(errorMessage(e, 'Only an owner can change this')) }
+          )
+        }
+        className={cn('mt-2 inline-flex h-8 items-center rounded-lg px-3 text-[13px] font-medium transition disabled:opacity-50', pool.storing ? 'border border-emerald-300 bg-white text-emerald-900 hover:bg-emerald-100' : 'border border-slate-300 bg-white text-slate-900 hover:bg-slate-100')}
+      >
+        {pool.storing ? 'Turn pool top-up off' : 'Turn pool top-up on'}
+      </button>
+    </div>
+  );
+}
+
 /** Under the runway: the games an agent builds days for, and how that is going. */
 export function DayBuilder({ allPaused = false }: { allPaused?: boolean }) {
   const { data, error } = useHarnessDays();
@@ -247,7 +338,7 @@ export function DayBuilder({ allPaused = false }: { allPaused?: boolean }) {
   return (
     <Section
       title="Day Builder"
-      description="An agent chooses what each round is about (a footballer for Football Clues, a list for Último) and writes it with the pages it comes from. A second model checks it against the web. A third translates, and the second reads every translation against the English. Finished rounds are put together into days. What cannot be confirmed is removed; a round left too thin, or a list that may be incomplete, is dropped."
+      description="An agent chooses what each round is about (a footballer for Football Clues, a list for Último, a goal for Minuto) and writes it with the pages it comes from. A second model checks it against the web. A third translates, and the second reads every translation against the English. Finished rounds are put together into days. What cannot be confirmed is removed; a round left too thin, or a list that may be incomplete, is dropped. Minuto's goals are never written by an agent: they come from goals two sources and official match data agree on, and the checker must find the same minute on the official match record."
     >
       <div className="space-y-3">
         {/* The numbers below are the last ones that loaded, the storing switch included. */}

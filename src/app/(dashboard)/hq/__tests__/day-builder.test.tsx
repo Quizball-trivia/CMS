@@ -166,3 +166,50 @@ it('speaks of each game in its own terms', () => {
   expect(within(screen.getByRole('article', { name: 'Football Clues days' })).getByText(/Whenever 10 rounds of the right mix are ready/)).toBeTruthy();
   expect(within(screen.getByRole('article', { name: 'Último days' })).getByText(/Whenever 5 rounds of the right mix are ready/)).toBeTruthy();
 });
+
+it('shows Minuto\'s duel pool and candidates, and a goal round with its minute and the official record', () => {
+  const minuto = game({
+    game: 'minuto', label: 'Minuto', unit: 'goal', perDay: { easy: 4, medium: 4, hard: 2 }, readyByDifficulty: { easy: 9, medium: 8, hard: 3 },
+    pool: { storing: false, min: { easy: 123, medium: 164, hard: 123 }, enabled: { easy: 153, medium: 174, hard: 81 }, movedLately: 0 },
+    candidatesLeft: { easy: 40, medium: 120, hard: 130 },
+  });
+  h.days = { games: [minuto] };
+  // Invented goals only.
+  h.rounds = [
+    round({
+      id: 'g1', number: 31, difficulty: 'easy', subject: 'Darro Vesk: Club Kavo v Club Lerin, 2019-03-12', note: 'the official record has the same minute', profile: null, facts: [], names: null, georgian: [],
+      sources: ['https://en.wikipedia.org/wiki/Kavo_Lerin', 'https://www.uefa.com/match/1/'],
+      goal: { line: null, date: '2019-03-12', match: 'Club Kavo 3–2 Club Lerin', competition: 'CL 2019 semi', scorer: 'Darro Vesk', scoreAfter: '1–1', penalty: true, minute: "90+3'", official: { minute: "90+3'", source: 'https://www.uefa.com/match/1/', scorer: 'D. Vesk' } },
+    }),
+    round({ id: 'g2', number: 32, status: 'dropped', difficulty: 'hard', subject: 'Teo Marn: Club Bex v Club Sor, 2019-05-01', note: "the official minute is not ours (official 66, ours 67: https://www.uefa.com/match/2/)", profile: null, facts: [], names: null, georgian: [], sources: [],
+      goal: { line: null, date: '2019-05-01', match: 'Club Bex 1–0 Club Sor', competition: 'CL 2019 final', scorer: 'Teo Marn', scoreAfter: '1–0', penalty: false, minute: "67'", official: null } }),
+  ];
+  render(<DayBuilder />);
+  const card = screen.getByRole('article', { name: 'Minuto days' });
+  // Four easy, four medium, two hard: the hard goals decide.
+  expect(within(card).getByText('enough for 1 day')).toBeTruthy();
+  expect(within(card).getByText(/A day takes 4 easy, 4 medium and 2 hard rounds/)).toBeTruthy();
+  expect(within(card).getByText('Written').parentElement?.getAttribute('title')).toBe('Taken from the checked candidates, waiting for the official-record check');
+  const pool = within(card).getByLabelText('Minuto duel pool');
+  expect(within(pool).getByText('Topping up the duel pool is off.')).toBeTruthy();
+  expect(within(pool).getByText(/In the duel pool: 153 easy, 174 medium, 81 hard \(the minimum is 123, 164, 123\)\. Short: hard\./)).toBeTruthy();
+  fireEvent.click(within(pool).getByRole('button', { name: 'Turn pool top-up on' }));
+  expect(h.policy).toHaveBeenCalledWith({ key: 'days.minuto.pool_store', value: true }, expect.anything());
+  // 40 easy + 120 medium make 20 days of easy and medium places; the easy ones run out after 10, then medium fills in.
+  expect(within(card).getByText(/Goals left to choose from: 40 easy, 120 medium, 130 hard, enough for about 20 more days \(medium goals take the easy places once easy runs out\)\./)).toBeTruthy();
+  expect(within(card).getByText(/new candidates are needed soon/)).toBeTruthy();
+
+  fireEvent.click(within(card).getByRole('button', { name: /Read the rounds/ }));
+  expect(h.roundsAsked.at(-1)).toEqual(['minuto', true]);
+  const ready = screen.getByRole('listitem', { name: 'Round 31' });
+  expect(within(ready).getByText(/Club Kavo 3–2 Club Lerin · 2019-03-12 · CL 2019 semi/)).toBeTruthy();
+  expect(within(ready).getByText(/Darro Vesk \(penalty\), made it 1–1/)).toBeTruthy();
+  expect(within(ready).getByText("90+3'")).toBeTruthy();
+  expect(within(ready).getByText(/official record: 90\+3' \(D\. Vesk\)/)).toBeTruthy();
+  expect(within(ready).getAllByRole('link').map((a) => (a as HTMLAnchorElement).href)).toEqual(['https://en.wikipedia.org/wiki/Kavo_Lerin', 'https://www.uefa.com/match/1/']);
+  // A goal round has no clues and no Georgian to switch to.
+  expect(within(ready).queryByRole('button', { name: 'Show the Georgian' })).toBeNull();
+  const dropped = screen.getByRole('listitem', { name: 'Round 32' });
+  expect(within(dropped).getByText(/Why: the official minute is not ours/)).toBeTruthy();
+  expect(within(dropped).getByText('not checked against the official record yet')).toBeTruthy();
+});
