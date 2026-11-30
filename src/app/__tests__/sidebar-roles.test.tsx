@@ -36,18 +36,18 @@ it('shows partner staff the Partners department with Freecroco only — no HQ, S
   expect(within(nav()).queryByText('Content')).toBeNull();
 });
 
-it('shows admins Home, Analytics, Feedback and Agents, then one group per department, and nothing of the old HQ', () => {
+it('shows admins Home, Analytics, Feedback, Engineering and Agents, then one group per department, and nothing of the old HQ', () => {
   h.role = 'admin';
   h.pathname = '/hq';
   render(<Sidebar />);
   const hrefs = links();
-  expect(hrefs.slice(0, 4)).toEqual(['/hq', '/hq/analytics', '/hq/feedback', '/hq/agents']);
+  expect(hrefs.slice(0, 5)).toEqual(['/hq', '/hq/analytics', '/hq/feedback', '/hq/engineering', '/hq/agents']);
   expect(within(nav()).getByText('Departments')).toBeTruthy();
   // Every department opens on its own HQ page.
   for (const [name, href] of [['Content', '/hq/content'], ['Games', '/hq/games'], ['Competitions', '/hq/competitions'], ['Marketing', '/hq/marketing'], ['Partners', '/hq/partners'], ['Investors', '/hq/investors']]) {
     expect(within(nav()).getByRole('link', { name }).getAttribute('href')).toBe(href);
   }
-  for (const gone of ['Work', 'Builds', 'Team', 'Romero', 'Goals', 'Messages', 'Schedules', 'Activity', 'More', 'Leadership', 'Engineering', 'Growth', 'Preferences']) expect(within(nav()).queryByText(gone)).toBeNull();
+  for (const gone of ['Work', 'Builds', 'Team', 'Romero', 'Goals', 'Messages', 'Schedules', 'Activity', 'More', 'Leadership', 'Growth', 'Preferences']) expect(within(nav()).queryByText(gone)).toBeNull();
   expect(hrefs.some((href) => /^\/hq\/(board|builds|team|director|goals|inbox|schedules|activity|departments)/.test(href ?? ''))).toBe(false);
   expect(hrefs).not.toContain('/settings');
   expect(hrefs).not.toContain('/analytics');
