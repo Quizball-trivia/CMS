@@ -62,7 +62,7 @@ export const KA_WRITER: Record<string, string> = {
   'Written by the AI writer': 'დაწერილია AI მწერლის მიერ',
 
   // Writer v2: difficulty, the review queue, what the AI turned away, the source filter.
-  'Betsson’s style, a little easier': 'ბეთსონის სტილი (ოდნავ მარტივი)',
+  'Betsson’s style, medium or hard': 'ბეთსონის სტილი (საშუალო ან რთული)',
   'Review this job’s drafts': 'ამ დავალების დრაფტების შემოწმება',
   'Made {made} of {requested}: {reason}': 'დაიწერა {made} / {requested}: {reason}',
   'Turned away by the AI': 'უარყოფილი AI-ს მიერ',
