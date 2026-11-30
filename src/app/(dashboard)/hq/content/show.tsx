@@ -1,11 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import { Check, Loader2, RefreshCw, Repeat } from 'lucide-react';
+import { Check, Loader2, RefreshCw, Repeat, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { useApproveShowPack, useNewShowPack, useShowPackChanging, useSwapShowQuestion } from '@/hooks';
+import { useApproveShowPack, useCheckShowPack, useNewShowPack, useShowPackChanging, useSwapShowQuestion } from '@/hooks';
 import { cn } from '@/lib/utils';
 import type { HarnessShow, HarnessShowPack, HarnessShowQuestion, HarnessShowText } from '@/types';
 import { EmptyState, errorMessage, Panel, Section } from '../hq-ui';
@@ -47,6 +47,9 @@ export function showStatus(show: HarnessShow, paused: boolean): { tone: 'ok' | '
   const earlier = changedAfterApproval(show) ? ' The show still has the version approved earlier until you save this one.' : '';
   if (p.status === 'checking') return { tone: 'working', text: `The checker is verifying ${p.counts.checking} of ${p.counts.total} questions.${earlier}` };
   if (p.status === 'flagged') return { tone: 'working', text: `The checker flagged ${p.counts.flagged} question${p.counts.flagged === 1 ? '' : 's'}; they are being swapped for new ones.${earlier}` };
+  // Questions a person changed wait unchecked until they press Check: they pick first, the checker runs once.
+  if (p.counts.checking > 0)
+    return { tone: 'attention', text: `${p.counts.checking} changed question${p.counts.checking === 1 ? ' has' : 's have'} not been checked yet. Change any others you want, then press Check.${earlier}` };
   const rest = [p.counts.flagged ? `${p.counts.flagged} flagged` : '', p.counts.notChecked ? `${p.counts.notChecked} not checked` : ''].filter(Boolean).join(', ');
   if (earlier) return { tone: 'attention', text: `Changed but not saved: ${p.counts.total} questions, ${p.counts.ok} checked${rest ? `, ${rest}` : ''}.${earlier}` };
   return { tone: 'attention', text: `Ready for you: ${p.counts.total} questions, ${p.counts.ok} checked${rest ? `, ${rest}` : ''}. Read it and approve.` };
@@ -90,7 +93,7 @@ function Both({ t, big = false }: { t: HarnessShowText; big?: boolean }) {
   );
 }
 
-function CheckChip({ q }: { q: HarnessShowQuestion }) {
+function CheckChip({ q, waiting }: { q: HarnessShowQuestion; waiting: boolean }) {
   if (q.check === 'ok')
     return (
       <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[12px] font-medium text-emerald-700">
@@ -99,6 +102,8 @@ function CheckChip({ q }: { q: HarnessShowQuestion }) {
     );
   if (q.check === 'flagged') return <span className="rounded bg-red-50 px-1.5 py-0.5 text-[12px] font-medium text-red-700">Flagged</span>;
   if (q.check === 'skipped') return <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[12px] font-medium text-amber-800">Not checked</span>;
+  // Changed by a person and not sent to the checker yet.
+  if (waiting) return <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[12px] font-medium text-amber-800">New, not checked yet</span>;
   return (
     <span className="inline-flex items-center gap-1 rounded bg-sky-50 px-1.5 py-0.5 text-[12px] font-medium text-sky-700">
       <Loader2 className="h-3 w-3 animate-spin" aria-hidden /> Being checked
@@ -106,13 +111,13 @@ function CheckChip({ q }: { q: HarnessShowQuestion }) {
   );
 }
 
-function Question({ q, n, canSwap, onSwap, swapping }: { q: HarnessShowQuestion; n: number; canSwap: boolean; onSwap: () => void; swapping: boolean }) {
+function Question({ q, n, canSwap, onSwap, swapping, waiting }: { q: HarnessShowQuestion; n: number; canSwap: boolean; onSwap: () => void; swapping: boolean; waiting: boolean }) {
   return (
     <article aria-label={`Question ${n}`} className="space-y-2 px-4 py-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-[12px] text-slate-600">
           <span className="font-semibold text-slate-900">Question {n}</span>
-          <CheckChip q={q} />
+          <CheckChip q={q} waiting={waiting} />
         </div>
         {canSwap && (
           <Button size="sm" variant="outline" onClick={onSwap} disabled={swapping} aria-label={`Change question ${n}`}>
@@ -176,6 +181,7 @@ function Pack({ pack, show }: { pack: HarnessShowPack; show: HarnessShow }) {
   const swap = useSwapShowQuestion();
   const fresh = useNewShowPack();
   const approve = useApproveShowPack();
+  const check = useCheckShowPack();
   // The confirmation belongs to the pack as it was read: if the pack changes underneath (someone else swapped a
   // question or asked for a new pack), the dialog closes instead of approving something nobody looked at.
   const seen = `${pack.id}@${pack.updatedAt}`;
@@ -186,7 +192,9 @@ function Pack({ pack, show }: { pack: HarnessShowPack; show: HarnessShow }) {
   // One request at a time. A question can be changed before approval, after it, and while other questions are
   // still with the checker; not while the agents are swapping flagged ones themselves.
   const changing = useShowPackChanging();
-  const ready = pack.status === 'ready' && !changing;
+  // Changed questions the checker has not been asked about yet (the pack waits for the person meanwhile).
+  const unchecked = pack.status === 'ready' ? pack.counts.checking : 0;
+  const ready = pack.status === 'ready' && unchecked === 0 && !changing;
   const canChange = pack.status !== 'flagged' && !changing;
   const wasApproved = pack.status === 'approved';
   const resave = changedAfterApproval(show);
@@ -200,14 +208,19 @@ function Pack({ pack, show }: { pack: HarnessShowPack; show: HarnessShow }) {
         onSuccess: () =>
           toast.success(
             wasApproved || resave
-              ? 'Changed. The new question is being checked. The show keeps the earlier pack until you save this one.'
-              : 'Changed. The new question is being checked.'
+              ? 'Changed. Press Check when you have chosen your questions. The show keeps the earlier pack until you save.'
+              : 'Changed. Press Check when you have chosen your questions.'
           ),
         onError: (e) => toast.error(errorMessage(e, 'Could not change the question')),
         onSettled: () => setSwappingIndex(null),
       }
     );
   };
+  const doCheck = () =>
+    check.mutate(pack.id, {
+      onSuccess: () => toast.success('The changed questions are being checked.'),
+      onError: (e) => toast.error(errorMessage(e, 'Could not start the check')),
+    });
   const run = () => {
     const done = { onSettled: () => setConfirm(null) };
     if (confirm === 'approve')
@@ -223,10 +236,15 @@ function Pack({ pack, show }: { pack: HarnessShowPack; show: HarnessShow }) {
           <Button onClick={() => setConfirm('approve')} disabled={!ready}>
             {resave ? 'Save and load for the show' : 'Approve and load for the show'}
           </Button>
+          {unchecked > 0 && (
+            <Button onClick={doCheck} disabled={changing}>
+              {check.isPending ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <ShieldCheck className="mr-1 h-4 w-4" />} Check {unchecked} changed question{unchecked === 1 ? '' : 's'}
+            </Button>
+          )}
           <Button variant="outline" onClick={() => setConfirm('new')} disabled={changing}>
             <RefreshCw className="mr-1 h-4 w-4" /> New pack
           </Button>
-          {pack.status !== 'ready' && <span className="self-center text-[13px] text-slate-600">You can {resave ? 'save' : 'approve'} once every question has been checked.</span>}
+          {(pack.status !== 'ready' || unchecked > 0) && <span className="self-center text-[13px] text-slate-600">You can {resave ? 'save' : 'approve'} once every question has been checked.</span>}
         </div>
       )}
 
@@ -243,7 +261,7 @@ function Pack({ pack, show }: { pack: HarnessShowPack; show: HarnessShow }) {
           </header>
           {r.questions.map((q) => (
             // index is the question's place in the whole show, so it is also its number on screen.
-            <Question key={`${q.index}-${q.prompt?.ka ?? q.answer?.ka ?? ''}`} q={q} n={q.index + 1} canSwap={canChange} swapping={swappingIndex === q.index} onSwap={() => doSwap(q.index)} />
+            <Question key={`${q.index}-${q.prompt?.ka ?? q.answer?.ka ?? ''}`} q={q} n={q.index + 1} canSwap={canChange} waiting={unchecked > 0} swapping={swappingIndex === q.index} onSwap={() => doSwap(q.index)} />
           ))}
         </Panel>
       ))}
@@ -300,7 +318,7 @@ export function Show({ show, paused }: { show: HarnessShow; paused: boolean }) {
   return (
     <Section
       title="Monday show"
-      description={`ორშაბათობა, episode ${show.episode} · ${showDay(show.eventDate)}, 22:00 Georgian time. The agents prepare and check the questions. You read them, change what you don't like and approve: only then are they loaded for the hosts. You can still change a question after approving, until the show starts.`}
+      description={`ორშაბათობა, episode ${show.episode} · ${showDay(show.eventDate)}, 22:00 Georgian time. The agents prepare and check the questions. You read them, change what you don't like, have the new ones checked and approve: only then are they loaded for the hosts. You can still change a question after approving, until the show starts.`}
     >
       <div className="space-y-3">
         <div role="status" className={cn('rounded-lg border px-4 py-3 text-sm', TONE[s.tone])}>

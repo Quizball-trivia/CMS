@@ -22,6 +22,7 @@ const h = vi.hoisted(() => ({
   applyAskMutate: vi.fn(),
   dismissAskMutate: vi.fn(),
   swapShowMutate: vi.fn(),
+  checkShowMutate: vi.fn(),
   newShowMutate: vi.fn(),
   approveShowMutate: vi.fn(),
   showChanging: false,
@@ -51,6 +52,7 @@ vi.mock('@/hooks', () => ({
   useDismissHarnessAsk: () => ({ mutate: h.dismissAskMutate, isPending: false }),
   useSwapShowQuestion: () => ({ mutate: h.swapShowMutate, isPending: false }),
   useNewShowPack: () => ({ mutate: h.newShowMutate, isPending: false }),
+  useCheckShowPack: () => ({ mutate: h.checkShowMutate, isPending: false }),
   useApproveShowPack: () => ({ mutate: h.approveShowMutate, isPending: false }),
   useShowPackChanging: () => h.showChanging,
   useCreateHarnessIdea: () => ({ mutate: vi.fn(), isPending: false }),
@@ -395,6 +397,20 @@ it('does not let anyone approve while the checker is still working, nor change a
   render(<HqContentPage />);
   open('Monday show');
   expect(screen.queryByRole('button', { name: /Change question/ })).toBeNull();
+});
+
+it('keeps changed questions unchecked until the person presses Check, and does not let the pack be approved before', () => {
+  h.data = withShow(showPack('ready', [showQ(0), showQ(1, { check: 'unchecked' }), showQ(2, { check: 'unchecked' })]));
+  render(<HqContentPage />);
+  open('Monday show');
+  expect(screen.getByRole('status').textContent).toMatch(/2 changed questions have not been checked yet\. Change any others you want, then press Check\./);
+  expect(within(screen.getByRole('article', { name: 'Question 2' })).getByText('New, not checked yet')).toBeTruthy();
+  expect((screen.getByRole('button', { name: 'Approve and load for the show' }) as HTMLButtonElement).disabled).toBe(true);
+  // Still choosing: every question can be changed again, the unchecked ones too.
+  expect(screen.getByRole('button', { name: 'Change question 1' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Change question 3' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Check 2 changed questions' }));
+  expect(h.checkShowMutate).toHaveBeenCalledWith('sp1', expect.anything());
 });
 
 it('lets a person change a question of an approved pack, and says the show keeps the earlier version until it is saved', () => {
