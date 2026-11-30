@@ -130,3 +130,12 @@ it('shows Player activity under Growth only for the allowed account', () => {
   render(<Sidebar />);
   expect(links()).toContain('/activity');
 });
+
+it('points Analytics at the PostHog-style dashboards once real data is on, keeping the HQ summary under More', () => {
+  h.role = 'admin';
+  h.pathname = '/hq';
+  h.realData = true;
+  render(<Sidebar />);
+  const hrefs = links();
+  expect(hrefs.slice(0, 6)).toEqual(['/hq', '/hq/board', '/hq/builds', '/hq/team', '/analytics', '/hq/analytics']);
+});

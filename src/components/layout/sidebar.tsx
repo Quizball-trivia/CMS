@@ -84,6 +84,21 @@ const hqSections: NavSection[] = [
   },
 ];
 
+// With real data switched on, "Analytics" opens the PostHog-style dashboards (real numbers) and the HQ summary
+// moves under "More"; switched off, the summary stays so a screen-share never lands on real data.
+function withPosthogAnalytics(sections: NavSection[]): NavSection[] {
+  return sections.map((section, i) => ({
+    ...section,
+    items: i === 0
+      ? section.items.map((item) => item.href === '/hq/analytics'
+        ? { ...item, href: '/analytics', hint: 'Every PostHog dashboard and the Persons table, from our own data' }
+        : item)
+      : section.title === 'More'
+        ? [{ title: 'Analytics summary', href: '/hq/analytics', icon: BarChart3, hint: 'Players, games and retention at a glance' }, ...section.items]
+        : section.items,
+  }));
+}
+
 // Browser preferences (e.g. showing real-data pages); not part of any department.
 const footerItems: NavItem[] = [{ title: 'Preferences', href: '/settings', icon: Settings2 }];
 
@@ -140,11 +155,11 @@ export function Sidebar({ variant = 'rail' }: { variant?: 'rail' | 'drawer' }) {
   const { data: overview } = useHqOverview({ enabled: isAdmin, refetchInterval: 60_000 });
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
 
-  const sections = hqSections
+  const showRealData = useRealAnalyticsVisible();
+  const sections = (showRealData ? withPosthogAnalytics(hqSections) : hqSections)
     .map((section) => ({ ...section, items: navItemsForRole(section.items, user?.role) }))
     .filter((section) => section.items.length > 0);
   const footer = navItemsForRole(footerItems, user?.role);
-  const showRealData = useRealAnalyticsVisible();
   const groups = navGroupsForRole(departmentGroups(user?.email, showRealData, t), user?.role)
     .map((group) => ({ ...group, children: navItemsForRole(group.children, user?.role) }))
     .filter((group) => group.children.length > 0);
