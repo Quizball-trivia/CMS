@@ -7,13 +7,16 @@ const GAME_LABELS: Record<string, string> = {
   trivia_mines: 'Trivia Mines', free_kicks: 'Free Kicks', road_to_goal: 'Road to Goal', aproximado: 'Closest Wins',
   moneyDrop: 'Money Drop', trueFalse: 'True or False', countdown: 'Countdown', careerPath: 'Career Path',
   cardDetective: 'Card Detective', missingXi: 'Missing XI', passChain: 'Pass Chain', statSniper: 'Stat Sniper',
-  clues: 'Who Am I?', imposter: 'Imposter', highLow: 'Higher or Lower', footballLogic: 'Football Logic',
+  clues: 'Who Am I?', imposter: 'Imposter', highLow: 'Higher or Lower', footballLogic: 'Football Logic', draft: 'Football Draft',
+  // Game ids as guest journey and match events name them.
+  football_grid: 'Tic Tac Toe', grid: 'Tic Tac Toe', fifaCards: 'FIFA Cards', putInOrder: 'Put in Order',
 };
 
 /** daily:<type>, room:<game> and duel:<game> keep the surface next to the game's name. */
 export function gameLabel(mode: string): string {
   const [surface, game] = mode.includes(':') ? mode.split(':', 2) : [null, mode];
-  const name = GAME_LABELS[game] ?? game;
+  // Guest journey events name games in camelCase (sharedPlayer); the rollup uses snake_case (shared_player).
+  const name = GAME_LABELS[game] ?? GAME_LABELS[game.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)] ?? game;
   if (surface === 'daily') return `${name} (daily)`;
   if (surface === 'room') return `${name} (friends room)`;
   if (surface === 'duel') return `${name} (duel)`;

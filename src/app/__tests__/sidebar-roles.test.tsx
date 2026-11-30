@@ -113,3 +113,10 @@ it('opens the pages about players under Analytics, Player activity only for the 
   render(<Sidebar />);
   expect(links()).toEqual(expect.arrayContaining(['/audience', '/persons', '/activity']));
 });
+
+it('lists the PostHog-style Dashboards and Persons among the Analytics pages', () => {
+  h.role = 'admin';
+  h.pathname = '/analytics';
+  render(<Sidebar />);
+  expect(links()).toEqual(expect.arrayContaining(['/hq/analytics', '/analytics', '/analytics/persons']));
+});
