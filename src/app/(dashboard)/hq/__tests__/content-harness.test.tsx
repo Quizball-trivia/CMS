@@ -147,7 +147,7 @@ afterEach(cleanup);
 it('says in one line what happened today and what needs a person', () => {
   render(<HqContentPage />);
   expect(screen.getByText('Agents working')).toBeTruthy();
-  expect(screen.getByText('new questions in ranked today').parentElement?.textContent).toContain('7');
+  expect(screen.getByText('new questions in Kickoff today').parentElement?.textContent).toContain('7');
   // every stuck question counts, not only the 30 listed
   expect(screen.getByText('questions need you').parentElement?.textContent).toContain('41');
 });
@@ -215,7 +215,7 @@ it('shows orders with their progress and can cancel an open one', () => {
 
 it('puts activity in plain words and hides engine noise', () => {
   render(<HqContentPage />);
-  expect(screen.getByText('Manchester United: “Who scored in 1999?” — went live in ranked')).toBeTruthy();
+  expect(screen.getByText('Manchester United: “Who scored in 1999?” — went live in Kickoff')).toBeTruthy();
   expect(screen.queryByText(/worker w1 started/)).toBeNull();
 });
 
@@ -292,7 +292,7 @@ it('adds an event for the categories picked', () => {
   );
 });
 
-it('keeps a new category from going live until ranked can use it', () => {
+it('keeps a new category from going live until Kickoff can use it', () => {
   const base = overview();
   h.data = overview({ proposals: [{ ...base.proposals[0], clueChain: 0 }] });
   render(<HqContentPage />);

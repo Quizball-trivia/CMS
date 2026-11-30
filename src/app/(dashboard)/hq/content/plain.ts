@@ -48,9 +48,9 @@ const STEP: Record<string, string> = {
   'verified -> localized': 'translated into 9 languages',
   'localized -> verified': 'translation sent back for fixes',
   'localized -> approved': 'languages checked',
-  'approved -> live': 'went live in ranked',
+  'approved -> live': 'went live in Kickoff',
   'approved -> approved': 'release retried',
-  'live -> retired': 'taken out of ranked',
+  'live -> retired': 'taken out of Kickoff',
   'escalated -> approved': 'approved by the team',
   'escalated -> rejected': 'rejected by the team',
   'escalated -> draft': 'sent back to the writer by the team',
@@ -70,7 +70,7 @@ export function plainEvent(e: HarnessEvent): { text: string; tone: 'neutral' | '
     const what = to === 'escalated' ? 'got stuck and needs you' : (STEP[e.message] ?? e.message);
     return { text: about ? `${about} — ${what}` : `A question ${what}`, tone: to === 'live' ? 'good' : to === 'escalated' || to === 'rejected' ? 'attention' : 'neutral' };
   }
-  if (e.type === 'trigger') return { text: e.message.replace('Classic health:', 'Ranked check:').replace('new briefs', 'new batches ordered'), tone: 'neutral' };
+  if (e.type === 'trigger') return { text: e.message.replace('Classic health:', 'Kickoff check:').replace('new briefs', 'new batches ordered'), tone: 'neutral' };
   if (e.type === 'editor' || e.type === 'request') return { text: about ? `${e.message} — ${about}` : e.message, tone: 'neutral' };
   return { text: about ? `${e.message} — ${about}` : e.message, tone: e.level === 'info' ? 'neutral' : 'attention' };
 }
@@ -197,5 +197,5 @@ export function agentsNow(o: HarnessOverview, now: number = Date.now()): AgentsN
   // The planner works in rounds: between two of them the queue is empty even though questions are still missing.
   const missing = o.classic?.totalShortage ?? 0;
   if (missing > 0) return { tone: 'idle', headline: 'Between rounds', detail: `${missing.toLocaleString()} questions are still missing; the planner starts the next batch within minutes.` };
-  return { tone: 'idle', headline: 'Nothing to do right now', detail: 'Every ranked category is full; new questions start when one runs short. Daily games are on the Runway.' };
+  return { tone: 'idle', headline: 'Nothing to do right now', detail: 'Every Kickoff category is full; new questions start when one runs short. Daily games are on the Runway.' };
 }

@@ -293,7 +293,7 @@ export function NewCategories({ proposals, market = 'all' }: { proposals: Harnes
         ) : (
           proposals.map((p) => {
             const full = p.live >= p.target;
-            // Ranked only picks a category that also has one put-in-order and one clue-chain question.
+            // Kickoff only picks a category that also has one put-in-order and one clue-chain question.
             const missing = p.specialsRequired
               ? ([p.putInOrder < 1 && 'a put-in-order question', p.clueChain < 1 && 'a clue-chain question'].filter(Boolean) as string[])
               : [];
