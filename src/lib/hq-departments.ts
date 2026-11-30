@@ -69,7 +69,7 @@ export const HQ_DEPARTMENTS: HqDepartmentInfo[] = [
     mission: 'Brings new players in, keeps them coming back, and listens to what they say.',
     tools: [
       { title: 'Dashboard', href: '/stats', icon: BarChart3, description: 'Headline numbers — demo-safe preview.' },
-      { title: 'Analytics (live)', href: '/analytics', icon: ChartColumn, description: 'Real players, matches and trends.', realData: true },
+      { title: 'Analytics', href: '/analytics', icon: ChartColumn, description: 'Every PostHog dashboard, from our own data.', realData: true },
       { title: 'Audience', href: '/audience', icon: Globe2, description: 'Who plays, where they come from, which games.', realData: true },
       { title: 'Persons', href: '/persons', icon: UserSearch, description: 'Real player journeys, one person at a time.', realData: true },
       // The page itself redirects anyone but ACTIVITY_ALLOWED_EMAIL, so only list it for them.
