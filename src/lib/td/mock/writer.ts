@@ -514,7 +514,7 @@ function inventedVerdict(n: number, contentVersion: number, difficulty: TdWriter
     difficulty: BAND[difficulty][0] + (n % 2),
     factReason: `The invented league's archive agrees (mock check ${n + 1}).`,
     factSource: 'https://example.org/invented-league',
-    judgeReason: n % 2 ? 'One answer only; the question does not give it away.' : 'Fine, at the house level.',
+    judgeReason: n % 2 ? 'One answer only; the question does not give it away.' : 'Fine, in the band the job asked for.',
     autoPublishedAt: null,
   };
 }
