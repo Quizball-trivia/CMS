@@ -1,6 +1,6 @@
 // Data layer for the HQ Content tab (`/admin/harness`), through the shared apiClient like hq-api.ts.
 import { apiClient } from '@/services';
-import type { HarnessDayRound, HarnessDays, HarnessFeedback, HarnessFeedbackPastEmails, HarnessFeedbackRead, HarnessIdeaKind, HarnessMarket, HarnessGameChange, HarnessGameChanges, HarnessGames, HarnessReport, HarnessReports, HarnessCreateEvent, HarnessCreateRequest, HarnessItemAction, HarnessOverview, HarnessPriority, HarnessSettings, HarnessUpdateSettingsRequest } from '@/types';
+import type { HarnessEngTask, HarnessEngTaskStatus, HarnessEngTasks, HarnessDayRound, HarnessDays, HarnessFeedback, HarnessFeedbackPastEmails, HarnessFeedbackRead, HarnessIdeaKind, HarnessMarket, HarnessGameChange, HarnessGameChanges, HarnessGames, HarnessReport, HarnessReports, HarnessCreateEvent, HarnessCreateRequest, HarnessItemAction, HarnessOverview, HarnessPriority, HarnessSettings, HarnessUpdateSettingsRequest } from '@/types';
 
 const BASE = '/admin/harness';
 
@@ -107,6 +107,13 @@ export const harnessApi = {
   },
   refuseIdea(id: string, reason: string) {
     return apiClient.post<{ id: string; status: 'refused' }>(`${BASE}/ideas/${encodeURIComponent(id)}/refuse`, { reason });
+  },
+  /** Work on the game that the engineers build by hand. */
+  engineering(): Promise<HarnessEngTasks> {
+    return apiClient.get<HarnessEngTasks>(`${BASE}/engineering`);
+  },
+  setEngTask(id: string, status: HarnessEngTaskStatus) {
+    return apiClient.post<HarnessEngTask>(`${BASE}/engineering/${encodeURIComponent(id)}/status`, { status });
   },
   createAsk(message: string) {
     return apiClient.post<{ id: string }>(`${BASE}/asks`, { message });

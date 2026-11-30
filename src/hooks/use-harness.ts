@@ -1,7 +1,7 @@
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { harnessApi } from '@/lib/harness-api';
 import { categoryKeys } from './use-categories';
-import type { HarnessCreateEvent, HarnessCreateRequest, HarnessIdeaKind, HarnessItemAction, HarnessMarket, HarnessPriority, HarnessUpdateSettingsRequest } from '@/types';
+import type { HarnessCreateEvent, HarnessCreateRequest, HarnessEngTaskStatus, HarnessIdeaKind, HarnessItemAction, HarnessMarket, HarnessPriority, HarnessUpdateSettingsRequest } from '@/types';
 
 // The Content tab polls: agents work in the background.
 export const HARNESS_REFETCH_MS = 10_000;
@@ -202,6 +202,19 @@ export function useCreateReport() {
 
 export function useArchiveReport() {
   return useHarnessMutation((id: string) => harnessApi.archiveReport(id));
+}
+
+/** Work on the game that the engineers build by hand. */
+export function useHarnessEngineering() {
+  return useQuery({
+    queryKey: [...harnessKeys.all, 'engineering'] as const,
+    queryFn: () => harnessApi.engineering(),
+    refetchInterval: 60_000,
+  });
+}
+
+export function useSetEngTask() {
+  return useHarnessMutation((v: { id: string; status: HarnessEngTaskStatus }) => harnessApi.setEngTask(v.id, v.status));
 }
 
 /** What players wrote to us. Refreshes quickly while the reader is working or past emails are being brought in. */

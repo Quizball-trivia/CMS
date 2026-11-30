@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { Check, ExternalLink, Lightbulb, Loader2, Radar, Send, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -26,6 +27,18 @@ const KINDS: Array<{ value: HarnessIdeaKind; label: string }> = [
   { value: 'other', label: 'Something else' },
 ];
 const kindLabel = (k: HarnessIdeaKind) => KINDS.find((x) => x.value === k)?.label ?? 'Idea';
+
+/** Pure: whether a step hands work to the engineers (a task on the Engineering page) instead of starting the agents. */
+export const isEngineeringStep = (a: { valid: boolean; action: unknown }) => a.valid && (a.action as { type?: unknown } | null)?.type === 'engineering';
+
+/** Pure: what to say once an idea is accepted. `results` are the steps as the server did them. */
+export function acceptedMessage(idea: Pick<HarnessIdea, 'actions'>, results: Array<{ index: number; ok: boolean }>): string {
+  const done = results.filter((r) => r.ok).map((r) => idea.actions[r.index]).filter((a) => !!a);
+  if (done.length === 0) return 'Accepted: kept on the list';
+  const forEngineers = done.filter(isEngineeringStep).length;
+  if (forEngineers === done.length) return 'Accepted: it is on the Engineering list now';
+  return forEngineers ? 'Accepted: the agents start now, and the rest is on the Engineering list' : 'Accepted: the agents start on it now';
+}
 
 /** Only an http(s) address becomes a link. */
 const safeLink = (v: string | null) => (v && /^https?:\/\//i.test(v) ? v : null);
@@ -66,6 +79,11 @@ function Steps({ idea }: { idea: HarnessIdea }) {
               {failed.has(i) && <span className="ml-1 text-red-700">({failed.get(i)})</span>}
               {/* Accepted, yet nothing on record for this step: the server stopped before reaching it. */}
               {settled && a.valid && !ok.has(i) && !failed.has(i) && <span className="ml-1 text-amber-700">(not done: do it by hand)</span>}
+              {ok.has(i) && isEngineeringStep(a) && (
+                <Link href="/hq/engineering" className="ml-1 font-medium text-sky-700 hover:underline">
+                  Open Engineering
+                </Link>
+              )}
             </span>
           </li>
         ))}
@@ -139,7 +157,7 @@ function IdeaCard({ idea, paused }: { idea: HarnessIdea; paused: boolean }) {
                 onSuccess: (r) => {
                   const bad = r.results.filter((x) => !x.ok).length;
                   if (bad) toast.error(`${r.results.length - bad} done, ${bad} could not be done`);
-                  else toast.success(r.results.length ? 'Accepted: the agents start on it now' : 'Accepted: kept on the list');
+                  else toast.success(acceptedMessage(idea, r.results));
                 },
                 onError: (e) => toast.error(errorMessage(e, 'Could not accept')),
               })
@@ -254,7 +272,7 @@ function OwnIdea({ market, paused, composer }: { market: HarnessMarket; paused: 
         Send to the agents
       </Button>
       <p className="text-[13px] text-slate-600">
-        {paused ? 'The agents are paused: your idea waits until they are switched on.' : 'You get a plan back in a minute or two: what will be made, how much, and what HQ cannot do by itself. Nothing starts until you accept it.'}
+        {paused ? 'The agents are paused: your idea waits until they are switched on.' : 'You get a plan back in a minute or two: what will be made, how much, and what HQ cannot do by itself. An idea that needs the game changed (a new mode, the store) becomes a task for the engineers. Nothing starts until you accept it.'}
       </p>
     </Panel>
   );

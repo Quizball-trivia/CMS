@@ -555,6 +555,29 @@ export interface HarnessFeedbackPastEmails {
   possible?: boolean;
 }
 
+/** Work on the game that the engineers build by hand, with the prompt to give to Claude Code. */
+export type HarnessEngTaskStatus = 'open' | 'doing' | 'done' | 'dropped';
+export interface HarnessEngTask {
+  id: string;
+  number: number;
+  title: string;
+  /** What it is and why, in plain words. */
+  what: string;
+  /** The whole text to give to Claude Code. */
+  prompt: string;
+  /** The idea it came from, when there is one. */
+  ideaNumber: number | null;
+  createdBy: string | null;
+  status: HarnessEngTaskStatus;
+  /** Who took it, finished it or dropped it. */
+  statusBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface HarnessEngTasks {
+  tasks: HarnessEngTask[];
+}
+
 export interface HarnessFeedback {
   /** Newest first. Only the newest few hundred: the numbers in `stats` count everything. */
   items: HarnessFeedbackItem[];

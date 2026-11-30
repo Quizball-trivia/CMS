@@ -8,6 +8,7 @@ import HqAgentsPage from '@/app/(dashboard)/hq/agents/page';
 import HqAnalyticsPage from '@/app/(dashboard)/hq/analytics/page';
 import HqContentGapsPage from '@/app/(dashboard)/hq/content-gaps/page';
 import HqContentPage from '@/app/(dashboard)/hq/content/page';
+import HqEngineeringPage from '@/app/(dashboard)/hq/engineering/page';
 import HqFeedbackPage from '@/app/(dashboard)/hq/feedback/page';
 import HqGamesPage from '@/app/(dashboard)/hq/games/page';
 import HqHomePage from '@/app/(dashboard)/hq/page';
@@ -16,7 +17,7 @@ import { contentGapsApi } from '@/lib/content-gaps-api';
 import { harnessApi } from '@/lib/harness-api';
 import { hqApi } from '@/lib/hq-api';
 import { AuthContext } from '@/providers/auth-provider';
-import type { HarnessFeedback, HarnessGameChange, HarnessGames, HarnessOverview, HarnessReports, HqAnalytics } from '@/types';
+import type { HarnessEngTask, HarnessFeedback, HarnessGameChange, HarnessGames, HarnessOverview, HarnessReports, HqAnalytics } from '@/types';
 
 export interface HqSnapshot {
   takenAt: string;
@@ -29,6 +30,8 @@ export interface HqSnapshot {
   reports?: HarnessReports;
   /** Optional: GET /admin/harness/feedback. */
   feedback?: HarnessFeedback;
+  /** Optional: GET /admin/harness/engineering tasks. */
+  engineering?: HarnessEngTask[];
 }
 
 type Api = Record<string, (...args: unknown[]) => Promise<unknown>>;
@@ -49,6 +52,7 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
     games: async () => structuredClone(snapshot.games),
     gameChanges: async () => ({ items: structuredClone(snapshot.gameChanges ?? []) }),
     reports: async () => structuredClone(snapshot.reports ?? { items: [], agents: [], profile: '' }),
+    engineering: async () => ({ tasks: structuredClone(snapshot.engineering ?? []) }),
     days: async () => ({ games: [] }),
     dayRounds: async () => ({ items: [] }),
     feedback: async () =>
@@ -78,7 +82,7 @@ function scheduleUninstall(): void {
 }
 
 /** HQ pages the preview can show, by the path they have in the real dashboard. */
-const PREVIEW_PATH = /^\/hq(?:\/(content-gaps|content|games|analytics|agents|feedback|competitions|marketing|partners|investors))?\/?(\?.*)?$/;
+const PREVIEW_PATH = /^\/hq(?:\/(content-gaps|content|games|analytics|agents|feedback|engineering|competitions|marketing|partners|investors))?\/?(\?.*)?$/;
 
 /**
  * Every link out of a preview page is a full page load: an HQ page opens as its preview (/hq/games → /dev/hq/games),
@@ -101,6 +105,7 @@ const PAGES = {
   'content-gaps': HqContentGapsPage,
   agents: HqAgentsPage,
   feedback: HqFeedbackPage,
+  engineering: HqEngineeringPage,
   competitions: HqDepartmentPage,
   marketing: HqDepartmentPage,
   partners: HqDepartmentPage,
