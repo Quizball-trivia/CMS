@@ -106,7 +106,7 @@ export function useScoutHarnessIdeas() {
 
 /** Accepting may start a new category, so the category lists are refreshed too. */
 export function useAcceptHarnessIdea() {
-  return useHarnessMutation((id: string) => harnessApi.acceptIdea(id), { touchesCategories: true });
+  return useHarnessMutation((v: { id: string; actions?: unknown[] }) => harnessApi.acceptIdea(v.id, v.actions), { touchesCategories: true });
 }
 
 export function useRefuseHarnessIdea() {

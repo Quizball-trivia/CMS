@@ -214,6 +214,29 @@ it('moves a category to another market from the Library', () => {
   expect(screen.getByLabelText('Home market for World Cup').textContent).toContain('Everyone');
 });
 
+it('lets an idea be changed before it is accepted, and offers that only when there is something to change', () => {
+  h.query = 'tab=ideas';
+  h.data = overview({
+    ideas: [
+      idea({ actions: [{ valid: true, summary: 'Start a new category: Dinamo Tbilisi', action: { type: 'category', name: 'Dinamo Tbilisi', why: '', target: 30 } }] }),
+      idea({ id: 'i4', number: 4, market: 'all', kind: 'other', title: 'A store bundle for the final', actions: [] }),
+    ],
+  });
+  render(<HqContentPage />);
+  const card = screen.getByText('Give Georgia its first category: Dinamo Tbilisi').closest('.hq-card') as HTMLElement;
+  fireEvent.click(within(card).getByRole('button', { name: 'Edit' }));
+  // While editing, the plain Accept and Refuse are out of the way.
+  expect(within(card).queryByRole('button', { name: 'Accept' })).toBeNull();
+  fireEvent.change(within(card).getByLabelText('Questions to write first'), { target: { value: '60' } });
+  fireEvent.click(within(card).getByRole('button', { name: /Accept with changes/ }));
+  expect(h.acceptMutate.mock.calls.at(-1)![0]).toEqual({ id: 'i1', actions: [{ type: 'category', name: 'Dinamo Tbilisi', why: '', target: 60 }] });
+  fireEvent.click(within(card).getByRole('button', { name: 'Back' }));
+  expect(within(card).getByRole('button', { name: 'Accept' })).toBeTruthy();
+  // Nothing to change in an idea with no steps.
+  const other = screen.getByText('A store bundle for the final').closest('.hq-card') as HTMLElement;
+  expect(within(other).queryByRole('button', { name: 'Edit' })).toBeNull();
+});
+
 it('lists the ideas that wait, with what accepting does, and accepts one', () => {
   h.query = 'tab=ideas';
   render(<HqContentPage />);
@@ -222,7 +245,7 @@ it('lists the ideas that wait, with what accepting does, and accepts one', () =>
   expect(within(card).getByText('For Georgia')).toBeTruthy();
   expect(within(card).getByText(/Start a new category: Dinamo Tbilisi/)).toBeTruthy();
   fireEvent.click(within(card).getByRole('button', { name: 'Accept' }));
-  expect(h.acceptMutate.mock.calls[0]![0]).toBe('i1');
+  expect(h.acceptMutate.mock.calls[0]![0]).toEqual({ id: 'i1' });
   // An idea HQ cannot do by itself is kept, not "accepted".
   const other = screen.getByText('A store bundle for the final').closest('.hq-card') as HTMLElement;
   expect(within(other).getByText(/HQ cannot do this one by itself/)).toBeTruthy();
