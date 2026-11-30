@@ -55,7 +55,7 @@ function Controls({ data }: { data: HarnessOverview }) {
             setPolicy.mutate(
               { key: 'classic.release_status', value: v },
               {
-                onSuccess: () => toast.success(v === 'published' ? 'New questions now go straight into ranked' : 'New questions now wait in the draft queue'),
+                onSuccess: () => toast.success(v === 'published' ? 'New questions now go straight into Kickoff' : 'New questions now wait in the draft queue'),
                 onError: (e) => toast.error(errorMessage(e, 'Could not change where new questions go')),
               }
             )
@@ -67,7 +67,7 @@ function Controls({ data }: { data: HarnessOverview }) {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="draft">to the draft queue</SelectItem>
-            <SelectItem value="published">straight into ranked</SelectItem>
+            <SelectItem value="published">straight into Kickoff</SelectItem>
           </SelectContent>
         </Select>
       </div>
@@ -90,7 +90,7 @@ function StatusLine({ data }: { data: HarnessOverview }) {
   const stuck = stuckCount(data);
   const now = agentsNow(data, useHqClock().getTime());
   const parts: Array<{ n: number; text: string; tone: string }> = [
-    { n: data.today.live, text: 'new questions in ranked today', tone: 'text-emerald-700' },
+    { n: data.today.live, text: 'new questions in Kickoff today', tone: 'text-emerald-700' },
     { n: data.classic.totalShortage, text: `still missing in ${data.classic.shortCategories} categories`, tone: data.classic.totalShortage ? 'text-amber-700' : 'text-emerald-700' },
     { n: stuck, text: stuck === 1 ? 'question needs you' : 'questions need you', tone: stuck ? 'text-red-700' : 'text-slate-700' },
   ];
