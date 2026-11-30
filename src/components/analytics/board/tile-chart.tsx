@@ -105,7 +105,9 @@ function Funnel({ result }: { result: TileResult }) {
   const [stepCol, usersCol, pctCol] = result.columns;
   const first = Number(result.rows[0]?.[usersCol] ?? 0);
   // Time-to-convert tiles reuse this shape with buckets, not steps; "% of previous" only means something for a real funnel.
-  const isFunnel = result.rows.every((r, i) => i === 0 || Number(r[usersCol] ?? 0) <= Number(result.rows[i - 1][usersCol] ?? 0));
+  // Buckets are numeric (seconds); steps are names. Decreasing counts alone can't tell them apart.
+  const isFunnel = result.rows.every((r) => typeof r[stepCol] === 'string')
+    && result.rows.every((r, i) => i === 0 || Number(r[usersCol] ?? 0) <= Number(result.rows[i - 1][usersCol] ?? 0));
   return (
     <div className="h-full space-y-2 overflow-auto pr-1">
       {result.rows.map((r, i) => {

@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Copy, Download, Loader2, RotateCw, Search, SlidersHorizontal, User } from 'lucide-react';
@@ -187,7 +188,9 @@ function PersonsCatalog() {
                       <span className="flex items-center gap-3">
                         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-[#1E1F23]"
                           style={{ background: avatarColor(label) }}>{label.charAt(0).toUpperCase()}</span>
-                        <span className="truncate">{label}</span>
+                        {href
+                          ? <Link href={href} onClick={(e) => e.stopPropagation()} className="truncate hover:text-[#1d4aff] hover:underline">{label}</Link>
+                          : <span className="truncate">{label}</span>}
                       </span>
                     </td>
                   )}

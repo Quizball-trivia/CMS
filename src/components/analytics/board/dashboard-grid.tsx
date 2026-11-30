@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Clock3, Loader2, MoreHorizontal, RefreshCw, Smartphone, MousePointerClick, Info } from 'lucide-react';
@@ -72,8 +72,18 @@ function Waiting({ needs }: { needs: InsightTileDef['needs'] }) {
   );
 }
 
+/** Re-renders every minute so "Computed 3 minutes ago" keeps counting between fetches. */
+function useMinuteTick(): void {
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => setTick((n) => n + 1), 60_000);
+    return () => clearInterval(id);
+  }, []);
+}
+
 function InsightTile({ tile, available, refreshKey }: { tile: InsightTileDef; available: boolean; refreshKey: number }) {
   const [ownRefresh, setOwnRefresh] = useState(0);
+  useMinuteTick();
   const key = refreshKey + ownRefresh;
   const q = useAnalyticsTile(tile.id, available, key);
   const p = placement(tile.layout, 5);
@@ -90,7 +100,7 @@ function InsightTile({ tile, available, refreshKey }: { tile: InsightTileDef; av
         </div>
         {available && (
           <DropdownMenu>
-            <DropdownMenuTrigger className="rounded p-1 text-[#747EA2] opacity-60 hover:bg-[#F0F1EC] hover:opacity-100">
+            <DropdownMenuTrigger aria-label={`Actions for ${tile.name}`} className="rounded p-1 text-[#747EA2] opacity-60 hover:bg-[#F0F1EC] hover:opacity-100">
               <MoreHorizontal className="h-4 w-4" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">

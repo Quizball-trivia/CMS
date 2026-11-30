@@ -28,6 +28,11 @@ export function useAnalyticsPersons(params: {
   return useQuery({
     queryKey: ['analytics-persons', params],
     queryFn: ({ signal }) => analyticsBoardService.persons({ ...params, search: params.search || undefined }, signal),
-    placeholderData: keepPreviousData,
+    // Keep the old page only while paging the same list; another kind or filter must not show stale rows.
+    placeholderData: (prev, prevQuery) => {
+      const p = prevQuery?.queryKey[1] as typeof params | undefined;
+      return p && p.kind === params.kind && p.search === params.search && p.hideInternal === params.hideInternal && p.sort === params.sort
+        ? prev : undefined;
+    },
   });
 }
