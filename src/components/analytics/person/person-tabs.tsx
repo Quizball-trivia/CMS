@@ -94,7 +94,9 @@ export function FeedTab({ activity, events, kind }: { activity: JourneyActivity;
   // Nothing to show yet while linked guest journeys are still on their way.
   const loading = activity.isLoading || events.isLoading || (activity.pendingGuests && days.length === 0);
   const trackingOff = events.data?.pages[0]?.tracked === false;
-  const unavailable = activity.allFailed && (events.isError || trackingOff);
+  // Failed with nothing cached; a refetch error over a loaded page still shows that page.
+  const eventsFailed = events.isError && !events.data;
+  const unavailable = activity.allFailed && (eventsFailed || trackingOff);
   const onlyPageviews = hidePageviews && days.length === 0 && (firstPage ?? []).some((e) => e.event === '$pageview');
 
   return (
@@ -113,7 +115,7 @@ export function FeedTab({ activity, events, kind }: { activity: JourneyActivity;
         : (
           <>
             {activity.isError && <Warning>Part of the database journey did not load; showing what did.</Warning>}
-            {events.isError && <Warning>Could not load tracked events; showing the database journey only.</Warning>}
+            {eventsFailed && <Warning>Could not load tracked events; showing the database journey only.</Warning>}
             {trackingOff && <Warning>Event tracking isn&apos;t available on this server; showing the database journey only.</Warning>}
           </>
         )}
