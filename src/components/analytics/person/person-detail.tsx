@@ -71,19 +71,31 @@ export function PersonDetailView({ kind, id }: { kind: PersonDetailKind; id: str
         </p>
       )}
       <StatCards p={p} />
-      <nav className="mb-4 mt-6 flex gap-6 border-b border-[#D0D1C9]">
+      <div role="tablist" aria-label="Person details" className="mb-4 mt-6 flex gap-6 border-b border-[#D0D1C9]"
+        onKeyDown={(e) => {
+          const i = TABS.findIndex((t) => t.key === tab);
+          const next = e.key === 'ArrowRight' ? (i + 1) % TABS.length : e.key === 'ArrowLeft' ? (i - 1 + TABS.length) % TABS.length
+            : e.key === 'Home' ? 0 : e.key === 'End' ? TABS.length - 1 : -1;
+          if (next < 0) return;
+          e.preventDefault();
+          setTab(TABS[next]!.key);
+          document.getElementById(`person-tab-${TABS[next]!.key}`)?.focus();
+        }}>
         {TABS.map((t) => (
-          <button key={t.key} type="button" onClick={() => setTab(t.key)}
+          <button key={t.key} id={`person-tab-${t.key}`} type="button" role="tab" aria-selected={tab === t.key}
+            aria-controls={`person-panel-${t.key}`} tabIndex={tab === t.key ? 0 : -1} onClick={() => setTab(t.key)}
             className={cn('-mb-px border-b-2 px-0.5 py-2.5 text-[15px]',
               tab === t.key ? 'border-[#F54E00] font-medium text-[#F54E00]' : 'border-transparent text-[#5B5E6B] hover:text-[#1E1F23]')}>
             {t.label}
           </button>
         ))}
-      </nav>
-      {tab === 'feed' && <FeedTab activity={activity} events={events} kind={kind} />}
-      {tab === 'events' && <EventsTab events={events} kind={kind} />}
-      {tab === 'properties' && <PropertiesTab p={p} />}
-      {tab === 'games' && <GamesTab p={p} />}
+      </div>
+      <div role="tabpanel" id={`person-panel-${tab}`} aria-labelledby={`person-tab-${tab}`}>
+        {tab === 'feed' && <FeedTab activity={activity} events={events} kind={kind} />}
+        {tab === 'events' && <EventsTab events={events} kind={kind} />}
+        {tab === 'properties' && <PropertiesTab p={p} />}
+        {tab === 'games' && <GamesTab p={p} />}
+      </div>
     </>
   );
 }
@@ -92,11 +104,14 @@ function PersonHeader({ p }: { p: PersonDetail }) {
   const label = personLabel(p);
   const colorKey = p.email ?? p.name ?? (p.kind === 'guest' ? `Guest ${p.id.slice(0, 8)}` : p.id);
   const avatar = trustedAvatar(p.avatarUrl);
+  // Initials when the image fails; keyed by URL so a new avatar gets a fresh try.
+  const [failed, setFailed] = useState<string | null>(null);
   return (
     <div className="flex flex-wrap items-start gap-4">
-      {avatar
+      {avatar && failed !== avatar
         // eslint-disable-next-line @next/next/no-img-element -- avatars come from several provider hosts
-        ? <img src={avatar} alt="" referrerPolicy="no-referrer" className="h-14 w-14 shrink-0 rounded-full object-cover" />
+        ? <img src={avatar} alt="" referrerPolicy="no-referrer" onError={() => setFailed(avatar)}
+            className="h-14 w-14 shrink-0 rounded-full object-cover" />
         : <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-xl font-semibold text-[#1E1F23]"
             style={{ background: avatarColor(colorKey) }}>{label.charAt(0).toUpperCase()}</span>}
       <div className="min-w-0 flex-1">

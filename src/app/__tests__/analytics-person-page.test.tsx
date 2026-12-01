@@ -59,17 +59,17 @@ it('shows the header, stats and the merged feed, and switches tabs', async () =>
   fireEvent.click(screen.getByRole('switch'));
   await waitFor(() => expect(screen.queryByText('Page view')).toBeNull());
 
-  fireEvent.click(screen.getByRole('button', { name: 'Events' }));
+  fireEvent.click(screen.getByRole('tab', { name: 'Events' }));
   expect(screen.getByText('Load more')).toBeTruthy();
   fireEvent.click(screen.getByText('example.test/play'));
   expect(screen.getByText('$current_url')).toBeTruthy();
 
-  fireEvent.click(screen.getByRole('button', { name: 'Properties' }));
+  fireEvent.click(screen.getByRole('tab', { name: 'Properties' }));
   expect(screen.getByText('anon-xyz')).toBeTruthy();
   fireEvent.change(screen.getByPlaceholderText('Search properties'), { target: { value: 'fire' } });
   expect(screen.queryByText('nickname')).toBeNull();
 
-  fireEvent.click(screen.getByRole('button', { name: 'Games' }));
+  fireEvent.click(screen.getByRole('tab', { name: 'Games' }));
   expect(screen.getByText('Football Tenable')).toBeTruthy();
   expect(screen.getByText('40%')).toBeTruthy();
 });
@@ -89,8 +89,8 @@ it('hides member-only cards for guests and explains the empty event log', async 
   renderView('guest');
   expect(await screen.findByRole('heading', { name: 'Guest 00000000' })).toBeTruthy();
   expect(screen.queryByText('Ranked')).toBeNull();
-  expect(screen.queryByText('Purchases')).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Events' }));
+  expect(screen.queryByText('Store purchases')).toBeNull();
+  fireEvent.click(screen.getByRole('tab', { name: 'Events' }));
   expect(await screen.findByText(/No tracked events yet/)).toBeTruthy();
 });
 
@@ -103,7 +103,7 @@ it('loads avatars only from known hosts, and lists a web and a server event that
   renderView();
   await screen.findByRole('heading', { name: 'Zorblax Moon' });
   expect(document.querySelector('img')).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Events' }));
+  fireEvent.click(screen.getByRole('tab', { name: 'Events' }));
   expect(document.querySelectorAll('tbody tr')).toHaveLength(2);
 });
 
@@ -115,4 +115,27 @@ it('says when the feed is empty only because page views are hidden', async () =>
   expect(await screen.findByText('Page view')).toBeTruthy();
   fireEvent.click(screen.getByRole('switch'));
   expect(await screen.findByText(/Only page views here/)).toBeTruthy();
+});
+
+it('works from the keyboard: arrow keys move between tabs, event rows open with a button', async () => {
+  vi.spyOn(analyticsBoardService, 'person').mockResolvedValue({ ...person, avatarUrl: 'https://api.dicebear.com/9.x/x.svg' });
+  vi.spyOn(analyticsBoardService, 'personEvents').mockResolvedValue({ events, nextBefore: null, tracked: true });
+  vi.spyOn(adminPersonsService, 'activity').mockResolvedValue({ activity: [] });
+  renderView();
+  await screen.findByRole('heading', { name: 'Zorblax Moon' });
+  // A known-host avatar that fails to load falls back to initials.
+  fireEvent.error(document.querySelector('img')!);
+  expect(document.querySelector('img')).toBeNull();
+
+  const feed = screen.getByRole('tab', { name: 'Feed' });
+  expect(feed.getAttribute('aria-selected')).toBe('true');
+  fireEvent.keyDown(feed, { key: 'ArrowRight' });
+  const eventsTab = screen.getByRole('tab', { name: 'Events' });
+  expect(eventsTab.getAttribute('aria-selected')).toBe('true');
+  expect(screen.getByRole('tabpanel').getAttribute('aria-labelledby')).toBe(eventsTab.id);
+
+  const open = screen.getAllByRole('button', { name: /^Show properties of Page view/ })[0]!;
+  fireEvent.click(open);
+  expect(open.getAttribute('aria-expanded')).toBe('true');
+  expect(screen.getByText('$current_url')).toBeTruthy();
 });

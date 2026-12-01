@@ -91,7 +91,8 @@ export function FeedTab({ activity, events, kind }: { activity: JourneyActivity;
     () => groupByDay(buildFeed(activity.entries, firstPage ?? [], { hidePageviews })),
     [activity.entries, firstPage, hidePageviews],
   );
-  const loading = activity.isLoading || events.isLoading;
+  // Nothing to show yet while linked guest journeys are still on their way.
+  const loading = activity.isLoading || events.isLoading || (activity.pendingGuests && days.length === 0);
   const unavailable = activity.allFailed && events.isError;
   const onlyPageviews = hidePageviews && days.length === 0 && (firstPage ?? []).some((e) => e.event === '$pageview');
 
@@ -103,6 +104,7 @@ export function FeedTab({ activity, events, kind }: { activity: JourneyActivity;
           Database journey (latest 200{kind === 'registered' ? ', with linked guest play' : ''})
           {' '}+ tracked events (latest 100{kind === 'guest' ? ', server events only' : ''}), Georgia time
           {activity.skippedGuests > 0 && ` · ${activity.skippedGuests} older guest journeys not shown`}
+          {activity.pendingGuests && days.length > 0 && ' · loading linked guest journeys…'}
         </span>
       </div>
       {unavailable
@@ -132,10 +134,16 @@ export function FeedTab({ activity, events, kind }: { activity: JourneyActivity;
               {d.items.map((item) => {
                 const expandable = !!item.event;
                 const isOpen = open === item.key;
+                const panelId = `feed-props-${item.key}`;
+                const Row = expandable ? 'button' : 'div';
                 return (
                   <li key={item.key} className="border-b border-[#EFF0EB] last:border-0">
-                    <div onClick={() => expandable && setOpen(isOpen ? null : item.key)}
-                      className={cn('flex items-center gap-3 px-4 py-2 text-sm', expandable && 'cursor-pointer hover:bg-[#F7F8F5]')}>
+                    <Row {...(expandable ? {
+                      type: 'button' as const, 'aria-expanded': isOpen, 'aria-controls': panelId,
+                      onClick: () => setOpen(isOpen ? null : item.key),
+                    } : {})}
+                      className={cn('flex w-full items-center gap-3 px-4 py-2 text-left text-sm',
+                        expandable && 'cursor-pointer hover:bg-[#F7F8F5] focus-visible:bg-[#F7F8F5] focus-visible:outline-none')}>
                       <span className="w-11 shrink-0 font-mono text-[13px] tabular-nums text-[#5B5E6B]" title={georgiaDateTime(item.at)}>
                         {georgiaTime(item.at)}
                       </span>
@@ -145,8 +153,8 @@ export function FeedTab({ activity, events, kind }: { activity: JourneyActivity;
                       <span className="w-4 shrink-0 text-[#9A9CA6]">
                         {expandable && (isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />)}
                       </span>
-                    </div>
-                    {isOpen && item.event && <div className="bg-[#FAFAF8] px-4 pb-3 pl-[72px]"><PropsGrid props={item.event.props} /></div>}
+                    </Row>
+                    {isOpen && item.event && <div id={panelId} className="bg-[#FAFAF8] px-4 pb-3 pl-[72px]"><PropsGrid props={item.event.props} /></div>}
                   </li>
                 );
               })}
@@ -208,7 +216,14 @@ export function EventsTab({ events, kind }: { events: EventsQuery; kind: 'regist
                 <Fragment key={rowKey}>
                   <tr onClick={() => setOpen(isOpen ? null : rowKey)}
                     className={cn('cursor-pointer border-b border-[#EFF0EB] text-sm text-[#1E1F23] hover:bg-[#F7F8F5]', isOpen && 'bg-[#F7F8F5]')}>
-                    <td className="py-2 pl-4 text-[#9A9CA6]">{isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}</td>
+                    <td className="py-2 pl-4 text-[#9A9CA6]">
+                      <button type="button" aria-expanded={isOpen} aria-controls={`event-props-${rowKey}`}
+                        aria-label={`${isOpen ? 'Hide' : 'Show'} properties of ${eventLabel(e.event)} at ${georgiaDateTime(e.at)}`}
+                        onClick={(ev) => { ev.stopPropagation(); setOpen(isOpen ? null : rowKey); }}
+                        className="rounded p-0.5 hover:text-[#1E1F23] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#1d4aff]">
+                        {isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                      </button>
+                    </td>
                     <td className="px-3 py-2">
                       <span className="flex items-center gap-2">
                         <TypePill type={e.event} label={eventLabel(e.event)} />
@@ -224,7 +239,7 @@ export function EventsTab({ events, kind }: { events: EventsQuery; kind: 'regist
                     </td>
                   </tr>
                   {isOpen && (
-                    <tr className="border-b border-[#EFF0EB] bg-[#FAFAF8]">
+                    <tr id={`event-props-${rowKey}`} className="border-b border-[#EFF0EB] bg-[#FAFAF8]">
                       <td />
                       <td colSpan={6} className="px-3 pb-3 pt-1">
                         <PropsGrid props={e.props} />
