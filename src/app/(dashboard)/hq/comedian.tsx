@@ -123,6 +123,9 @@ export function atTime(marks: HarnessComedianAudio['beats'], t: number): { shown
 }
 
 // His animations: strips of frames rendered from one 3D figure (scripts/hq-comedian/avto.py).
+/** The room around a recorded roast: the same three sounds every night, kept with the site. */
+const ROOM = { room: '/hq/comedian/room.mp3', chuckle: '/hq/comedian/chuckle.mp3', laugh: '/hq/comedian/laugh.mp3' } as const;
+
 const POSES = ['idle', 'talk', 'punch', 'laugh'] as const;
 type Pose = (typeof POSES)[number] | 'speak';
 /** The frames of the strip for a recorded voice: four moments of his gesture, each with four openings of the mouth. */
@@ -180,7 +183,11 @@ function Delivery({ set, onPlay }: { set: HarnessComedianSet; onPlay: () => void
 
   useEffect(() => {
     if (!playing || !voice) return;
-    const audio = new Audio(voice.url);
+    const audio = new Audio();
+    // The recording comes from the storage's own address. Asked for this way it may be listened to as it plays (for
+    // his mouth); asked for plainly, a browser would play it through the listener as silence.
+    audio.crossOrigin = 'anonymous';
+    audio.src = voice.url;
     sound.current = audio;
     let frame = 0;
     const done = () => {
@@ -241,12 +248,12 @@ function Delivery({ set, onPlay }: { set: HarnessComedianSet; onPlay: () => void
       if (mark?.laughAt !== undefined) {
         if (chuckledAt !== next.shown) {
           chuckledAt = next.shown;
-          chuckle = crowd(voice.crowd?.chuckle, 0.4);
+          chuckle = crowd(voice.crowd?.chuckle ?? ROOM.chuckle, 0.4);
         }
         if (t >= mark.laughAt && laughedAt !== next.shown) {
           laughedAt = next.shown;
           chuckle?.pause();
-          const a = crowd(voice.crowd?.laugh, 0.8);
+          const a = crowd(voice.crowd?.laugh ?? ROOM.laugh, 0.8);
           laugh = a ? { a, from: t } : null;
         }
       }
@@ -254,7 +261,7 @@ function Delivery({ set, onPlay }: { set: HarnessComedianSet; onPlay: () => void
       if (laugh) laugh.a.volume = 0.8 * Math.min(1, Math.max(0, 1 - (t - laugh.from - 2.2) / 3));
       frame = window.requestAnimationFrame(follow);
     };
-    crowd(voice.crowd?.room, 0.2, true);
+    crowd(voice.crowd?.room ?? ROOM.room, 0.2, true);
     audio.addEventListener('ended', done);
     // A recording that cannot be played (gone, or the browser refuses) must not leave him standing there mute.
     audio.addEventListener('error', done);

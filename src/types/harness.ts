@@ -516,7 +516,7 @@ export interface HarnessComedianAudio {
   url: string;
   /** One per sentence, in seconds from the start. `laughAt`: when, after a punchline, he starts laughing. */
   beats: Array<{ at: number; laughAt?: number }>;
-  /** The room around him, each optional: its murmur all the way through, a few chuckles as a punchline comes, the big laugh when it lands. */
+  /** Other sounds for the room around him than the site's own (its murmur, the chuckles as a punchline comes, the big laugh). Normally absent. */
   crowd?: { room?: string; chuckle?: string; laugh?: string } | null;
 }
 
