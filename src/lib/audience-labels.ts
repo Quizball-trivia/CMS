@@ -1,6 +1,6 @@
 const GAME_LABELS: Record<string, string> = {
   ranked: 'Ranked', friendly: 'Friendly match', party_quiz: 'Party Quiz', tic_tac_toe: 'Tic Tac Toe', auction: 'Auction',
-  weekend_league: 'Weekend League', buscaminas: 'Football Minesweeper', minuto: 'What Minute?', guess_the_goal: 'Guess the Goal',
+  weekend_league: 'Weekend League', orshabatoba: 'ორშაბათობა (live show)', buscaminas: 'Football Minesweeper', minuto: 'What Minute?', guess_the_goal: 'Guess the Goal',
   tenable: 'Football Tenable', shared_player: 'Played for Both', ultimo: 'Last Answer Standing', pistas: 'Football Clues',
   name_chain: 'Name Chain', football_race: 'Football Horserace', codenames: 'Football Codenames', dato_falso: 'Odd One Out',
   conexiones: 'Football Connections', darts501: 'Football Darts 501', grid_daily: 'Daily Grid', squad_spin: 'Squad Spin',
