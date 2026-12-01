@@ -1,7 +1,7 @@
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { harnessApi } from '@/lib/harness-api';
 import { categoryKeys } from './use-categories';
-import type { HarnessCreateEvent, HarnessCreateRequest, HarnessEngTaskStatus, HarnessIdeaKind, HarnessItemAction, HarnessMarket, HarnessPriority, HarnessUpdateSettingsRequest } from '@/types';
+import type { HarnessComedianReaction, HarnessCreateEvent, HarnessCreateRequest, HarnessEngTaskStatus, HarnessIdeaKind, HarnessItemAction, HarnessMarket, HarnessPriority, HarnessUpdateSettingsRequest } from '@/types';
 
 // The Content tab polls: agents work in the background.
 export const HARNESS_REFETCH_MS = 10_000;
@@ -206,6 +206,23 @@ export function useCreateReport() {
 
 export function useArchiveReport() {
   return useHarnessMutation((id: string) => harnessApi.archiveReport(id));
+}
+
+/** The comedian who opens the home page. Refreshes quickly while he is writing. */
+export function useHarnessComedian() {
+  return useQuery({
+    queryKey: [...harnessKeys.all, 'comedian'] as const,
+    queryFn: () => harnessApi.comedian(),
+    refetchInterval: (q) => (q.state.data?.writing ? HARNESS_REFETCH_MS : 5 * 60_000),
+  });
+}
+
+export function useAskComedian() {
+  return useHarnessMutation<void, unknown>(() => harnessApi.askComedian());
+}
+
+export function useReactToComedian() {
+  return useHarnessMutation((v: { id: string; reaction: HarnessComedianReaction | null }) => harnessApi.reactToComedian(v.id, v.reaction));
 }
 
 /** Work on the game that the engineers build by hand. */
