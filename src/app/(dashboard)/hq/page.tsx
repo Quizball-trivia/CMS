@@ -8,6 +8,7 @@ import { agentsOf, atWork, readyToStart } from '@/lib/hq-agents';
 import { DEPARTMENT_LOOK, HQ_DEPARTMENTS, type HqDepartmentInfo } from '@/lib/hq-departments';
 import { cn } from '@/lib/utils';
 import type { HarnessGames, HarnessOverview } from '@/types';
+import { Comedian } from './comedian';
 import { agentsNow, seatState } from './content/plain';
 import { worthALook } from './games/games';
 import { needsYou, pulse } from './home';
@@ -153,6 +154,8 @@ export default function HqHomePage() {
 
   return (
     <div className={HQ_PAGE}>
+      {/* First a laugh: the comedian's set for today. */}
+      <Comedian />
       {/* The one line that matters first: are the agents working, and is anything stopping them. */}
       <Hero
         eyebrow={`QuizBall HQ · ${today}`}

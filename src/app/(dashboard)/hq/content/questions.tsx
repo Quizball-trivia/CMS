@@ -14,7 +14,7 @@ import { EmptyState, errorMessage, Panel, Section } from '../hq-ui';
 import { LANGUAGES } from './plain';
 
 // The questions the team looks at: the ones stuck after several tries (Needs
-// you) and the newest ones in ranked (Just went live). Every button goes
+// you) and the newest ones in Kickoff (Just went live). Every button goes
 // through the same compare-and-set step the agents use.
 
 const DIFFICULTY_TONE: Record<string, string> = {
@@ -65,7 +65,7 @@ function LanguagePicker({ value, onChange }: { value: string; onChange: (v: stri
 
 const NOTE_ACTIONS: Record<'flag' | 'send_back', { title: string; description: string; button: string; placeholder: string }> = {
   flag: {
-    title: 'Take this question out of ranked',
+    title: 'Take this question out of Kickoff',
     description: 'It leaves the game right away. Say what is wrong: the Question Maker learns from it for this category.',
     button: 'Take it out',
     placeholder: 'e.g. two answers are correct / the year is wrong / too easy to guess',
@@ -108,10 +108,10 @@ function NoteDialog({ action, onClose, onSubmit, pending }: { action: 'flag' | '
 }
 
 const DONE: Record<HarnessItemAction, string> = {
-  approve: 'Approved: it goes into ranked',
+  approve: 'Approved: it goes into Kickoff',
   reject: 'Rejected',
   send_back: 'Sent back to the writer',
-  flag: 'Taken out of ranked',
+  flag: 'Taken out of Kickoff',
 };
 
 function useItemDecision() {
@@ -210,12 +210,12 @@ export function JustLive({ items }: { items: HarnessLiveItem[] }) {
     <Section
       title="Just went live"
       count={items.length}
-      description="The newest agent questions in ranked. Something off? Flag it: it leaves the game and the writer learns why."
+      description="The newest agent questions in Kickoff. Something off? Flag it: it leaves the game and the writer learns why."
       actions={items.length ? <LanguagePicker value={lang} onChange={setLang} /> : undefined}
     >
       {items.length === 0 ? (
         <Panel>
-          <EmptyState className="px-4 py-3">No agent questions in ranked yet.</EmptyState>
+          <EmptyState className="px-4 py-3">No agent questions in Kickoff yet.</EmptyState>
         </Panel>
       ) : (
         <>

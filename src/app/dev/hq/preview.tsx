@@ -17,7 +17,7 @@ import { contentGapsApi } from '@/lib/content-gaps-api';
 import { harnessApi } from '@/lib/harness-api';
 import { hqApi } from '@/lib/hq-api';
 import { AuthContext } from '@/providers/auth-provider';
-import type { HarnessEngTask, HarnessFeedback, HarnessGameChange, HarnessGames, HarnessOverview, HarnessReports, HqAnalytics } from '@/types';
+import type { HarnessComedian, HarnessEngTask, HarnessFeedback, HarnessGameChange, HarnessGames, HarnessOverview, HarnessReports, HqAnalytics } from '@/types';
 
 export interface HqSnapshot {
   takenAt: string;
@@ -32,6 +32,8 @@ export interface HqSnapshot {
   feedback?: HarnessFeedback;
   /** Optional: GET /admin/harness/engineering tasks. */
   engineering?: HarnessEngTask[];
+  /** Optional: GET /admin/harness/comedian. Without it the home page shows no comedian. */
+  comedian?: HarnessComedian;
 }
 
 type Api = Record<string, (...args: unknown[]) => Promise<unknown>>;
@@ -53,6 +55,7 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
     gameChanges: async () => ({ items: structuredClone(snapshot.gameChanges ?? []) }),
     reports: async () => structuredClone(snapshot.reports ?? { items: [], agents: [], profile: '' }),
     engineering: async () => ({ tasks: structuredClone(snapshot.engineering ?? []) }),
+    comedian: async () => structuredClone(snapshot.comedian ?? { name: '', status: null, writing: false, failed: null, sets: [] }),
     days: async () => ({ games: [] }),
     dayRounds: async () => ({ items: [] }),
     feedback: async () =>

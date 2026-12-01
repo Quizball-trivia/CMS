@@ -278,7 +278,7 @@ function ActivitySection({ data }: { data: HqAnalytics }) {
         <div className="border-t border-slate-100 px-4 py-2.5">
           <HowCounted>
             <p>Active players are those who played at least one game in any mode, guests included. The Active today, 7 days and 30 days figures in the summary count the same way, and the 7 and 30 day windows include today (Tbilisi time).</p>
-            <p>All games played counts every play surface and game mode, guests included, so it is higher than the Online matches on the Standup (ranked, friendly and auction only).</p>
+            <p>All games played counts every play surface and game mode, guests included, so it is higher than the Online matches on the Standup (Kickoff, friendly and auction only).</p>
           </HowCounted>
         </div>
       </Panel>
