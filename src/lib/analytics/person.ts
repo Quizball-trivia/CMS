@@ -18,6 +18,8 @@ export const DB_TYPE_LABELS: Record<string, string> = {
   ultimo: 'Último',
   name_chain: 'Name Chain',
   coins: 'Coins',
+  weekend_league: 'Weekend League',
+  orshabatoba: 'ორშაბათობა',
 };
 
 const EVENT_LABELS: Record<string, string> = { $pageview: 'Page view', $identify: 'Signed in', $web_vitals: 'Web vitals' };
