@@ -351,6 +351,7 @@ export function seedDb(now: number): MockDb {
     settings: {
       ticketsPerDay: { value: 5, effectiveFrom: null, today: 5, version: 0, updatedAt: null, updatedBy: null },
       maintenance: { enabled: false, version: 0, updatedAt: null, updatedBy: null },
+      leaderboardPrizes: { enabled: false, prizes: [], version: 0, updatedAt: null, updatedBy: null },
     },
     webhooks: seedWebhooks(now, players, matches.filter((m) => m.status === 'settled').map((m) => m.id)),
     writer: seedWriter(now),

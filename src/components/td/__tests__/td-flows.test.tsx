@@ -42,7 +42,7 @@ const { ReleaseReportView, TdReleasesTab } = await import('../tabs/releases-tab'
 const { TdCardImage } = await import('../content/td-card-image');
 const { useTdWrite } = await import('@/hooks/use-td-content');
 const { CorrectionForm, OpsReviews, Replay } = await import('../tabs/players-tab');
-const { MaintenanceSetting, TdSettingsTab, TicketsSetting } = await import('../tabs/ops-tabs');
+const { LeaderboardPrizesSetting, MaintenanceSetting, TdSettingsTab, TicketsSetting } = await import('../tabs/ops-tabs');
 const { TD_ADMIN_CONTRACT_VERSION } = await import('@/lib/td/contract');
 const { TdIntegrationTab } = await import('../tabs/integration-tab');
 const { TdTabGate } = await import('../td-tab-gate');
@@ -779,6 +779,47 @@ describe('drafts stay bound to the revision reviewed', () => {
     );
     expect(screen.getByRole('alert').textContent).toMatch(/changed meanwhile: maintenance is on now/);
     expect(screen.queryByRole('button', { name: /Turn (on|off)/ })).toBeNull();
+  });
+});
+
+describe('leaderboard prizes', () => {
+  const png = () => Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAABAAAAAJCAIAAAC0SDtlAAAAFElEQVR42mP4GKVEEmIY1TAoNAAAV/DNUSF4ln8AAAAASUVORK5CYII='), (c) => c.charCodeAt(0));
+
+  it('ops add a prize with its picture, switch them on and save at the version read; a prize without a picture is not sent', async () => {
+    const ops = await signIn('ops');
+    const settings = await ops.admin.settings.get();
+    expect(settings.leaderboardPrizes).toMatchObject({ enabled: false, prizes: [], version: 0 });
+    let saved: typeof settings | null = null;
+    renderTd(<LeaderboardPrizesSetting settings={settings} onChanged={(next) => (saved = next)} onConflict={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add prize' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Prize' }), { target: { value: 'iPhone 17' } });
+    fireEvent.click(screen.getByRole('switch'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Every prize needs a picture.')).toBeTruthy();
+    expect(saved).toBeNull();
+    fireEvent.change(screen.getByTestId('td-prize-image-input'), { target: { files: [new File([png()], 'iphone.png', { type: 'image/png' })] } });
+    await waitFor(() => expect(screen.getByRole('img', { name: 'iPhone 17' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(saved).not.toBeNull());
+    expect(saved!.leaderboardPrizes).toMatchObject({ enabled: true, version: 1, prizes: [{ fromRank: 1, toRank: 1, title: 'iPhone 17' }] });
+    expect((await ops.admin.settings.get()).leaderboardPrizes.prizes).toHaveLength(1);
+  });
+
+  it('places that overlap are caught before sending', async () => {
+    const ops = await signIn('ops');
+    const settings = await ops.admin.settings.get();
+    const picture = (await ops.admin.settings.prizeImage(new Blob([png()], { type: 'image/png' }), 'image/png')).imageUrl;
+    const withTwo = await ops.admin.settings.leaderboardPrizes(settings.leaderboardPrizes.version, true, [
+      { fromRank: 1, toRank: 1, title: 'A', imageUrl: picture },
+      { fromRank: 2, toRank: 3, title: 'B', imageUrl: picture },
+    ]);
+    renderTd(<LeaderboardPrizesSetting settings={withTwo} onChanged={() => {}} onConflict={() => {}} />);
+    fireEvent.change(screen.getAllByRole('textbox', { name: 'First place' })[1]!, { target: { value: '1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('The places of two prizes overlap, or a range ends before it starts.')).toBeTruthy();
+    await expect(
+      ops.admin.settings.leaderboardPrizes(withTwo.leaderboardPrizes.version, true, [{ fromRank: 1, toRank: 1, title: 'X', imageUrl: 'https://example.com/x.png' }]),
+    ).rejects.toMatchObject({ code: 'invalid_request' });
   });
 });
 

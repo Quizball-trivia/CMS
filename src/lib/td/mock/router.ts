@@ -6,7 +6,7 @@
  * Web Lock, so two tabs never both accept the same revision.
  */
 import type { TdContentType } from '../admin-api';
-import { checkContract, matchContractRoute, type ContractRoute } from '../contract';
+import { checkContract, matchContractRoute, type ContractRoute, type LeaderboardPrizesRequest } from '../contract';
 import type { TdRole } from '@/types/td';
 import type { MockBlobStore } from './blob-store';
 import type { TdDailyGameKey } from '../dailies';
@@ -228,6 +228,12 @@ export function createMockAdmin({ storage, blobs, now, lock }: MockAdminDeps) {
         return json(200, ops.setTicketsPerDay(ctx, body.version, body.value));
       case 'PATCH /admin/settings/maintenance':
         return json(200, ops.setMaintenance(ctx, body.version, body.enabled));
+      case 'PATCH /admin/settings/leaderboard-prizes': {
+        const b = checked<LeaderboardPrizesRequest>();
+        return json(200, ops.setLeaderboardPrizes(ctx, b.version, b.enabled, b.prizes));
+      }
+      case 'POST /admin/settings/leaderboard-prizes/image':
+        return json(201, await ops.prizeImage(ctx, blobs, req.raw, req.headers.get('Content-Type')));
     }
     throw new MockError(404, 'not_found', `No mock for ${route.method} ${route.path}`);
   }
