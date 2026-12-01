@@ -8,13 +8,15 @@ import { ApiClientError } from '@/services/api-client';
 import type { PersonDetail, PersonEvent } from '@/lib/analytics/types';
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+const replace = vi.fn();
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace, push: vi.fn() }) }));
 afterEach(cleanup);
 
 const ID = '00000000-0000-4000-8000-000000000001';
 const GUEST_JOURNEY = '00000000-0000-4000-8000-0000000000a1';
 const person: PersonDetail = {
   kind: 'registered', id: ID, name: 'Zorblax Moon', email: null, country: 'ge', avatarUrl: null, createdAt: '2026-11-01T10:00:00Z',
-  distinctIds: ['anon-xyz', ID], linkedGuests: [GUEST_JOURNEY], identityTruncated: false, tracked: true,
+  distinctIds: ['anon-xyz', ID], linkedGuests: [GUEST_JOURNEY], identityTruncated: false, mergedInto: null, tracked: true,
   stats: {
     firstSeen: '2026-11-01', firstPlayed: '2026-11-02', lastSeen: '2026-11-30', activeDays: 12, activeDays30: 9, gamesPlayed: 40, matches: 10, wins: 4,
     coins: 1500, xp: 320, rankedTier: 'Gold', rankedRp: 1240, purchases: 2, money: [{ currency: 'usd', cents: 998 }], coinsSpent: 400, pageviews: 75, sessions: 6,
@@ -138,4 +140,13 @@ it('works from the keyboard: arrow keys move between tabs, event rows open with 
   fireEvent.click(open);
   expect(open.getAttribute('aria-expanded')).toBe('true');
   expect(screen.getByText('$current_url')).toBeTruthy();
+});
+
+it('opens the member when the guest became one', async () => {
+  vi.spyOn(analyticsBoardService, 'person').mockResolvedValue({ ...person, kind: 'guest', mergedInto: '00000000-0000-4000-8000-0000000000b2' });
+  vi.spyOn(analyticsBoardService, 'personEvents').mockResolvedValue({ events: [], nextBefore: null, tracked: true });
+  vi.spyOn(adminPersonsService, 'activity').mockResolvedValue({ activity: [] });
+  renderView('guest');
+  expect(await screen.findByText(/became a member/)).toBeTruthy();
+  await waitFor(() => expect(replace).toHaveBeenCalledWith('/analytics/persons/registered/00000000-0000-4000-8000-0000000000b2'));
 });

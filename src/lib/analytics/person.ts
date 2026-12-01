@@ -179,11 +179,14 @@ export function winRate(wins: number, matches: number): string {
   return matches > 0 ? `${Math.round((wins / matches) * 100)}%` : '—';
 }
 
-/** Minor units in their own currency ("usd" 998 → $9.98, "jpy" 1500 → ¥1,500); an unknown code is "9.98 XYZ". */
+/** Stripe's zero-decimal currencies: amounts are whole units. Everything else (ISK and UGX included) is ×100. */
+const ZERO_DECIMAL = new Set(['bif', 'clp', 'djf', 'gnf', 'jpy', 'kmf', 'krw', 'mga', 'pyg', 'rwf', 'vnd', 'vuv', 'xaf', 'xof', 'xpf']);
+
+/** A stored Stripe amount in its own currency ("usd" 998 → $9.98, "jpy" 1500 → ¥1,500); an unknown code is "9.98 XYZ". */
 export function formatMoney(cents: number, currency: string): string {
   try {
-    const fmt = new Intl.NumberFormat('en-US', { style: 'currency', currency: currency.toUpperCase() });
-    return fmt.format(cents / 10 ** (fmt.resolvedOptions().maximumFractionDigits ?? 2));
+    const units = ZERO_DECIMAL.has(currency.toLowerCase()) ? cents : cents / 100;
+    return new Intl.NumberFormat('en-US', { style: 'currency', currency: currency.toUpperCase() }).format(units);
   } catch {
     return `${(cents / 100).toFixed(2)} ${currency.toUpperCase()}`;
   }
