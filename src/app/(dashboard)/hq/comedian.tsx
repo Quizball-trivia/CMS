@@ -213,26 +213,72 @@ function Delivery({ set, onPlay }: { set: HarnessComedianSet; onPlay: () => void
     let loudest = 0.08;
 
     // The room: its murmur under everything, a few chuckles as a punchline comes, the big laugh when it lands.
-    const room: HTMLAudioElement[] = [];
-    const crowd = (url: string | undefined, volume: number, loop = false) => {
-      if (!url) return null;
+    // All three players are made now, while the press on play still counts as the listener's say-so: a browser that
+    // asks for that per sound (phones do) would refuse one made later. Each is started silent once, then held.
+    const player = (url: string, loop = false) => {
       const a = new Audio(url);
-      a.volume = volume;
       a.loop = loop;
-      room.push(a);
-      void a.play().catch(() => undefined);
+      a.muted = true;
+      void a.play().then(
+        () => {
+          if (loop) return;
+          a.pause();
+          a.currentTime = 0;
+        },
+        () => undefined,
+      );
       return a;
     };
-    let chuckle: HTMLAudioElement | null = null;
-    let laugh: { a: HTMLAudioElement; from: number } | null = null;
+    const murmur = player(voice.crowd?.room ?? ROOM.room, true);
+    const chuckle = player(voice.crowd?.chuckle ?? ROOM.chuckle);
+    const laugh = player(voice.crowd?.laugh ?? ROOM.laugh);
+    murmur.volume = 0.2;
+    murmur.muted = false;
+    const start = (a: HTMLAudioElement, volume: number) => {
+      a.pause();
+      a.currentTime = 0;
+      a.volume = volume;
+      a.muted = false;
+      void a.play().catch(() => undefined);
+    };
+    let laughFrom: number | null = null;
     let chuckledAt = -1;
     let laughedAt = -1;
 
-    const follow = () => {
+    // Where he is, and what the room does about it. This goes by the recording's own clock and is asked both by the
+    // recording as it plays (which goes on in a hidden tab) and by every drawn frame (which does not).
+    const keepUp = () => {
       const t = audio.currentTime;
       const next = atTime(voice.beats, t);
       setAt((was) => (was.shown === next.shown && was.part === next.part ? was : next));
+      const mark = next.shown > 0 ? voice.beats[next.shown - 1] : undefined;
+      if (mark?.laughAt !== undefined) {
+        if (chuckledAt !== next.shown) {
+          chuckledAt = next.shown;
+          start(chuckle, 0.4);
+        }
+        if (t >= mark.laughAt && laughedAt !== next.shown) {
+          laughedAt = next.shown;
+          chuckle.pause();
+          // One laugh at a time: a new punchline starts it over rather than piling a second on the first.
+          start(laugh, 0.8);
+          laughFrom = t;
+        }
+      }
+      // The laugh dies down under his next line instead of covering it.
+      if (laughFrom !== null) {
+        const left = Math.min(1, Math.max(0, 1 - (t - laughFrom - 2.2) / 3));
+        laugh.volume = 0.8 * left;
+        if (left === 0) {
+          laugh.pause();
+          laughFrom = null;
+        }
+      }
+      return t;
+    };
 
+    const follow = () => {
+      const t = keepUp();
       if (ears) {
         ears.node.getByteTimeDomainData(ears.wave);
         let sum = 0;
@@ -243,25 +289,10 @@ function Delivery({ set, onPlay }: { set: HarnessComedianSet; onPlay: () => void
       }
       const open = loud < 0.1 ? 0 : loud < 0.28 ? 1 : loud < 0.52 ? 2 : 3;
       setMouth((Math.floor(t / 0.45) % 4) * 4 + open);
-
-      const mark = next.shown > 0 ? voice.beats[next.shown - 1] : undefined;
-      if (mark?.laughAt !== undefined) {
-        if (chuckledAt !== next.shown) {
-          chuckledAt = next.shown;
-          chuckle = crowd(voice.crowd?.chuckle ?? ROOM.chuckle, 0.4);
-        }
-        if (t >= mark.laughAt && laughedAt !== next.shown) {
-          laughedAt = next.shown;
-          chuckle?.pause();
-          const a = crowd(voice.crowd?.laugh ?? ROOM.laugh, 0.8);
-          laugh = a ? { a, from: t } : null;
-        }
-      }
-      // The laugh dies down under his next line instead of covering it.
-      if (laugh) laugh.a.volume = 0.8 * Math.min(1, Math.max(0, 1 - (t - laugh.from - 2.2) / 3));
       frame = window.requestAnimationFrame(follow);
     };
-    crowd(voice.crowd?.room ?? ROOM.room, 0.2, true);
+    audio.addEventListener('timeupdate', keepUp);
+    const room = [murmur, chuckle, laugh];
     audio.addEventListener('ended', done);
     // A recording that cannot be played (gone, or the browser refuses) must not leave him standing there mute.
     audio.addEventListener('error', done);
@@ -269,6 +300,7 @@ function Delivery({ set, onPlay }: { set: HarnessComedianSet; onPlay: () => void
     return () => {
       window.cancelAnimationFrame(frame);
       audio.removeEventListener('ended', done);
+      audio.removeEventListener('timeupdate', keepUp);
       audio.removeEventListener('error', done);
       audio.pause();
       for (const a of room) a.pause();
