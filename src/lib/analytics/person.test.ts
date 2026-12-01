@@ -77,6 +77,7 @@ describe('person helpers', () => {
     expect(formatMoney(1500, 'jpy')).toBe('¥1,500');
     // Stripe keeps ISK and UGX amounts ×100 even though they show no decimals.
     expect(formatMoney(50000, 'isk')).toMatch(/^ISK\s500$/);
+    expect(formatMoney(100045, 'huf')).toMatch(/^HUF\s1,000\.45$/);
   });
 
   it('loads avatars only over https from known hosts', () => {
