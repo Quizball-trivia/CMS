@@ -150,3 +150,13 @@ it('opens the member when the guest became one', async () => {
   expect(await screen.findByText(/became a member/)).toBeTruthy();
   await waitFor(() => expect(replace).toHaveBeenCalledWith('/analytics/persons/registered/00000000-0000-4000-8000-0000000000b2'));
 });
+
+it('does not call the history empty when event tracking is unavailable', async () => {
+  vi.spyOn(analyticsBoardService, 'person').mockResolvedValue(person);
+  vi.spyOn(analyticsBoardService, 'personEvents').mockResolvedValue({ events: [], nextBefore: null, tracked: false });
+  vi.spyOn(adminPersonsService, 'activity').mockResolvedValue({ activity: [] });
+  renderView();
+  expect(await screen.findByText(/Event tracking isn.t available/)).toBeTruthy();
+  expect(screen.getByText('Nothing in the part of the history that loaded.')).toBeTruthy();
+  expect(screen.queryByText('No activity recorded for this person.')).toBeNull();
+});
