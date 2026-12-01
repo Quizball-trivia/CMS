@@ -186,7 +186,9 @@ const ZERO_DECIMAL = new Set(['bif', 'clp', 'djf', 'gnf', 'jpy', 'kmf', 'krw', '
 export function formatMoney(cents: number, currency: string): string {
   try {
     const units = ZERO_DECIMAL.has(currency.toLowerCase()) ? cents : cents / 100;
-    return new Intl.NumberFormat('en-US', { style: 'currency', currency: currency.toUpperCase() }).format(units);
+    // Intl shows some currencies (HUF) without decimals; a charge that has them keeps them.
+    const exact = Number.isInteger(units) ? {} : { minimumFractionDigits: 2, maximumFractionDigits: 2 };
+    return new Intl.NumberFormat('en-US', { style: 'currency', currency: currency.toUpperCase(), ...exact }).format(units);
   } catch {
     return `${(cents / 100).toFixed(2)} ${currency.toUpperCase()}`;
   }

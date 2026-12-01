@@ -48,7 +48,8 @@ export function usePersonJourney(kind: 'registered' | 'guest', id: string, linke
     // The person's own journey gates the spinner; linked guest journeys stream in when they arrive.
     isLoading: results[0]!.isLoading,
     isError: results.some((r) => r.isError),
-    allFailed: results.every((r) => r.isError),
+    // Failed with nothing cached: a refetch error over loaded entries still shows them.
+    allFailed: results.every((r) => r.isError && !r.data),
     pendingGuests: results.slice(1).some((r) => r.isLoading),
     skippedGuests: linkedGuests.length - guests.length,
   };
