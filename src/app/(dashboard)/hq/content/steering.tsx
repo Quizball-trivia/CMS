@@ -276,7 +276,7 @@ export function CategoryBoard({ categories, direction, market = 'all', hasCatego
   return (
     <Section
       title={market === 'all' ? 'Categories' : `Categories made for ${marketName(market)}`}
-      description="How full each ranked category is, and how you steer it. Boost puts a category first; Hold stops new questions for it."
+      description="How full each Kickoff category is, and how you steer it. Boost puts a category first; Hold stops new questions for it."
       actions={
         <Button size="sm" variant="outline" onClick={() => setEditing({ categoryId: null, name: 'every category', text: direction })}>
           <MessageSquareText className="mr-1.5 h-4 w-4" /> Direction for all
@@ -292,9 +292,9 @@ export function CategoryBoard({ categories, direction, market = 'all', hasCatego
         {rows.length === 0 ? (
           <EmptyState className="px-4 py-3">
             {market === 'all' ? (
-              'No ranked play in the last 30 days.'
+              'No Kickoff play in the last 30 days.'
             ) : hasCategories ? (
-              `No ranked play in the last 30 days in the categories made for ${marketName(market)}.`
+              `No Kickoff play in the last 30 days in the categories made for ${marketName(market)}.`
             ) : (
               <>
                 Nothing is made for {marketName(market)} yet.{' '}
@@ -324,7 +324,7 @@ export function CategoryBoard({ categories, direction, market = 'all', hasCatego
                 <tr key={c.categoryId} className={cn(c.priority === 'hold' && 'opacity-60')}>
                   <td className={TD}>
                     <div className="font-medium text-slate-900">{c.name}</div>
-                    <div className="text-[12px] text-slate-500">{c.views30d.toLocaleString()} ranked showings / 30 days</div>
+                    <div className="text-[12px] text-slate-500">{c.views30d.toLocaleString()} Kickoff showings / 30 days</div>
                   </td>
                   <td className={TD}>
                     <MarketPicker c={c} />
@@ -364,7 +364,7 @@ export function CategoryBoard({ categories, direction, market = 'all', hasCatego
 }
 
 /**
- * The categories the board above cannot show: nobody played them in ranked lately, so they have no numbers.
+ * The categories the board above cannot show: nobody played them in Kickoff lately, so they have no numbers.
  * They still belong to a market, and a new one must be movable before its first match.
  */
 export function QuietCategories({ categories, market = 'all' }: { categories: CategoryOption[]; market?: HarnessMarket }) {
@@ -373,9 +373,9 @@ export function QuietCategories({ categories, market = 'all' }: { categories: Ca
   const sorted = [...categories].sort((a, b) => a.name.localeCompare(b.name));
   return (
     <Section
-      title={market === 'all' ? 'Not played in ranked lately' : `Not played in ranked lately, made for ${marketName(market)}`}
+      title={market === 'all' ? 'Not played in Kickoff lately' : `Not played in Kickoff lately, made for ${marketName(market)}`}
       count={categories.length}
-      description="No ranked matches in the last 30 days, so there are no numbers to steer by. You can still say who each one is made for."
+      description="No Kickoff matches in the last 30 days, so there are no numbers to steer by. You can still say who each one is made for."
     >
       {open ? (
         <Panel className="divide-y divide-slate-100">

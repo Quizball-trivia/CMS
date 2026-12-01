@@ -309,7 +309,7 @@ it('lets a category nobody has played yet be moved to a market', () => {
   h.query = 'tab=library';
   render(<HqContentPage />);
   // Real Madrid is on the board with its numbers; the other two have none and are listed below it.
-  expect(screen.getByText('Not played in ranked lately').parentElement!.textContent).toContain('2');
+  expect(screen.getByText('Not played in Kickoff lately').parentElement!.textContent).toContain('2');
   fireEvent.click(screen.getByRole('button', { name: 'Show all 2' }));
   expect(screen.getByLabelText('Home market for Kvara').textContent).toContain('Everyone');
   expect(screen.getByLabelText('Home market for Copa del Rey').textContent).toContain('Spain');
@@ -363,7 +363,7 @@ it('counts every category made for a market, also one nobody played lately', () 
   h.query = 'tab=library&market=tr';
   render(<HqContentPage />);
   expect(screen.queryByText(/Nothing is made for Turkey yet/)).toBeNull();
-  expect(screen.getByText('No ranked play in the last 30 days in the categories made for Turkey.')).toBeTruthy();
+  expect(screen.getByText('No Kickoff play in the last 30 days in the categories made for Turkey.')).toBeTruthy();
 });
 
 it('offers only the market\'s categories for an order, and no order where there is none', () => {

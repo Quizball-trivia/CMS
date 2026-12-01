@@ -13,6 +13,10 @@ vi.mock('@/hooks', () => ({
   useHarnessReports: () => ({ data: h.reports, error: null }),
   useHarnessDays: () => ({ data: h.days, error: null }),
   useHarnessFeedback: () => ({ data: h.feedback, error: null }),
+  // The comedian has his own test; here he is not set up, so the page is as it was.
+  useHarnessComedian: () => ({ data: undefined, error: null }),
+  useAskComedian: () => ({ mutate: () => undefined, isPending: false, error: null }),
+  useReactToComedian: () => ({ mutate: () => undefined, isPending: false, error: null }),
 }));
 
 const { default: HqHomePage } = await import('../page');
