@@ -508,6 +508,16 @@ export interface HarnessComedianSet {
   cricketsBy: string[];
   /** The reader's own mark. */
   mine: HarnessComedianReaction | null;
+  /** His voice, when the roast was recorded: the sound, and when in it each sentence (in the order they are said) begins. */
+  audio?: HarnessComedianAudio | null;
+}
+
+export interface HarnessComedianAudio {
+  url: string;
+  /** One per sentence, in seconds from the start. `laughAt`: when, after a punchline, he starts laughing. */
+  beats: Array<{ at: number; laughAt?: number }>;
+  /** The room around him, each optional: its murmur all the way through, a few chuckles as a punchline comes, the big laugh when it lands. */
+  crowd?: { room?: string; chuckle?: string; laugh?: string } | null;
 }
 
 export interface HarnessComedian {

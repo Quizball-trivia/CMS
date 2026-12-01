@@ -9,7 +9,7 @@ vi.mock('@/hooks', () => ({
   useReactToComedian: () => ({ mutate: h.react, isPending: false, error: null }),
 }));
 
-const { Comedian, beatsOf, georgianDay, timing } = await import('../comedian');
+const { Comedian, atTime, beatsOf, georgianDay, timing } = await import('../comedian');
 
 const set = (over: Partial<HarnessComedianSet> = {}): HarnessComedianSet => ({
   id: 's1', day: '2026-12-01', teaser: 'ხვალაც მოვალ. თქვენი იუზერებისგან განსხვავებით.',
@@ -64,6 +64,17 @@ it('cuts a roast into the sentences he says, and holds the last one of each bit'
   // A long sentence takes longer to say, up to a limit.
   expect(timing({ bit: 0, text: 'ა'.repeat(40), punch: false }).say).toBeGreaterThan(timing(beats[1]!).say);
   expect(timing({ bit: 0, text: 'ა'.repeat(400), punch: false }).say).toBe(5200);
+});
+
+it('follows a recording: the sentence it has reached, and the laugh after a punchline', () => {
+  const marks = [{ at: 0 }, { at: 2.5 }, { at: 4, laughAt: 6.5 }, { at: 8 }];
+  expect(atTime(marks, 0)).toEqual({ shown: 1, part: 0 });
+  expect(atTime(marks, 2.4)).toEqual({ shown: 1, part: 0 });
+  expect(atTime(marks, 2.5)).toEqual({ shown: 2, part: 0 });
+  expect(atTime(marks, 6)).toEqual({ shown: 3, part: 0 });
+  expect(atTime(marks, 7)).toEqual({ shown: 3, part: 2 });
+  expect(atTime(marks, 8.2)).toEqual({ shown: 4, part: 0 });
+  expect(atTime([{ at: 1 }], 0.5)).toEqual({ shown: 0, part: 0 });
 });
 
 it('says the roast a sentence at a time with nothing to steer, then leaves it whole with its truth and its marks', () => {

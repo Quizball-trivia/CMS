@@ -1,7 +1,8 @@
 # The HQ comedian: a fictional grumpy ex-footballer in a flat cap, built from simple shapes, standing, with a microphone.
 # Renders his animations as sprite strips (frames side by side) for the HQ home page:
 #   idle (1 frame) · talk (8, a loop) · punch (1: the deadpan shrug after a punchline) · laugh (6, a loop)
-# Usage: Blender -b -P avto.py -- <out dir> [frame width, default 420] [only: idle|talk|punch|laugh] [save.blend]
+#   speak (16: four gesture moments x four mouth openings, picked by how loud his recorded voice is)
+# Usage: Blender -b -P avto.py -- <out dir> [frame width, default 420] [only: idle|talk|punch|laugh|speak] [save.blend]
 import bpy, sys, math, os
 import numpy as np
 from mathutils import Vector
@@ -258,6 +259,14 @@ def talk(i, n=8):
     return pose(mouth=m, frown=0, mic=1.0, left=left, palm=True, head_dz=0.012 * math.sin(2 * a), head_tilt=-2 + 3 * math.sin(a),
                 brow=(-24 + 6 * g, -24 + 6 * g), brow_up=(0.02 * g, 0.02 * g), upper_dz=0.008 * math.sin(a))
 
+def speak(g, m):
+    # For a recorded voice: four moments of the gesture, each with the mouth shut, a little open, open and wide,
+    # so the page can open his mouth as loud as the recording is. Frame number = gesture * 4 + mouth.
+    up = [0.15, 0.5, 0.85, 0.5][g]
+    left = dict(hand=lerp(L_LOW['hand'], L_HIGH['hand'], up), elbow=lerp(L_LOW['elbow'], L_HIGH['elbow'], up))
+    return pose(mouth=[0.0, 0.3, 0.65, 1.0][m], frown=0, mic=1.0, left=left, palm=True, head_tilt=[-2, 0, 1.5, 0][g] + m * 0.6,
+                head_dz=0.004 * m, brow=(-24 + 6 * up, -24 + 6 * up), brow_up=(0.02 * up + 0.006 * m, 0.02 * up + 0.006 * m))
+
 def laugh(i, n=6):
     b = [0.0, 0.035, 0.055, 0.02, 0.0, 0.04][i]       # he shakes
     belly = dict(hand=Vector(L_BELLY['hand']) + Vector((0, 0, b * 0.6)), elbow=Vector(L_BELLY['elbow']) + Vector((0, 0, b)))
@@ -269,6 +278,7 @@ ANIMS = {
     'talk': [talk(i) for i in range(8)],
     'punch': [pose(frown=0, lid=0.075, brow=(-24, 6), brow_up=(0.0, 0.085), left=L_SHRUG, palm=True, palm_up=True, shoulders=0.03, head_tilt=-3)],
     'laugh': [laugh(i) for i in range(6)],
+    'speak': [speak(g, m) for g in range(4) for m in range(4)],
 }
 
 # ── camera and light: one spot from the front, a warm rim from behind ──

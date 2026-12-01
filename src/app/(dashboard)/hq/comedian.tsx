@@ -1,10 +1,10 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, Play } from 'lucide-react';
 import { useAskComedian, useHarnessComedian, useReactToComedian } from '@/hooks';
 import { cn } from '@/lib/utils';
-import type { HarnessComedianReaction, HarnessComedianSet } from '@/types';
+import type { HarnessComedianAudio, HarnessComedianReaction, HarnessComedianSet } from '@/types';
 import { errorMessage } from './hq-ui';
 
 // The comedian opens the HQ home page: a grumpy stand-up who roasts the company
@@ -111,14 +111,34 @@ export function timing(beat: Beat): { say: number; rest: number; hold: number; l
   return beat.punch ? { say, rest: 0, hold: 900, laugh: 1800 } : { say, rest: 500, hold: 0, laugh: 0 };
 }
 
+/**
+ * Pure: where he is in a recorded roast at `t` seconds: how many sentences are out, and whether he is saying the
+ * newest one (0) or laughing after it (2). With a voice there is no stare: the recording carries its own pauses.
+ */
+export function atTime(marks: HarnessComedianAudio['beats'], t: number): { shown: number; part: number } {
+  let shown = 0;
+  while (shown < marks.length && marks[shown]!.at <= t) shown++;
+  const laughAt = shown > 0 ? marks[shown - 1]!.laughAt : undefined;
+  return { shown, part: laughAt !== undefined && t >= laughAt ? 2 : 0 };
+}
+
 // His animations: strips of frames rendered from one 3D figure (scripts/hq-comedian/avto.py).
 const POSES = ['idle', 'talk', 'punch', 'laugh'] as const;
-type Pose = (typeof POSES)[number];
+type Pose = (typeof POSES)[number] | 'speak';
+/** The frames of the strip for a recorded voice: four moments of his gesture, each with four openings of the mouth. */
+const SPEAK_FRAMES = 16;
 
 /** `still`: he holds the frame he is on (the breath between two sentences), instead of dropping the microphone and lifting it again. */
-function Figure({ pose, still }: { pose: Pose; still: boolean }) {
+function Figure({ pose, still, speak }: { pose: Pose; still: boolean; speak: number | null }) {
   return (
     <div className={cn('hq-avto relative aspect-[3/4] h-full', still && 'hq-avto-still')} aria-hidden>
+      {/* Only a roast with a recorded voice has this one: its frame is chosen by how loud he is at that moment. */}
+      {speak !== null && (
+        <div
+          className={cn('absolute inset-0', pose === 'speak' ? 'opacity-100' : 'opacity-0')}
+          style={{ backgroundImage: 'url(/hq/comedian/speak.webp)', backgroundSize: `${SPEAK_FRAMES * 100}% 100%`, backgroundPosition: `${(speak / (SPEAK_FRAMES - 1)) * 100}% 0` }}
+        />
+      )}
       {POSES.map((p) => (
         // All four are always there (so none has to load mid-joke) and exactly one shows: they are see-through
         // around him, and two at once would give him four arms.
@@ -149,12 +169,109 @@ function Delivery({ set, onPlay }: { set: HarnessComedianSet; onPlay: () => void
   /** `shown`: how many sentences are out. `part` of the newest one: 0 he is saying it, 1 the breath or the stare after it, 2 the laugh. */
   const [at, setAt] = useState({ shown: 0, part: 0 });
   const [heard, setHeard] = useState(false);
+  // His voice, when this roast has one whose marks fit its sentences: then the recording keeps the time, not a clock.
+  const voice = set.audio && set.audio.beats.length === total ? set.audio : null;
+  const sound = useRef<HTMLAudioElement | null>(null);
+  /** Which frame of his talking strip is up while a recording plays: gesture moment * 4 + how far his mouth is open. */
+  const [mouth, setMouth] = useState(0);
   /** He was not played (the reader wants nothing moving): the roast is laid out as text instead. */
   const [asText, setAsText] = useState(false);
   const { shown, part } = at;
 
   useEffect(() => {
-    if (!playing) return;
+    if (!playing || !voice) return;
+    const audio = new Audio(voice.url);
+    sound.current = audio;
+    let frame = 0;
+    const done = () => {
+      setPlaying(false);
+      setHeard(true);
+    };
+
+    // His mouth follows his voice: the recording is listened to as it plays, and the louder it is the wider he opens.
+    // Where the browser will not let it be listened to, the mouth stays shut and the gesture alone moves.
+    let ears: { ctx: AudioContext; node: AnalyserNode; wave: Uint8Array<ArrayBuffer> } | null = null;
+    try {
+      const ctx = new AudioContext();
+      const node = ctx.createAnalyser();
+      node.fftSize = 1024;
+      ctx.createMediaElementSource(audio).connect(node);
+      node.connect(ctx.destination);
+      void ctx.resume();
+      ears = { ctx, node, wave: new Uint8Array(node.fftSize) };
+    } catch {
+      ears = null;
+    }
+    let loud = 0;
+    let loudest = 0.08;
+
+    // The room: its murmur under everything, a few chuckles as a punchline comes, the big laugh when it lands.
+    const room: HTMLAudioElement[] = [];
+    const crowd = (url: string | undefined, volume: number, loop = false) => {
+      if (!url) return null;
+      const a = new Audio(url);
+      a.volume = volume;
+      a.loop = loop;
+      room.push(a);
+      void a.play().catch(() => undefined);
+      return a;
+    };
+    let chuckle: HTMLAudioElement | null = null;
+    let laugh: { a: HTMLAudioElement; from: number } | null = null;
+    let chuckledAt = -1;
+    let laughedAt = -1;
+
+    const follow = () => {
+      const t = audio.currentTime;
+      const next = atTime(voice.beats, t);
+      setAt((was) => (was.shown === next.shown && was.part === next.part ? was : next));
+
+      if (ears) {
+        ears.node.getByteTimeDomainData(ears.wave);
+        let sum = 0;
+        for (const v of ears.wave) sum += ((v - 128) / 128) ** 2;
+        const now = Math.sqrt(sum / ears.wave.length);
+        loudest = Math.max(loudest * 0.9995, now);
+        loud = loud * 0.5 + (now / loudest) * 0.5;
+      }
+      const open = loud < 0.1 ? 0 : loud < 0.28 ? 1 : loud < 0.52 ? 2 : 3;
+      setMouth((Math.floor(t / 0.45) % 4) * 4 + open);
+
+      const mark = next.shown > 0 ? voice.beats[next.shown - 1] : undefined;
+      if (mark?.laughAt !== undefined) {
+        if (chuckledAt !== next.shown) {
+          chuckledAt = next.shown;
+          chuckle = crowd(voice.crowd?.chuckle, 0.4);
+        }
+        if (t >= mark.laughAt && laughedAt !== next.shown) {
+          laughedAt = next.shown;
+          chuckle?.pause();
+          const a = crowd(voice.crowd?.laugh, 0.8);
+          laugh = a ? { a, from: t } : null;
+        }
+      }
+      // The laugh dies down under his next line instead of covering it.
+      if (laugh) laugh.a.volume = 0.8 * Math.min(1, Math.max(0, 1 - (t - laugh.from - 2.2) / 3));
+      frame = window.requestAnimationFrame(follow);
+    };
+    crowd(voice.crowd?.room, 0.2, true);
+    audio.addEventListener('ended', done);
+    // A recording that cannot be played (gone, or the browser refuses) must not leave him standing there mute.
+    audio.addEventListener('error', done);
+    audio.play().then(() => (frame = window.requestAnimationFrame(follow)), done);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      audio.removeEventListener('ended', done);
+      audio.removeEventListener('error', done);
+      audio.pause();
+      for (const a of room) a.pause();
+      void ears?.ctx.close();
+      sound.current = null;
+    };
+  }, [playing, voice]);
+
+  useEffect(() => {
+    if (!playing || voice) return;
     let ms: number;
     let next: () => void;
     const on = () => {
@@ -174,7 +291,7 @@ function Delivery({ set, onPlay }: { set: HarnessComedianSet; onPlay: () => void
     }
     const timer = window.setTimeout(next, ms);
     return () => window.clearTimeout(timer);
-  }, [beats, part, playing, shown, total]);
+  }, [beats, part, playing, shown, total, voice]);
 
   const play = () => {
     // Someone who asked their system for no motion gets the roast as text, with nothing moving.
@@ -193,7 +310,7 @@ function Delivery({ set, onPlay }: { set: HarnessComedianSet; onPlay: () => void
   };
 
   const now = playing && shown > 0 ? beats[shown - 1]! : null;
-  const pose: Pose = !now ? 'idle' : part === 2 ? 'laugh' : part === 1 && now.punch ? 'punch' : 'talk';
+  const pose: Pose = !now ? 'idle' : part === 2 ? 'laugh' : part === 1 && now.punch ? 'punch' : voice ? 'speak' : 'talk';
   const breath = !!now && part === 1 && !now.punch;
   const laughing = !!now && part === 2;
   // What is on the caption: the sentence he is on, under the two before it from the same bit.
@@ -219,8 +336,8 @@ function Delivery({ set, onPlay }: { set: HarnessComedianSet; onPlay: () => void
           <div className="flex items-end justify-center">
             <div className="hq-avto-floor h-[15rem] sm:h-[21.5rem]">
               {/* A new pose lands with a small bounce, so the change of drawing reads as a move. */}
-              <div key={pose === 'idle' ? 'idle' : pose === 'talk' ? `talk-${now?.bit}` : `${pose}-${shown}`} className={cn('h-full', pose === 'idle' ? 'hq-avto-breathe' : 'hq-avto-land')}>
-                <Figure pose={pose} still={breath} />
+              <div key={pose === 'idle' ? 'idle' : pose === 'talk' || pose === 'speak' ? `talk-${now?.bit}` : `${pose}-${shown}`} className={cn('h-full', pose === 'idle' ? 'hq-avto-breathe' : 'hq-avto-land')}>
+                <Figure pose={pose} still={breath} speak={voice ? mouth : null} />
               </div>
             </div>
           </div>
