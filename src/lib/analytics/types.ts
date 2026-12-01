@@ -105,6 +105,8 @@ export interface PersonDetail {
   linkedGuests: string[];
   /** More linked journeys/browsers than one profile reads: totals are a lower bound. */
   identityTruncated: boolean;
+  /** Guest only: the member this guest became (their play is counted there since the link). */
+  mergedInto: string | null;
   stats: PersonStats;
   /** Most played first. */
   games: { mode: string; plays: number; days: number; lastDay: string }[];

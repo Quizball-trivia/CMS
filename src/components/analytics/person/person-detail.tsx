@@ -1,7 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { ArrowLeft, Copy, History, RotateCw } from 'lucide-react';
 import { useAnalyticsPerson, useAnalyticsPersonEvents } from '@/hooks/use-analytics-board';
 import { usePersonJourney } from '@/hooks/use-admin-persons';
@@ -30,6 +31,12 @@ export function PersonDetailView({ kind, id }: { kind: PersonDetailKind; id: str
   const person = useAnalyticsPerson(kind, id);
   const events = useAnalyticsPersonEvents(kind, id);
   const activity = usePersonJourney(kind, id, person.data?.linkedGuests ?? []);
+  const router = useRouter();
+  const mergedInto = person.data?.mergedInto ?? null;
+  // A guest who became a member: their play is counted under the member since the link, so open the member.
+  useEffect(() => {
+    if (mergedInto) router.replace(`/analytics/persons/registered/${encodeURIComponent(mergedInto)}`);
+  }, [mergedInto, router]);
 
   const back = (
     <Link href="/analytics/persons" className="mb-3 inline-flex items-center gap-1.5 text-sm text-[#5B5E6B] hover:text-[#1d4aff]">
@@ -60,6 +67,9 @@ export function PersonDetailView({ kind, id }: { kind: PersonDetailKind; id: str
   }
   const p = person.data;
   if (!p) return null;
+  if (p.mergedInto) {
+    return <>{back}<p className="text-sm text-[#5B5E6B]">This guest became a member; opening their profile…</p></>;
+  }
 
   return (
     <>

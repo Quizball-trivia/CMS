@@ -75,6 +75,8 @@ describe('person helpers', () => {
     expect(formatMoney(250, 'not-a-code')).toBe('2.50 NOT-A-CODE');
     // Zero-decimal currencies are stored in whole units (Stripe).
     expect(formatMoney(1500, 'jpy')).toBe('¥1,500');
+    // Stripe keeps ISK and UGX amounts ×100 even though they show no decimals.
+    expect(formatMoney(50000, 'isk')).toBe('ISK 500');
   });
 
   it('loads avatars only over https from known hosts', () => {
