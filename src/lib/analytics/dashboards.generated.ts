@@ -959,8 +959,8 @@ export const DASHBOARDS: DashboardDef[] = [
    {
     "kind": "insight",
     "id": "12056497",
-    "name": "Weekend League participation — last 7 days",
-    "description": "Unique people who entered or checked in to Weekend League. These are participation signals, not proof a game started, and are not added to all-game active-player totals. A person may appear in both rows. Same production/internal/bot exclusions.",
+    "name": "ორშაბათობა — players per show night",
+    "description": "Each ორშაბათობა live show, newest first: how many people joined and how many actually played (answered a question), how many were new to the show or came back, and how many made a Quizball account that week. The upcoming show counts sign-ups so far; the last row counts each person once.",
     "layout": {
      "x": 6,
      "y": 35,
