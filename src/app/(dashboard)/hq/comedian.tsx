@@ -244,12 +244,18 @@ function Delivery({ set, onPlay }: { set: HarnessComedianSet; onPlay: () => void
     const laugh = player(voice.crowd?.laugh ?? ROOM.laugh);
     murmur.volume = 0.2;
     murmur.muted = false;
+    // The room's sounds that were stopped along with him (he is waiting for more of the recording, or the listener
+    // stopped him) and go on when he does.
+    let held: HTMLAudioElement[] = [];
     const start = (a: HTMLAudioElement, volume: number) => {
       a.pause();
       a.currentTime = 0;
       a.volume = volume;
       a.muted = false;
-      void a.play().catch(() => undefined);
+      // A sound that falls due while he is stopped (the listener stepped to it) waits with him.
+      if (audio.paused) {
+        if (!held.includes(a)) held.push(a);
+      } else void a.play().catch(() => undefined);
     };
     let laughFrom: number | null = null;
     let chuckledAt = -1;
@@ -309,9 +315,10 @@ function Delivery({ set, onPlay }: { set: HarnessComedianSet; onPlay: () => void
     const room = [murmur, chuckle, laugh];
     // When the recording has to stop and wait for more of itself, the room waits with it, and goes on when it does:
     // otherwise a laugh would run out while he stands silent.
-    let held: HTMLAudioElement[] = [];
     const hold = () => {
-      held = room.filter((a) => !a.paused && !a.muted);
+      // Whatever was already waiting keeps waiting: being stopped twice (out of recording, then by the listener)
+      // must not forget the murmur that the first stop put aside.
+      for (const a of room) if (!a.paused && !a.muted && !held.includes(a)) held.push(a);
       for (const a of held) a.pause();
     };
     const resume = () => {
@@ -326,7 +333,11 @@ function Delivery({ set, onPlay }: { set: HarnessComedianSet; onPlay: () => void
     };
     const going = () => {
       resume();
-      if (alive) setPaused(false);
+      if (!alive) return;
+      setPaused(false);
+      // His mouth and the captions start following from the first moment he is really playing, however that came
+      // about: straight away, or after the listener stopped him while the recording was still loading.
+      if (!frame) frame = window.requestAnimationFrame(follow);
     };
     audio.addEventListener('pause', stopped);
     audio.addEventListener('playing', going);
@@ -355,9 +366,11 @@ function Delivery({ set, onPlay }: { set: HarnessComedianSet; onPlay: () => void
     audio.addEventListener('ended', done);
     // A recording that cannot be played (gone, or the browser refuses) must not leave him standing there mute.
     audio.addEventListener('error', done);
-    audio.play().then(() => {
-      if (alive) frame = window.requestAnimationFrame(follow);
-    }, done);
+    audio.play().catch((err: unknown) => {
+      // Stopped by the listener before it had loaded: that is a pause, not a failure, and play brings it back.
+      if ((err as { name?: string } | null)?.name === 'AbortError') return;
+      done();
+    });
     return () => {
       alive = false;
       window.cancelAnimationFrame(frame);
