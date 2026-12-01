@@ -197,12 +197,176 @@
     opacity: 0;
     animation: hq-ping 1.8s ease-out infinite;
   }
+  /* The comedian's set on the HQ home page: each bit arrives after the one before, as if spoken. */
+  .hq-bit {
+    opacity: 0;
+    animation: hq-bit 0.5s ease-out forwards;
+  }
+  /* ── The comedian's stage on the HQ home page: a small club, lit when he is on. ── */
+  .hq-stage {
+    background: #0b0a0d;
+    color: white;
+  }
+  /* Brick, darker towards the edges and the floor. */
+  .hq-stage-wall {
+    background:
+      radial-gradient(90% 80% at 30% 35%, transparent 0%, rgb(5 4 7 / 0.55) 70%, rgb(5 4 7 / 0.9) 100%),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='32'%3E%3Crect width='64' height='32' fill='%232a1a18'/%3E%3Cg fill='%233a2421'%3E%3Crect x='1' y='1' width='30' height='14' rx='1'/%3E%3Crect x='33' y='1' width='30' height='14' rx='1'/%3E%3Crect x='-15' y='17' width='30' height='14' rx='1'/%3E%3Crect x='17' y='17' width='30' height='14' rx='1'/%3E%3Crect x='49' y='17' width='30' height='14' rx='1'/%3E%3C/g%3E%3C/svg%3E");
+    filter: brightness(0.55);
+    transition: filter 0.9s ease;
+  }
+  .hq-stage-live .hq-stage-wall { filter: brightness(1); }
+  /* Boards running away from the room. */
+  .hq-stage-floor {
+    background:
+      linear-gradient(rgb(255 255 255 / 0.10), transparent 3px),
+      repeating-linear-gradient(90deg, transparent 0 78px, rgb(0 0 0 / 0.35) 78px 80px),
+      linear-gradient(#4a3322, #1d140d);
+    box-shadow: 0 -10px 30px rgb(0 0 0 / 0.5);
+  }
+  .hq-stage-curtain {
+    z-index: 1;
+    background: repeating-linear-gradient(90deg, #4a0b10 0 9px, #7d151d 9px 17px, #5d0e15 17px 22px, #380709 22px 30px);
+    box-shadow: inset -14px 0 22px rgb(0 0 0 / 0.55), 8px 0 24px rgb(0 0 0 / 0.5);
+  }
+  /* One spot from above, down onto him. Off until play. */
+  .hq-stage-spot {
+    clip-path: polygon(43% 0, 57% 0, 100% 100%, 0 100%);
+    background: linear-gradient(rgb(255 236 190 / 0.34), rgb(255 236 190 / 0.10) 70%, rgb(255 236 190 / 0.02));
+    opacity: 0;
+    transition: opacity 0.9s ease;
+  }
+  .hq-stage-live .hq-stage-spot { opacity: 1; }
+  .hq-neon {
+    color: #fde68a;
+    text-shadow: 0 0 6px rgb(251 191 36 / 0.9), 0 0 18px rgb(245 158 11 / 0.7), 0 0 36px rgb(245 158 11 / 0.45);
+  }
+  .hq-stage-live .hq-neon { animation: hq-neon 5s linear infinite; }
+  @keyframes hq-neon {
+    0%, 91%, 94%, 100% { opacity: 1; }
+    92.5% { opacity: 0.55; }
+  }
+
+  /* Him. In the dark until play; the pool of light and his shadow sit under his shoes. */
+  .hq-avto-floor {
+    position: relative;
+    filter: brightness(0.5) saturate(0.8);
+    transition: filter 0.9s ease;
+  }
+  .hq-stage-live .hq-avto-floor { filter: none; }
+  .hq-avto-floor::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: 1%;
+    width: 150%;
+    height: 16%;
+    translate: -50% 40%;
+    border-radius: 50%;
+    background: radial-gradient(closest-side, rgb(255 236 190 / 0.30), transparent);
+    opacity: 0;
+    transition: opacity 0.9s ease;
+  }
+  .hq-stage-live .hq-avto-floor::before { opacity: 1; }
+  .hq-avto-floor::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: 3.5%;
+    width: 62%;
+    height: 6%;
+    translate: -50% 50%;
+    border-radius: 50%;
+    background: radial-gradient(closest-side, rgb(0 0 0 / 0.6), transparent);
+    z-index: -1;
+  }
+  /* A strip of frames: the whole strip is the background, and its position steps from the first frame to the last. */
+  .hq-avto > div {
+    background-repeat: no-repeat;
+    background-position: 0 0;
+    background-size: 100% 100%;
+  }
+  .hq-avto > .hq-avto-talk {
+    background-size: 800% 100%;
+    animation: hq-strip 0.76s steps(8, jump-none) infinite;
+  }
+  .hq-avto > .hq-avto-laugh {
+    background-size: 600% 100%;
+    animation: hq-strip 0.5s steps(6, jump-none) infinite;
+  }
+  .hq-avto-still > div { animation-play-state: paused; }
+  @keyframes hq-strip {
+    to { background-position: 100% 0; }
+  }
+  .hq-avto-breathe, .hq-avto-land { transform-origin: 50% 96%; }
+  .hq-avto-breathe { animation: hq-breathe 3.4s ease-in-out infinite; }
+  @keyframes hq-breathe {
+    50% { transform: scale(1.012, 0.988); }
+  }
+  .hq-avto-land { animation: hq-land 0.32s cubic-bezier(0.3, 1.5, 0.5, 1); }
+  @keyframes hq-land {
+    from { transform: scale(1.05, 0.94); }
+    to { transform: none; }
+  }
+
+  /* What he says: a sentence arrives, a punchline lands harder. */
+  .hq-caption { animation: hq-bit 0.35s ease-out; }
+  .hq-say { animation: hq-say 0.32s ease-out; }
+  @keyframes hq-say {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: none; }
+  }
+  .hq-punch {
+    animation: hq-punch 0.45s cubic-bezier(0.3, 1.6, 0.5, 1);
+    text-shadow: 0 0 22px rgb(251 191 36 / 0.35);
+    transform-origin: 0 60%;
+  }
+  @keyframes hq-punch {
+    from { opacity: 0; transform: scale(0.86) translateY(8px); }
+    to { opacity: 1; transform: none; }
+  }
+  .hq-play { box-shadow: 0 0 0 0 rgb(251 191 36 / 0.6); animation: hq-play 2.2s ease-out infinite; }
+  @keyframes hq-play {
+    to { box-shadow: 0 0 0 18px rgb(251 191 36 / 0); }
+  }
+
+  /* The room: two rows of heads against the stage, who shake when he lands one. */
+  .hq-crowd {
+    z-index: 2;
+    background:
+      radial-gradient(circle at 50% 100%, #040406 0 21px, transparent 22px) 0 100% / 62px 44px repeat-x,
+      radial-gradient(circle at 50% 100%, #0d0c12 0 26px, transparent 27px) 31px 100% / 88px 48px repeat-x,
+      linear-gradient(transparent 78%, #040406 79%);
+  }
+  .hq-crowd-laugh { animation: hq-crowd 0.24s ease-in-out infinite alternate; }
+  @keyframes hq-crowd {
+    to { transform: translateY(-4px); }
+  }
+  .hq-ha {
+    z-index: 3;
+    opacity: 0;
+    font-weight: 700;
+    color: rgb(255 255 255 / 0.85);
+    animation: hq-ha 1.3s ease-out forwards;
+  }
+  @keyframes hq-ha {
+    0% { opacity: 0; transform: translateY(0) scale(0.6) rotate(-6deg); }
+    20% { opacity: 1; }
+    100% { opacity: 0; transform: translateY(-120px) scale(1.15) rotate(8deg); }
+  }
+  @keyframes hq-bit {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: none; }
+  }
   @keyframes hq-ping {
     0% { transform: scale(0.5); opacity: 0.7; }
     100% { transform: scale(1.4); opacity: 0; }
   }
   @media (prefers-reduced-motion: reduce) {
     .hq-live-dot::after { animation: none; }
+    .hq-bit { opacity: 1; animation: none; }
+    .hq-avto > div, .hq-avto-breathe, .hq-avto-land, .hq-caption, .hq-say, .hq-punch, .hq-play, .hq-crowd-laugh, .hq-neon { animation: none; }
+    .hq-ha { display: none; }
     a.hq-card, .hq-card-link { transition: none; }
     a.hq-card:hover, .hq-card-link:hover { transform: none; }
   }

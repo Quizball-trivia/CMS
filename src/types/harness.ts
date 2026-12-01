@@ -488,6 +488,40 @@ export interface HarnessReports {
   profile: string;
 }
 
+// ── The comedian (HQ home page) ────────────────────────────────────────────
+
+export type HarnessComedianReaction = 'laughed' | 'crickets';
+
+/** One stand-up set: the bits in order, and what is true behind them. */
+export interface HarnessComedianSet {
+  id: string;
+  /** The Tbilisi day it was written, YYYY-MM-DD. */
+  day: string;
+  /** His best line of the set. */
+  teaser: string;
+  lines: string[];
+  facts: string[];
+  laughed: number;
+  crickets: number;
+  /** Who on the team marked it, in the order they did. Everyone sees these. */
+  laughedBy: string[];
+  cricketsBy: string[];
+  /** The reader's own mark. */
+  mine: HarnessComedianReaction | null;
+}
+
+export interface HarnessComedian {
+  /** His stage name; empty until the owners pick one. */
+  name: string;
+  /** null: the agent is not set up on this server. */
+  status: 'on' | 'paused' | null;
+  writing: boolean;
+  /** Why his newest try did not work, when it did not. */
+  failed: string | null;
+  /** Newest first. */
+  sets: HarnessComedianSet[];
+}
+
 // ── Feedback from players ──────────────────────────────────────────────────
 
 export interface HarnessFeedbackItem {
