@@ -210,6 +210,8 @@ export interface MockSnapshot {
 
 export interface MockDb {
   schema: number;
+  /** Prize pictures this mock handed out (a prize may only point at one). */
+  prizePictures?: string[];
   seq: number;
   rows: MockRow[];
   audit: MockAudit[];

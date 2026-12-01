@@ -78,7 +78,11 @@ export function createMockAdmin({ storage, blobs, now, lock }: MockAdminDeps) {
     if (store) {
       try {
         const stored = JSON.parse(store.getItem(MOCK_DB_KEY) ?? 'null') as MockDb | null;
-        if (stored?.schema === MOCK_DB_SCHEMA) return stored;
+        if (stored?.schema === MOCK_DB_SCHEMA) {
+          // Kept from before the leaderboard prizes: their default.
+          stored.settings.leaderboardPrizes ??= { enabled: false, prizes: [], version: 0, updatedAt: null, updatedBy: null };
+          return stored;
+        }
       } catch {
         // Unreadable: start again from the seed.
       }

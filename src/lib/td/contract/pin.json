@@ -3,13 +3,13 @@
   "version": 17,
   "source": {
     "repo": "Quizball-trivia/table-derby",
-    "commit": "4867d74f9c59ae98e171485e1be0956b5b656208"
+    "commit": "250c9347f778a7ae072e4141822150563d7b1ed4"
   },
   "files": {
     "admin-contract.d.ts": "5b040f8fac3c1643801640d242fb025421310db7520537985af475f93e2c6cdf",
-    "admin-contract.json": "43213490486f7dfc23922b6ea84f05c2033a5572866d4304eb678cb618a2bfc9",
+    "admin-contract.json": "6719d3ed773f96c64fc91ceb73d5475ddd7408cdaf9ba68f5984bc9a01483a5f",
     "fixtures/examples.json": "b1275d1e85b9ab866f6af5aabd48c6a97c5841f9a6e0bd1997a733f53d980749",
     "fixtures/refresh-scenarios.json": "c1a2a46fe182149495266bd7d2700fb1a095d698837bab4ba8e5f8401e2da874",
-    "fixtures/validation-cases.json": "24009d8c28bc4c135f3f80f5a1a6548e042b8cf7ba8d315e48efc508a4eb29ed"
+    "fixtures/validation-cases.json": "7e99dfc78f4d7892d349534425aea590ba53350739567f21e50c9728b837bc83"
   }
 }

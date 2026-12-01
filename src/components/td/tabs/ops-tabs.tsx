@@ -231,7 +231,8 @@ export function TdSettingsTab() {
     <>
       <TicketsSetting settings={settings.data} onChanged={onChanged} onConflict={refresh} />
       <MaintenanceSetting settings={settings.data} onChanged={onChanged} onConflict={refresh} />
-      <LeaderboardPrizesSetting settings={settings.data} onChanged={onChanged} onConflict={refresh} />
+      {/* An API from before the prizes (contract v16) has none: the other settings stay usable. */}
+      {settings.data.leaderboardPrizes && <LeaderboardPrizesSetting settings={settings.data} onChanged={onChanged} onConflict={refresh} />}
       <p className="text-xs text-(--td-text-3)">
         {t('Bot fallback delay and bot difficulty are not in the admin contract (v{version}); they stay server configuration for now.', { version: TD_ADMIN_CONTRACT_VERSION })}
       </p>
@@ -404,7 +405,20 @@ const same = (a: { enabled: boolean; rows: PrizeDraft[] }, b: Prizes) =>
     JSON.stringify(b.prizes.map((p) => [String(p.fromRank), String(p.toRank), p.title, p.imageUrl]));
 
 /** One prize's picture: shown, and replaced by an upload (stored public by the API). */
-function PrizePicture({ url, title, onUploaded, disabled }: { url: string | null; title: string; onUploaded: (url: string) => void; disabled: boolean }) {
+function PrizePicture({
+  url,
+  title,
+  onUploaded,
+  onUploading,
+  disabled,
+}: {
+  url: string | null;
+  title: string;
+  onUploaded: (url: string) => void;
+  /** Told when an upload starts and ends (the editor holds Save meanwhile). */
+  onUploading: (uploading: boolean) => void;
+  disabled: boolean;
+}) {
   const input = useRef<HTMLInputElement>(null);
   const write = useTdWrite();
   const [busy, setBusy] = useState(false);
@@ -418,6 +432,7 @@ function PrizePicture({ url, title, onUploaded, disabled }: { url: string | null
       return;
     }
     setBusy(true);
+    onUploading(true);
     setError(null);
     try {
       onUploaded((await write((operation) => tdAdmin.settings.prizeImage(file, file.type, operation), [])).imageUrl);
@@ -425,6 +440,7 @@ function PrizePicture({ url, title, onUploaded, disabled }: { url: string | null
       setError(caught);
     } finally {
       setBusy(false);
+      onUploading(false);
     }
   };
   return (
@@ -457,7 +473,9 @@ export function LeaderboardPrizesSetting({ settings, onChanged, onConflict }: { 
   const [problem, setProblem] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
-  const dirty = !same({ enabled, rows }, reviewed);
+  // Pictures still uploading: an edit, and Save waits for them (their row must still be there to take the picture).
+  const [uploading, setUploading] = useState(0);
+  const dirty = uploading > 0 || !same({ enabled, rows }, reviewed);
   const moved = prizes.version !== reviewed.version;
   const load = (next: Prizes) => {
     setReviewed(next);
@@ -508,7 +526,13 @@ export function LeaderboardPrizesSetting({ settings, onChanged, onConflict }: { 
       description={t('The prizes players see on the leaderboard: which places win what, each with a picture (shown next to the place, as on the Betsson event board). Off hides them and keeps them here.')}
     >
       <div className="flex flex-col gap-3 p-5">
-        <TdSwitchField label={enabled ? t('On: players see the prizes') : t('Off: no prizes on the leaderboard')} checked={enabled} onChange={setEnabled} />
+        <TdSwitchField
+          label={enabled ? t('On: players see the prizes') : t('Off: no prizes on the leaderboard')}
+          checked={enabled}
+          onChange={(next) => {
+            if (!busy) setEnabled(next);
+          }}
+        />
         {moved && (
           <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-700">
             <span className="min-w-0 flex-1">{t('The prizes changed meanwhile ({name}). Your changes were not saved.', { name: prizes.updatedBy?.name ?? t('someone else') })}</span>
@@ -530,8 +554,14 @@ export function LeaderboardPrizesSetting({ settings, onChanged, onConflict }: { 
                   <Input inputMode="numeric" value={r.toRank} disabled={busy} onChange={(e) => edit(r.key, { toRank: e.target.value })} aria-label={t('Last place')} className="h-9 w-16 rounded-lg bg-(--td-input) tabular-nums" />
                 </label>
                 <Input value={r.title} disabled={busy} maxLength={80} placeholder={t('Prize, e.g. iPhone 17')} onChange={(e) => edit(r.key, { title: e.target.value })} aria-label={t('Prize')} className="h-9 min-w-48 flex-1 rounded-lg bg-(--td-input)" />
-                <PrizePicture url={r.imageUrl} title={r.title} disabled={busy} onUploaded={(url) => edit(r.key, { imageUrl: url })} />
-                <Button type="button" size="sm" variant="ghost" className="rounded-lg" disabled={busy} aria-label={t('Remove prize')} onClick={() => setRows((all) => all.filter((x) => x.key !== r.key))}>
+                <PrizePicture
+                  url={r.imageUrl}
+                  title={r.title}
+                  disabled={busy}
+                  onUploading={(on) => setUploading((n) => n + (on ? 1 : -1))}
+                  onUploaded={(url) => edit(r.key, { imageUrl: url })}
+                />
+                <Button type="button" size="sm" variant="ghost" className="rounded-lg" disabled={busy || uploading > 0} aria-label={t('Remove prize')} onClick={() => setRows((all) => all.filter((x) => x.key !== r.key))}>
                   <Trash2 />
                 </Button>
               </li>
@@ -543,7 +573,7 @@ export function LeaderboardPrizesSetting({ settings, onChanged, onConflict }: { 
             <Plus />
             {t('Add prize')}
           </Button>
-          <Button className="rounded-lg" disabled={busy || moved || !dirty} onClick={() => void save()}>
+          <Button className="rounded-lg" disabled={busy || moved || !dirty || uploading > 0} onClick={() => void save()}>
             {busy && <Loader2 className="animate-spin" />}
             {t('Save')}
           </Button>

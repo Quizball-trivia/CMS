@@ -17136,6 +17136,40 @@
     {
       "schema": "LeaderboardPrizesRequest",
       "valid": false,
+      "why": "a title of spaces",
+      "value": {
+        "version": 0,
+        "enabled": true,
+        "prizes": [
+          {
+            "fromRank": 1,
+            "toRank": 1,
+            "title": "   ",
+            "imageUrl": "https://media.example/storage/v1/object/public/media/prize-5555555555555555555555555555555555555555555555555555555555555555.webp"
+          }
+        ]
+      }
+    },
+    {
+      "schema": "LeaderboardPrizesRequest",
+      "valid": false,
+      "why": "a relative picture",
+      "value": {
+        "version": 0,
+        "enabled": true,
+        "prizes": [
+          {
+            "fromRank": 1,
+            "toRank": 1,
+            "title": "iPhone 17 Pro",
+            "imageUrl": "prize.webp"
+          }
+        ]
+      }
+    },
+    {
+      "schema": "LeaderboardPrizesRequest",
+      "valid": false,
       "why": "place 0",
       "value": {
         "version": 0,

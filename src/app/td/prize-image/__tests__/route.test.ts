@@ -1,9 +1,10 @@
 // @vitest-environment node
 import { NextRequest } from 'next/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { prizeImageSrc, prizeImageUrl } from '@/lib/td/prize-images';
+import { prizeImageSrc, prizeImageUrl, rememberMockPicture } from '@/lib/td/prize-images';
 
 vi.mock('@/lib/workspace', () => ({ WORKSPACE: 'table-derby' }));
+vi.stubEnv('NEXT_PUBLIC_CMS_ENV', 'PROD');
 const { GET } = await import('../route');
 
 const KEY = `prize-${'ab'.repeat(32)}.webp`;
@@ -34,15 +35,23 @@ describe('the prize image route', () => {
       `https://wogitkbgtwkjslolvhxw.supabase.co/storage/v1/object/public/media/${KEY}?x=1`,
       `http://127.0.0.1:18600/local-media/${KEY}`,
       'https://wogitkbgtwkjslolvhxw.supabase.co.evil.test/x.webp',
+      // Another Supabase project, even with our bucket and a prize name; staging's from the production CMS.
+      `https://abcdefghijklmnopqrst.supabase.co/storage/v1/object/public/media/${KEY}`,
+      `https://adcestjljbteacwklrgr.supabase.co/storage/v1/object/public/media/${KEY}`,
     ])
       expect((await ask(url)).status, url).toBe(400);
     expect(fetched).not.toHaveBeenCalled();
   });
 
-  it('a local API’s picture only in development; the mock’s picture as it is', () => {
-    expect(prizeImageUrl(`http://127.0.0.1:18600/local-media/${KEY}`, true)).not.toBeNull();
-    expect(prizeImageUrl(`http://127.0.0.1:18600/local-media/${KEY}`, false)).toBeNull();
-    expect(prizeImageSrc('blob:https://cms.test/1234')).toBe('blob:https://cms.test/1234');
+  it('a local API’s picture only in development, from the API this CMS talks to; the mock’s picture as it is', () => {
+    const local = { development: true, apiUrl: 'http://127.0.0.1:18600' };
+    expect(prizeImageUrl(`http://127.0.0.1:18600/local-media/${KEY}`, local)).not.toBeNull();
+    expect(prizeImageUrl(`http://127.0.0.1:9999/local-media/${KEY}`, local)).toBeNull();
+    expect(prizeImageUrl(`http://127.0.0.1:18600/local-media/${KEY}`, { ...local, development: false })).toBeNull();
+    expect(prizeImageUrl(`http://127.0.0.1:18600/local-media/${KEY}`, { ...local, cmsEnv: 'STAGING' })).toBeNull();
+    expect(prizeImageUrl(PRIZE.replace('wogitkbgtwkjslolvhxw', 'adcestjljbteacwklrgr'), { cmsEnv: 'STAGING' })).not.toBeNull();
+    rememberMockPicture('https://td-media.mock/prize-1.webp', 'blob:https://cms.test/1234');
+    expect(prizeImageSrc('https://td-media.mock/prize-1.webp')).toBe('blob:https://cms.test/1234');
     expect(prizeImageSrc(PRIZE)).toBe(`/td/prize-image?u=${encodeURIComponent(PRIZE)}`);
   });
 });
