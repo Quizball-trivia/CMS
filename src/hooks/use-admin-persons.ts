@@ -23,6 +23,8 @@ export interface JourneyActivity {
   isError: boolean;
   /** Every journey failed: there is no history to show. */
   allFailed: boolean;
+  /** Linked guest journeys still loading (entries already shown stay). */
+  pendingGuests: boolean;
   /** Linked guest journeys left out of the feed. */
   skippedGuests: number;
 }
@@ -47,6 +49,7 @@ export function usePersonJourney(kind: 'registered' | 'guest', id: string, linke
     isLoading: results[0]!.isLoading,
     isError: results.some((r) => r.isError),
     allFailed: results.every((r) => r.isError),
+    pendingGuests: results.slice(1).some((r) => r.isLoading),
     skippedGuests: linkedGuests.length - guests.length,
   };
 }
