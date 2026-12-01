@@ -12,7 +12,7 @@ import { AnalyticsShell } from '@/components/analytics/board/analytics-shell';
 import { useAnalyticsPersons } from '@/hooks/use-analytics-board';
 import { analyticsBoardService } from '@/services/analytics-board.service';
 import { countryLabel } from '@/lib/audience-labels';
-import { georgiaDateTime, relativeTime } from '@/lib/analytics/format';
+import { avatarColor, georgiaDateTime, relativeTime } from '@/lib/analytics/format';
 import type { PersonKind, PersonRow } from '@/lib/analytics/types';
 import { cn } from '@/lib/utils';
 
@@ -23,14 +23,6 @@ const KINDS: { key: PersonKind; label: string }[] = [
 const COLUMNS = ['person', 'id', 'country', 'firstSeen', 'lastSeen'] as const;
 type Column = (typeof COLUMNS)[number];
 const COLUMN_LABEL: Record<Column, string> = { person: 'Person', id: 'ID', country: 'Country', firstSeen: 'First seen', lastSeen: 'Last seen' };
-const AVATAR = ['#E0533D', '#9FDFC2', '#D7E36A', '#D9488F', '#D6B0EA', '#8E9BE0', '#A68F5E', '#5BC0C9', '#7A2E52', '#4FA3C7'];
-
-function avatarColor(s: string) {
-  let h = 0;
-  for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return AVATAR[h % AVATAR.length];
-}
-
 function display(p: PersonRow): string {
   return p.email ?? p.name ?? (p.kind === 'guest' ? `Guest ${p.id.slice(0, 8)}` : p.id);
 }
