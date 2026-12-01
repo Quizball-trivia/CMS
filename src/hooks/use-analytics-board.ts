@@ -1,6 +1,7 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { analyticsBoardService } from '@/services/analytics-board.service';
-import type { PersonKind } from '@/lib/analytics/types';
+import { ApiClientError } from '@/services/api-client';
+import type { PersonDetailKind, PersonKind } from '@/lib/analytics/types';
 
 export function useAnalyticsTileIds() {
   return useQuery({
@@ -34,5 +35,23 @@ export function useAnalyticsPersons(params: {
       return p && p.kind === params.kind && p.search === params.search && p.hideInternal === params.hideInternal && p.sort === params.sort
         ? prev : undefined;
     },
+  });
+}
+
+export function useAnalyticsPerson(kind: PersonDetailKind, id: string) {
+  return useQuery({
+    queryKey: ['analytics-person', kind, id],
+    queryFn: ({ signal }) => analyticsBoardService.person(kind, id, signal),
+    retry: (count, err) => !(err instanceof ApiClientError && err.status === 404) && count < 2,
+  });
+}
+
+/** Tracked events newest first; each page carries the cursor for the next one. */
+export function useAnalyticsPersonEvents(kind: PersonDetailKind, id: string) {
+  return useInfiniteQuery({
+    queryKey: ['analytics-person-events', kind, id],
+    queryFn: ({ pageParam, signal }) => analyticsBoardService.personEvents(kind, id, pageParam, signal),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextBefore ?? undefined,
   });
 }

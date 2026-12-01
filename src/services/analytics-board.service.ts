@@ -1,5 +1,7 @@
 import { apiClient } from './api-client';
-import type { PersonKind, PersonsPage, TileResult, TileValue } from '@/lib/analytics/types';
+import type {
+  PersonDetail, PersonDetailKind, PersonEventsPage, PersonKind, PersonsPage, TileResult, TileValue,
+} from '@/lib/analytics/types';
 
 const NUMERIC = /^-?\d+(?:\.\d+)?$/;
 
@@ -27,6 +29,14 @@ export const analyticsBoardService = {
       sort: params.sort,
       limit: params.limit,
       offset: params.offset,
+    }, signal);
+  },  person(kind: PersonDetailKind, id: string, signal?: AbortSignal) {
+    return apiClient.get<PersonDetail>(`/admin/analytics/persons/${kind}/${encodeURIComponent(id)}`, undefined, signal);
+  },
+  personEvents(kind: PersonDetailKind, id: string, before: string | null, signal?: AbortSignal) {
+    return apiClient.get<PersonEventsPage>(`/admin/analytics/persons/${kind}/${encodeURIComponent(id)}/events`, {
+      limit: 100,
+      ...(before ? { before } : {}),
     }, signal);
   },
 };
