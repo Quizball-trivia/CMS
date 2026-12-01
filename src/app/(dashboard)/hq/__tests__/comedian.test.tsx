@@ -136,6 +136,22 @@ it('keeps earlier roasts one press away: each is named by its day and plays the 
   expect(screen.getByRole('heading', { name: 'როასტი, 1 დეკემბერი' })).toBeTruthy();
 });
 
+it('keeps the roast he is saying on the stage when a newer one is written meanwhile', () => {
+  vi.useFakeTimers();
+  h.data = comedian();
+  const { rerender } = render(<Comedian />);
+  fireEvent.click(screen.getByRole('button', { name: 'მოუსმინე' }));
+  run(1250);
+  expect(screen.getByText('გამარჯობა, ქვიზბოლ.')).toBeTruthy();
+  h.data = comedian({ sets: [set({ id: 's2', day: '2026-12-02', lines: ['ახალი დღე.'] }), set()] });
+  rerender(<Comedian />);
+  expect(screen.getByRole('heading', { name: 'როასტი, 1 დეკემბერი' })).toBeTruthy();
+  expect(screen.getByText('გამარჯობა, ქვიზბოლ.')).toBeTruthy();
+  // The new one is a press away, with the earlier ones.
+  fireEvent.click(screen.getByRole('button', { name: 'წინა როასტები (1)' }));
+  expect(screen.getByRole('button', { name: /2 დეკემბერი/ })).toBeTruthy();
+});
+
 it('gives someone who asked for no motion the roast at once', () => {
   const was = window.matchMedia;
   window.matchMedia = ((q: string) => ({ matches: q.includes('reduce') })) as unknown as typeof window.matchMedia;

@@ -304,6 +304,7 @@ scene.render.image_settings.color_mode = 'RGBA'
 scene.view_settings.view_transform = 'Standard'
 
 os.makedirs(OUT, exist_ok=True)
+saved = False
 tmp = os.path.join(OUT, '.frames')
 os.makedirs(tmp, exist_ok=True)
 for name, frames in ANIMS.items():
@@ -313,8 +314,9 @@ for name, frames in ANIMS.items():
     for i, P in enumerate(frames):
         clear()
         build(P)
-        if SAVE and name == 'idle':
+        if SAVE and not saved:  # the first frame that is rendered: idle, unless one animation was asked for
             bpy.ops.wm.save_as_mainfile(filepath=SAVE)
+            saved = True
         scene.render.filepath = os.path.join(tmp, f'{name}{i}.png')
         bpy.ops.render.render(write_still=True)
         img = bpy.data.images.load(scene.render.filepath)

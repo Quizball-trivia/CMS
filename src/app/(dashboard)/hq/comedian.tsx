@@ -142,7 +142,7 @@ function Bits({ total, done }: { total: number; done: number }) {
 const LAUGHS = [8, 22, 37, 51, 66, 80, 91];
 
 /** One roast on his stage. */
-function Delivery({ set }: { set: HarnessComedianSet }) {
+function Delivery({ set, onPlay }: { set: HarnessComedianSet; onPlay: () => void }) {
   const beats = useMemo(() => beatsOf(set.lines), [set.lines]);
   const total = beats.length;
   const [playing, setPlaying] = useState(false);
@@ -185,6 +185,11 @@ function Delivery({ set }: { set: HarnessComedianSet }) {
     }
     setAt({ shown: 0, part: 0 });
     setPlaying(true);
+  };
+  const start = () => {
+    // From here on this is the roast on the stage, even if a newer one is written while he is saying it.
+    onPlay();
+    play();
   };
 
   const now = playing && shown > 0 ? beats[shown - 1]! : null;
@@ -240,7 +245,7 @@ function Delivery({ set }: { set: HarnessComedianSet }) {
                   </p>
                   {/* With nothing moving there is nothing to play again. */}
                   {!asText && (
-                    <button type="button" onClick={play} className="hq-play group inline-flex items-center gap-3 rounded-full bg-amber-400 py-2.5 pl-2.5 pr-6 text-[16px] font-bold text-amber-950 transition hover:bg-amber-300">
+                    <button type="button" onClick={start} className="hq-play group inline-flex items-center gap-3 rounded-full bg-amber-400 py-2.5 pl-2.5 pr-6 text-[16px] font-bold text-amber-950 transition hover:bg-amber-300">
                       <span className="grid size-11 place-items-center rounded-full bg-amber-950 text-amber-300 transition group-hover:scale-105">
                         <Play className="size-5 translate-x-px" aria-hidden fill="currentColor" />
                       </span>
@@ -334,7 +339,7 @@ export function Comedian() {
         {c.failed && !c.writing && <p className="rounded-xl bg-amber-50 px-4 py-2.5 text-[13px] text-amber-900">ბოლო ცდა ჩაუვარდა: {c.failed}</p>}
 
         {/* Another roast (another id) starts from nothing: it waits for play. */}
-        {on && <Delivery key={on.id} set={on} />}
+        {on && <Delivery key={on.id} set={on} onPlay={() => setPicked(on.id)} />}
 
         {earlier.length > 0 && (
           <div className="space-y-3 border-t border-slate-100 pt-4">
