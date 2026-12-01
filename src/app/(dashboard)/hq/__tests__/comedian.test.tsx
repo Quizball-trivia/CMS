@@ -77,12 +77,12 @@ it('follows a recording: the sentence it has reached, and the laugh after a punc
   expect(atTime([{ at: 1 }], 0.5)).toEqual({ shown: 0, part: 0 });
 });
 
-it('says the roast a sentence at a time with nothing to steer, then leaves it whole with its truth and its marks', () => {
+it('says the roast a sentence at a time and then leaves it whole with its truth and its marks', () => {
   vi.useFakeTimers();
   h.data = comedian();
   render(<Comedian />);
   fireEvent.click(screen.getByRole('button', { name: 'მოუსმინე' }));
-  // While he talks there is no button to hurry him or stop him.
+  // While he talks the play button is gone; what is there is the small set of controls.
   expect(screen.queryByRole('button', { name: 'მოუსმინე' })).toBeNull();
   expect(screen.queryByText('გამარჯობა, ქვიზბოლ.')).toBeNull();
   // The lights come up, then the first bit. It is one sentence, so it is its own punchline: he stares, then laughs.
@@ -108,6 +108,35 @@ it('says the roast a sentence at a time with nothing to steer, then leaves it wh
   expect(screen.getByRole('button', { name: 'კიდევ ერთხელ' })).toBeTruthy();
   // He was heard, so the words are folded away for whoever wants to read them again.
   expect(screen.getByText('ხვალაც მოვალ. თქვენი იუზერებისგან განსხვავებით.').closest('details')?.open).toBe(false);
+});
+
+it('lets the listener stop him, send him on, and step back or forward', () => {
+  vi.useFakeTimers();
+  h.data = comedian();
+  render(<Comedian />);
+  fireEvent.click(screen.getByRole('button', { name: 'მოუსმინე' }));
+  run(1250);
+  expect(screen.getByText('გამარჯობა, ქვიზბოლ.')).toBeTruthy();
+  // Stopped, he stays on the sentence he was on, however long the listener is away.
+  fireEvent.click(screen.getByRole('button', { name: 'პაუზა' }));
+  run(60000);
+  expect(screen.getByText('გამარჯობა, ქვიზბოლ.')).toBeTruthy();
+  expect(screen.queryByText('ბურთი მრგვალია, მოედანი მწვანე.')).toBeNull();
+  // A step forward and a step back move him a sentence at a time, also while he waits.
+  fireEvent.click(screen.getByRole('button', { name: 'შემდეგი წინადადება' }));
+  expect(screen.getByText('ბურთი მრგვალია, მოედანი მწვანე.')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'შემდეგი წინადადება' }));
+  expect(screen.getByText('გოლი!')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'წინა წინადადება' }));
+  expect(screen.queryByText('გოლი!')).toBeNull();
+  // He cannot be stepped back off the start.
+  for (let i = 0; i < 5; i++) fireEvent.click(screen.getByRole('button', { name: 'წინა წინადადება' }));
+  expect(screen.getByText('გამარჯობა, ქვიზბოლ.')).toBeTruthy();
+  // Sent on again, he carries on from there to the end.
+  fireEvent.click(screen.getByRole('button', { name: 'გაგრძელება' }));
+  run(60000);
+  expect(screen.getByRole('button', { name: 'კიდევ ერთხელ' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'პაუზა' })).toBeNull();
 });
 
 it('shows who laughed and who did not, and a second press on your own mark takes it back', () => {

@@ -330,6 +330,26 @@
     to { box-shadow: 0 0 0 18px rgb(251 191 36 / 0); }
   }
 
+  /* The listener's controls on the stage: small, see-through, out of his way. */
+  .hq-deck {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    height: 2.25rem;
+    padding: 0 0.7rem;
+    border-radius: 9999px;
+    border: 1px solid rgb(255 255 255 / 0.18);
+    background: rgb(10 10 14 / 0.6);
+    color: rgb(255 255 255 / 0.9);
+    font-size: 12px;
+    font-weight: 700;
+    backdrop-filter: blur(6px);
+    transition: background-color 0.15s, border-color 0.15s;
+  }
+  .hq-deck:hover { background: rgb(30 30 38 / 0.85); border-color: rgb(255 255 255 / 0.35); }
+  .hq-deck-main { width: 2.75rem; height: 2.75rem; padding: 0; justify-content: center; background: #fbbf24; border-color: transparent; color: #451a03; }
+  .hq-deck-main:hover { background: #fcd34d; border-color: transparent; }
+
   /* The room: two rows of heads against the stage, who shake when he lands one. */
   .hq-crowd {
     z-index: 2;

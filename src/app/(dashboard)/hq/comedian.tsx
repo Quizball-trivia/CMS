@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Loader2, Play } from 'lucide-react';
+import { Loader2, Pause, Play, RotateCcw, RotateCw } from 'lucide-react';
 import { useAskComedian, useHarnessComedian, useReactToComedian } from '@/hooks';
 import { cn } from '@/lib/utils';
 import type { HarnessComedianAudio, HarnessComedianReaction, HarnessComedianSet } from '@/types';
@@ -82,7 +82,7 @@ function Facts({ facts }: { facts: string[] }) {
 // A roast is a small show. Press play: the spot comes up on him, he says the
 // roast a sentence at a time, and after each bit's last sentence (the punchline)
 // he holds the stare for a moment, then laughs at his own joke with the room
-// before the next bit. There is nothing to steer.
+// before the next bit. The listener can stop him and step back or forward.
 
 export interface Beat {
   /** Which bit of the roast it belongs to. */
@@ -177,6 +177,12 @@ function Delivery({ set, onPlay }: { set: HarnessComedianSet; onPlay: () => void
   const sound = useRef<HTMLAudioElement | null>(null);
   /** Which frame of his talking strip is up while a recording plays: gesture moment * 4 + how far his mouth is open. */
   const [mouth, setMouth] = useState(0);
+  /** He has been stopped mid-roast by the listener, and waits. */
+  const [paused, setPaused] = useState(false);
+  /** How far through a recording he is, 0 to 1 (a roast without one goes by its sentences). */
+  const [played, setPlayed] = useState(0);
+  /** The listener's hands on a recording while it plays: stop and go, and a jump of some seconds either way. */
+  const deck = useRef<{ toggle: () => void; jump: (seconds: number) => void } | null>(null);
   /** He was not played (the reader wants nothing moving): the roast is laid out as text instead. */
   const [asText, setAsText] = useState(false);
   const { shown, part } = at;
@@ -254,6 +260,8 @@ function Delivery({ set, onPlay }: { set: HarnessComedianSet; onPlay: () => void
     const keepUp = () => {
       const t = audio.currentTime;
       if (!alive) return t;
+      const part = audio.duration > 0 ? Math.min(1, t / audio.duration) : 0;
+      setPlayed((was) => (Math.abs(was - part) > 0.004 ? part : was));
       const next = atTime(voice.beats, t);
       setAt((was) => (was.shown === next.shown && was.part === next.part ? was : next));
       const mark = next.shown > 0 ? voice.beats[next.shown - 1] : undefined;
@@ -311,7 +319,39 @@ function Delivery({ set, onPlay }: { set: HarnessComedianSet; onPlay: () => void
       held = [];
     };
     audio.addEventListener('waiting', hold);
-    audio.addEventListener('playing', resume);
+    // Stopped by the listener: the room stops with him, and "playing" (above) brings it back when he goes on.
+    const stopped = () => {
+      hold();
+      if (alive && !audio.ended) setPaused(true);
+    };
+    const going = () => {
+      resume();
+      if (alive) setPaused(false);
+    };
+    audio.addEventListener('pause', stopped);
+    audio.addEventListener('playing', going);
+    deck.current = {
+      toggle: () => {
+        if (audio.paused) void audio.play().catch(() => undefined);
+        else audio.pause();
+      },
+      jump: (seconds) => {
+        const end = Number.isFinite(audio.duration) ? audio.duration - 0.3 : Infinity;
+        audio.currentTime = Math.max(0, Math.min(end, audio.currentTime + seconds));
+        // Wherever he lands, the room starts clean: no laugh left over from where he was, and none set off for a
+        // punchline he has landed after. The sentence he lands in keeps its own laugh if that is still to come.
+        chuckle.pause();
+        laugh.pause();
+        laughFrom = null;
+        held = held.filter((a) => a === murmur);
+        const t = audio.currentTime;
+        const shown = atTime(voice.beats, t).shown;
+        const mark = shown > 0 ? voice.beats[shown - 1] : undefined;
+        chuckledAt = shown;
+        laughedAt = mark?.laughAt !== undefined && t > mark.laughAt + 0.4 ? shown : -1;
+        keepUp();
+      },
+    };
     audio.addEventListener('ended', done);
     // A recording that cannot be played (gone, or the browser refuses) must not leave him standing there mute.
     audio.addEventListener('error', done);
@@ -322,7 +362,9 @@ function Delivery({ set, onPlay }: { set: HarnessComedianSet; onPlay: () => void
       alive = false;
       window.cancelAnimationFrame(frame);
       audio.removeEventListener('waiting', hold);
-      audio.removeEventListener('playing', resume);
+      audio.removeEventListener('pause', stopped);
+      audio.removeEventListener('playing', going);
+      deck.current = null;
       audio.removeEventListener('ended', done);
       audio.removeEventListener('timeupdate', keepUp);
       audio.removeEventListener('error', done);
@@ -334,7 +376,7 @@ function Delivery({ set, onPlay }: { set: HarnessComedianSet; onPlay: () => void
   }, [playing, voice]);
 
   useEffect(() => {
-    if (!playing || voice) return;
+    if (!playing || voice || paused) return;
     let ms: number;
     let next: () => void;
     const on = () => {
@@ -354,7 +396,7 @@ function Delivery({ set, onPlay }: { set: HarnessComedianSet; onPlay: () => void
     }
     const timer = window.setTimeout(next, ms);
     return () => window.clearTimeout(timer);
-  }, [beats, part, playing, shown, total, voice]);
+  }, [beats, part, paused, playing, shown, total, voice]);
 
   const play = () => {
     // Someone who asked their system for no motion gets the roast as text, with nothing moving.
@@ -364,8 +406,15 @@ function Delivery({ set, onPlay }: { set: HarnessComedianSet; onPlay: () => void
       return;
     }
     setAt({ shown: 0, part: 0 });
+    setPaused(false);
+    setPlayed(0);
     setPlaying(true);
   };
+  // The listener's controls. With a recording they act on it (five seconds either way); without one they act on the
+  // clock that says the roast, a sentence either way.
+  const toggle = () => (voice ? deck.current?.toggle() : setPaused((p) => !p));
+  const jump = (way: -1 | 1) =>
+    voice ? deck.current?.jump(way * 5) : setAt((a) => ({ shown: Math.max(1, Math.min(total, a.shown + way)), part: 0 }));
   const start = () => {
     // From here on this is the roast on the stage, even if a newer one is written while he is saying it.
     onPlay();
@@ -374,8 +423,8 @@ function Delivery({ set, onPlay }: { set: HarnessComedianSet; onPlay: () => void
 
   const now = playing && shown > 0 ? beats[shown - 1]! : null;
   const pose: Pose = !now ? 'idle' : part === 2 ? 'laugh' : part === 1 && now.punch ? 'punch' : voice ? 'speak' : 'talk';
-  const breath = !!now && part === 1 && !now.punch;
-  const laughing = !!now && part === 2;
+  const breath = !!now && ((part === 1 && !now.punch) || paused);
+  const laughing = !!now && part === 2 && !paused;
   // What is on the caption: the sentence he is on, under the two before it from the same bit.
   const before = now ? beats.slice(0, shown - 1).filter((b) => b.bit === now.bit).slice(-2) : [];
   const bitsDone = now ? now.bit + (part > 0 && now.punch ? 1 : 0) : heard ? set.lines.length : 0;
@@ -437,6 +486,28 @@ function Delivery({ set, onPlay }: { set: HarnessComedianSet; onPlay: () => void
             )}
           </div>
         </div>
+
+        {/* While he is on: stop and go, and a step back or forward. Under them, how far through he is. */}
+        {playing && (
+          <>
+            <div className="absolute inset-x-0 bottom-3 z-[4] flex items-center justify-center gap-2">
+              <button type="button" onClick={() => jump(-1)} aria-label={voice ? '5 წამით უკან' : 'წინა წინადადება'} className="hq-deck">
+                <RotateCcw className="size-4" aria-hidden />
+                {voice && <span aria-hidden>5</span>}
+              </button>
+              <button type="button" onClick={toggle} aria-label={paused ? 'გაგრძელება' : 'პაუზა'} aria-pressed={paused} className="hq-deck hq-deck-main">
+                {paused ? <Play className="size-5 translate-x-px" aria-hidden fill="currentColor" /> : <Pause className="size-5" aria-hidden fill="currentColor" />}
+              </button>
+              <button type="button" onClick={() => jump(1)} aria-label={voice ? '5 წამით წინ' : 'შემდეგი წინადადება'} className="hq-deck">
+                {voice && <span aria-hidden>5</span>}
+                <RotateCw className="size-4" aria-hidden />
+              </button>
+            </div>
+            <div className="absolute inset-x-0 bottom-0 z-[4] h-1 bg-white/10" aria-hidden>
+              <div className="h-full bg-amber-400 transition-[width] duration-300" style={{ width: `${(voice ? played : total ? shown / total : 0) * 100}%` }} />
+            </div>
+          </>
+        )}
 
         {/* The room: heads in the dark, and what they think of a punchline. */}
         <div className={cn('hq-crowd absolute inset-x-0 bottom-0 h-12', laughing && 'hq-crowd-laugh')} aria-hidden />
