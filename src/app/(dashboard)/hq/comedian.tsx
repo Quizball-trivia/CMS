@@ -190,7 +190,11 @@ function Delivery({ set, onPlay }: { set: HarnessComedianSet; onPlay: () => void
     audio.src = voice.url;
     sound.current = audio;
     let frame = 0;
+    // Once this effect is taken down nothing of it may run again: not a frame that was already asked for, and not
+    // the start of the recording if that only succeeds afterwards.
+    let alive = true;
     const done = () => {
+      if (!alive) return;
       setPlaying(false);
       setHeard(true);
     };
@@ -249,6 +253,7 @@ function Delivery({ set, onPlay }: { set: HarnessComedianSet; onPlay: () => void
     // recording as it plays (which goes on in a hidden tab) and by every drawn frame (which does not).
     const keepUp = () => {
       const t = audio.currentTime;
+      if (!alive) return t;
       const next = atTime(voice.beats, t);
       setAt((was) => (was.shown === next.shown && was.part === next.part ? was : next));
       const mark = next.shown > 0 ? voice.beats[next.shown - 1] : undefined;
@@ -278,6 +283,7 @@ function Delivery({ set, onPlay }: { set: HarnessComedianSet; onPlay: () => void
     };
 
     const follow = () => {
+      if (!alive) return;
       const t = keepUp();
       if (ears) {
         ears.node.getByteTimeDomainData(ears.wave);
@@ -293,12 +299,30 @@ function Delivery({ set, onPlay }: { set: HarnessComedianSet; onPlay: () => void
     };
     audio.addEventListener('timeupdate', keepUp);
     const room = [murmur, chuckle, laugh];
+    // When the recording has to stop and wait for more of itself, the room waits with it, and goes on when it does:
+    // otherwise a laugh would run out while he stands silent.
+    let held: HTMLAudioElement[] = [];
+    const hold = () => {
+      held = room.filter((a) => !a.paused && !a.muted);
+      for (const a of held) a.pause();
+    };
+    const resume = () => {
+      for (const a of held) void a.play().catch(() => undefined);
+      held = [];
+    };
+    audio.addEventListener('waiting', hold);
+    audio.addEventListener('playing', resume);
     audio.addEventListener('ended', done);
     // A recording that cannot be played (gone, or the browser refuses) must not leave him standing there mute.
     audio.addEventListener('error', done);
-    audio.play().then(() => (frame = window.requestAnimationFrame(follow)), done);
+    audio.play().then(() => {
+      if (alive) frame = window.requestAnimationFrame(follow);
+    }, done);
     return () => {
+      alive = false;
       window.cancelAnimationFrame(frame);
+      audio.removeEventListener('waiting', hold);
+      audio.removeEventListener('playing', resume);
       audio.removeEventListener('ended', done);
       audio.removeEventListener('timeupdate', keepUp);
       audio.removeEventListener('error', done);
