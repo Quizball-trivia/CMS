@@ -339,11 +339,21 @@ function Delivery({ set, onPlay }: { set: HarnessComedianSet; onPlay: () => void
       // about: straight away, or after the listener stopped him while the recording was still loading.
       if (!frame) frame = window.requestAnimationFrame(follow);
     };
+    // Asked to go on: the button says so at once, even if he first has to wait for more of the recording. (Otherwise a
+    // second press in that wait would read as "stop" and cancel the first.)
+    const asked = () => {
+      if (alive) setPaused(false);
+    };
     audio.addEventListener('pause', stopped);
+    audio.addEventListener('play', asked);
     audio.addEventListener('playing', going);
     deck.current = {
       toggle: () => {
-        if (audio.paused) void audio.play().catch(() => undefined);
+        if (audio.paused)
+          audio.play().catch((err: unknown) => {
+            // He could not go on after all (and it was not the listener stopping him again): the button says stopped.
+            if (alive && (err as { name?: string } | null)?.name !== 'AbortError') setPaused(true);
+          });
         else audio.pause();
       },
       jump: (seconds) => {
@@ -376,6 +386,7 @@ function Delivery({ set, onPlay }: { set: HarnessComedianSet; onPlay: () => void
       window.cancelAnimationFrame(frame);
       audio.removeEventListener('waiting', hold);
       audio.removeEventListener('pause', stopped);
+      audio.removeEventListener('play', asked);
       audio.removeEventListener('playing', going);
       deck.current = null;
       audio.removeEventListener('ended', done);
