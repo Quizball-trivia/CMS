@@ -960,7 +960,7 @@ export const DASHBOARDS: DashboardDef[] = [
     "kind": "insight",
     "id": "12056497",
     "name": "ორშაბათობა — players per show night",
-    "description": "Real players in each ორშაბათობა live show, newest first: how many played, how many were at their first show or came back, and how many made a Quizball account that week. The upcoming show counts sign-ups so far; the last row counts each person once.",
+    "description": "Each ორშაბათობა live show, newest first: how many people joined and how many actually played (answered a question), how many were new to the show or came back, and how many made a Quizball account that week. The upcoming show counts sign-ups so far; the last row counts each person once.",
     "layout": {
      "x": 6,
      "y": 35,
