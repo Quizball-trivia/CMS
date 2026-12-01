@@ -70,3 +70,12 @@ function relativeUnits(seconds: number): string {
   }
   return 'just now';
 }
+
+const AVATAR = ['#E0533D', '#9FDFC2', '#D7E36A', '#D9488F', '#D6B0EA', '#8E9BE0', '#A68F5E', '#5BC0C9', '#7A2E52', '#4FA3C7'];
+
+/** Initial-avatar colour, stable per label (the Persons table and the person page share it). */
+export function avatarColor(s: string): string {
+  let h = 0;
+  for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return AVATAR[h % AVATAR.length];
+}
