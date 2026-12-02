@@ -108,9 +108,10 @@ export const TD_TABS: readonly TdTab[] = [
     key: 'settings',
     href: `${TD_ROOT}/settings`,
     label: t('Settings'),
-    description: t('Tickets per day and maintenance mode.'),
+    description: t('Tickets per day, maintenance mode and the leaderboard prizes.'),
     group: 'settings',
-    roles: OPS,
+    // Betsson's admins see the prizes only (owner 2026-12-02); the rest stays ops'.
+    roles: ADMINS,
   },
 ];
 

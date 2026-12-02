@@ -74,13 +74,14 @@ try {
   await page.waitForURL(/\/td\/login\?next=%2Ftd%2Fteam/);
   check('anonymous visit goes to the login page', true);
 
-  // One role for Betsson's team: every tab but Integration and Settings, which are Quizball ops only.
+  // One role for Betsson's team: every tab but Integration (Quizball ops only); Settings shows them the leaderboard
+  // prizes alone (owner 2026-12-02).
   await signIn(page, 'editor@demo.tablederby.test');
   const memberNavFirst = await navLabels(page);
-  check('a Betsson member sees every tab but Integration and Settings', memberNavFirst.includes('Questions') && memberNavFirst.includes('Team') && !memberNavFirst.includes('Integration') && !memberNavFirst.includes('Settings'), memberNavFirst.join(', '));
-  await page.goto(`${BASE}/td/settings`);
+  check('a Betsson member sees every tab but Integration', memberNavFirst.includes('Questions') && memberNavFirst.includes('Team') && !memberNavFirst.includes('Integration') && memberNavFirst.includes('Settings'), memberNavFirst.join(', '));
+  await page.goto(`${BASE}/td/integration`);
   await page.getByText('You do not have access to this section').waitFor();
-  check('a Betsson member opening Settings directly is denied', true);
+  check('a Betsson member opening Integration directly is denied', true);
   await page.locator('aside nav > div > a', { hasText: 'Content' }).click();
   await page.locator('aside nav ul a[aria-label="Questions"]').click();
   await page.waitForURL(/\/td\/questions$/);
@@ -94,7 +95,7 @@ try {
   await page.getByText('invited@demo.tablederby.test').waitFor();
   check('Betsson admin sees the staff list', (await page.locator('table tbody tr').count()) === 5);
   const adminNav = await navLabels(page);
-  check('Betsson admin has Team but not Integration or Settings', adminNav.includes('Team') && !adminNav.includes('Integration') && !adminNav.includes('Settings'));
+  check('Betsson admin has Team and Settings but not Integration', adminNav.includes('Team') && !adminNav.includes('Integration') && adminNav.includes('Settings'));
   await page.goto(`${BASE}/td/integration`);
   await page.getByText('You do not have access to this section').waitFor();
   check('Betsson admin opening Integration directly is denied', true);
@@ -139,7 +140,7 @@ try {
   await page.getByRole('button', { name: 'Join' }).click();
   await page.getByText('Smoke Member').first().waitFor();
   const memberNav = await navLabels(page);
-  check('the new member joins with the one Betsson role', memberNav.includes('Team') && !memberNav.includes('Settings'), memberNav.join(', '));
+  check('the new member joins with the one Betsson role', memberNav.includes('Team') && !memberNav.includes('Integration'), memberNav.join(', '));
 
   // Content workflow on the mock API: one step, a draft published by the member who wrote it.
   await page.goto(`${BASE}/td/questions?mode=penalties`);

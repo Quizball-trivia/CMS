@@ -1,8 +1,12 @@
 /** Players, matches and corrections, the leaderboard and snapshots, the dashboard, settings and reviews. */
-import type { AdminMatchRecord, MatchCorrectionRequest, Settings } from '../contract';
+import type { AdminMatchRecord, LeaderboardPrizesRequest, MatchCorrectionRequest, Settings } from '../contract';
 import { addDays, georgiaToday } from '../georgia';
+import { rememberMockPicture } from '../prize-images';
+import { prizesProblem } from '../prizes';
+import type { MockBlobStore } from './blob-store';
 import { actorOf, nowIso, type MockContext } from './content';
 import type { MockDb, MockLedger, MockPlayer } from './db';
+import * as media from './media';
 import { MockError, paginate, uuid } from './util';
 
 const ledgerView = (l: MockLedger) => ({ id: l.id, delta: l.delta, reason: l.reason, ref: l.ref, balanceAfter: l.balanceAfter, createdAt: l.createdAt });
@@ -385,6 +389,32 @@ export function setMaintenance(ctx: MockContext, version: number, enabled: boole
   if (current.maintenance.version !== version)
     throw new MockError(409, 'revision_conflict', 'The setting changed meanwhile; look again', { current });
   ctx.db.settings.maintenance = { enabled, version: version + 1, updatedAt: nowIso(ctx), updatedBy: { id: ctx.staff.id, name: ctx.staff.name } };
+  return settings(ctx);
+}
+
+/** As POST /admin/settings/leaderboard-prizes/image: checked like an upload, kept in this browser. */
+export async function prizeImage(ctx: MockContext, blobs: MockBlobStore, body: ArrayBuffer | null, contentType: string | null) {
+  const checked = await media.upload(ctx, blobs, body, contentType);
+  ctx.db.uploads = ctx.db.uploads.filter((u) => u.id !== checked.id);
+  // The prize keeps its own picture (below); the upload's stored copy is not needed.
+  await blobs.delete(checked.id);
+  // An absolute URL as the API gives (the contract wants one); the picture itself stays in this browser.
+  const imageUrl = `https://td-media.mock/prize-${checked.sha256}.webp`;
+  if (typeof URL.createObjectURL === 'function') rememberMockPicture(imageUrl, URL.createObjectURL(new Blob([body!], { type: checked.contentType })));
+  ctx.db.prizePictures = [...(ctx.db.prizePictures ?? []), imageUrl];
+  return { imageUrl };
+}
+
+export function setLeaderboardPrizes(ctx: MockContext, version: number, enabled: boolean, prizes: LeaderboardPrizesRequest['prizes']) {
+  const current = settings(ctx);
+  if (current.leaderboardPrizes.version !== version)
+    throw new MockError(409, 'revision_conflict', 'The setting changed meanwhile; look again', { current });
+  const problem = prizesProblem(prizes);
+  if (problem) throw new MockError(422, 'invalid_request', `The prizes cannot be shown: ${problem}`);
+  // As the API: a picture this mock handed out, or one the saved prizes already show.
+  const ours = new Set([...(ctx.db.prizePictures ?? []), ...current.leaderboardPrizes.prizes.map((p) => p.imageUrl)]);
+  if (!prizes.every((p) => ours.has(p.imageUrl))) throw new MockError(422, 'invalid_request', 'A prize picture must be one uploaded here');
+  ctx.db.settings.leaderboardPrizes = { enabled, prizes, version: version + 1, updatedAt: nowIso(ctx), updatedBy: { id: ctx.staff.id, name: ctx.staff.name } };
   return settings(ctx);
 }
 

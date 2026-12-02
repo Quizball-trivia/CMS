@@ -260,7 +260,9 @@ export function apiScenarios(h: () => Harness) {
     expect((await h().call('betsson_admin', 'GET', '/admin/dashboard')).body).toMatchObject({ timezone: 'Asia/Tbilisi' });
     expect((await h().call('betsson_admin', 'GET', '/admin/players?q=a')).status).toBe(200);
     expect((await h().call('betsson_admin', 'GET', '/admin/leaderboard')).status).toBe(200);
-    expect(await h().call('betsson_admin', 'GET', '/admin/settings')).toMatchObject({ status: 403 });
+    // Betsson's admins read the settings (for the leaderboard prizes); changing the others stays ops'.
+    expect((await h().call('betsson_admin', 'GET', '/admin/settings')).status).toBe(200);
+    expect(await h().call('betsson_admin', 'PATCH', '/admin/settings/maintenance', { body: { version: 0, enabled: true } })).toMatchObject({ status: 403 });
     expect(await h().call('betsson_admin', 'GET', '/admin/reviews')).toMatchObject({ status: 403 });
     expect((await h().call('betsson_admin', 'GET', '/admin/staff')).status).toBe(200);
 
@@ -273,6 +275,20 @@ export function apiScenarios(h: () => Harness) {
     expect(on.status).toBe(200);
     const off = (on.body as typeof settings).maintenance;
     expect((await h().call('ops', 'PATCH', '/admin/settings/maintenance', { body: { version: off.version, enabled: settings.maintenance.enabled } })).status).toBe(200);
+
+    // Leaderboard prizes: a picture of ours, then the list at the version read (left as it was).
+    expect((await h().call('betsson_admin', 'POST', '/admin/settings/leaderboard-prizes/image', { raw: pngBlob(), contentType: 'image/png' })).status).toBe(201);
+    const picture = await h().call('ops', 'POST', '/admin/settings/leaderboard-prizes/image', { raw: pngBlob(), contentType: 'image/png' });
+    expect(picture.status).toBe(201);
+    const imageUrl = (picture.body as { imageUrl: string }).imageUrl;
+    const prizes = (await h().call('ops', 'GET', '/admin/settings')).body as { leaderboardPrizes: { version: number; enabled: boolean; prizes: unknown[] } };
+    const shown = await h().call('ops', 'PATCH', '/admin/settings/leaderboard-prizes', {
+      body: { version: prizes.leaderboardPrizes.version, enabled: prizes.leaderboardPrizes.enabled, prizes: [{ fromRank: 1, toRank: 1, title: `Scenario ${run}`, imageUrl }] },
+    });
+    expect(shown.status).toBe(200);
+    const back = (shown.body as typeof prizes).leaderboardPrizes;
+    expect(await h().call('ops', 'PATCH', '/admin/settings/leaderboard-prizes', { body: { version: back.version, enabled: back.enabled, prizes: [{ fromRank: 1, toRank: 1, title: 'X', imageUrl: 'https://example.com/x.png' }] } })).toMatchObject({ status: 422 });
+    expect((await h().call('ops', 'PATCH', '/admin/settings/leaderboard-prizes', { body: { version: back.version, enabled: prizes.leaderboardPrizes.enabled, prizes: prizes.leaderboardPrizes.prizes } })).status).toBe(200);
 
     const board = await h().call('betsson_admin', 'GET', '/admin/leaderboard?limit=5');
     expect(board.status).toBe(200);

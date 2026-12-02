@@ -1,15 +1,15 @@
 {
   "contract": "table-derby-admin",
-  "version": 16,
+  "version": 18,
   "source": {
     "repo": "Quizball-trivia/table-derby",
-    "commit": "2e44f494dee99dbf2d488441ed65d8a44871e200"
+    "commit": "59399dee5b982a4deb973151f951e04b2f3cbe4a"
   },
   "files": {
-    "admin-contract.d.ts": "bc3c7e8868f92248ae6cd2d266f0771401736f6ad4cfcf99b97a230222ba7b8a",
-    "admin-contract.json": "0b9026d5838a5fe7765bb2f5d1a9274cf21b91253a9773a7a973fd7dc06ad676",
-    "fixtures/examples.json": "69ad02c01fa1c7dc542f549e7bc693dc5c7707d9fbf13b82cae5aff5d73bf751",
-    "fixtures/refresh-scenarios.json": "55c797e10a725e644ce54e60b75fa33108ac5808f00d0520466de617fbf2a99f",
-    "fixtures/validation-cases.json": "dfd1a0429b8bab2f1b2b3076c71d36c39366848421323cb30690cc23b73a9dc1"
+    "admin-contract.d.ts": "fc22b4f4e1a9670212986a57311252c705b5f39d0b914631e9860df3f6ab9d1b",
+    "admin-contract.json": "d0851521fa343c32a0487a776b5ff3dee0ee3cc2e7e478c69f1c4e33bb715ccb",
+    "fixtures/examples.json": "ded650c99ff2216417de189799f992a0c75416480349f4754fde67dfaaa94710",
+    "fixtures/refresh-scenarios.json": "5f76d5f626a95a4f64a29e6c7ecada35a06654836478cc3ad04310a472410a31",
+    "fixtures/validation-cases.json": "0e3e62e6b5117d9a2f77b35b9e6c42517d501eebac6748ca22b3c8a28c9614ea"
   }
 }
