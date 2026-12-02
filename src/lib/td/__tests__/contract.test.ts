@@ -20,8 +20,8 @@ describe('pinned admin contract', () => {
 
   it('is v17: one role for Betsson’s team; a release’s dailies are a record by game (Stat Sniper, or Football Logic in one from before); the AI question writer with its review queue and auto-publish; leaderboard prizes in the settings', () => {
     expect((TD_CONTRACT as unknown as { roles: string[] }).roles).toEqual(['betsson_admin', 'ops']);
-    expect(TD_ADMIN_CONTRACT_VERSION).toBe(17);
-    expect(TD_CONTRACT.version).toBe(17);
+    expect(TD_ADMIN_CONTRACT_VERSION).toBe(18);
+    expect(TD_CONTRACT.version).toBe(18);
     expect(Object.keys((TD_CONTRACT.schemas as Record<string, { properties?: object }>).Settings!.properties!)).toContain('leaderboardPrizes');
     type Schema = { type?: string; properties?: Record<string, Schema>; required?: string[]; propertyNames?: { enum: string[] }; additionalProperties?: Schema | boolean };
     const schemas = TD_CONTRACT.schemas as Record<string, Schema>;

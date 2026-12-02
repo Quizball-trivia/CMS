@@ -9,11 +9,11 @@ describe('Table Derby navigation', () => {
     expect(TD_TABS).toHaveLength(9);
   });
 
-  it('shows Betsson’s team the content, players, leaderboard and team tabs', () => {
-    expect(keys('betsson_admin')).toEqual([...CONTENT, 'players', 'leaderboard', 'team']);
+  it('shows Betsson’s team the content, players, leaderboard, team and settings (the prizes) tabs', () => {
+    expect(keys('betsson_admin')).toEqual([...CONTENT, 'players', 'leaderboard', 'team', 'settings']);
   });
 
-  it('gives integration and settings to ops only', () => {
+  it('gives integration to ops only, and settings in full', () => {
     expect(keys('ops')).toEqual([...CONTENT, 'players', 'leaderboard', 'team', 'integration', 'settings']);
   });
 

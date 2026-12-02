@@ -260,7 +260,9 @@ export function apiScenarios(h: () => Harness) {
     expect((await h().call('betsson_admin', 'GET', '/admin/dashboard')).body).toMatchObject({ timezone: 'Asia/Tbilisi' });
     expect((await h().call('betsson_admin', 'GET', '/admin/players?q=a')).status).toBe(200);
     expect((await h().call('betsson_admin', 'GET', '/admin/leaderboard')).status).toBe(200);
-    expect(await h().call('betsson_admin', 'GET', '/admin/settings')).toMatchObject({ status: 403 });
+    // Betsson's admins read the settings (for the leaderboard prizes); changing the others stays ops'.
+    expect((await h().call('betsson_admin', 'GET', '/admin/settings')).status).toBe(200);
+    expect(await h().call('betsson_admin', 'PATCH', '/admin/settings/maintenance', { body: { version: 0, enabled: true } })).toMatchObject({ status: 403 });
     expect(await h().call('betsson_admin', 'GET', '/admin/reviews')).toMatchObject({ status: 403 });
     expect((await h().call('betsson_admin', 'GET', '/admin/staff')).status).toBe(200);
 
@@ -275,7 +277,7 @@ export function apiScenarios(h: () => Harness) {
     expect((await h().call('ops', 'PATCH', '/admin/settings/maintenance', { body: { version: off.version, enabled: settings.maintenance.enabled } })).status).toBe(200);
 
     // Leaderboard prizes: a picture of ours, then the list at the version read (left as it was).
-    expect(await h().call('betsson_admin', 'POST', '/admin/settings/leaderboard-prizes/image', { raw: pngBlob(), contentType: 'image/png' })).toMatchObject({ status: 403 });
+    expect((await h().call('betsson_admin', 'POST', '/admin/settings/leaderboard-prizes/image', { raw: pngBlob(), contentType: 'image/png' })).status).toBe(201);
     const picture = await h().call('ops', 'POST', '/admin/settings/leaderboard-prizes/image', { raw: pngBlob(), contentType: 'image/png' });
     expect(picture.status).toBe(201);
     const imageUrl = (picture.body as { imageUrl: string }).imageUrl;

@@ -11,6 +11,7 @@ import { TdEmptyState, TdSection } from '@/components/td/td-page';
 import { TdErrorPanel } from '@/components/td/td-error-panel';
 import { TdIssueText, TdSwitchField } from '@/components/td/content/td-form';
 import { TD_UPLOAD_TYPES, uploadProblem } from '@/components/td/media/td-media';
+import { useTdAuth } from '@/providers/td-auth-provider';
 import { tdKeys, useTdWrite } from '@/hooks/use-td-content';
 import { TdApiError } from '@/lib/td/api-client';
 import { tdErrorText } from '@/lib/td/errors';
@@ -223,14 +224,16 @@ function SnapshotRows({ id }: { id: string }) {
 
 export function TdSettingsTab() {
   const queryClient = useQueryClient();
+  const { user } = useTdAuth();
+  const ops = user?.role === 'ops';
   const settings = useQuery({ queryKey: [...tdKeys.ops, 'settings'], queryFn: ({ signal }) => tdAdmin.settings.get({ signal }) });
   const onChanged = (next: Settings) => queryClient.setQueryData([...tdKeys.ops, 'settings'], next);
   const refresh = () => queryClient.invalidateQueries({ queryKey: [...tdKeys.ops, 'settings'] });
   if (!settings.data) return settings.error ? <TdErrorPanel error={settings.error} /> : <p className="text-sm text-(--td-text-3)">{t('Loading…')}</p>;
   return (
     <>
-      <TicketsSetting settings={settings.data} onChanged={onChanged} onConflict={refresh} />
-      <MaintenanceSetting settings={settings.data} onChanged={onChanged} onConflict={refresh} />
+      {ops && <TicketsSetting settings={settings.data} onChanged={onChanged} onConflict={refresh} />}
+      {ops && <MaintenanceSetting settings={settings.data} onChanged={onChanged} onConflict={refresh} />}
       {/* An API from before the prizes (contract v16) has none: the other settings stay usable. */}
       {settings.data.leaderboardPrizes && <LeaderboardPrizesSetting settings={settings.data} onChanged={onChanged} onConflict={refresh} />}
       <p className="text-xs text-(--td-text-3)">
