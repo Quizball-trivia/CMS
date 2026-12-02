@@ -28,7 +28,15 @@ export const harnessApi = {
     return apiClient.get<{ items: HarnessDayRound[] }>(`${BASE}/days/${encodeURIComponent(game)}/rounds`);
   },
   buildDays(game: string) {
-    return apiClient.post<{ built: string[]; ordered: number; pooled?: number }>(`${BASE}/days/${encodeURIComponent(game)}/build`, {});
+    return apiClient.post<{ built: string[]; ordered: number }>(`${BASE}/days/${encodeURIComponent(game)}/build`, {});
+  },
+  /** Minuto, blocked by clashes: release one of the goals that block a day (the owner only). */
+  releaseDayRound(game: string, id: string, version: string) {
+    return apiClient.post<{ released: boolean; number: number }>(`${BASE}/days/${encodeURIComponent(game)}/rounds/${encodeURIComponent(id)}/release`, { version });
+  },
+  /** Undo a release: the goal is ready again (the owner only). */
+  restoreDayRound(game: string, id: string, version: string) {
+    return apiClient.post<{ restored: boolean; number: number }>(`${BASE}/days/${encodeURIComponent(game)}/rounds/${encodeURIComponent(id)}/restore`, { version });
   },
   /** What players wrote to us, with the Feedback Reader's recap. */
   feedback(): Promise<HarnessFeedback> {

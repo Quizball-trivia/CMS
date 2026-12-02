@@ -255,3 +255,11 @@ export function useHarnessDayRounds(game: string, enabled: boolean) {
 export function useBuildDays() {
   return useHarnessMutation((game: string) => harnessApi.buildDays(game));
 }
+
+export function useReleaseDayRound() {
+  return useHarnessMutation(({ game, id, version }: { game: string; id: string; version: string }) => harnessApi.releaseDayRound(game, id, version));
+}
+
+export function useRestoreDayRound() {
+  return useHarnessMutation(({ game, id, version }: { game: string; id: string; version: string }) => harnessApi.restoreDayRound(game, id, version));
+}

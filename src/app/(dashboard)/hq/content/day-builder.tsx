@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { ChevronDown, ExternalLink, Hammer, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { useBuildDays, useHarnessDayRounds, useHarnessDays, useHqClock, useSetHarnessPolicy } from '@/hooks';
+import { useBuildDays, useHarnessDayRounds, useHarnessDays, useHqClock, useReleaseDayRound, useRestoreDayRound, useSetHarnessPolicy } from '@/hooks';
 import { formatRelative } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
 import type { HarnessDayGame, HarnessDayRound } from '@/types';
@@ -35,9 +35,15 @@ const STATUS: Record<HarnessDayRound['status'], { label: string; tone: string }>
   dropped: { label: 'Dropped', tone: 'bg-red-50 text-red-700' },
 };
 
-/** How many whole days the ready rounds make: the difficulty that runs out first decides. */
-export function daysReady(g: Pick<HarnessDayGame, 'readyByDifficulty' | 'perDay'>): number {
-  return Math.min(...(['easy', 'medium', 'hard'] as const).map((d) => (g.perDay[d] > 0 ? Math.floor(g.readyByDifficulty[d] / g.perDay[d]) : Infinity)));
+/**
+ * How many whole days the ready rounds make: the difficulty that runs out first decides. Once easy has run out
+ * (`substitute`, Minuto), medium rounds take the easy places, so easy and medium count together for those.
+ */
+export function daysReady(g: Pick<HarnessDayGame, 'readyByDifficulty' | 'perDay' | 'substitute'>): number {
+  const per = (n: number, d: number) => (d > 0 ? Math.floor(n / d) : Infinity);
+  const r = g.readyByDifficulty;
+  if (g.substitute) return Math.min(per(r.hard, g.perDay.hard), per(r.medium, g.perDay.medium), per(r.easy + r.medium, g.perDay.easy + g.perDay.medium));
+  return Math.min(...(['easy', 'medium', 'hard'] as const).map((d) => per(r[d], g.perDay[d])));
 }
 
 /** A page address only when it is a real https page. */
@@ -52,6 +58,7 @@ function page(source: string): { href: string; host: string } | null {
 
 /** A Minuto round: which goal, and the minute with the official record that confirmed it. */
 function GoalFacts({ goal, status }: { goal: NonNullable<HarnessDayRound['goal']>; status: HarnessDayRound['status'] }) {
+  const officialPage = goal.official?.source ? page(goal.official.source) : null;
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-[13px] text-slate-700">
       <dt className="text-slate-500">Match</dt>
@@ -73,6 +80,12 @@ function GoalFacts({ goal, status }: { goal: NonNullable<HarnessDayRound['goal']
           <span className={cn('ml-2', goal.official.minute === goal.minute ? 'text-emerald-700' : 'text-red-700')}>
             official record: {goal.official.minute}
             {goal.official.scorer ? ` (${goal.official.scorer})` : ''}
+            {/* The page that confirmed the minute, beside it: never lost among (or cut from) the other pages. */}
+            {officialPage && (
+              <a href={officialPage.href} target="_blank" rel="noopener noreferrer nofollow" className="ml-1.5 inline-flex items-center gap-1 underline-offset-2 hover:underline">
+                {officialPage.host} <ExternalLink className="size-3" aria-hidden />
+              </a>
+            )}
           </span>
         ) : (
           // A dropped round may have failed the check (its reason says why); only a round still on its way is waiting for it.
@@ -86,7 +99,9 @@ function GoalFacts({ goal, status }: { goal: NonNullable<HarnessDayRound['goal']
 function RoundCard({ r, now }: { r: HarnessDayRound; now: number }) {
   const [georgian, setGeorgian] = useState(false);
   const st = STATUS[r.status];
-  const pages = r.sources.map(page).filter((p): p is { href: string; host: string } => p !== null);
+  // The official record's page is shown beside its minute (GoalFacts), not again here.
+  const officialHref = r.goal?.official?.source ? page(r.goal.official.source)?.href : undefined;
+  const pages = r.sources.map(page).filter((p): p is { href: string; host: string } => p !== null && p.href !== officialHref);
   const facts = georgian && r.georgian.length ? r.georgian : r.facts;
   return (
     <li className="space-y-2 px-4 py-3.5" aria-label={`Round ${r.number}`}>
@@ -227,7 +242,9 @@ function GameCard({ g, allPaused }: { g: HarnessDayGame; allPaused: boolean }) {
             {g.storing ? 'Turn storing off' : 'Turn storing on'}
           </button>
         </div>
-        {g.pool && <PoolPanel g={g} pool={g.pool} />}
+        {g.blocked && g.blocked.length > 0 && <BlockedByClashes g={g} goals={g.blocked} />}
+        {g.blockUndecided && <p className="text-slate-500">Whether the ready goals can make a day is worked out at the next build.</p>}
+        {g.released && g.released.length > 0 && <ReleasedGoals g={g} goals={g.released} />}
         {g.candidatesLeft && <CandidatesLeft g={g} left={g.candidatesLeft} />}
         {g.builtLately.length > 0 && (
           <p>
@@ -261,7 +278,7 @@ function GameCard({ g, allPaused }: { g: HarnessDayGame; allPaused: boolean }) {
           onClick={() =>
             build.mutate(g.game, {
               onSuccess: (r) =>
-                toast.success(r.built.length ? `Built ${r.built.join(', ')}.` : r.pooled ? `Moved ${r.pooled} into the duel pool.` : r.ordered ? `Asked for ${r.ordered} more ${g.unit ?? 'round'}s.` : 'Nothing to do right now.'),
+                toast.success(r.built.length ? `Built ${r.built.join(', ')}.` : r.ordered ? `Asked for ${r.ordered} more ${g.unit ?? 'round'}s.` : 'Nothing to do right now.'),
               onError: (e) => toast.error(errorMessage(e, 'Could not start it')),
             })
           }
@@ -272,6 +289,88 @@ function GameCard({ g, allPaused }: { g: HarnessDayGame; allPaused: boolean }) {
       </div>
       {open && <Rounds game={g.game} />}
     </Panel>
+  );
+}
+
+/**
+ * Minuto: every difficulty has enough ready goals, but they share matches or scorers so no day can be made. The builder
+ * waits and never releases one by itself (owner, 2026-12-01): the owner chooses which goal to release, and it may be
+ * offered again later.
+ */
+function BlockedByClashes({ g, goals }: { g: HarnessDayGame; goals: NonNullable<HarnessDayGame['blocked']> }) {
+  const release = useReleaseDayRound();
+  return (
+    <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-3" aria-label={`${g.label} blocked by clashes`}>
+      <p className="font-medium text-red-900">Blocked by clashes.</p>
+      <p className="text-red-900">
+        There are enough ready goals for a day, but they share matches or scorers, so no day can be made from them. Release one of these goals and the
+        builder orders another; the released goal can come back later.
+      </p>
+      <ul className="mt-2 space-y-1.5">
+        {goals.map((b) => (
+          <li key={b.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="tabular-nums text-slate-700">Round {b.number}</span>
+            <span className="capitalize text-slate-500">{b.difficulty}</span>
+            <span className="text-slate-900">{b.subject}</span>
+            <span className="text-slate-500">clashes with round {b.clashesWith.join(', ')}</span>
+            <button
+              type="button"
+              disabled={release.isPending}
+              onClick={() =>
+                release.mutate(
+                  { game: g.game, id: b.id, version: b.version },
+                  {
+                    onSuccess: (r) => toast.success(r.released ? `Round ${r.number} released.` : `Round ${r.number} was already released.`),
+                    onError: (e) => toast.error(errorMessage(e, 'Only an owner can release a goal')),
+                  }
+                )
+              }
+              className="ml-auto inline-flex h-7 items-center rounded-lg border border-red-300 bg-white px-2.5 text-[12.5px] font-medium text-red-900 transition hover:bg-red-100 disabled:opacity-50"
+            >
+              Release round {b.number}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Minuto: the goals a person released lately; a release can be undone (the goal is ready again, as it was). */
+function ReleasedGoals({ g, goals }: { g: HarnessDayGame; goals: NonNullable<HarnessDayGame['released']> }) {
+  const restore = useRestoreDayRound();
+  return (
+    <details aria-label={`${g.label} released goals`}>
+      <summary className="cursor-pointer font-medium text-slate-900">
+        {goals.length} {goals.length === 1 ? 'goal was' : 'goals were'} released by hand in the last 7 days
+      </summary>
+      <ul className="mt-1 space-y-1.5">
+        {goals.map((r) => (
+          <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px]">
+            <span className="tabular-nums text-slate-700">Round {r.number}</span>
+            <span className="capitalize text-slate-500">{r.difficulty}</span>
+            <span className="text-slate-900">{r.subject}</span>
+            <span className="text-slate-500">{r.note}</span>
+            <button
+              type="button"
+              disabled={restore.isPending}
+              onClick={() =>
+                restore.mutate(
+                  { game: g.game, id: r.id, version: r.version },
+                  {
+                    onSuccess: (x) => toast.success(x.restored ? `Round ${x.number} is ready again.` : `Round ${x.number} was already put back.`),
+                    onError: (e) => toast.error(errorMessage(e, 'Only an owner can undo a release')),
+                  }
+                )
+              }
+              className="ml-auto inline-flex h-7 items-center rounded-lg border border-slate-300 bg-white px-2.5 text-[12.5px] font-medium text-slate-900 transition hover:bg-slate-100 disabled:opacity-50"
+            >
+              Undo release of round {r.number}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 
@@ -295,39 +394,6 @@ function CandidatesLeft({ g, left }: { g: HarnessDayGame; left: Record<'easy' | 
   );
 }
 
-/** Minuto: the duel pool against its minimum, and the switch that lets ready goals top it up. */
-function PoolPanel({ g, pool }: { g: HarnessDayGame; pool: NonNullable<HarnessDayGame['pool']> }) {
-  const setPolicy = useSetHarnessPolicy();
-  const short = (['easy', 'medium', 'hard'] as const).filter((d) => pool.enabled[d] < pool.min[d]);
-  return (
-    <div className={cn('rounded-xl border px-3.5 py-3', pool.storing ? 'border-emerald-200 bg-emerald-50' : 'border-slate-200 bg-slate-50')} aria-label={`${g.label} duel pool`}>
-      <p className={cn('font-medium', pool.storing ? 'text-emerald-900' : 'text-slate-900')}>{pool.storing ? 'Topping up the duel pool is on.' : 'Topping up the duel pool is off.'}</p>
-      <p className="text-slate-700">
-        In the duel pool: {pool.enabled.easy} easy, {pool.enabled.medium} medium, {pool.enabled.hard} hard (the minimum is {pool.min.easy}, {pool.min.medium}, {pool.min.hard}).{' '}
-        {short.length === 0 ? 'Nothing is short.' : `Short: ${short.join(', ')}.`}
-        {pool.movedLately > 0 ? ` ${pool.movedLately} ${pool.movedLately === 1 ? 'goal' : 'goals'} moved in over the last 7 days.` : ''}
-      </p>
-      <p className="text-slate-700">
-        {pool.storing
-          ? 'When a difficulty is below its minimum, ready goals move into the pool. Days come first: goals the missing days can use stay for them.'
-          : 'Ready goals only go into days. Turn this on to let them also fill the duel pool where it is short.'}
-      </p>
-      <button
-        type="button"
-        disabled={setPolicy.isPending}
-        onClick={() =>
-          setPolicy.mutate(
-            { key: `days.${g.game}.pool_store`, value: !pool.storing },
-            { onSuccess: () => toast.success(pool.storing ? 'The duel pool is left alone now.' : 'Ready goals will top up the duel pool where it is short.'), onError: (e) => toast.error(errorMessage(e, 'Only an owner can change this')) }
-          )
-        }
-        className={cn('mt-2 inline-flex h-8 items-center rounded-lg px-3 text-[13px] font-medium transition disabled:opacity-50', pool.storing ? 'border border-emerald-300 bg-white text-emerald-900 hover:bg-emerald-100' : 'border border-slate-300 bg-white text-slate-900 hover:bg-slate-100')}
-      >
-        {pool.storing ? 'Turn pool top-up off' : 'Turn pool top-up on'}
-      </button>
-    </div>
-  );
-}
 
 /** Under the runway: the games an agent builds days for, and how that is going. */
 export function DayBuilder({ allPaused = false }: { allPaused?: boolean }) {

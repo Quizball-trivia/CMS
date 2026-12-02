@@ -623,10 +623,19 @@ export interface HarnessDayGame {
   /** The builder is choosing footballers right now. */
   planning: boolean;
   agent: 'active' | 'paused' | 'missing';
-  /** Minuto only: its duel pool, topped up from ready goals when a difficulty is below its minimum. */
-  pool?: { storing: boolean; min: Record<DayDifficulty, number>; enabled: Record<DayDifficulty, number>; movedLately: number };
   /** Minuto only: goals not planned yet, of the ones two sources and official data agree on. */
   candidatesLeft?: Record<DayDifficulty, number>;
+  /** Minuto only: easy goals have run out, so medium goals take the easy places of a day. */
+  substitute?: boolean;
+  /**
+   * Minuto only: every difficulty has enough ready goals but no day can be made, because they share matches or scorers.
+   * The goals that clash, each with the rounds it clashes with; the owner releases one. Null when not blocked.
+   */
+  blocked?: Array<{ id: string; number: number; difficulty: DayDifficulty; subject: string; clashesWith: number[]; version: string }> | null;
+  /** Minuto only: whether the ready goals can make a day was not decided by the status itself (the next build decides). */
+  blockUndecided?: boolean;
+  /** Minuto only: goals a person released in the last 7 days (not planned again since); each can be put back. */
+  released?: Array<{ id: string; number: number; difficulty: DayDifficulty; subject: string; note: string; version: string }>;
 }
 
 export interface HarnessDays {
