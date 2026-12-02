@@ -11,6 +11,7 @@ import { TdDialogContent } from '@/components/td/td-dialog';
 import { TdEmptyState, TdSection } from '@/components/td/td-page';
 import { TdErrorPanel } from '@/components/td/td-error-panel';
 import { TdContentEditorDialog, type TdEditorTarget } from '@/components/td/content/td-content-editor';
+import { TdQuestionImage } from '@/components/td/content/td-preview';
 import { TdReleasesTab } from '@/components/td/tabs/releases-tab';
 import { tdKeys, useTdCurrentRelease, useTdWrite } from '@/hooks/use-td-content';
 import {
@@ -820,6 +821,18 @@ function ItemBody({ item }: { item: TdWriterReviewItem }) {
         </div>
       );
     case 'cards':
+      // A picture card (the card agent's): the photo players see, then its answer.
+      if (str(d.imageKey))
+        return (
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+            <div className="w-full shrink-0 sm:w-56">
+              <TdQuestionImage imageKey={str(d.imageKey)} />
+            </div>
+            <div className="min-w-0 flex-1">
+              <Answer display={str(d.display)} aliases={list(d.aliases)} />
+            </div>
+          </div>
+        );
       return (
         <div className="space-y-2">
           <ol className="space-y-1">
