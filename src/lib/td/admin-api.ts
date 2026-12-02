@@ -246,6 +246,12 @@ export function createTdAdminApi(api: TdApiClient) {
         api.patch<C.Settings>('/admin/settings/tickets-per-day', { version, value }, options),
       maintenance: (version: number, enabled: boolean, options?: TdRequestOptions) =>
         api.patch<C.Settings>('/admin/settings/maintenance', { version, enabled }, options),
+      /** The prizes on the players' leaderboard: every picture one `prizeImage` returned; shown within seconds. */
+      leaderboardPrizes: (version: number, enabled: boolean, prizes: C.LeaderboardPrizesRequest['prizes'], options?: TdRequestOptions) =>
+        api.patch<C.Settings>('/admin/settings/leaderboard-prizes', { version, enabled, prizes }, options),
+      /** A prize picture (raw body), stored public as a 480 px WebP. */
+      prizeImage: (file: Blob, contentType: string, options?: TdRequestOptions) =>
+        api.request<C.PrizeImage>('POST', '/admin/settings/leaderboard-prizes/image', { ...options, raw: { data: file, contentType } }),
     },
   };
 }
