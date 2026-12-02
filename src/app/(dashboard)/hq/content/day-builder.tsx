@@ -319,10 +319,8 @@ function BlockedByClashes({ g, goals }: { g: HarnessDayGame; goals: NonNullable<
               onClick={() =>
                 release.mutate(
                   { game: g.game, id: b.id, version: b.version },
-                  {
-                    onSuccess: (r) => toast.success(r.released ? `Round ${r.number} released.` : `Round ${r.number} was already released.`),
-                    onError: (e) => toast.error(errorMessage(e, 'Only an owner can release a goal')),
-                  }
+                  // The result is said by the hook (the panel may be gone by then); a refusal leaves it in place.
+                  { onError: (e) => toast.error(errorMessage(e, 'Only an owner can release a goal')) }
                 )
               }
               className="ml-auto inline-flex h-7 items-center rounded-lg border border-red-300 bg-white px-2.5 text-[12.5px] font-medium text-red-900 transition hover:bg-red-100 disabled:opacity-50"
@@ -357,10 +355,7 @@ function ReleasedGoals({ g, goals }: { g: HarnessDayGame; goals: NonNullable<Har
               onClick={() =>
                 restore.mutate(
                   { game: g.game, id: r.id, version: r.version },
-                  {
-                    onSuccess: (x) => toast.success(x.restored ? `Round ${x.number} is ready again.` : `Round ${x.number} was already put back.`),
-                    onError: (e) => toast.error(errorMessage(e, 'Only an owner can undo a release')),
-                  }
+                  { onError: (e) => toast.error(errorMessage(e, 'Only an owner can undo a release')) }
                 )
               }
               className="ml-auto inline-flex h-7 items-center rounded-lg border border-slate-300 bg-white px-2.5 text-[12.5px] font-medium text-slate-900 transition hover:bg-slate-100 disabled:opacity-50"
