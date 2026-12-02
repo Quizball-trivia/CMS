@@ -1,4 +1,5 @@
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { harnessApi } from '@/lib/harness-api';
 import { categoryKeys } from './use-categories';
 import type { HarnessComedianReaction, HarnessCreateEvent, HarnessCreateRequest, HarnessEngTaskStatus, HarnessIdeaKind, HarnessItemAction, HarnessMarket, HarnessPriority, HarnessUpdateSettingsRequest } from '@/types';
@@ -37,11 +38,14 @@ export function useSetHarnessPolicy() {
 }
 
 /** Every steering action refreshes the tab, so what you changed shows at once. */
-function useHarnessMutation<V, R>(fn: (v: V) => Promise<R>, opts: { touchesCategories?: boolean; mutationKey?: readonly string[] } = {}) {
+function useHarnessMutation<V, R>(fn: (v: V) => Promise<R>, opts: { touchesCategories?: boolean; mutationKey?: readonly string[]; onSuccess?: (r: R) => void; onError?: (e: Error) => void } = {}) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationKey: opts.mutationKey,
     mutationFn: fn,
+    // On the hook, not on the call: they run even when the panel that asked has gone.
+    onSuccess: opts.onSuccess,
+    onError: opts.onError,
     // Returned, so the button stays busy until the fresh data is on screen: no second click on a stale card.
     onSettled: () =>
       Promise.all([
@@ -271,4 +275,18 @@ export function useHarnessDayRounds(game: string, enabled: boolean) {
 
 export function useBuildDays() {
   return useHarnessMutation((game: string) => harnessApi.buildDays(game));
+}
+
+export function useReleaseDayRound(onError?: (e: Error) => void) {
+  return useHarnessMutation(({ game, id, version }: { game: string; id: string; version: string }) => harnessApi.releaseDayRound(game, id, version), {
+    onError,
+    onSuccess: (r) => toast.success(r.released ? `Round ${r.number} released.` : `Round ${r.number} was already released.`),
+  });
+}
+
+export function useRestoreDayRound(onError?: (e: Error) => void) {
+  return useHarnessMutation(({ game, id, version }: { game: string; id: string; version: string }) => harnessApi.restoreDayRound(game, id, version), {
+    onError,
+    onSuccess: (r) => toast.success(r.restored ? `Round ${r.number} is ready again.` : `Round ${r.number} was already put back.`),
+  });
 }
