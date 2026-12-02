@@ -47,7 +47,7 @@ export const KA_SHELL: Record<string, string> = {
   'Standings, frozen snapshots and their export.': 'მიმდინარე ცხრილი, დაფიქსირებული სნეპშოტები და მათი ექსპორტი.',
   'Session inits, launches and webhook deliveries with their reason codes, retry and search.': 'სესიის ინიციალიზაცია, გაშვება და ვებჰუკების მიწოდება — მიზეზის კოდებით, ხელახლა ცდითა და ძებნით.',
   'Invite members and manage the team.': 'მოიწვიეთ წევრები და მართეთ გუნდი.',
-  'Tickets per day and maintenance mode.': 'ბილეთები დღეში და ტექნიკური სამუშაოების რეჟიმი.',
+  'Tickets per day, maintenance mode and the leaderboard prizes.': 'ბილეთები დღეში, ტექნიკური სამუშაოების რეჟიმი და ლიდერბორდის პრიზები.',
 
   // Roles: types/td.ts
   Editor: 'რედაქტორი',
