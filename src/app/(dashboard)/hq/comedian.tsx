@@ -546,10 +546,11 @@ function Delivery({ set, onPlay }: { set: HarnessComedianSet; onPlay: () => void
         )}
       </div>
 
-      {/* Judged after it is heard, with what is true behind it and the words to read again. */}
+      {/* The marks are always there: someone who heard it this morning must not have to sit through it again to say so. */}
+      <Marks set={set} />
+      {/* After it is heard: what is true behind it and the words to read again. */}
       {heard && !playing && (
         <div className="space-y-3">
-          <Marks set={set} />
           <details open={asText || undefined} className="rounded-xl bg-slate-50 px-4 py-3 text-[13px] text-slate-700">
             <summary className="cursor-pointer select-none font-medium text-slate-900">როასტის ტექსტი</summary>
             <div lang="ka" className="mt-3 max-w-3xl space-y-3 text-[15px] leading-relaxed text-slate-900">

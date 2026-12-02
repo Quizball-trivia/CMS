@@ -45,8 +45,13 @@ it('names the roast by its day and keeps it off the page until play is pressed',
   expect(screen.getByText('ავთო')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'მოუსმინე' })).toBeTruthy();
   expect(screen.queryByText('გამარჯობა, ქვიზბოლ.')).toBeNull();
-  // Nothing to judge before it is heard.
-  expect(screen.queryByRole('button', { name: /გამეცინა/ })).toBeNull();
+  // It can be marked without being played again: whoever heard it earlier, or on another machine, can still say so.
+  expect(screen.getByRole('button', { name: /გამეცინა/ })).toBeTruthy();
+  expect(screen.getByText('Nika, Tazi, Tato')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: /ჭრიჭინები/ }));
+  expect(h.react).toHaveBeenLastCalledWith({ id: 's1', reaction: 'crickets' });
+  // What is behind it still waits until it has been heard.
+  expect(screen.queryByText('სამწუხაროდ, სიმართლეა (1)')).toBeNull();
 });
 
 it('cuts a roast into the sentences he says, and holds the last one of each bit', () => {
