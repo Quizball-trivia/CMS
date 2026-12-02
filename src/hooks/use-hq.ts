@@ -9,6 +9,7 @@ import { hqApi } from '@/lib/hq-api';
 export const hqKeys = {
   all: ['hq'] as const,
   analytics: (days: number) => [...hqKeys.all, 'analytics', days] as const,
+  mainNumbers: () => [...hqKeys.all, 'main-numbers'] as const,
   posthog: (days: number) => [...hqKeys.all, 'posthog', days] as const,
 };
 
@@ -19,6 +20,10 @@ export function useHqAnalytics(days: number) {
     staleTime: 5 * 60_000,
     placeholderData: keepPreviousData,
   });
+}
+
+export function useHqMainNumbers() {
+  return useQuery({ queryKey: hqKeys.mainNumbers(), queryFn: () => hqApi.mainNumbers(), staleTime: 5 * 60_000 });
 }
 
 export function useHqPosthog(days: number) {

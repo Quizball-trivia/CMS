@@ -12,6 +12,7 @@ import { Comedian } from './comedian';
 import { agentsNow, seatState } from './content/plain';
 import { worthALook } from './games/games';
 import { needsYou, pulse } from './home';
+import { MainNumbers } from './main-numbers';
 import { Delta, EmptyState, Hero, HeroStat, HQ_PAGE, Panel, Section, Stat } from './hq-ui';
 
 // HQ home: the one overview. What the agents are doing right now, what needs
@@ -156,6 +157,8 @@ export default function HqHomePage() {
     <div className={HQ_PAGE}>
       {/* First a laugh: the comedian's set for today. */}
       <Comedian />
+      {/* Then the main numbers: everyone who came, played and registered, and where they are from. */}
+      <MainNumbers />
       {/* The one line that matters first: are the agents working, and is anything stopping them. */}
       <Hero
         eyebrow={`QuizBall HQ · ${today}`}
@@ -249,8 +252,8 @@ export default function HqHomePage() {
       )}
 
       <Section
-        title="The product"
-        description={p ? `New players and games are for the last 7 whole days (${shortDay(p.from)} to ${shortDay(p.to)}), against the 7 before. The lines show 30 days.` : 'Players and plays.'}
+        title="This week"
+        description={p ? `The last 7 whole days (${shortDay(p.from)} to ${shortDay(p.to)}), against the 7 before. The lines show 30 days.` : 'New players and games.'}
         actions={
           <Link href="/hq/analytics" className="inline-flex items-center gap-1 text-sm font-medium text-slate-700 underline-offset-2 hover:underline">
             Open analytics <ArrowRight className="h-3.5 w-3.5" aria-hidden />
@@ -258,28 +261,19 @@ export default function HqHomePage() {
         }
       >
         {a ? (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-            <Panel>
-              <Stat label="Active today" value={a.actives.dau.toLocaleString()} hint="players so far today" spark={series.map((d) => d.activePlayers)} sparkTone="emerald" />
-            </Panel>
-            <Panel>
-              <Stat label="Active this week" value={a.actives.wau.toLocaleString()} hint="in the last 7 days" />
-            </Panel>
-            <Panel>
-              <Stat label="Active this month" value={a.actives.mau.toLocaleString()} hint="in the last 30 days" />
-            </Panel>
+          <div className="grid grid-cols-2 gap-3">
             <Panel>
               <Stat label="New players" value={p ? p.newPlayers.now.toLocaleString() : '—'} hint={p ? <Delta now={p.newPlayers.now} before={p.newPlayers.before} /> : undefined} spark={series.map((d) => d.newUsers)} sparkTone="sky" />
             </Panel>
-            <Panel className="col-span-2 sm:col-span-1">
+            <Panel>
               <Stat label="Games played" value={p ? p.games.now.toLocaleString() : '—'} hint={p ? <Delta now={p.games.now} before={p.games.before} /> : undefined} spark={series.map((d) => d.matches)} sparkTone="violet" />
             </Panel>
           </div>
         ) : analytics.error ? (
-          <EmptyState>Could not load the product numbers.</EmptyState>
+          <EmptyState>Could not load the week&apos;s numbers.</EmptyState>
         ) : (
           <div className="flex items-center gap-2 text-sm text-slate-600">
-            <Loader2 className="h-4 w-4 animate-spin" /> Loading the product numbers…
+            <Loader2 className="h-4 w-4 animate-spin" /> Loading the week&apos;s numbers…
           </div>
         )}
       </Section>

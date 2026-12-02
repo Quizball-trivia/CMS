@@ -17,7 +17,7 @@ import { contentGapsApi } from '@/lib/content-gaps-api';
 import { harnessApi } from '@/lib/harness-api';
 import { hqApi } from '@/lib/hq-api';
 import { AuthContext } from '@/providers/auth-provider';
-import type { HarnessComedian, HarnessEngTask, HarnessFeedback, HarnessGameChange, HarnessGames, HarnessOverview, HarnessReports, HqAnalytics } from '@/types';
+import type { HarnessComedian, HarnessEngTask, HarnessFeedback, HarnessGameChange, HarnessGames, HarnessOverview, HarnessReports, HqAnalytics, HqMainNumbers } from '@/types';
 
 export interface HqSnapshot {
   takenAt: string;
@@ -32,6 +32,8 @@ export interface HqSnapshot {
   feedback?: HarnessFeedback;
   /** Optional: GET /admin/harness/engineering tasks. */
   engineering?: HarnessEngTask[];
+  /** Optional: GET /admin/hq/analytics/main. Without it the home page says the main numbers could not load. */
+  mainNumbers?: HqMainNumbers;
   /** Optional: GET /admin/harness/comedian. Without it the home page shows no comedian. */
   comedian?: HarnessComedian;
 }
@@ -61,7 +63,12 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
     feedback: async () =>
       structuredClone(snapshot.feedback ?? { items: [], total: 0, stats: { last7Days: 0, last30Days: 0, bugs: 0, translated: 0 }, waiting: 0, newSinceRecap: 0, recap: null, reading: false, readError: null, pastEmails: { running: false, scanned: 0, found: 0, added: 0, error: null, startedBy: null, finishedAt: null, possible: false } }),
   });
-  patch(hqApi, { analytics: async () => structuredClone(snapshot.analytics), posthog: async () => ({ connected: false }) });
+  patch(hqApi, { analytics: async () => structuredClone(snapshot.analytics), posthog: async () => ({ connected: false }),
+    mainNumbers: async () => {
+      if (!snapshot.mainNumbers) throw new Error('No main numbers in the snapshot');
+      return structuredClone(snapshot.mainNumbers);
+    },
+  });
   patch(contentGapsApi, { list: async () => ({ items: [] }), summary: async () => ({ items: [] }), listFixes: async () => ({ items: [] }) });
   return () => undo.forEach((f) => f());
 }
