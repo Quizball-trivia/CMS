@@ -396,6 +396,8 @@ export function setMaintenance(ctx: MockContext, version: number, enabled: boole
 export async function prizeImage(ctx: MockContext, blobs: MockBlobStore, body: ArrayBuffer | null, contentType: string | null) {
   const checked = await media.upload(ctx, blobs, body, contentType);
   ctx.db.uploads = ctx.db.uploads.filter((u) => u.id !== checked.id);
+  // The prize keeps its own picture (below); the upload's stored copy is not needed.
+  await blobs.delete(checked.id);
   // An absolute URL as the API gives (the contract wants one); the picture itself stays in this browser.
   const imageUrl = `https://td-media.mock/prize-${checked.sha256}.webp`;
   if (typeof URL.createObjectURL === 'function') rememberMockPicture(imageUrl, URL.createObjectURL(new Blob([body!], { type: checked.contentType })));

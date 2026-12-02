@@ -483,6 +483,7 @@ export function LeaderboardPrizesSetting({ settings, onChanged, onConflict }: { 
     setRows(draftOf(next.prizes));
     setProblem(null);
     setIssues([]);
+    setError(null);
   };
   if (moved && !dirty) load(prizes);
   const edit = (key: number, change: Partial<PrizeDraft>) => setRows((all) => all.map((r) => (r.key === key ? { ...r, ...change } : r)));
