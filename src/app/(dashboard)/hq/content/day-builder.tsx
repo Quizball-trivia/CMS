@@ -298,7 +298,8 @@ function GameCard({ g, allPaused }: { g: HarnessDayGame; allPaused: boolean }) {
  * offered again later.
  */
 function BlockedByClashes({ g, goals }: { g: HarnessDayGame; goals: NonNullable<HarnessDayGame['blocked']> }) {
-  const release = useReleaseDayRound();
+  // Results and refusals are said by the hook: the panel may be gone by the time the answer comes.
+  const release = useReleaseDayRound((e) => toast.error(errorMessage(e, 'Only an owner can release a goal')));
   return (
     <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-3" aria-label={`${g.label} blocked by clashes`}>
       <p className="font-medium text-red-900">Blocked by clashes.</p>
@@ -317,11 +318,7 @@ function BlockedByClashes({ g, goals }: { g: HarnessDayGame; goals: NonNullable<
               type="button"
               disabled={release.isPending}
               onClick={() =>
-                release.mutate(
-                  { game: g.game, id: b.id, version: b.version },
-                  // The result is said by the hook (the panel may be gone by then); a refusal leaves it in place.
-                  { onError: (e) => toast.error(errorMessage(e, 'Only an owner can release a goal')) }
-                )
+                release.mutate({ game: g.game, id: b.id, version: b.version })
               }
               className="ml-auto inline-flex h-7 items-center rounded-lg border border-red-300 bg-white px-2.5 text-[12.5px] font-medium text-red-900 transition hover:bg-red-100 disabled:opacity-50"
             >
@@ -336,7 +333,7 @@ function BlockedByClashes({ g, goals }: { g: HarnessDayGame; goals: NonNullable<
 
 /** Minuto: the goals a person released lately; a release can be undone (the goal is ready again, as it was). */
 function ReleasedGoals({ g, goals }: { g: HarnessDayGame; goals: NonNullable<HarnessDayGame['released']> }) {
-  const restore = useRestoreDayRound();
+  const restore = useRestoreDayRound((e) => toast.error(errorMessage(e, 'Only an owner can undo a release')));
   return (
     <details aria-label={`${g.label} released goals`}>
       <summary className="cursor-pointer font-medium text-slate-900">
@@ -353,10 +350,7 @@ function ReleasedGoals({ g, goals }: { g: HarnessDayGame; goals: NonNullable<Har
               type="button"
               disabled={restore.isPending}
               onClick={() =>
-                restore.mutate(
-                  { game: g.game, id: r.id, version: r.version },
-                  { onError: (e) => toast.error(errorMessage(e, 'Only an owner can undo a release')) }
-                )
+                restore.mutate({ game: g.game, id: r.id, version: r.version })
               }
               className="ml-auto inline-flex h-7 items-center rounded-lg border border-slate-300 bg-white px-2.5 text-[12.5px] font-medium text-slate-900 transition hover:bg-slate-100 disabled:opacity-50"
             >

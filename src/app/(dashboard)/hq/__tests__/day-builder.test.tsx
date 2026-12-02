@@ -253,11 +253,11 @@ it('shows when clashes block Minuto, and lets the owner release a chosen goal (n
   expect(within(panel).getByText('clashes with round 44')).toBeTruthy();
   expect(h.release).not.toHaveBeenCalled();
   fireEvent.click(within(panel).getByRole('button', { name: 'Release round 41' }));
-  expect(h.release).toHaveBeenCalledWith({ game: 'minuto', id: 'b1', version: 'a'.repeat(32) }, expect.anything());
+  expect(h.release).toHaveBeenCalledWith({ game: 'minuto', id: 'b1', version: 'a'.repeat(32) });
   // A release can be undone, with the version the owner saw.
   const released = screen.getByLabelText('Minuto released goals');
   fireEvent.click(within(released).getByRole('button', { name: 'Undo release of round 37' }));
-  expect(h.restore).toHaveBeenCalledWith({ game: 'minuto', id: 'r7', version: 'c'.repeat(32) }, expect.anything());
+  expect(h.restore).toHaveBeenCalledWith({ game: 'minuto', id: 'r7', version: 'c'.repeat(32) });
   // Not blocked: no panel.
   cleanup();
   h.days = { games: [{ ...minuto, blocked: null, released: [] }] };
