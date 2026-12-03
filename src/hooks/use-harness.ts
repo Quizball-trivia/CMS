@@ -265,10 +265,10 @@ export function useHarnessContentMap(days: number) {
   return useQuery({ queryKey: [...harnessKeys.all, 'content-map', days] as const, queryFn: () => harnessApi.contentMap(days), refetchInterval: 120_000, staleTime: 30_000, placeholderData: (prev) => prev });
 }
 
-/** One day of one game, fetched once a person opens it. */
-export function useHarnessContentDay(game: string | null, day: string | null) {
+/** One day of one game, fetched once a person opens it, and again when the map says the day has changed (`state`). */
+export function useHarnessContentDay(game: string | null, day: string | null, state: string | null = null) {
   return useQuery({
-    queryKey: [...harnessKeys.all, 'content-day', game, day] as const,
+    queryKey: [...harnessKeys.all, 'content-day', game, day, state] as const,
     queryFn: () => harnessApi.contentDay(game!, day!),
     enabled: Boolean(game && day),
     staleTime: 60_000,

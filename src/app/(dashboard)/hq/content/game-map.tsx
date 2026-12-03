@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { useHarnessContentDay, useHarnessContentMap } from '@/hooks';
 import { cn } from '@/lib/utils';
 import type { HarnessContentGame, HarnessContentMap, HarnessDayState } from '@/types';
-import { EmptyState, errorMessage, HQ_LABEL, Panel, Stat } from '../hq-ui';
+import { EmptyState, errorMessage, HQ_LABEL, Panel, RefreshErrorBanner, Stat } from '../hq-ui';
 
 // The front of HQ → Content: every game on the site as a row, with what it runs on, whether its content is made in
 // HQ, and its next days as a calendar. A day opens beside the table and says what players get on it.
@@ -78,7 +78,7 @@ function DayPanel({ map, picked, onOpenTab }: { map: HarnessContentMap; picked: 
   const cell = game?.calendar?.cells.find((c) => c.day === picked?.day);
   const isShow = game?.group === 'live';
   const readable = Boolean(game && cell && !isShow && cell.state !== 'off');
-  const day = useHarnessContentDay(readable ? game!.key : null, readable ? cell!.day : null);
+  const day = useHarnessContentDay(readable ? game!.key : null, readable ? cell!.day : null, readable ? cell!.state : null);
   if (!game || !cell) {
     return (
       <Panel as="section" aria-label="The day you picked" className="space-y-2 px-5 py-5">
@@ -188,6 +188,8 @@ export function GameMap({ onOpenTab }: { onOpenTab: (tab: 'runway' | 'show') => 
 
   return (
     <div className="space-y-5">
+      {/* A failed refresh keeps the last picture on screen; say so, so nobody acts on old days. */}
+      {q.error && <RefreshErrorBanner />}
       <div className="grid gap-3 sm:grid-cols-3">
         <Panel>
           <Stat label="Made in HQ" value={`${map.madeInHq} of ${map.games.length}`} hint={byHand === 0 ? 'every game' : `${byHand} still loaded by hand`} />

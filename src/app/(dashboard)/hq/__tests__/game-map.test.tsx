@@ -2,14 +2,15 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { HarnessContentDay, HarnessContentGame, HarnessContentMap, HarnessDayState } from '@/types';
 
-const h = vi.hoisted(() => ({ map: undefined as unknown, mapError: null as unknown, day: undefined as unknown, asked: [] as Array<[string | null, string | null]>, spans: [] as number[] }));
+const h = vi.hoisted(() => ({ map: undefined as unknown, mapError: null as unknown, day: undefined as unknown, asked: [] as Array<[string | null, string | null]>, spans: [] as number[], states: [] as Array<string | null> }));
 vi.mock('@/hooks', () => ({
   useHarnessContentMap: (days: number) => {
     h.spans.push(days);
     return { data: h.map, error: h.mapError };
   },
-  useHarnessContentDay: (game: string | null, day: string | null) => {
+  useHarnessContentDay: (game: string | null, day: string | null, state: string | null) => {
     h.asked.push([game, day]);
+    h.states.push(state);
     return { data: game ? h.day : undefined, error: null, isLoading: false };
   },
 }));
@@ -67,6 +68,8 @@ it('opens a day beside the table and says what players get', () => {
   expect(panel().textContent).toMatch(/Pick a day in the table/);
   fireEvent.click(screen.getByRole('button', { name: 'Top Lists, Friday 4 December: Ready' }));
   expect(h.asked.at(-1)).toEqual(['lists', '2026-12-04']);
+  // The day is read again when the map says it changed (a day being made turns ready).
+  expect(h.states.at(-1)).toBe('ready');
   expect(panel().textContent).toMatch(/Friday 4 December · tomorrow/);
   expect(panel().textContent).toMatch(/What players get · day 57An invented listFirst lineSecond line/);
   expect(panel().textContent).toMatch(/Written in 2 languages: en, ka\./);
@@ -107,8 +110,14 @@ it('says so while loading and when the games cannot be loaded', () => {
   expect(screen.getByText('Loading the games and their days…')).toBeTruthy();
   unmount();
   h.mapError = new Error('The server did not answer');
-  render(<GameMap onOpenTab={vi.fn()} />);
+  const failed = render(<GameMap onOpenTab={vi.fn()} />);
   expect(screen.getByText('The server did not answer')).toBeTruthy();
+  failed.unmount();
+  // A refresh that fails keeps the games on screen and warns that they may be old.
+  h.map = map();
+  render(<GameMap onOpenTab={vi.fn()} />);
+  expect(screen.getByRole('table')).toBeTruthy();
+  expect(screen.getByRole('status').textContent).toMatch(/last loaded version/);
 });
 
 it('works out the small things in plain words', () => {

@@ -130,11 +130,16 @@ it('counts the ideas that wait for an answer, per market', () => {
 });
 
 it('offers every market, and picking one goes into the address', () => {
+  // The games and their days are the same in every market, so the front tab has no market to pick.
+  const front = render(<HqContentPage />);
+  expect(screen.queryByRole('group', { name: 'Market' })).toBeNull();
+  front.unmount();
+  h.query = 'tab=today';
   render(<HqContentPage />);
   const group = screen.getByRole('group', { name: 'Market' });
   expect(within(group).getAllByRole('button').map((b) => b.textContent)).toEqual(['All markets3', 'Georgia1', 'Turkey', 'Argentina', 'UK', 'Spain1', 'Brazil']);
   fireEvent.click(within(group).getByRole('button', { name: /^Spain/ }));
-  expect(h.replace).toHaveBeenCalledWith('/hq/content?market=es');
+  expect(h.replace).toHaveBeenCalledWith('/hq/content?tab=today&market=es');
   // With no market picked, everything shows and nothing claims to be local.
   expect(screen.queryByText(/about three times as\s+often/)).toBeNull();
 });
