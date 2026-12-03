@@ -232,7 +232,7 @@ function GamePanel({ map, picked, onOpenTab, create, build }: { map: HarnessCont
         <p className="flex items-center gap-2 text-sm text-slate-600">
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Reading the day…
         </p>
-      ) : day.error ? (
+      ) : day.error && !day.data ? (
         <p className="text-sm text-red-700">{errorMessage(day.error, 'Could not read this day')}</p>
       ) : day.data && !day.data.stored ? (
         <p className="text-sm text-slate-700">
