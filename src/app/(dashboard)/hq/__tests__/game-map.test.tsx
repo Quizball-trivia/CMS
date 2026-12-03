@@ -138,7 +138,7 @@ it('works out the small things in plain words', () => {
   expect(leftOf(game({ calendar: { cells: [], daysLeft: 20, storedThrough: null, limitedBy: null } })).tone).toBe('warn');
 });
 
-it('lets a person make content for any game: more days, a category or questions, or a request in words', () => {
+it('lets a person make content for any game: more days, a category or questions, or a request in words', async () => {
   const onOpenTab = vi.fn();
   render(<GameMap onOpenTab={onOpenTab} />);
   const panel = () => screen.getByRole('region', { name: 'The game you picked' });
@@ -156,6 +156,13 @@ it('lets a person make content for any game: more days, a category or questions,
   fireEvent.click(screen.getByRole('button', { name: 'Clues' }));
   fireEvent.click(within(panel()).getByRole('button', { name: 'Make more days now' }));
   expect(h.build.mock.calls.at(-1)![0]).toBe('pistas');
+  // The answer is told as it is, also after another game was picked: nothing started is not "all there".
+  const { toast } = await import('sonner');
+  const answer = h.build.mock.calls.at(-1)![1] as { onSuccess: (r: { built: string[]; ordered: number }) => void };
+  answer.onSuccess({ built: [], ordered: 0 });
+  expect(vi.mocked(toast.success).mock.calls.at(-1)![0]).toBe('Nothing new was started for Clues: its days are all there or already on their way.');
+  answer.onSuccess({ built: ['2026-12-20', '2026-12-21'], ordered: 0 });
+  expect(vi.mocked(toast.success).mock.calls.at(-1)![0]).toBe('2 days stored for Clues.');
 
   // Any game, in words: the request names the game, and too short a one cannot be sent.
   fireEvent.click(screen.getByRole('button', { name: 'Top Lists' }));

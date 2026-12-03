@@ -88,12 +88,16 @@ const KINDS: Array<{ key: HarnessIdeaKind; label: string; hint: string }> = [
 /** Pure: what is sent to the HQ Assistant, so the plan it makes is for this game. */
 export const requestFor = (game: string, text: string) => `For ${game}: ${text.trim()}`;
 
+/** The two things that are sent from the panel. Held by the map, not the panel: their answers are still shown when another game has been picked meanwhile. */
+interface Makers {
+  create: ReturnType<typeof useCreateHarnessIdea>;
+  build: ReturnType<typeof useBuildDays>;
+}
+
 /** What a person can make for a game: more days at once where HQ builds them, the Library for question games, and a request in words for anything. */
-function MakeContent({ game, onOpenTab }: { game: HarnessContentGame; onOpenTab: (tab: ContentTab) => void }) {
+function MakeContent({ game, onOpenTab, create, build }: { game: HarnessContentGame; onOpenTab: (tab: ContentTab) => void } & Makers) {
   const [kind, setKind] = useState<HarnessIdeaKind>(game.questionBank ? 'category' : 'questions');
   const [text, setText] = useState('');
-  const create = useCreateHarnessIdea();
-  const build = useBuildDays();
   const tooShort = text.trim().length < 10;
   const send = () =>
     create.mutate(
@@ -110,7 +114,7 @@ function MakeContent({ game, onOpenTab }: { game: HarnessContentGame; onOpenTab:
     build.mutate(game.key, {
       onSuccess: (r) => {
         const stored = Array.isArray(r.built) ? r.built.length : 0;
-        toast.success(stored > 0 ? `${stored} ${stored === 1 ? 'day' : 'days'} stored for ${game.name}.` : r.ordered ? `The agents started on more days for ${game.name}.` : `${game.name} already has the days it should have.`);
+        toast.success(stored > 0 ? `${stored} ${stored === 1 ? 'day' : 'days'} stored for ${game.name}.` : r.ordered ? `The agents started on more days for ${game.name}.` : `Nothing new was started for ${game.name}: its days are all there or already on their way.`);
       },
       onError: (e) => toast.error(errorMessage(e, 'Could not make more days')),
     });
@@ -175,7 +179,7 @@ function MakeContent({ game, onOpenTab }: { game: HarnessContentGame; onOpenTab:
   );
 }
 
-function GamePanel({ map, picked, onOpenTab }: { map: HarnessContentMap; picked: Picked | null; onOpenTab: (tab: ContentTab) => void }) {
+function GamePanel({ map, picked, onOpenTab, create, build }: { map: HarnessContentMap; picked: Picked | null; onOpenTab: (tab: ContentTab) => void } & Makers) {
   const game = picked ? map.games.find((g) => g.key === picked.game) : undefined;
   const cell = picked?.day ? game?.calendar?.cells.find((c) => c.day === picked.day) : undefined;
   const isShow = game?.group === 'live';
@@ -271,7 +275,7 @@ function GamePanel({ map, picked, onOpenTab }: { map: HarnessContentMap; picked:
           </p>
         )}
       </div>
-      <MakeContent key={game.key} game={game} onOpenTab={onOpenTab} />
+      <MakeContent key={game.key} game={game} onOpenTab={onOpenTab} create={create} build={build} />
     </Panel>
   );
 }
@@ -281,6 +285,8 @@ export function GameMap({ onOpenTab }: { onOpenTab: (tab: ContentTab) => void })
   const [kind, setKind] = useState<HarnessContentGame['group'] | 'all'>('all');
   const [picked, setPicked] = useState<Picked | null>(null);
   const q = useHarnessContentMap(span);
+  const create = useCreateHarnessIdea();
+  const build = useBuildDays();
   const map = q.data;
   if (!map) {
     return q.error ? (
@@ -447,7 +453,7 @@ export function GameMap({ onOpenTab }: { onOpenTab: (tab: ContentTab) => void })
         </Panel>
 
         <div className="min-w-0 flex-[1_1_300px] lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto">
-          <GamePanel map={map} picked={picked} onOpenTab={onOpenTab} />
+          <GamePanel map={map} picked={picked} onOpenTab={onOpenTab} create={create} build={build} />
         </div>
       </div>
       <p className="text-[13px] text-slate-600">A day starts at midnight in Buenos Aires, when every daily game turns over.</p>
