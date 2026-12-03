@@ -372,7 +372,16 @@ export default function HqContentPage() {
             <AskHq asks={data.asks} paused={data.settings.paused} />
           </div>
 
-          {tab === 'games' && <GameMap onOpenTab={setTab} />}
+          {/* Kept mounted (only hidden) on the other tabs, so a request being written for a game survives a look at the Library.
+              From here every tab opens for all markets: the games have no market, and what is asked here is for everyone. */}
+          <div hidden={tab !== 'games'}>
+            <GameMap
+              onOpenTab={(next) => {
+                setTabState(next);
+                router.replace(address(next, 'all'));
+              }}
+            />
+          </div>
           {tab === 'today' && (
             <>
               {market !== 'all' && <MarketToday data={data} market={market} onIdeas={() => setTab('ideas')} onLibrary={() => setTab('library')} />}

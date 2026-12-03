@@ -7,6 +7,7 @@ import type { HarnessIdea, HarnessOverview } from '@/types';
 const h = vi.hoisted(() => ({
   data: undefined as unknown,
   query: '',
+  map: undefined as unknown,
   sending: false,
   replace: vi.fn(),
   steeringMutate: vi.fn(),
@@ -23,7 +24,7 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('@/hooks', () => ({
   // The Day Builder sits on the Runway tab; these tests are about the rest of the page.
   useHarnessDays: () => ({ data: { games: [] }, error: null }),
-  useHarnessContentMap: () => ({ data: undefined, error: null }),
+  useHarnessContentMap: () => ({ data: h.map, error: null }),
   useHarnessContentDay: () => ({ data: undefined, error: null, isLoading: false }),
   useHarnessDayRounds: () => ({ data: [], error: null, isLoading: false }),
   useBuildDays: () => ({ mutate: vi.fn(), isPending: false }),
@@ -405,4 +406,21 @@ it('still renders against a backend that knows nothing about markets or ideas', 
   h.query = 'tab=ideas';
   render(<HqContentPage />);
   expect(screen.getByText(/No ideas waiting for every market/)).toBeTruthy();
+});
+
+it('keeps a request written for a game while another tab is open, and opens the other tabs for every market', () => {
+  h.query = 'market=es';
+  h.map = {
+    today: '2026-12-03', days: ['2026-12-03'], madeInHq: 0,
+    games: [{ key: 'lists', name: 'Top Lists', group: 'daily', state: 'on', ranked: false, what: '', content: 'A list a day', madeIn: 'hand', how: 'By hand', shares: [], calendar: null, pool: 'A pool', questionBank: false, canBuildDays: false }],
+  };
+  render(<HqContentPage />);
+  fireEvent.click(screen.getByRole('button', { name: 'Top Lists' }));
+  fireEvent.change(screen.getByRole('textbox', { name: /What should be made for Top Lists/ }), { target: { value: 'Lists about African football' } });
+  // The request is for everyone, so Ideas opens with no market: it is not hidden behind the one picked earlier.
+  fireEvent.click(screen.getByRole('button', { name: 'See what was asked before' }));
+  expect(h.replace).toHaveBeenLastCalledWith('/hq/content?tab=ideas');
+  fireEvent.click(screen.getByRole('tab', { name: /^Games/ }));
+  expect((screen.getByRole('textbox', { name: /What should be made for Top Lists/ }) as HTMLTextAreaElement).value).toBe('Lists about African football');
+  h.map = undefined;
 });
