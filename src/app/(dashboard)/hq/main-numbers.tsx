@@ -33,7 +33,7 @@ export function visitorsHint(v: NonNullable<HqMainNumbers['visitors']>): string 
 export function playedShareOf(m: Pick<HqMainNumbers, 'visitors' | 'played'>): string | null {
   const v = m.visitors;
   if (!v || v.source !== 'posthog') return null;
-  if (v.since && m.played.since && v.since > m.played.since) return null;
+  if (v.since && (!m.played.since || v.since > m.played.since)) return null;
   return shareOf(m.played.total, v.total);
 }
 
