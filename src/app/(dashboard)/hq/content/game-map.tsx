@@ -240,6 +240,8 @@ function GamePanel({ map, picked, onOpenTab, create, build }: { map: HarnessCont
         </p>
       ) : day.data ? (
         <>
+          {/* The last day read stays on screen when reading it again fails; say so. */}
+          {day.error && <RefreshErrorBanner />}
           <div className={HQ_LABEL}>What players get{day.data.number ? ` · day ${day.data.number.toLocaleString('en-US')}` : ''}</div>
           <div className="max-h-[26rem] space-y-3 overflow-y-auto pr-1" tabIndex={0} role="group" aria-label="The content of the day">
             {day.data.sections.map((sec, i) => (
