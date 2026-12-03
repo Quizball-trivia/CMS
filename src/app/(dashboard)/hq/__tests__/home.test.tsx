@@ -1,13 +1,14 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { HarnessGame, HarnessGames, HarnessOverview, HqAnalytics } from '@/types';
+import type { HarnessGame, HarnessGames, HarnessOverview, HqAnalytics, HqMainNumbers } from '@/types';
 
-const h = vi.hoisted(() => ({ days: undefined as unknown, feedback: undefined as unknown, overview: undefined as unknown, games: undefined as unknown, analytics: undefined as unknown, overviewError: null as unknown, gamesError: null as unknown, fixes: [] as unknown, fixesError: null as unknown, reports: undefined as unknown }));
+const h = vi.hoisted(() => ({ days: undefined as unknown, feedback: undefined as unknown, overview: undefined as unknown, games: undefined as unknown, analytics: undefined as unknown, overviewError: null as unknown, gamesError: null as unknown, fixes: [] as unknown, fixesError: null as unknown, reports: undefined as unknown, main: undefined as unknown, mainError: null as unknown }));
 vi.mock('@/providers', () => ({ useAuth: () => ({ user: { role: 'admin', email: 'a@quizball.io' } }) }));
 vi.mock('@/hooks', () => ({
   useHarnessOverview: () => ({ data: h.overview, error: h.overviewError }),
   useHarnessGames: () => ({ data: h.games, error: h.gamesError }),
   useHqAnalytics: () => ({ data: h.analytics, error: null }),
+  useHqMainNumbers: () => ({ data: h.main, error: h.mainError }),
   useHqClock: () => new Date('2026-11-27T10:00:00Z'),
   useContentFixes: () => ({ data: h.fixes, error: h.fixesError }),
   useHarnessReports: () => ({ data: h.reports, error: null }),
@@ -55,6 +56,8 @@ afterEach(() => {
   h.fixes = [];
   h.fixesError = null;
   h.reports = undefined;
+  h.main = undefined;
+  h.mainError = null;
 });
 
 it('shows the whole company on one page: agents, what needs a person, the product, and every department', () => {
@@ -71,9 +74,8 @@ it('shows the whole company on one page: agents, what needs a person, the produc
   expect(within(needs).getByText(/1 game is worth a look: Football Clues\./)).toBeTruthy();
   expect(within(needs).getByRole('link', { name: /Open Games/ }).getAttribute('href')).toBe('/hq/games');
 
-  const product = screen.getByRole('heading', { name: /^The product/ }).closest('section')!;
+  const product = screen.getByRole('heading', { name: /^This week/ }).closest('section')!;
   expect(product.textContent).toMatch(/last 7 whole days \(20 Nov to 26 Nov\)/);
-  expect(product.textContent).toMatch(/Active today1,200/);
   expect(product.textContent).toMatch(/New players140▲ 100%/);
   expect(product.textContent).toMatch(/Games played1,050▲ 50%/);
 
@@ -118,7 +120,7 @@ it('lists what needs a person in order of urgency, and says so when nothing does
   h.analytics = undefined;
   render(<HqHomePage />);
   expect(screen.getByText('Nothing needs you right now.')).toBeTruthy();
-  expect(screen.getByText('Loading the product numbers…')).toBeTruthy();
+  expect(screen.getByText('Loading the week\'s numbers…')).toBeTruthy();
 });
 
 it('keeps the page up while parts are still loading or one of them failed', () => {
@@ -136,7 +138,8 @@ it('keeps the page up while parts are still loading or one of them failed', () =
   expect(screen.getAllByText('Loading its numbers…')).toHaveLength(1);
   // Nothing is called a suggestion while the list of running agents is unknown.
   expect(screen.queryByText(/suggested/)).toBeNull();
-  expect(screen.getByText(/1,200/)).toBeTruthy();
+  // The week's numbers come from their own source, and still show.
+  expect(screen.getByRole('heading', { name: /^This week/ }).closest('section')!.textContent).toMatch(/New players140/);
 });
 
 it('compares two whole weeks for the pulse and gives nothing when there are too few days', () => {
@@ -203,4 +206,62 @@ it('tells a person when built days wait for them, and what players report as bro
   expect(items[1]!.text).toBe('Players report 2 things that may be broken: Tenable does not accept Georgian typing (77). (and 1 more)');
   expect(needsYou(undefined, undefined, 0, undefined, { feedback: recap([]) as never })).toEqual([]);
   expect(needsYou(undefined, undefined, 0)).toEqual([]);
+});
+
+// Invented figures.
+const main = (over: Partial<HqMainNumbers> = {}): HqMainNumbers => ({
+  generatedAt: '2026-11-27T10:00:00Z',
+  visitors: { total: 50000, since: '2026-02-03', source: 'posthog' },
+  played: { total: 16000, since: '2026-05-01' },
+  registered: 4321,
+  active: { last30Days: 9000, last7Days: 2500, last24Hours: 640 },
+  countries: [{ country: 'GE', registered: 1500, played: 1400, active30: 600 }, { country: 'AR', registered: 700, played: 500, active30: 200 }],
+  countriesCount: 31,
+  noCountry: 120,
+  ...over,
+});
+
+it('shows the main numbers under the roast: visitors, players, registered, who played lately, and the top countries', () => {
+  h.overview = overview();
+  h.main = main();
+  render(<HqHomePage />);
+  const sec = screen.getByRole('heading', { name: /^Main numbers/ }).closest('section')!;
+  // Before everything about the agents.
+  expect(sec.compareDocumentPosition(screen.getByRole('heading', { name: /^Needs you/ })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(within(sec).getByRole('link', { name: /View all/ }).getAttribute('href')).toBe('/hq/analytics');
+  expect(sec.textContent).toMatch(/Unique visitors50,000since 3 Feb 2026/);
+  expect(sec.textContent).toMatch(/Played at least one game16,00032% of visitors · since 1 May 2026/);
+  expect(sec.textContent).toMatch(/Registered4,321/);
+  expect(sec.textContent).toMatch(/Played in 30 days9,000/);
+  expect(sec.textContent).toMatch(/Played in 7 days2,500/);
+  expect(sec.textContent).toMatch(/Played in 24 hours640/);
+  const rows = within(within(sec).getByRole('table')).getAllByRole('row').slice(1);
+  expect(rows.map((r) => r.textContent)).toEqual([expect.stringMatching(/^1🇬🇪Georgia1,5001,400600$/), expect.stringMatching(/^2🇦🇷Argentina700500200$/)]);
+  expect(sec.textContent).toMatch(/out of 31 countries/);
+  expect(sec.textContent).toMatch(/120 registered players have no country set\./);
+});
+
+it('says so when the visitors count is not the whole history, could not be counted, or nothing loaded', () => {
+  h.overview = overview();
+  // Our own tracking holds less history than the plays, so no share of visitors is worked out from it, even when
+  // it holds more visitors than there are players.
+  h.main = main({ visitors: { total: 20000, since: '2026-11-29', source: 'own' } });
+  const { unmount } = render(<HqHomePage />);
+  let sec = screen.getByRole('heading', { name: /^Main numbers/ }).closest('section')!;
+  expect(sec.textContent).toMatch(/Unique visitors20,000since 29 Nov 2026 only, from our own tracking/);
+  expect(sec.textContent).toMatch(/Played at least one game16,000since 1 May 2026/);
+  unmount();
+
+  h.main = main({ visitors: null, countries: [], countriesCount: 0, noCountry: 0 });
+  const second = render(<HqHomePage />);
+  sec = screen.getByRole('heading', { name: /^Main numbers/ }).closest('section')!;
+  expect(sec.textContent).toMatch(/Unique visitors—could not be counted right now/);
+  expect(within(sec).getByText('No country data yet.')).toBeTruthy();
+  second.unmount();
+
+  h.main = undefined;
+  h.mainError = new Error('down');
+  render(<HqHomePage />);
+  expect(screen.getByText('Could not load the main numbers.')).toBeTruthy();
+  h.mainError = null;
 });
