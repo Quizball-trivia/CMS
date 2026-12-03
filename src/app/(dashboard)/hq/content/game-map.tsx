@@ -161,6 +161,8 @@ function MakeContent({ game, onOpenTab, create, build }: { game: HarnessContentG
           value={text}
           onChange={(e) => setText(e.target.value)}
           maxLength={1900}
+          // Locked while a request is on its way: what is typed meanwhile would be cleared with the one that was sent.
+          disabled={create.isPending}
           rows={3}
           placeholder={KINDS.find((k) => k.key === kind)!.hint}
           className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500 focus:border-slate-500 focus:outline-none"

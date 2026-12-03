@@ -272,6 +272,8 @@ export function useHarnessContentDay(game: string | null, day: string | null, st
     queryFn: () => harnessApi.contentDay(game!, day!),
     enabled: Boolean(game && day),
     staleTime: 60_000,
+    // A stored day can be corrected without its state in the map changing: an open day is read again now and then.
+    refetchInterval: 120_000,
   });
 }
 

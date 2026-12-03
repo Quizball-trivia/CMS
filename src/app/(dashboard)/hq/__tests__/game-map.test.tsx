@@ -29,7 +29,7 @@ const game = (over: Partial<HarnessContentGame>): HarnessContentGame => ({
 const map = (): HarnessContentMap => ({
   today: '2026-12-03',
   days: DAYS,
-  madeInHq: 2,
+  madeInHq: 3,
   games: [
     game({ key: 'ranked', name: 'Kickoff', group: 'match', ranked: true, madeIn: 'hq', questionBank: true, what: 'The 1v1 quiz match.', content: 'Questions by category', pool: 'Drawn from the question bank' }),
     game({ key: 'zone', name: 'Kickoff 2.0', group: 'match', state: 'beta', ranked: true, pool: 'No calendar' }),
@@ -59,8 +59,8 @@ it('lists every game with what it runs on, who makes it and how much is left', (
   expect(row('Clues').textContent).toMatch(/In HQ.*40 days$/);
   expect(row('Monday show').textContent).toMatch(/Next: waits for you$/);
   // The goal the page tracks, and what is about to run out.
-  expect(screen.getByText('2 of 5')).toBeTruthy();
-  expect(screen.getByText('3 still loaded by hand')).toBeTruthy();
+  expect(screen.getByText('3 of 5')).toBeTruthy();
+  expect(screen.getByText('2 still loaded by hand')).toBeTruthy();
   expect(screen.getByText('Top Lists (2)')).toBeTruthy();
 });
 
