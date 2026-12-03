@@ -23,13 +23,24 @@ export function shareOf(part: number, whole: number): string | null {
 /** What goes under the visitors number: how far back the count goes, and a warning when it is not the whole history. */
 export function visitorsHint(v: NonNullable<HqMainNumbers['visitors']>): string {
   const since = v.since ? `since ${longDay(v.since)}` : 'all time';
-  return v.source === 'own' ? `${since} only: PostHog did not answer` : since;
+  return v.source === 'own' ? `${since} only, from our own tracking` : since;
+}
+
+/**
+ * The players as a share of the visitors, only when the two can be compared: the whole visitor history (PostHog),
+ * reaching back at least as far as the players. Our own tracking starts later than the plays, so no share from it.
+ */
+export function playedShareOf(m: Pick<HqMainNumbers, 'visitors' | 'played'>): string | null {
+  const v = m.visitors;
+  if (!v || v.source !== 'posthog') return null;
+  if (v.since && m.played.since && v.since > m.played.since) return null;
+  return shareOf(m.played.total, v.total);
 }
 
 export function MainNumbers() {
   const q = useHqMainNumbers();
   const m = q.data;
-  const playedShare = m?.visitors ? shareOf(m.played.total, m.visitors.total) : null;
+  const playedShare = m ? playedShareOf(m) : null;
   const most = m ? Math.max(1, ...m.countries.map((c) => c.registered)) : 1;
   return (
     <Section

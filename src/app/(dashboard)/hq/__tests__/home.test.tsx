@@ -243,11 +243,12 @@ it('shows the main numbers under the roast: visitors, players, registered, who p
 
 it('says so when the visitors count is not the whole history, could not be counted, or nothing loaded', () => {
   h.overview = overview();
-  // Our own tracking holds less history: no share of visitors is worked out from it being smaller than the players.
-  h.main = main({ visitors: { total: 9000, since: '2026-11-29', source: 'own' } });
+  // Our own tracking holds less history than the plays, so no share of visitors is worked out from it, even when
+  // it holds more visitors than there are players.
+  h.main = main({ visitors: { total: 20000, since: '2026-11-29', source: 'own' } });
   const { unmount } = render(<HqHomePage />);
   let sec = screen.getByRole('heading', { name: /^Main numbers/ }).closest('section')!;
-  expect(sec.textContent).toMatch(/Unique visitors9,000since 29 Nov 2026 only: PostHog did not answer/);
+  expect(sec.textContent).toMatch(/Unique visitors20,000since 29 Nov 2026 only, from our own tracking/);
   expect(sec.textContent).toMatch(/Played at least one game16,000since 1 May 2026/);
   unmount();
 
