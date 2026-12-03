@@ -75,7 +75,7 @@ function overview(over: Partial<HarnessOverview> = {}): HarnessOverview {
     show: null,
     runway: [],
     allCategories: [{ id: 'c1', name: 'Real Madrid', market: 'es' }],
-    markets: [{ key: 'ge', name: 'Georgia' }, { key: 'tr', name: 'Turkey' }, { key: 'ar', name: 'Argentina' }, { key: 'uk', name: 'the UK' }, { key: 'es', name: 'Spain' }],
+    markets: [{ key: 'ge', name: 'Georgia' }, { key: 'tr', name: 'Turkey' }, { key: 'ar', name: 'Argentina' }, { key: 'uk', name: 'the UK' }, { key: 'es', name: 'Spain' }, { key: 'br', name: 'Brazil' }],
     ideas: [
       idea(),
       idea({ id: 'i2', number: 2, market: 'es', kind: 'questions', title: 'Fill Real Madrid before the Clasico', sourceUrl: 'https://example.com/fixtures', actions: [{ valid: true, summary: 'Boost: Real Madrid', action: {} }] }),
@@ -130,7 +130,7 @@ it('counts the ideas that wait for an answer, per market', () => {
 it('offers every market, and picking one goes into the address', () => {
   render(<HqContentPage />);
   const group = screen.getByRole('group', { name: 'Market' });
-  expect(within(group).getAllByRole('button').map((b) => b.textContent)).toEqual(['All markets3', 'Georgia1', 'Turkey', 'Argentina', 'UK', 'Spain1']);
+  expect(within(group).getAllByRole('button').map((b) => b.textContent)).toEqual(['All markets3', 'Georgia1', 'Turkey', 'Argentina', 'UK', 'Spain1', 'Brazil']);
   fireEvent.click(within(group).getByRole('button', { name: /^Spain/ }));
   expect(h.replace).toHaveBeenCalledWith('/hq/content?market=es');
   // With no market picked, everything shows and nothing claims to be local.
