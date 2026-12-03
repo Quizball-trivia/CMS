@@ -70,7 +70,7 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
       return { ...map, days: map.days.slice(0, n), games: map.games.map((g) => (g.calendar ? { ...g, calendar: { ...g.calendar, cells: g.calendar.cells.slice(0, n) } } : g)) };
     },
     contentDay: async (game: unknown, day: unknown) =>
-      structuredClone(snapshot.contentDays?.[`${String(game)}|${String(day)}`] ?? { game: String(game), name: String(game), day: String(day), stored: false, number: null, title: null, items: [], languages: [], storedAt: null }),
+      structuredClone(snapshot.contentDays?.[`${String(game)}|${String(day)}`] ?? { game: String(game), name: String(game), day: String(day), stored: false, number: null, sections: [], languages: [], storedAt: null }),
     dayRounds: async () => ({ items: [] }),
     feedback: async () =>
       structuredClone(snapshot.feedback ?? { items: [], total: 0, stats: { last7Days: 0, last30Days: 0, bugs: 0, translated: 0 }, waiting: 0, newSinceRecap: 0, recap: null, reading: false, readError: null, pastEmails: { running: false, scanned: 0, found: 0, added: 0, error: null, startedBy: null, finishedAt: null, possible: false } }),

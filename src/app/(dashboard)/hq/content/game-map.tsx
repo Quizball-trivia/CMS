@@ -3,9 +3,10 @@
 import { Fragment, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { useHarnessContentDay, useHarnessContentMap } from '@/hooks';
+import { toast } from 'sonner';
+import { useBuildDays, useCreateHarnessIdea, useHarnessContentDay, useHarnessContentMap } from '@/hooks';
 import { cn } from '@/lib/utils';
-import type { HarnessContentGame, HarnessContentMap, HarnessDayState } from '@/types';
+import type { HarnessContentGame, HarnessContentMap, HarnessDayState, HarnessIdeaKind } from '@/types';
 import { EmptyState, errorMessage, HQ_LABEL, Panel, RefreshErrorBanner, Stat } from '../hq-ui';
 
 // The front of HQ → Content: every game on the site as a row, with what it runs on, whether its content is made in
@@ -68,37 +69,138 @@ function MadePill({ madeIn }: { madeIn: HarnessContentGame['madeIn'] }) {
   );
 }
 
+const DAY_BUILDER_GAMES: ReadonlySet<string> = new Set(['pistas', 'minuto']);
+
+export type ContentTab = 'runway' | 'show' | 'library' | 'plans' | 'ideas';
+
 interface Picked {
   game: string;
-  day: string;
+  /** Null: the game itself is open, with no day picked. */
+  day: string | null;
 }
 
-function DayPanel({ map, picked, onOpenTab }: { map: HarnessContentMap; picked: Picked | null; onOpenTab: (tab: 'runway' | 'show') => void }) {
+const KINDS: Array<{ key: HarnessIdeaKind; label: string; hint: string }> = [
+  { key: 'questions', label: 'Questions or days', hint: 'For example: ten questions about the 2006 World Cup final, or a week of lists about African football' },
+  { key: 'category', label: 'A new category', hint: 'For example: a category for the Turkish Süper Lig, with 60 questions to start' },
+  { key: 'other', label: 'Something else', hint: 'For example: make the clues easier on Mondays' },
+];
+
+/** Pure: what is sent to the HQ Assistant, so the plan it makes is for this game. */
+export const requestFor = (game: string, text: string) => `For ${game}: ${text.trim()}`;
+
+/** What a person can make for a game: more days at once where HQ builds them, the Library for question games, and a request in words for anything. */
+function MakeContent({ game, onOpenTab }: { game: HarnessContentGame; onOpenTab: (tab: ContentTab) => void }) {
+  const [kind, setKind] = useState<HarnessIdeaKind>(game.questionBank ? 'category' : 'questions');
+  const [text, setText] = useState('');
+  const create = useCreateHarnessIdea();
+  const build = useBuildDays();
+  const tooShort = text.trim().length < 10;
+  const send = () =>
+    create.mutate(
+      { text: requestFor(game.name, text), market: 'all', kind },
+      {
+        onSuccess: () => {
+          setText('');
+          toast.success('Sent. The HQ Assistant comes back with a plan under Ideas.');
+        },
+        onError: (e) => toast.error(errorMessage(e, 'Could not send the request')),
+      }
+    );
+  const makeDays = () =>
+    build.mutate(game.key, {
+      onSuccess: (r) => {
+        const stored = Array.isArray(r.built) ? r.built.length : 0;
+        toast.success(stored > 0 ? `${stored} ${stored === 1 ? 'day' : 'days'} stored for ${game.name}.` : r.ordered ? `The agents started on more days for ${game.name}.` : `${game.name} already has the days it should have.`);
+      },
+      onError: (e) => toast.error(errorMessage(e, 'Could not make more days')),
+    });
+  return (
+    <div className="space-y-3 border-t border-slate-100 pt-3">
+      <div className={HQ_LABEL}>Make content for {game.name}</div>
+      {(game.canBuildDays || game.questionBank) && (
+        <div className="flex flex-wrap gap-2">
+          {game.canBuildDays && (
+            <Button size="sm" onClick={makeDays} disabled={build.isPending}>
+              {build.isPending && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden />}
+              Make more days now
+            </Button>
+          )}
+          {game.questionBank && (
+            <>
+              <Button size="sm" onClick={() => onOpenTab('plans')}>
+                New category or questions
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => onOpenTab('library')}>
+                See its categories
+              </Button>
+            </>
+          )}
+        </div>
+      )}
+      {game.madeIn === 'hand' && <p className="text-[13px] leading-relaxed text-amber-800">This game is still loaded by hand, so a request here becomes a plan a person carries out. Once it is in HQ, the agents make it.</p>}
+      <div role="group" aria-label="What to make" className="flex flex-wrap gap-1.5">
+        {KINDS.map((k) => (
+          <button
+            key={k.key}
+            type="button"
+            aria-pressed={kind === k.key}
+            onClick={() => setKind(k.key)}
+            className={cn('min-h-9 rounded-full border px-3 text-[13px] font-semibold', kind === k.key ? 'border-slate-950 bg-slate-950 text-white' : 'border-slate-300 bg-white text-slate-700 hover:border-slate-400')}
+          >
+            {k.label}
+          </button>
+        ))}
+      </div>
+      <label className="block">
+        <span className="sr-only">What should be made for {game.name}</span>
+        <textarea
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          maxLength={1900}
+          rows={3}
+          placeholder={KINDS.find((k) => k.key === kind)!.hint}
+          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500 focus:border-slate-500 focus:outline-none"
+        />
+      </label>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" onClick={send} disabled={tooShort || create.isPending}>
+          {create.isPending && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden />}
+          Send to HQ
+        </Button>
+        <button type="button" onClick={() => onOpenTab('ideas')} className="text-[13px] font-medium text-slate-600 underline-offset-2 hover:text-slate-900 hover:underline">
+          See what was asked before
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function GamePanel({ map, picked, onOpenTab }: { map: HarnessContentMap; picked: Picked | null; onOpenTab: (tab: ContentTab) => void }) {
   const game = picked ? map.games.find((g) => g.key === picked.game) : undefined;
-  const cell = game?.calendar?.cells.find((c) => c.day === picked?.day);
+  const cell = picked?.day ? game?.calendar?.cells.find((c) => c.day === picked.day) : undefined;
   const isShow = game?.group === 'live';
   const readable = Boolean(game && cell && !isShow && cell.state !== 'off');
   const day = useHarnessContentDay(readable ? game!.key : null, readable ? cell!.day : null, readable ? cell!.state : null);
-  if (!game || !cell) {
+  if (!game) {
     return (
-      <Panel as="section" aria-label="The day you picked" className="space-y-2 px-5 py-5">
-        <div className={HQ_LABEL}>A day</div>
-        <p className="text-sm text-slate-600">Pick a day in the table to see what players get on it.</p>
+      <Panel as="section" aria-label="The game you picked" className="space-y-2 px-5 py-5">
+        <div className={HQ_LABEL}>A game or a day</div>
+        <p className="text-sm text-slate-600">Pick a game to make content for it, or a day in the table to see what players get on it.</p>
       </Panel>
     );
   }
-  const s = STATE[cell.state];
+  const s = cell ? STATE[cell.state] : null;
   return (
-    <Panel as="section" aria-label="The day you picked" className="space-y-3 px-5 py-5">
-      <div className={HQ_LABEL}>
-        {longDay(cell.day)} · {fromToday(map.today, cell.day)}
-      </div>
+    <Panel as="section" aria-label="The game you picked" className="space-y-3 px-5 py-5">
+      <div className={HQ_LABEL}>{cell ? `${longDay(cell.day)} · ${fromToday(map.today, cell.day)}` : 'The game'}</div>
       <h3 className="font-display text-xl font-semibold text-slate-950">{game.name}</h3>
       <div className="flex flex-wrap items-center gap-2">
-        <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-semibold', s.cell)}>{s.label}</span>
+        {s && <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-semibold', s.cell)}>{s.label}</span>}
         <MadePill madeIn={game.madeIn} />
       </div>
-      {cell.state === 'off' ? (
+      {!cell ? (
+        <p className="text-sm leading-relaxed text-slate-700">{game.what}</p>
+      ) : cell.state === 'off' ? (
         <p className="text-sm text-slate-700">{isShow ? 'The show is on Mondays.' : 'The game’s calendar ends before this day.'}</p>
       ) : isShow ? (
         <>
@@ -111,9 +213,14 @@ function DayPanel({ map, picked, onOpenTab }: { map: HarnessContentMap; picked: 
                   ? 'No pack has been made for this show yet.'
                   : 'The pack is approved and loaded for the show.'}
           </p>
-          <Button size="sm" onClick={() => onOpenTab('show')}>
-            Open the Monday show
-          </Button>
+          {/* The Monday show tab holds the next show only: a later one is not opened from here as if it were that one. */}
+          {game.calendar?.cells.find((c) => c.state !== 'off')?.day === cell.day ? (
+            <Button size="sm" onClick={() => onOpenTab('show')}>
+              Open the Monday show
+            </Button>
+          ) : (
+            <p className="text-[13px] text-slate-600">Its pack is read and approved under Monday show once the show before it is over.</p>
+          )}
         </>
       ) : day.isLoading ? (
         <p className="flex items-center gap-2 text-sm text-slate-600">
@@ -127,21 +234,26 @@ function DayPanel({ map, picked, onOpenTab }: { map: HarnessContentMap; picked: 
         </p>
       ) : day.data ? (
         <>
-          <div>
-            <div className={HQ_LABEL}>What players get{day.data.number ? ` · day ${day.data.number.toLocaleString('en-US')}` : ''}</div>
-            {day.data.title && <p className="mt-1.5 text-[15px] font-semibold text-slate-950">{day.data.title}</p>}
-            <ol className="mt-1.5 list-decimal space-y-0.5 pl-5 text-sm leading-relaxed text-slate-700">
-              {day.data.items.map((item, i) => (
-                <li key={`${i}-${item}`}>{item}</li>
-              ))}
-            </ol>
+          <div className={HQ_LABEL}>What players get{day.data.number ? ` · day ${day.data.number.toLocaleString('en-US')}` : ''}</div>
+          <div className="max-h-[26rem] space-y-3 overflow-y-auto pr-1" tabIndex={0} role="group" aria-label="The content of the day">
+            {day.data.sections.map((sec, i) => (
+              <div key={`${i}-${sec.title}`}>
+                <p className="text-sm font-semibold text-slate-950">{sec.title}</p>
+                <ul className="mt-0.5 space-y-0.5 text-[13px] leading-relaxed text-slate-700">
+                  {sec.lines.map((line, k) => (
+                    <li key={`${k}-${line}`}>{line}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
           </div>
           <p className="text-[13px] text-slate-600">
             {day.data.languages.length > 0 ? `Written in ${day.data.languages.length} languages: ${day.data.languages.join(', ')}.` : 'This day has no text of its own to translate.'}
           </p>
         </>
       ) : null}
-      {game.madeIn === 'hq' && game.group === 'daily' && (
+      {/* The games whose days agents write round by round. */}
+      {DAY_BUILDER_GAMES.has(game.key) && (
         <Button size="sm" variant="outline" onClick={() => onOpenTab('runway')}>
           Open the Day Builder
         </Button>
@@ -159,11 +271,12 @@ function DayPanel({ map, picked, onOpenTab }: { map: HarnessContentMap; picked: 
           </p>
         )}
       </div>
+      <MakeContent key={game.key} game={game} onOpenTab={onOpenTab} />
     </Panel>
   );
 }
 
-export function GameMap({ onOpenTab }: { onOpenTab: (tab: 'runway' | 'show') => void }) {
+export function GameMap({ onOpenTab }: { onOpenTab: (tab: ContentTab) => void }) {
   const [span, setSpan] = useState<14 | 30>(14);
   const [kind, setKind] = useState<HarnessContentGame['group'] | 'all'>('all');
   const [picked, setPicked] = useState<Picked | null>(null);
@@ -275,7 +388,14 @@ export function GameMap({ onOpenTab }: { onOpenTab: (tab: 'runway' | 'show') => 
                     return (
                       <tr key={g.key}>
                         <th scope="row" className="whitespace-nowrap px-2.5 py-1 text-left align-middle font-normal">
-                          <span className="text-sm font-semibold text-slate-950">{g.name}</span>
+                          <button
+                            type="button"
+                            aria-pressed={picked?.game === g.key && picked.day === null}
+                            onClick={() => setPicked({ game: g.key, day: null })}
+                            className="text-sm font-semibold text-slate-950 underline-offset-2 hover:underline"
+                          >
+                            {g.name}
+                          </button>
                           {g.ranked && <span className="ml-1.5 rounded-full bg-slate-950 px-2 py-0.5 text-[10.5px] font-semibold text-white">Ranked</span>}
                           {g.state === 'beta' && <span className="ml-1.5 rounded-full bg-violet-100 px-2 py-0.5 text-[10.5px] font-semibold text-violet-800">Beta</span>}
                           {g.state === 'paused' && <span className="ml-1.5 rounded-full bg-slate-200 px-2 py-0.5 text-[10.5px] font-semibold text-slate-700">Paused</span>}
@@ -326,8 +446,8 @@ export function GameMap({ onOpenTab }: { onOpenTab: (tab: 'runway' | 'show') => 
           </div>
         </Panel>
 
-        <div className="min-w-0 flex-[1_1_300px] lg:sticky lg:top-4">
-          <DayPanel map={map} picked={picked} onOpenTab={onOpenTab} />
+        <div className="min-w-0 flex-[1_1_300px] lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto">
+          <GamePanel map={map} picked={picked} onOpenTab={onOpenTab} />
         </div>
       </div>
       <p className="text-[13px] text-slate-600">A day starts at midnight in Buenos Aires, when every daily game turns over.</p>

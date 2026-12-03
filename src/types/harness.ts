@@ -740,6 +740,10 @@ export interface HarnessContentGame {
   /** Its days, for a game with a calendar; null for a game that draws from a pool. */
   calendar: { cells: Array<{ day: string; state: HarnessDayState }>; daysLeft: number; storedThrough: string | null; limitedBy: 'content' | 'calendar' | 'both' | null } | null;
   pool: string | null;
+  /** It plays questions from the question bank (categories and questions are made in the Library). */
+  questionBank: boolean;
+  /** HQ can add its missing days when a person asks. */
+  canBuildDays: boolean;
 }
 export interface HarnessContentMap {
   today: string;
@@ -754,8 +758,8 @@ export interface HarnessContentDay {
   day: string;
   stored: boolean;
   number: number | null;
-  title: string | null;
-  items: string[];
+  /** The day as it is stored, block by block: a round, a list, a group. Answers included. */
+  sections: Array<{ title: string; lines: string[] }>;
   languages: string[];
   storedAt: string | null;
 }
