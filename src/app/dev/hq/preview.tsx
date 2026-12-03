@@ -17,7 +17,7 @@ import { contentGapsApi } from '@/lib/content-gaps-api';
 import { harnessApi } from '@/lib/harness-api';
 import { hqApi } from '@/lib/hq-api';
 import { AuthContext } from '@/providers/auth-provider';
-import type { HarnessComedian, HarnessEngTask, HarnessFeedback, HarnessGameChange, HarnessGames, HarnessOverview, HarnessReports, HqAnalytics, HqMainNumbers } from '@/types';
+import type { HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessEngTask, HarnessFeedback, HarnessGameChange, HarnessGames, HarnessOverview, HarnessReports, HqAnalytics, HqMainNumbers } from '@/types';
 
 export interface HqSnapshot {
   takenAt: string;
@@ -26,6 +26,9 @@ export interface HqSnapshot {
   analytics: HqAnalytics;
   /** Optional: GET /admin/harness/games/changes items. */
   gameChanges?: HarnessGameChange[];
+  /** Optional: GET /admin/harness/content/map, and days of it keyed "game|YYYY-MM-DD". */
+  contentMap?: HarnessContentMap;
+  contentDays?: Record<string, HarnessContentDay>;
   /** Optional: GET /admin/harness/reports. */
   reports?: HarnessReports;
   /** Optional: GET /admin/harness/feedback. */
@@ -59,6 +62,15 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
     engineering: async () => ({ tasks: structuredClone(snapshot.engineering ?? []) }),
     comedian: async () => structuredClone(snapshot.comedian ?? { name: '', status: null, writing: false, failed: null, sets: [] }),
     days: async () => ({ games: [] }),
+    contentMap: async (days: unknown) => {
+      if (!snapshot.contentMap) throw new Error('No content map in the snapshot');
+      // The snapshot may hold more days than were asked for.
+      const map = structuredClone(snapshot.contentMap);
+      const n = Math.min(map.days.length, Number(days) || map.days.length);
+      return { ...map, days: map.days.slice(0, n), games: map.games.map((g) => (g.calendar ? { ...g, calendar: { ...g.calendar, cells: g.calendar.cells.slice(0, n) } } : g)) };
+    },
+    contentDay: async (game: unknown, day: unknown) =>
+      structuredClone(snapshot.contentDays?.[`${String(game)}|${String(day)}`] ?? { game: String(game), name: String(game), day: String(day), stored: false, number: null, title: null, items: [], languages: [], storedAt: null }),
     dayRounds: async () => ({ items: [] }),
     feedback: async () =>
       structuredClone(snapshot.feedback ?? { items: [], total: 0, stats: { last7Days: 0, last30Days: 0, bugs: 0, translated: 0 }, waiting: 0, newSinceRecap: 0, recap: null, reading: false, readError: null, pastEmails: { running: false, scanned: 0, found: 0, added: 0, error: null, startedBy: null, finishedAt: null, possible: false } }),

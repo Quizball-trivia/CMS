@@ -27,11 +27,13 @@ const h = vi.hoisted(() => ({
   approveShowMutate: vi.fn(),
   showChanging: false,
 }));
-vi.mock('next/navigation', () => ({ usePathname: () => '/hq/content', useRouter: () => ({ replace: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/hq/content', useRouter: () => ({ replace: vi.fn() }), useSearchParams: () => new URLSearchParams('tab=today') }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('@/hooks', () => ({
   // The Day Builder sits on the Runway tab; these tests are about the rest of the page.
   useHarnessDays: () => ({ data: { games: [] }, error: null }),
+  useHarnessContentMap: () => ({ data: undefined, error: null }),
+  useHarnessContentDay: () => ({ data: undefined, error: null, isLoading: false }),
   useHarnessDayRounds: () => ({ data: [], error: null, isLoading: false }),
   useBuildDays: () => ({ mutate: vi.fn(), isPending: false }),
   useHarnessOverview: () => ({ data: h.data, error: h.error, isLoading: false, refetch: vi.fn() }),

@@ -260,6 +260,21 @@ export function useImportFeedbackEmails() {
 }
 
 /** The Day Builder. Refreshes quickly while rounds are on their way. */
+/** The content map: every game and its next `days` days. */
+export function useHarnessContentMap(days: number) {
+  return useQuery({ queryKey: [...harnessKeys.all, 'content-map', days] as const, queryFn: () => harnessApi.contentMap(days), refetchInterval: 120_000, staleTime: 30_000, placeholderData: (prev) => prev });
+}
+
+/** One day of one game, fetched once a person opens it. */
+export function useHarnessContentDay(game: string | null, day: string | null) {
+  return useQuery({
+    queryKey: [...harnessKeys.all, 'content-day', game, day] as const,
+    queryFn: () => harnessApi.contentDay(game!, day!),
+    enabled: Boolean(game && day),
+    staleTime: 60_000,
+  });
+}
+
 export function useHarnessDays() {
   return useQuery({
     queryKey: [...harnessKeys.all, 'days'] as const,

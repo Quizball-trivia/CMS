@@ -23,6 +23,8 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('@/hooks', () => ({
   // The Day Builder sits on the Runway tab; these tests are about the rest of the page.
   useHarnessDays: () => ({ data: { games: [] }, error: null }),
+  useHarnessContentMap: () => ({ data: undefined, error: null }),
+  useHarnessContentDay: () => ({ data: undefined, error: null, isLoading: false }),
   useHarnessDayRounds: () => ({ data: [], error: null, isLoading: false }),
   useBuildDays: () => ({ mutate: vi.fn(), isPending: false }),
   useHarnessOverview: () => ({ data: h.data, error: null, isLoading: false, refetch: vi.fn() }),
@@ -180,7 +182,7 @@ it('says so when a market has nothing of its own, and points to Ideas', () => {
 });
 
 it('sums up a market on Today', () => {
-  h.query = 'market=es';
+  h.query = 'tab=today&market=es';
   render(<HqContentPage />);
   const card = screen.getByRole('heading', { name: 'Spain' }).closest('div')!.parentElement!;
   expect(card.textContent).toContain('1 category of its own');
@@ -355,7 +357,7 @@ it('sends an idea once: the page keeps the send, and clears the draft only when 
 
 it('counts every category made for a market, also one nobody played lately', () => {
   h.data = overview({ allCategories: [{ id: 'c1', name: 'Real Madrid', market: 'es' }, { id: 'c8', name: 'Copa del Rey', market: 'es' }, { id: 'c7', name: 'Galatasaray', market: 'tr' }] });
-  h.query = 'market=es';
+  h.query = 'tab=today&market=es';
   render(<HqContentPage />);
   expect(screen.getByRole('heading', { name: 'Spain' }).closest('div')!.parentElement!.textContent).toContain('2 categories of its own');
   cleanup();

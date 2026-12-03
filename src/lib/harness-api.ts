@@ -1,6 +1,6 @@
 // Data layer for the HQ Content tab (`/admin/harness`), through the shared apiClient like hq-api.ts.
 import { apiClient } from '@/services';
-import type { HarnessComedian, HarnessComedianReaction, HarnessEngTask, HarnessEngTaskStatus, HarnessEngTasks, HarnessDayRound, HarnessDays, HarnessFeedback, HarnessFeedbackPastEmails, HarnessFeedbackRead, HarnessIdeaKind, HarnessMarket, HarnessGameChange, HarnessGameChanges, HarnessGames, HarnessReport, HarnessReports, HarnessCreateEvent, HarnessCreateRequest, HarnessItemAction, HarnessOverview, HarnessPriority, HarnessSettings, HarnessUpdateSettingsRequest } from '@/types';
+import type { HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessComedianReaction, HarnessEngTask, HarnessEngTaskStatus, HarnessEngTasks, HarnessDayRound, HarnessDays, HarnessFeedback, HarnessFeedbackPastEmails, HarnessFeedbackRead, HarnessIdeaKind, HarnessMarket, HarnessGameChange, HarnessGameChanges, HarnessGames, HarnessReport, HarnessReports, HarnessCreateEvent, HarnessCreateRequest, HarnessItemAction, HarnessOverview, HarnessPriority, HarnessSettings, HarnessUpdateSettingsRequest } from '@/types';
 
 const BASE = '/admin/harness';
 
@@ -19,6 +19,14 @@ export const harnessApi = {
   },
   cancelGameChange(id: string) {
     return apiClient.post<HarnessGameChange>(`${BASE}/games/changes/${encodeURIComponent(id)}/cancel`, {});
+  },
+  /** Every game with what it runs on and its next days. */
+  contentMap(days: number): Promise<HarnessContentMap> {
+    return apiClient.get<HarnessContentMap>(`${BASE}/content/map?days=${days}`);
+  },
+  /** What players get from one game on one day. */
+  contentDay(game: string, day: string): Promise<HarnessContentDay> {
+    return apiClient.get<HarnessContentDay>(`${BASE}/content/map/${encodeURIComponent(game)}/days/${encodeURIComponent(day)}`);
   },
   /** The Day Builder: days ahead and rounds on their way, per daily game. */
   days(): Promise<HarnessDays> {
