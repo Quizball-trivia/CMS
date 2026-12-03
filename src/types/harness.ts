@@ -34,7 +34,7 @@ export interface HarnessCategoryHealth {
 }
 
 /** A market content can be made for. 'all' = for everyone. The game does not filter by country yet. */
-export type HarnessMarket = 'all' | 'ge' | 'tr' | 'ar' | 'uk' | 'es';
+export type HarnessMarket = 'all' | 'ge' | 'tr' | 'ar' | 'uk' | 'es' | 'br';
 
 export type HarnessPriority = 'boost' | 'normal' | 'hold';
 
