@@ -19,6 +19,7 @@ import { inScope, isMarket, MarketNote, marketName, MarketSwitcher, type MarketS
 import { agentsNow, flow, plainEvent, stuckCount } from './plain';
 import { JustLive, NeedsYou } from './questions';
 import { DayBuilder } from './day-builder';
+import { GameMap } from './game-map';
 import { Runway } from './runway';
 import { Seats } from './seats';
 import { Show, ShowSummary } from './show';
@@ -193,6 +194,7 @@ function Team({ data }: { data: HarnessOverview }) {
 }
 
 const TABS = [
+  { key: 'games', label: 'Games' },
   { key: 'today', label: 'Today' },
   { key: 'runway', label: 'Runway' },
   { key: 'show', label: 'Monday show' },
@@ -263,12 +265,12 @@ export default function HqContentPage() {
   const pathname = usePathname();
   const params = useSearchParams();
   const fromUrl = params.get('tab');
-  const [tab, setTabState] = useState<TabKey>(isTab(fromUrl) ? fromUrl : 'today');
+  const [tab, setTabState] = useState<TabKey>(isTab(fromUrl) ? fromUrl : 'games');
   // The address wins when it changes under the page (the sidebar link, back and forward).
   const [seenUrl, setSeenUrl] = useState(fromUrl);
   if (fromUrl !== seenUrl) {
     setSeenUrl(fromUrl);
-    setTabState(isTab(fromUrl) ? fromUrl : 'today');
+    setTabState(isTab(fromUrl) ? fromUrl : 'games');
   }
   const marketFromUrl = params.get('market');
   const market: HarnessMarket = isMarket(marketFromUrl) ? marketFromUrl : 'all';
@@ -293,7 +295,7 @@ export default function HqContentPage() {
   const scope: MarketScope = { market, withEveryone };
   const address = (t: TabKey, m: HarnessMarket) => {
     const q = new URLSearchParams();
-    if (t !== 'today') q.set('tab', t);
+    if (t !== 'games') q.set('tab', t);
     if (m !== 'all') q.set('market', m);
     const text = q.toString();
     return text ? `${pathname}?${text}` : pathname;
@@ -334,7 +336,8 @@ export default function HqContentPage() {
             </div>
           )}
 
-          <MarketSwitcher scope={scope} onChange={setScope} counts={waitingByMarket(data.ideas)} />
+          {/* Markets belong to the question bank's categories: the games and their days are the same for everyone. */}
+          {tab !== 'games' && <MarketSwitcher scope={scope} onChange={setScope} counts={waitingByMarket(data.ideas)} />}
 
           <div role="tablist" aria-label="Content sections" className="flex gap-1 overflow-x-auto border-b border-slate-200">
             {TABS.map((t) => {
@@ -369,6 +372,16 @@ export default function HqContentPage() {
             <AskHq asks={data.asks} paused={data.settings.paused} />
           </div>
 
+          {/* Kept mounted (only hidden) on the other tabs, so a request being written for a game survives a look at the Library.
+              From here every tab opens for all markets: the games have no market, and what is asked here is for everyone. */}
+          <div hidden={tab !== 'games'}>
+            <GameMap
+              onOpenTab={(next) => {
+                setTabState(next);
+                router.replace(address(next, 'all'));
+              }}
+            />
+          </div>
           {tab === 'today' && (
             <>
               {market !== 'all' && <MarketToday data={data} market={market} onIdeas={() => setTab('ideas')} onLibrary={() => setTab('library')} />}

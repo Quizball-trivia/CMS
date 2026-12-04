@@ -719,3 +719,47 @@ export interface HarnessDayRound {
   } | null;
   updatedAt: string;
 }
+
+// ── The content map: every game, what it runs on, and its next days (GET /admin/harness/content/map) ──
+
+/** 'hq' = agents make its content in HQ; 'hand' = still loaded by a person. */
+export type HarnessMadeIn = 'hq' | 'hand';
+/** 'off' = nothing that day by design (a weekly show, or past the calendar's end). */
+export type HarnessDayState = 'live' | 'ready' | 'waiting' | 'making' | 'none' | 'off';
+export interface HarnessContentGame {
+  key: string;
+  name: string;
+  group: 'match' | 'daily' | 'party' | 'solo' | 'live' | 'partner';
+  state: 'on' | 'off' | 'paused' | 'beta' | 'retired';
+  ranked: boolean;
+  what: string;
+  content: string;
+  madeIn: HarnessMadeIn;
+  how: string;
+  shares: string[];
+  /** Its days, for a game with a calendar; null for a game that draws from a pool. */
+  calendar: { cells: Array<{ day: string; state: HarnessDayState }>; daysLeft: number; storedThrough: string | null; limitedBy: 'content' | 'calendar' | 'both' | null } | null;
+  pool: string | null;
+  /** It plays questions from the question bank (categories and questions are made in the Library). */
+  questionBank: boolean;
+  /** HQ can add its missing days when a person asks. */
+  canBuildDays: boolean;
+}
+export interface HarnessContentMap {
+  today: string;
+  days: string[];
+  games: HarnessContentGame[];
+  madeInHq: number;
+}
+/** What players get from one game on one day (GET /admin/harness/content/map/:game/days/:day). */
+export interface HarnessContentDay {
+  game: string;
+  name: string;
+  day: string;
+  stored: boolean;
+  number: number | null;
+  /** The day as it is stored, block by block: a round, a list, a group. Answers included. */
+  sections: Array<{ title: string; lines: string[] }>;
+  languages: string[];
+  storedAt: string | null;
+}
