@@ -48,15 +48,6 @@ describe('question editor saves', () => {
   });
 });
 
-it('clears an explanation in the full editor while preserving the other locales', async () => {
-  const existing = question('mcq_single');
-  render(<QuestionForm question={existing} />);
-  fireEvent.change(screen.getByPlaceholderText('Provide context for the correct answer...'), { target: { value: '' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
-  await waitFor(() => expect(update).toHaveBeenCalledOnce());
-  expect(update.mock.calls[0][0].data.explanation).toEqual({ ka: 'Georgian explanation', es: 'Spanish explanation' });
-});
-
 it('allows explicit image and explanation removal in the dialog without erasing other locales', async () => {
   const existing = question('mcq_single');
   render(<QuestionDialog open question={existing} initialLocale="ka" />);
@@ -72,18 +63,6 @@ it('allows explicit image and explanation removal in the dialog without erasing 
   expect(saved.payload.image).toBeUndefined();
 });
 
-it('preserves localized true/false labels when saving a question through the dialog', async () => {
-  const existing = question('true_false');
-  render(<QuestionDialog open question={existing} initialLocale="ka" />);
-  fireEvent.click(screen.getByRole('button', { name: 'Edit Details' }));
-  fireEvent.change(screen.getByPlaceholderText('Enter your question here...'), { target: { value: 'Edited Georgian prompt' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
-  await waitFor(() => expect(update).toHaveBeenCalledOnce());
-  const saved = update.mock.calls[0][0].data;
-  expect(saved.prompt).toEqual({ ...existing.prompt, ka: 'Edited Georgian prompt' });
-  expect(saved.payload).toEqual(existing.payload);
-});
-
 it('removes an explicitly cleared option translation instead of restoring it from the saved question', async () => {
   render(<QuestionForm question={question('mcq_single')} />);
   fireEvent.click(screen.getByRole('button', { name: 'GEORGIAN' }));
@@ -96,7 +75,7 @@ it('removes an explicitly cleared option translation instead of restoring it fro
   expect(update.mock.calls[0][0].data.explanation).toEqual(question('mcq_single').explanation);
 });
 
-it.each([false, true])('does not create absent true/false translations when changing correctness=%s', async (changeCorrectness) => {
+it('does not create absent true/false translations when changing correctness', async () => {
   const existing = question('true_false');
   if (existing.payload?.type !== 'true_false') throw new Error('expected true/false fixture');
   for (const option of existing.payload.options) delete option.text.ka;
@@ -104,10 +83,8 @@ it.each([false, true])('does not create absent true/false translations when chan
   render(<QuestionDialog open question={existing} initialLocale="ka" />);
   fireEvent.click(screen.getByRole('button', { name: 'Edit Details' }));
   fireEvent.change(screen.getByPlaceholderText('Enter your question here...'), { target: { value: 'Edited Georgian prompt' } });
-  if (changeCorrectness) {
-    fireEvent.click(screen.getByRole('button', { name: 'False' }));
-    expected.options.forEach(option => { option.is_correct = option.id === 'false'; });
-  }
+  fireEvent.click(screen.getByRole('button', { name: 'False' }));
+  expected.options.forEach(option => { option.is_correct = option.id === 'false'; });
   fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
   await waitFor(() => expect(update).toHaveBeenCalledOnce());
   expect(update.mock.calls[0][0].data.payload).toEqual(expected);

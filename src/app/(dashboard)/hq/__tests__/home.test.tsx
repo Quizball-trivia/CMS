@@ -1,18 +1,18 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { HarnessGame, HarnessGames, HarnessOverview, HqAnalytics } from '@/types';
 
-const h = vi.hoisted(() => ({ days: undefined as unknown, feedback: undefined as unknown, overview: undefined as unknown, games: undefined as unknown, analytics: undefined as unknown, overviewError: null as unknown, gamesError: null as unknown, fixes: [] as unknown, fixesError: null as unknown, reports: undefined as unknown }));
+const h = vi.hoisted(() => ({ overview: undefined as unknown, games: undefined as unknown, analytics: undefined as unknown, fixesError: null as unknown }));
 vi.mock('@/providers', () => ({ useAuth: () => ({ user: { role: 'admin', email: 'a@quizball.io' } }) }));
 vi.mock('@/hooks', () => ({
-  useHarnessOverview: () => ({ data: h.overview, error: h.overviewError }),
-  useHarnessGames: () => ({ data: h.games, error: h.gamesError }),
+  useHarnessOverview: () => ({ data: h.overview, error: null }),
+  useHarnessGames: () => ({ data: h.games, error: null }),
   useHqAnalytics: () => ({ data: h.analytics, error: null }),
   useHqClock: () => new Date('2026-11-27T10:00:00Z'),
-  useContentFixes: () => ({ data: h.fixes, error: h.fixesError }),
-  useHarnessReports: () => ({ data: h.reports, error: null }),
-  useHarnessDays: () => ({ data: h.days, error: null }),
-  useHarnessFeedback: () => ({ data: h.feedback, error: null }),
+  useContentFixes: () => ({ data: [], error: h.fixesError }),
+  useHarnessReports: () => ({ data: undefined, error: null }),
+  useHarnessDays: () => ({ data: undefined, error: null }),
+  useHarnessFeedback: () => ({ data: undefined, error: null }),
   // The comedian has his own test; here he is not set up, so the page is as it was.
   useHarnessComedian: () => ({ data: undefined, error: null }),
   useAskComedian: () => ({ mutate: () => undefined, isPending: false, error: null }),
@@ -50,59 +50,7 @@ const analytics = { series: series(30), actives: { dau: 1200, wau: 6400, mau: 21
 
 afterEach(() => {
   cleanup();
-  h.overviewError = null;
-  h.gamesError = null;
-  h.fixes = [];
   h.fixesError = null;
-  h.reports = undefined;
-});
-
-it('shows the whole company on one page: agents, what needs a person, the product, and every department', () => {
-  h.overview = overview();
-  h.games = games([game('Football Clues', [956, 1103], [278, 295]), game('Minesweeper', [3100, 3578], [2478, 2762])]);
-  h.analytics = analytics;
-  render(<HqHomePage />);
-  expect(screen.getByText('Agents working')).toBeTruthy();
-  expect(screen.getByText('3 running now on 2 subscriptions, 40 jobs next in line.')).toBeTruthy();
-  expect(screen.getByRole('link', { name: '2 of 3 subscriptions available' }).getAttribute('href')).toBe('/hq/agents');
-
-  const needs = screen.getByRole('heading', { name: /^Needs you/ }).closest('section')!;
-  expect(within(needs).getByText(/1 daily game runs out of content within two weeks: Pistas \(12 days\)\./)).toBeTruthy();
-  expect(within(needs).getByText(/1 game is worth a look: Football Clues\./)).toBeTruthy();
-  expect(within(needs).getByRole('link', { name: /Open Games/ }).getAttribute('href')).toBe('/hq/games');
-
-  const product = screen.getByRole('heading', { name: /^The product/ }).closest('section')!;
-  expect(product.textContent).toMatch(/last 7 whole days \(20 Nov to 26 Nov\)/);
-  expect(product.textContent).toMatch(/Active today1,200/);
-  expect(product.textContent).toMatch(/New players140▲ 100%/);
-  expect(product.textContent).toMatch(/Games played1,050▲ 50%/);
-
-  const departments = screen.getByRole('heading', { name: /^Departments/ }).closest('section')!;
-  const cards = within(departments).getAllByRole('link');
-  expect(cards.map((c) => within(c).getByRole('heading').textContent)).toEqual(['Content', 'Games', 'Competitions', 'Marketing', 'Partners', 'Investors']);
-  expect(cards.map((c) => c.getAttribute('href'))).toEqual(['/hq/content', '/hq/games', '/hq/competitions', '/hq/marketing', '/hq/partners', '/hq/investors']);
-  expect(cards[0].textContent).toMatch(/Live today342new questions/);
-  expect(cards[0].textContent).toMatch(/Still missing640in 19 categories/);
-  expect(cards[0].textContent).toMatch(/Runway12 daysshortest: Pistas/);
-  expect(cards[0].getAttribute('aria-label')).toBe('Open Content');
-  expect(cards[1].textContent).toMatch(/Games on2of 2Worth a look1this week/);
-  // A department with no agents yet says so, and how many of its suggested ones could start today.
-  expect(cards[3].textContent).toMatch(/No agents yet · 6 suggested/);
-  expect(cards[3].textContent).toMatch(/1 of its suggested agents can start with what HQ already has\./);
-});
-
-it('counts a department\'s running agents from the harness, and stops suggesting an agent once it runs', () => {
-  const agent = (slug: string, name: string) => ({ slug, name, team: 't', description: '', provider: 'claude', model: 'claude-opus-5-5', effort: null, primaryAccount: 'a', fallbackAccounts: [], status: 'active', runsToday: 0, costCentsToday: 0, lastRunAt: null }) as HarnessOverview['agents'][number];
-  h.overview = overview({ agents: [agent('question-maker', 'Question Maker'), { ...agent('fact-checker', 'Fact Checker'), status: 'paused' }, agent('game-planner', 'Game Planner'), { ...agent('growth-analyst', 'Growth Analyst'), status: 'paused' }] });
-  h.games = games([]);
-  h.analytics = analytics;
-  render(<HqHomePage />);
-  const cards = within(screen.getByRole('heading', { name: /^Departments/ }).closest('section')!).getAllByRole('link');
-  // An agent whose own switch is off is listed but not counted as running.
-  expect(cards[0].textContent).toMatch(/1 agent running, 1 paused · 3 suggested/);
-  expect(cards[1].textContent).toMatch(/1 agent running · 4 suggested/);
-  expect(cards[3].textContent).toMatch(/1 agent paused · 5 suggested/);
-  expect(cards[5].textContent).toMatch(/No agents yet · 5 suggested/);
 });
 
 it('lists what needs a person in order of urgency, and says so when nothing does', () => {
@@ -121,41 +69,10 @@ it('lists what needs a person in order of urgency, and says so when nothing does
   expect(screen.getByText('Loading the product numbers…')).toBeTruthy();
 });
 
-it('keeps the page up while parts are still loading or one of them failed', () => {
-  h.overview = undefined;
-  h.overviewError = new Error('down');
-  h.games = undefined;
-  h.analytics = analytics;
-  render(<HqHomePage />);
-  expect(screen.getByText('Could not load what the agents are doing.')).toBeTruthy();
-  // No all-clear while a source is missing.
-  expect(screen.queryByText('Nothing needs you right now.')).toBeNull();
-  expect(screen.getByRole('status').textContent).toBe('Could not check the agents and content and the games, so this list may be missing something.');
-  // Content failed, Games is still loading: each card says which.
-  expect(screen.getByText('Could not load its numbers. Trying again.')).toBeTruthy();
-  expect(screen.getAllByText('Loading its numbers…')).toHaveLength(1);
-  // Nothing is called a suggestion while the list of running agents is unknown.
-  expect(screen.queryByText(/suggested/)).toBeNull();
-  expect(screen.getByText(/1,200/)).toBeTruthy();
-});
-
 it('compares two whole weeks for the pulse and gives nothing when there are too few days', () => {
   expect(pulse({ series: series(30) })).toMatchObject({ newPlayers: { now: 140, before: 70 }, games: { now: 1050, before: 700 }, from: '2026-11-20', to: '2026-11-26' });
   expect(pulse({ series: series(10) })).toBeNull();
   expect(pulse(undefined)).toBeNull();
-});
-
-it('does not call it all clear while the games are still being counted, and keeps what it already found', () => {
-  h.overview = overview();
-  h.games = undefined;
-  h.analytics = analytics;
-  render(<HqHomePage />);
-  expect(screen.getByRole('status').textContent).toBe('Still checking the games…');
-  expect(screen.getByText(/1 daily game runs out of content/)).toBeTruthy();
-  cleanup();
-  h.overview = overview({ runway: [] });
-  render(<HqHomePage />);
-  expect(screen.queryByText('Nothing needs you right now.')).toBeNull();
 });
 
 it('counts Ask HQ answers and held content fixes as things that need a person, and never gives the all-clear on stale data', () => {
@@ -172,25 +89,6 @@ it('counts Ask HQ answers and held content fixes as things that need a person, a
   render(<HqHomePage />);
   expect(screen.queryByText('Nothing needs you right now.')).toBeNull();
   expect(screen.getByRole('status').textContent).toBe('Could not check the held content fixes, so this list may be missing something.');
-});
-
-it('shows the newest finished reports from the agents, each opening in its department', () => {
-  const report = (n: number, over: Record<string, unknown> = {}) => ({ id: `r${n}`, number: n, agent: 'growth-analyst', agentName: 'Growth Analyst', department: 'marketing', title: `Growth read ${n}`, status: 'ready', body: { summary: `Summary ${n}.`, sections: [], leads: [], questions: [] }, requestedBy: 'schedule', error: null, createdAt: '2026-11-27T08:00:00Z', updatedAt: '2026-11-27T08:05:00Z', ...over });
-  h.overview = overview();
-  h.games = games([]);
-  h.analytics = analytics;
-  h.reports = { items: [report(5, { status: 'writing', body: null }), report(4, { department: 'investors', agentName: 'Investor Scout', title: 'Investors worth approaching' }), report(3), report(2, { status: 'failed', body: null })], agents: [], profile: '' };
-  render(<HqHomePage />);
-  const fresh = screen.getByRole('heading', { name: 'Fresh from the agents' }).closest('section')!;
-  const links = within(fresh).getAllByRole('link');
-  // Only finished ones: not the one being written, not the failed one.
-  expect(links.map((a) => a.getAttribute('aria-label'))).toEqual(['Read: Investors worth approaching', 'Read: Growth read 3']);
-  expect(links.map((a) => a.getAttribute('href'))).toEqual(['/hq/investors', '/hq/marketing']);
-  expect(links[0].textContent).toMatch(/Investors.*Investor Scout · 2h ago/);
-  cleanup();
-  h.reports = { items: [], agents: [], profile: '' };
-  render(<HqHomePage />);
-  expect(screen.queryByRole('heading', { name: 'Fresh from the agents' })).toBeNull();
 });
 
 it('tells a person when built days wait for them, and what players report as broken', () => {

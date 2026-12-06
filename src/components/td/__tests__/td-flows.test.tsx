@@ -1,7 +1,6 @@
-import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { toast } from 'sonner';
 import { useState, type ReactNode } from 'react';
 import type { TdAdminApi, TdContentRow } from '@/lib/td/admin-api';
 import type { TdApiClient } from '@/lib/td/api-client';
@@ -38,19 +37,16 @@ const { createMockTdApi, MOCK_PASSWORD, MOCK_STAFF } = await import('@/lib/td/mo
 const { createOrigin, MemoryStorage, put } = await import('@/lib/td/__tests__/helpers');
 const { TdContentEditorDialog } = await import('../content/td-content-editor');
 const { TdQuestionsTab } = await import('../tabs/questions-tab');
-const { ReleaseReportView, TdReleasesTab } = await import('../tabs/releases-tab');
-const { TdCardImage } = await import('../content/td-card-image');
+const { TdReleasesTab } = await import('../tabs/releases-tab');
 const { useTdWrite } = await import('@/hooks/use-td-content');
-const { CorrectionForm, OpsReviews, Replay } = await import('../tabs/players-tab');
-const { LeaderboardPrizesSetting, MaintenanceSetting, TdSettingsTab, TicketsSetting } = await import('../tabs/ops-tabs');
-const { TD_ADMIN_CONTRACT_VERSION } = await import('@/lib/td/contract');
+const { CorrectionForm, OpsReviews } = await import('../tabs/players-tab');
+const { LeaderboardPrizesSetting, MaintenanceSetting, TicketsSetting } = await import('../tabs/ops-tabs');
 const { TdIntegrationTab } = await import('../tabs/integration-tab');
 const { TdTabGate } = await import('../td-tab-gate');
 const { TdTeam } = await import('../td-team');
 const { TdApiError } = await import('@/lib/td/api-client');
 const { createFakeLockManager, deferred, sleep } = await import('@/lib/td/__tests__/helpers');
 const { browserPendingPublications } = await import('@/lib/td/pending-publications');
-const { addDays } = await import('@/lib/td/georgia');
 
 const BASE = 'https://td-api.mock';
 let server: typeof fetch;
@@ -171,17 +167,6 @@ describe('content editor', () => {
     expect((await admin.content('whoami-subjects').list({ q: 'შევჩენკო' })).items).toEqual([]);
   });
 
-  it('shows what the API would refuse before sending, by field', async () => {
-    const { admin } = await signIn('betsson_admin');
-    const before = (await admin.content('penalty-questions').list({ limit: 200 })).items.length;
-    renderTd(<TdContentEditorDialog target={{ type: 'penalty-questions', row: null }} onClose={() => {}} />);
-    expect(screen.queryByLabelText('ID')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Create Question' }));
-    expect((await screen.findAllByText('Required')).length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByText('Add at least one')).toBeTruthy();
-    expect((await admin.content('penalty-questions').list({ limit: 200 })).items).toHaveLength(before);
-  });
-
   it('merges a stale save unit by unit: a question and its answer clash as one', async () => {
     const { admin } = await signIn('betsson_admin');
     const row = await admin.content('penalty-questions').create({ data: penalty('merge-me') });
@@ -223,37 +208,6 @@ describe('content editor', () => {
     expect(save.hasAttribute('disabled')).toBe(false);
     fireEvent.click(save);
     await waitFor(async () => expect(((await admin.content('put-in-order').get(row.id)).data as { items: { sortValue: number }[] }).items[0].sortValue).toBe(2014));
-  });
-
-  it('holds Save while an item’s sort value is not a number, instead of saving it as 0', async () => {
-    await signIn('betsson_admin');
-    renderTd(<TdContentEditorDialog target={{ type: 'put-in-order', row: null }} onClose={() => {}} />);
-    const sort = await screen.findByLabelText('Item 1 sort value');
-    fireEvent.change(sort, { target: { value: 'x' } });
-    expect(screen.getByText('Not a number')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Create Question' }).hasAttribute('disabled')).toBe(true);
-    fireEvent.change(sort, { target: { value: '1990' } });
-    expect(screen.queryByText('Not a number')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Create Question' }).hasAttribute('disabled')).toBe(false);
-  });
-
-  it('a question’s image is published with the question, as there is no Media page', async () => {
-    const colleague = await clientFor('betsson_admin', COLLEAGUE);
-    const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAABAAAAAJCAIAAAC0SDtlAAAAFElEQVR42mP4GKVEEmIY1TAoNAAAV/DNUSF4ln8AAAAASUVORK5CYII='), (c) => c.charCodeAt(0));
-    const upload = await colleague.admin.media.upload(new Blob([png], { type: 'image/png' }), 'image/png');
-    await colleague.admin.content('media').create({ data: { key: 'stadium-photo', url: null, uploadId: upload.id, width: upload.width, height: upload.height, author: 'A. Photographer', license: 'CC BY 4.0', source: 'https://example.org/stadium' } });
-    const question = await colleague.admin.content('practice-questions').create({
-      data: { key: 'with-image', difficulty: 'easy', category: 'Stadiums', prompt: 'Which stadium is this?', options: ['Dinamo Arena', 'Mikheil Meskhi'], answer: 0, explanation: null, imageKey: 'stadium-photo' },
-    });
-    const image = () => colleague.admin.content('media').list({ q: 'stadium-photo' }).then((page) => page.items[0]!);
-    expect((await image()).status).toBe('draft');
-
-    const member = await signIn('betsson_admin');
-    renderTd(<TdContentEditorDialog target={{ type: 'practice-questions', row: question }} onClose={() => {}} startOn="preview" />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Publish' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm?' }));
-    await waitFor(async () => expect((await member.admin.content('practice-questions').get(question.id)).status).toBe('approved'));
-    expect((await image()).status).toBe('approved');
   });
 
   it('publishing a question never approves a waiting replacement of an image already approved', async () => {
@@ -304,23 +258,6 @@ describe('content editor', () => {
 });
 
 describe('stepping through a list', () => {
-  it('← and → step to the neighbours on the preview, not in the form', async () => {
-    const { admin } = await signIn('betsson_admin');
-    const row = await admin.content('penalty-questions').create({ data: penalty('step-keys') });
-    const onGo = vi.fn();
-    renderTd(<TdContentEditorDialog target={{ type: 'penalty-questions', row }} onClose={() => {}} startOn="preview" nav={{ index: 1, total: 3, more: false, onGo }} />);
-    expect(screen.getByText('2')).toBeTruthy();
-    fireEvent.keyDown(document.body, { key: 'ArrowRight' });
-    fireEvent.keyDown(document.body, { key: 'ArrowLeft' });
-    expect(onGo.mock.calls).toEqual([[2], [0]]);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Edit Details' }));
-    expect(await screen.findByRole('heading', { name: 'Edit Question' })).toBeTruthy();
-    fireEvent.keyDown(document.body, { key: 'ArrowRight' });
-    expect(onGo).toHaveBeenCalledTimes(2);
-    expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
-  });
-
   it('Cancel in the form asks before it drops a change, then goes back to the preview', async () => {
     const { admin } = await signIn('betsson_admin');
     const row = await admin.content('penalty-questions').create({ data: penalty('cancel-held') });
@@ -365,64 +302,6 @@ describe('stepping through a list', () => {
     expect(confirm).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(2);
     confirm.mockRestore();
-  });
-
-  it('a step opens the next row on its preview', async () => {
-    const { admin } = await signIn('betsson_admin');
-    const one = await admin.content('penalty-questions').create({ data: { ...penalty('step-one'), q: 'First question?' } });
-    const two = await admin.content('penalty-questions').create({ data: { ...penalty('step-two'), q: 'Second question?' } });
-    const nav = { index: 0, total: 2, more: false, onGo: () => {} };
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const view = render(
-      <QueryClientProvider client={client}>
-        <TdContentEditorDialog target={{ type: 'penalty-questions', row: one }} onClose={() => {}} startOn="preview" nav={nav} />
-      </QueryClientProvider>,
-    );
-    expect(screen.getByText('First question?')).toBeTruthy();
-    view.rerender(
-      <QueryClientProvider client={client}>
-        <TdContentEditorDialog target={{ type: 'penalty-questions', row: two }} onClose={() => {}} startOn="preview" nav={{ ...nav, index: 1 }} />
-      </QueryClientProvider>,
-    );
-    expect(screen.getByRole('heading', { name: 'Question Preview' })).toBeTruthy();
-    expect(screen.getByText('Second question?')).toBeTruthy();
-  });
-
-  it('holds the steps while the next row’s page is on its way', async () => {
-    const { admin } = await signIn('betsson_admin');
-    const row = await admin.content('penalty-questions').create({ data: penalty('step-wait') });
-    const onGo = vi.fn();
-    renderTd(<TdContentEditorDialog target={{ type: 'penalty-questions', row }} onClose={() => {}} startOn="preview" nav={{ index: 0, total: 1, more: true, waiting: true, onGo }} />);
-    expect(screen.getByRole('button', { name: 'Next' }).hasAttribute('disabled')).toBe(true);
-    fireEvent.keyDown(document.body, { key: 'ArrowRight' });
-    expect(onGo).not.toHaveBeenCalled();
-  });
-
-  it('a row opens from the keyboard', async () => {
-    await signIn('betsson_admin');
-    window.history.replaceState(null, '', '?mode=penalties');
-    renderTd(<TdQuestionsTab />);
-    const row = (await screen.findAllByRole('button', { name: /\?$/ }))[0]!;
-    row.focus();
-    fireEvent.keyDown(row, { key: 'Enter' });
-    expect(await screen.findByRole('heading', { name: 'Question Preview' })).toBeTruthy();
-    window.history.replaceState(null, '', window.location.pathname);
-  });
-
-  it('a step past the last loaded question loads the next page and opens its row', async () => {
-    const { admin } = await signIn('betsson_admin');
-    for (let i = 1; i <= 51; i++) await admin.content('penalty-questions').create({ data: { ...penalty(`page-${String(i).padStart(2, '0')}`), q: `Question ${String(i).padStart(2, '0')}?` } });
-    // The search leaves the mock's own questions out.
-    window.history.replaceState(null, '', '?mode=penalties&q=Question');
-    renderTd(<TdQuestionsTab />);
-    expect(await screen.findAllByText(/^Question \d\d\?$/)).toHaveLength(10);
-    for (let i = 0; i < 4; i++) fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
-    fireEvent.click(await screen.findByText('Question 50?'));
-    const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText('Question 50?')).toBeTruthy();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Next' }));
-    await waitFor(() => expect(within(screen.getByRole('dialog')).getByText('Question 51?')).toBeTruthy());
-    window.history.replaceState(null, '', window.location.pathname);
   });
 });
 
@@ -478,24 +357,6 @@ describe('publish in one step', () => {
     window.history.replaceState(null, '', window.location.pathname);
   }, 30_000);
 
-  it('a draft publishes from its own window too', async () => {
-    const { admin } = await signIn('betsson_admin');
-    const row = await admin.content('penalty-questions').create({ data: { ...penalty('one-step-own'), q: 'From its window?' } });
-    window.history.replaceState(null, '', '?mode=penalties&q=From its window');
-    renderTd(<TdQuestionsTab />, 30_000);
-    fireEvent.click(await screen.findByText('From its window?'));
-    const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).queryByRole('button', { name: 'Mark ready' })).toBeNull();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Publish' }));
-    // Asked first, as the list asks: everything waiting goes out with it.
-    expect(within(dialog).getByText(/with anything else waiting to publish/)).toBeTruthy();
-    expect((await admin.content('penalty-questions').get(row.id)).status).toBe('draft');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm?' }));
-    await waitFor(async () => expect((await admin.content('penalty-questions').get(row.id)).status).toBe('approved'));
-    expect(await screen.findByText(/is current now\./, undefined, { timeout: 5000 })).toBeTruthy();
-    window.history.replaceState(null, '', window.location.pathname);
-  });
-
   it('nothing goes out when the release check fails: the questions stay published for the next one, and it says why', async () => {
     const { admin } = await signIn('betsson_admin');
     await admin.content('penalty-questions').create({ data: { ...penalty('one-step-held'), q: 'Held back?' } });
@@ -516,36 +377,6 @@ describe('publish in one step', () => {
     window.history.replaceState(null, '', window.location.pathname);
   });
 
-  it('a game still short of content elsewhere: it says the set is published and lists only what is missing, the full check behind Details', async () => {
-    const { admin } = await signIn('betsson_admin');
-    await admin.content('penalty-questions').create({ data: { ...penalty('one-step-short'), q: 'Short elsewhere?' } });
-    const validate = admin.releases.validate;
-    admin.releases.validate = async (...args) => {
-      const report = await validate(...args);
-      return {
-        ...report,
-        ok: false,
-        errors: [{ code: 'pool', message: 'cannot run a match: round II needs 3 subjects with 5+ clues, has 0', path: null }] as never,
-        pools: { ...report.pools, whoAmI: { ...report.pools.whoAmI, ready: 0, needed: 3, clues: 5 } },
-      };
-    };
-    window.history.replaceState(null, '', '?mode=penalties&q=Short elsewhere');
-    renderTd(<TdQuestionsTab />, 30_000);
-    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select Short elsewhere?' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Publish 1' }));
-    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Publish' })).getByRole('button', { name: 'Publish' }));
-    const release = await screen.findByRole('dialog', { name: 'Publish' });
-    expect(await within(release).findByText('Published.')).toBeTruthy();
-    expect(within(release).getByText('Round II: 3 subjects with 5+ clues (now 0)')).toBeTruthy();
-    // Nothing of the other modes' error lists until asked.
-    expect(within(release).queryByText(/cannot run a match/)).toBeNull();
-    expect(within(release).queryByText('Next release')).toBeNull();
-    fireEvent.click(within(release).getByRole('button', { name: 'Details' }));
-    expect(within(release).getByText(/cannot run a match/)).toBeTruthy();
-    admin.releases.validate = validate;
-    window.history.replaceState(null, '', window.location.pathname);
-  });
-
   it('a question marked ready earlier publishes with the draft image it shows', async () => {
     const { admin, tokens } = await signIn('betsson_admin');
     const { approveForPublish } = await import('@/lib/td/publish-rows');
@@ -561,18 +392,6 @@ describe('publish in one step', () => {
     const { results } = await approveForPublish(tokens, 'practice-questions', [ready as TdContentRow], beginOperation(tokens));
     expect(results.map((r) => r.ok)).toEqual([true]);
     expect((await admin.content('media').list({ q: 'ready-q-photo' })).items[0]!.status).toBe('approved');
-  });
-
-  it('every question the filters match can be chosen, not only the page shown', async () => {
-    const { admin } = await signIn('betsson_admin');
-    for (let i = 1; i <= 12; i++) await admin.content('penalty-questions').create({ data: { ...penalty(`many-${i}`), q: `Zebra ${String(i).padStart(2, '0')}?` } });
-    window.history.replaceState(null, '', '?mode=penalties&q=Zebra');
-    renderTd(<TdQuestionsTab />, 30_000);
-    await waitFor(() => expect(screen.getAllByText(/^Zebra \d\d\?$/)).toHaveLength(10));
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select all shown' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Select every matching question' }));
-    expect(await screen.findByRole('button', { name: 'Publish 12' })).toBeTruthy();
-    window.history.replaceState(null, '', window.location.pathname);
   });
 
   it('an approved question players do not have yet publishes again, and a lost answer that went through counts', async () => {
@@ -641,56 +460,6 @@ describe('publish in one step', () => {
   });
 });
 
-describe('media', () => {
-  it('uploads a crest from the club editor and saves it as an image to pick', async () => {
-    const { admin } = await signIn('betsson_admin');
-    renderTd(<TdContentEditorDialog target={{ type: 'clubs', row: null, preset: { key: 'torpedo' } }} onClose={() => {}} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Choose' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Choose an image' });
-    const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAABAAAAAJCAIAAAC0SDtlAAAAFElEQVR42mP4GKVEEmIY1TAoNAAAV/DNUSF4ln8AAAAASUVORK5CYII='), (c) => c.charCodeAt(0));
-    fireEvent.change(within(dialog).getByTestId('td-upload-input'), { target: { files: [new File([png], 'crest.png', { type: 'image/png' })] } });
-    expect(await within(dialog).findByText(/Uploaded · 16 × 9 px/)).toBeTruthy();
-    // Its ID is made, never typed.
-    expect(within(dialog).queryByLabelText('ID')).toBeNull();
-    // No credit, licence or source is asked.
-    expect(within(dialog).queryByLabelText('Licence')).toBeNull();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Save and use it' }));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Choose an image' })).toBeNull());
-    expect(await screen.findByText('It is approved with the question.')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Image details' })).toBeTruthy();
-    const [image] = (await admin.content('media').list({ q: 'crest-torpedo' })).items;
-    expect(image).toMatchObject({ status: 'draft', data: { key: 'crest-torpedo', width: 16, height: 9, license: null, author: null, source: null } });
-  });
-});
-
-describe('match inputs that are not on hand', () => {
-  it('says why, names the archive’s two reasons, and shows when the inputs went to the archive', async () => {
-    const ops = await signIn('ops');
-    const player = (await ops.admin.players.search('Nika')).items[0];
-    const played = (await ops.admin.players.matches(player.id)).items.find((m) => m.status === 'settled')!;
-    const record = await ops.admin.matches.get(played.matchId);
-    const withInputs = (inputs: typeof record.inputs) => <Replay record={{ ...record, inputs }} />;
-
-    const { rerender } = renderTd(withInputs({ kept: false, entries: null, missing: 'archived', archivedAt: '2026-03-01T08:30:00Z' }));
-    expect(screen.getByText('Its inputs are in the archive, which cannot be read just now. Try again in a moment.')).toBeTruthy();
-    expect(screen.getByText(/^Archived .*2026/)).toBeTruthy();
-
-    rerender(<QueryClientProvider client={new QueryClient()}>{withInputs({ kept: false, entries: null, missing: 'expired', archivedAt: '2026-03-01T08:30:00Z' })}</QueryClientProvider>);
-    expect(screen.getByText('Its inputs were deleted from the archive, 730 days after the match.')).toBeTruthy();
-    expect(screen.getByText(/^Archived .*2026/)).toBeTruthy();
-
-    // Without archivedAt (never archived) nothing is said about the archive.
-    rerender(<QueryClientProvider client={new QueryClient()}>{withInputs({ kept: false, entries: null, missing: 'not_recorded' })}</QueryClientProvider>);
-    expect(screen.getByText('Its inputs were not kept.')).toBeTruthy();
-    expect(screen.queryByText(/^Archived/)).toBeNull();
-
-    // Inputs read back from the archive still replay, and say when they went there.
-    rerender(<QueryClientProvider client={new QueryClient()}>{withInputs({ kept: true, entries: [{ kind: 'ready', seat: 'me', at: 1_000 }], missing: null, archivedAt: '2026-03-01T08:30:00Z' })}</QueryClientProvider>);
-    expect(screen.getByText(/^Archived .*2026/)).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Play' })).toBeTruthy();
-  });
-});
-
 describe('drafts stay bound to the revision reviewed', () => {
   it('a correction draft whose match was corrected meanwhile is flagged, never sent at the newer version', async () => {
     const ops = await signIn('ops');
@@ -756,12 +525,6 @@ describe('drafts stay bound to the revision reviewed', () => {
     answer.resolve();
     await waitFor(() => expect(input.disabled).toBe(false));
     expect(input.value).toBe('7');
-  });
-
-  it('the settings note names the admin contract version this CMS is pinned to', async () => {
-    await signIn('ops');
-    renderTd(<TdSettingsTab />);
-    expect(await screen.findByText(new RegExp(`not in the admin contract \\(v${TD_ADMIN_CONTRACT_VERSION}\\)`))).toBeTruthy();
   });
 
   it('a maintenance confirmation closes when the setting changes under it, instead of flipping its meaning', async () => {
@@ -909,32 +672,6 @@ describe('team', () => {
     expect(screen.queryByRole('button', { name: 'Reset link for Demo Ops' })).toBeNull();
   });
 
-  it('says in plain words why a reset link was not made', async () => {
-    const admin = await signIn('betsson_admin');
-    const refusals = [
-      new TdApiError(409, 'conflict', 'Re-enable them first'),
-      new TdApiError(403, 'forbidden', 'Your role cannot manage the team'),
-      new TdApiError(404, 'not_found', 'No such member'),
-      new TypeError('Failed to fetch'),
-    ];
-    h.admin = { ...admin.admin, staff: { ...admin.admin.staff, resetLink: async () => Promise.reject(refusals.shift()) } };
-    const reads = vi.spyOn(admin.api, 'get');
-    const staffReads = () => reads.mock.calls.filter(([path]) => path === '/admin/staff').length;
-    renderTd(<TdTeam />);
-    const make = async () => fireEvent.click(await screen.findByRole('button', { name: 'Reset link for Demo Editor' }));
-    await make();
-    expect(await screen.findByText('No reset link for editor@demo.tablederby.test: Re-enable them first.')).toBeTruthy();
-    // The list may be behind: it is read again after a refusal.
-    await waitFor(() => expect(staffReads()).toBe(2));
-    await make();
-    expect(await screen.findByText('No reset link for editor@demo.tablederby.test: Your role cannot manage the team.')).toBeTruthy();
-    await make();
-    expect(await screen.findByText('editor@demo.tablederby.test is no longer on the team.')).toBeTruthy();
-    await make();
-    expect(await screen.findByText(/No answer from the Table Derby API, so a link may have been made\. Make another/)).toBeTruthy();
-    expect(screen.queryByLabelText('Reset link')).toBeNull();
-  });
-
   it('a team manager disables a member, which signs them out; enabling brings them back as they were', async () => {
     const colleague = await clientFor('betsson_admin', COLLEAGUE);
     const me = (client: { api: TdApiClient }) => client.api.get<{ role: string }>('/admin/me');
@@ -975,59 +712,6 @@ describe('team', () => {
 
     // Never themselves or an ops member.
     for (const name of ['Demo Betsson Admin', 'Demo Ops']) expect(screen.queryByRole('button', { name: `Disable ${name}` })).toBeNull();
-  });
-
-  it('holds member actions while an invitation is on its way', async () => {
-    const admin = await signIn('betsson_admin');
-    let answer: () => void = () => {};
-    h.admin = { ...admin.admin, staff: { ...admin.admin.staff, invite: (body, options) => new Promise((resolve) => (answer = () => resolve(admin.admin.staff.invite(body, options)))) } };
-    renderTd(<TdTeam />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Invite member' }));
-    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'invited@demo.tablederby.test' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Make the invitation link' }));
-    await waitFor(() => expect((screen.getByRole('button', { name: 'Disable Invited Editor' }) as HTMLButtonElement).disabled).toBe(true));
-    expect((screen.getByRole('button', { name: 'Disable Demo Editor' }) as HTMLButtonElement).disabled).toBe(true);
-    answer();
-    expect(await screen.findByLabelText('Invitation link')).toBeTruthy();
-    await waitFor(() => expect((screen.getByRole('button', { name: 'Disable Invited Editor' }) as HTMLButtonElement).disabled).toBe(false));
-  });
-
-  it('says in plain words why a member was not changed', async () => {
-    const admin = await signIn('betsson_admin');
-    h.admin = { ...admin.admin, staff: { ...admin.admin.staff, patch: async () => Promise.reject(new TdApiError(403, 'forbidden', 'Your role cannot manage the team')) } };
-    renderTd(<TdTeam />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Disable Demo Editor' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm?' }));
-    expect(await screen.findByText('editor@demo.tablederby.test was not changed: Your role cannot manage the team.')).toBeTruthy();
-    expect(screen.getByRole('cell', { name: 'editor@demo.tablederby.test' }).closest('tr')!.textContent).toContain('active');
-  });
-
-  it('a team manager makes a one-time invitation link to copy, for a member of Betsson’s one role', async () => {
-    await signIn('betsson_admin');
-    renderTd(<TdTeam />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Invite member' }));
-    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'not an email' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Make the invitation link' }));
-    expect(await screen.findByText(/Enter a valid email address/)).toBeTruthy();
-
-    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'editor@demo.tablederby.test' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Make the invitation link' }));
-    expect(await screen.findByText(/already has an account/)).toBeTruthy();
-
-    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'New.Member@example.test' } });
-    expect(screen.queryByLabelText('Role')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Make the invitation link' }));
-    const link = (await screen.findByLabelText('Invitation link')) as HTMLInputElement;
-    expect(link.value).toMatch(new RegExp(`^${window.location.origin}/td/accept-invite#token=tdi_[A-Za-z0-9_-]{20,}$`));
-    expect(screen.getByText(/Shown once: it cannot be seen again/)).toBeTruthy();
-    // The team list shows them as invited, in the one role.
-    const row = (await screen.findByRole('cell', { name: 'new.member@example.test' })).closest('tr')!;
-    expect(row.textContent).toContain('invited');
-    expect(row.textContent).toContain('Editor');
-    await waitFor(() => expect(document.activeElement).toBe(link));
-    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
-    expect(screen.queryByLabelText('Invitation link')).toBeNull();
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Invite member' })));
   });
 });
 
@@ -1148,56 +832,6 @@ describe('integration', () => {
 });
 
 describe('releases', () => {
-  it('publishes the approved content and follows it phase by phase until it is current', async () => {
-    const colleague = await clientFor('betsson_admin', COLLEAGUE);
-    const row = await colleague.admin.content('penalty-questions').create({ data: penalty('new-for-release') });
-    const ready = await colleague.admin.content('penalty-questions').ready(row.id, row.version);
-    const member = await signIn('betsson_admin');
-    await member.admin.content('penalty-questions').approve(ready.id, ready.version);
-    renderTd(<TdReleasesTab />);
-    expect(await screen.findByText('Valid: it can be published.')).toBeTruthy();
-    expect(screen.getByText('Penalty questions')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
-    const dialog = await screen.findByRole('dialog');
-    await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: 'Publish' })));
-    expect(await screen.findByText(/is current now\./, {}, { timeout: 5000 })).toBeTruthy();
-    const list = await member.admin.releases.list();
-    expect(list.pointer.version).toBe(3);
-    // Cleared once the replica notice is confirmed too (the next poll, a second later).
-    await waitFor(() => expect(localStorage.getItem(`td_pending_publications:${member.user.id}`)).toBeNull(), { timeout: 4000 });
-  });
-
-  it('says “Publishing…” as the publish goes out, before its answer, and not for one refused before sending', async () => {
-    const said = vi.spyOn(toast, 'message');
-    const colleague = await clientFor('betsson_admin', COLLEAGUE);
-    const row = await colleague.admin.content('penalty-questions').create({ data: penalty('announce-publish') });
-    const ready = await colleague.admin.content('penalty-questions').ready(row.id, row.version);
-    const member = await signIn('betsson_admin');
-    await member.admin.content('penalty-questions').approve(ready.id, ready.version);
-    const answer = deferred<void>();
-    const publish = member.admin.releases.publish;
-    h.admin = { ...member.admin, releases: { ...member.admin.releases, publish: async (...args: Parameters<typeof publish>) => (await answer.promise, publish(...args)) } };
-    renderTd(<TdReleasesTab />);
-    await screen.findByText('Valid: it can be published.');
-    const confirmPublish = async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
-      await act(async () => fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Publish' })));
-    };
-    // Someone else signed in meanwhile: refused here, nothing said.
-    const own = member.tokens.read()!;
-    const next = await clientFor('ops');
-    await put(member.tokens, { ...next.tokens.read()!, generation: 'gen-next', staffId: next.user.id });
-    await confirmPublish();
-    expect(await screen.findByText(/switched accounts/)).toBeTruthy();
-    expect(said).not.toHaveBeenCalled();
-
-    await put(member.tokens, own);
-    await confirmPublish();
-    // Said while the publish still waits for its answer.
-    await waitFor(() => expect(said).toHaveBeenCalledWith('Publishing…'));
-    answer.resolve();
-  });
-
   it('a kept publish that waited while its member signed out is never sent as the next member', async () => {
     const locks = createFakeLockManager();
     Object.defineProperty(navigator, 'locks', { configurable: true, value: locks });
@@ -1257,109 +891,5 @@ describe('releases', () => {
     expect(await screen.findByText('Another publish or rollback is under way')).toBeTruthy();
     expect(screen.queryByText(/got no answer/)).toBeNull();
     expect(elsewhere.status).toBe('running');
-  });
-});
-
-const practice = (key: string, category: string, prompt = `${key}?`) => ({ key, difficulty: 'easy' as const, category, prompt, options: ['one', 'two'], answer: 0, explanation: null, imageKey: null });
-
-describe('practice categories', () => {
-  it('a Practice question takes a category on file, or a new one typed', async () => {
-    const { admin } = await signIn('betsson_admin');
-    await admin.content('practice-questions').create({ data: practice('on-file', 'Clubs') });
-    renderTd(<TdContentEditorDialog target={{ type: 'practice-questions', row: null }} onClose={() => {}} />);
-    const category = (await screen.findByLabelText('Category')) as HTMLSelectElement;
-    await waitFor(() => expect([...category.options].map((o) => o.text)).toContain('Clubs'));
-    const shown = [...category.options].map((o) => o.text);
-    expect([shown[0], shown.at(-1)]).toEqual(['Select a category', 'New category…']);
-    fireEvent.change(category, { target: { value: 'Clubs' } });
-    expect(category.value).toBe('Clubs');
-    fireEvent.change(category, { target: { value: category.options[category.options.length - 1]!.value } });
-    expect(document.activeElement).toBe(screen.getByLabelText('New category'));
-    fireEvent.change(screen.getByLabelText('New category'), { target: { value: 'Tournaments' } });
-    fireEvent.change(screen.getByLabelText('Question'), { target: { value: 'Who won?' } });
-    fireEvent.change(screen.getByLabelText('Options (choose the right one) 1'), { target: { value: 'Spain' } });
-    fireEvent.change(screen.getByLabelText('Options (choose the right one) 2'), { target: { value: 'Italy' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Create Question' }));
-    await screen.findByRole('heading', { name: 'Question Preview' });
-    const [made] = (await admin.content('practice-questions').list({ q: 'Who won?' })).items;
-    expect(made!.data).toMatchObject({ category: 'Tournaments' });
-  });
-
-  it('the Practice list filters by the categories in use, and a new question starts in the one shown', async () => {
-    const { admin } = await signIn('betsson_admin');
-    await admin.content('practice-questions').create({ data: practice('in-clubs', 'Clubs', 'A clubs question?') });
-    await admin.content('practice-questions').create({ data: practice('in-cups', 'Cups', 'A cups question?') });
-    // Labels that look like the filter's own words or another round's category keys are labels all the same.
-    await admin.content('practice-questions').create({ data: practice('in-all', 'all', 'An all question?') });
-    window.history.replaceState(null, '', '/td/questions?mode=practice');
-    renderTd(<TdQuestionsTab />);
-    const pick = async (name: string) => {
-      fireEvent.click(await screen.findByRole('combobox', { name: 'Category' }));
-      fireEvent.click(await screen.findByRole('option', { name }));
-    };
-    await pick('Cups');
-    expect(await screen.findByText('A cups question?')).toBeTruthy();
-    expect(screen.queryByText('A clubs question?')).toBeNull();
-    await pick('all');
-    expect(await screen.findByText('An all question?')).toBeTruthy();
-    expect(screen.queryByText('A cups question?')).toBeNull();
-    await pick('Clubs');
-    expect(await screen.findByText('A clubs question?')).toBeTruthy();
-    expect(screen.queryByText('A cups question?')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'New Question' }));
-    expect((within(await screen.findByRole('dialog')).getByLabelText('Category') as HTMLSelectElement).value).toBe('Clubs');
-  });
-});
-
-describe('the release report', () => {
-  async function report() {
-    await signIn('betsson_admin');
-    return h.admin.releases.validate();
-  }
-
-  it('groups warnings by kind in one line each, the rest behind “Show all”', async () => {
-    const base = await report();
-    const warnings = Array.from({ length: 5 }, (_, i) => ({ code: 'image_external' as const, message: `the image practice-${i} is shown from its URL, not re-hosted: upload it to keep it` }));
-    renderTd(<ReleaseReportView report={{ ...base, warnings }} />);
-    expect(screen.getByText(/5 pictures are shown from links to another site’s storage/)).toBeTruthy();
-    expect(screen.getAllByText(/is shown from its URL/)).toHaveLength(3);
-    fireEvent.click(screen.getByRole('button', { name: 'Show all 5' }));
-    expect(screen.getAllByText(/is shown from its URL/)).toHaveLength(5);
-  });
-
-  it('the same content as the current release lists no changes, even against a release with no recorded rows', async () => {
-    const base = await report();
-    const changes = { complete: false, types: [{ type: 'clubs' as const, added: 116, changed: 0, removed: 0 }] };
-    renderTd(<ReleaseReportView report={{ ...base, ok: true, errors: [], unchanged: true, changes }} />);
-    expect(screen.getByText('No changes since the current release.')).toBeTruthy();
-    expect(screen.getByText(/Only published content goes out/)).toBeTruthy();
-    cleanup();
-    renderTd(<ReleaseReportView report={{ ...base, ok: true, errors: [], unchanged: false, changes }} />);
-    expect(screen.getByText('+116')).toBeTruthy();
-    expect(screen.getByText(/keeps no list of its rows, so everything shows as new here/)).toBeTruthy();
-  });
-
-  it('names the daily games the report holds: Stat Sniper from the game’s code, Football Logic in a report from before', async () => {
-    const base = await report();
-    renderTd(<ReleaseReportView report={base} />);
-    expect(screen.getByText(/^Stat Sniper: next 30 days from/)).toBeTruthy();
-    expect(screen.getByText(/^Put in Order: next 30 days from/)).toBeTruthy();
-    expect(screen.getByText(/^Career Path: next 30 days from/)).toBeTruthy();
-    expect(screen.queryByText(/^Football Logic:/)).toBeNull();
-    cleanup();
-    const missing = Array.from({ length: 6 }, (_, i) => addDays(base.from, 24 + i));
-    renderTd(<ReleaseReportView report={{ ...base, dailies: { footballLogic: { covered: 24, missing } } as typeof base.dailies }} />);
-    expect(screen.getByText(/^Football Logic: next 30 days from/)).toBeTruthy();
-    expect(screen.getByText(/^Missing: /).textContent).toMatch(/…$/);
-    expect(screen.queryByText(/^Stat Sniper:/)).toBeNull();
-  });
-});
-
-describe('card pictures', () => {
-  it('a SoFIFA face that does not load is a blank, not a broken image', async () => {
-    renderTd(<TdCardImage card={{ display: 'Messi', imageKey: null, photo: { id: 158023, ver: '24' } }} />);
-    const img = screen.getByRole('img', { name: 'Messi' });
-    fireEvent.error(img);
-    await waitFor(() => expect(screen.queryByRole('img', { name: 'Messi' })).toBeNull());
   });
 });

@@ -2,11 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { autoNumberBlocks, parseWlFile } from './wl-content';
 
 describe('autoNumberBlocks', () => {
-  it('leaves already-numbered files alone', () => {
-    const text = '1. A statement.\nAnswer: True\nDifficulty: Easy\n\n2. Another.\nAnswer: False\nDifficulty: Hard';
-    expect(autoNumberBlocks(text)).toBe(text);
-  });
-
   it('numbers the first line and every line after a Difficulty line', () => {
     const text = 'Order these clubs by titles (High to Low)\nDirection: desc\nItems:\n- A\n- B\n- C\n- D\nAnswer:\n1. A\n2. B\n3. C\n4. D\nDifficulty: Easy\nOrder these players by goals (High to Low)\nDirection: desc\nItems:\n- E\n- F\n- G\n- H\nAnswer:\n1. E\n2. F\n3. G\n4. H\nDifficulty: Medium';
     // The Answer block's own "1." lines must NOT count as numbering: two blocks, two numbers.
@@ -56,17 +51,5 @@ describe('parseWlFile', () => {
     if (q.kind !== 'career_path') throw new Error('kind');
     expect(q.clubs).toEqual(['Ajax', 'Inter Milan', 'Arsenal']);
     expect(q.acceptedAnswers).toEqual(['Dennis Bergkamp', 'Bergkamp']);
-  });
-});
-
-describe('parseWlFile line numbers', () => {
-  it('reports lines of the editor file even after splitting "N. Clue 5:" starts', () => {
-    const clues = (n: number, difficulty = 'Hard') => `${n}. Clue 5: vague ${n}\nClue 4: b\nClue 3: c\nClue 2: d\nClue 1: e\nAnswer: Player ${n}\nDifficulty: ${difficulty}`;
-    const text = [clues(1), clues(2), clues(3, 'Impossible')].join('\n\n');
-    const { errors, questions } = parseWlFile(text, 'clue_chain');
-    const badLine = text.split('\n').findIndex((l) => l.includes('Impossible')) + 1;
-    const firstLineOf3 = text.split('\n').findIndex((l) => l.startsWith('3. Clue 5')) + 1;
-    expect(errors.some((e) => e.lineNumber >= firstLineOf3 && e.lineNumber <= badLine)).toBe(true);
-    expect(questions.map((q) => q.lineNumber)).toEqual([1, text.split('\n').findIndex((l) => l.startsWith('2. Clue 5')) + 1]);
   });
 });

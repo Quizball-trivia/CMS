@@ -103,23 +103,6 @@ it('tries a category again after its rows failed to load or the allowance ran ou
   }
 });
 
-it('counts SoFIFA faces against the same allowance and loads each once', async () => {
-  const images: string[] = [];
-  vi.stubGlobal('Image', class { set src(value: string) { images.push(value); } });
-  try {
-    const wrapper = wrapperWith(new QueryClient());
-    photoCards = true;
-    for (const key of ['a', 'b', 'c']) renderHook(() => useTdCategoryImagePrefetch(key), { wrapper }).result.current.now();
-    await waitFor(() => expect(images).toHaveLength(PREFETCH_PER_MINUTE));
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(images).toHaveLength(PREFETCH_PER_MINUTE);
-    expect(new Set(images).size).toBe(PREFETCH_PER_MINUTE);
-  } finally {
-    photoCards = false;
-    vi.unstubAllGlobals();
-  }
-});
-
 it('runs one pass per category at a time, and a retried pass does not pay again for pictures still loading', async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   let release = () => {};

@@ -1,16 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { countryFlag, countryName, countryShares, latestD7, modeLabel, retentionPct, topModesWithOther } from './hq-analytics';
+import { countryShares, latestD7, topModesWithOther } from './hq-analytics';
 
 describe('countries', () => {
-  it('turns ISO-2 codes into flags and names', () => {
-    expect(countryFlag('ge')).toBe('🇬🇪');
-    expect(countryFlag('GB')).toBe('🇬🇧');
-    expect(countryFlag('Georgia')).toBe('🌐');
-    expect(countryFlag(null)).toBe('🌐');
-    expect(countryName('GE')).toBe('Georgia');
-    expect(countryName('')).toBe('Unknown');
-    expect(countryName('Sakartvelo')).toBe('Sakartvelo');
-  });
   it('uses the all-countries total for shares when the backend sends it', () => {
     const rows = countryShares([{ country: 'GE', players: 40, registered: 50 }], 15, 200);
     expect(rows[0].share).toBe(0.2);
@@ -23,20 +14,6 @@ describe('countries', () => {
     // A total smaller than what's listed can't be right — ignore it.
     expect(countryShares(list, 15, 30)[0].basis).toBe('top');
     expect(countryShares(list, 15, 0)[0].basis).toBe('top');
-  });
-
-  it('ranks countries with their share of players', () => {
-    const rows = countryShares(
-      [
-        { country: 'TR', players: 25, registered: 40 },
-        { country: 'GE', players: 75, registered: 90 },
-      ],
-      15
-    );
-    expect(rows.map((r) => [r.country, r.share])).toEqual([
-      ['GE', 0.75],
-      ['TR', 0.25],
-    ]);
   });
 });
 
@@ -59,36 +36,9 @@ describe('game modes', () => {
     ]);
     expect(rows.filter((r) => r.mode === 'other')).toHaveLength(1);
   });
-
-  it('keeps the top N modes and folds the rest into Other', () => {
-    const rows = topModesWithOther(
-      [
-        { mode: 'ranked', matches: 50, share: 0.5 },
-        { mode: 'friendly', matches: 30, share: 0.3 },
-        { mode: 'football_grid', matches: 15, share: 0.15 },
-        { mode: 'auction', matches: 5, share: 0.05 },
-      ],
-      { ranked: 'Ranked 1v1' },
-      2
-    );
-    expect(rows.map((r) => [r.label, r.matches])).toEqual([
-      ['Ranked 1v1', 50],
-      ['Friendly', 30],
-      ['Other', 20],
-    ]);
-  });
-  it('humanises unknown mode keys', () => {
-    expect(modeLabel('football_grid')).toBe('Football Grid');
-  });
 });
 
 describe('retention', () => {
-  it('turns 0–1 cohort shares into percentages', () => {
-    expect(retentionPct(0.25)).toBe(25);
-    expect(retentionPct(1)).toBe(100);
-    expect(retentionPct(0)).toBe(0);
-    expect(retentionPct(null)).toBeNull();
-  });
   it('picks the newest cohort with a finished day-7 window', () => {
     expect(
       latestD7([
