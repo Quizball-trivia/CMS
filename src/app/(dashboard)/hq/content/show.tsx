@@ -363,7 +363,7 @@ function ShowEmail() {
             {e.last.error ? ` ${e.last.error}` : ''}
           </p>
         )}
-        <iframe title="Email preview" srcDoc={e.html} sandbox="" className="h-[640px] w-full rounded-lg border bg-white" />
+        <iframe title="Email preview" srcDoc={e.html.replaceAll('https://quizball.io/assets/', '/api/email-asset/')} sandbox="" className="h-[640px] w-full rounded-lg border bg-white" />
       </div>
       <Dialog open={confirming} onOpenChange={(open) => !open && setConfirmFor(null)}>
         <DialogContent>
@@ -401,8 +401,8 @@ export function Show({ show, paused }: { show: HarnessShow; paused: boolean }) {
         <div role="status" className={cn('rounded-lg border px-4 py-3 text-sm', TONE[s.tone])}>
           {s.text}
         </div>
-        {show.pack ? <Pack pack={show.pack} show={show} /> : <EmptyState>{show.loaded ? 'Nothing to review here.' : 'The pack will appear here.'}</EmptyState>}
         <ShowEmail />
+        {show.pack ? <Pack pack={show.pack} show={show} /> : <EmptyState>{show.loaded ? 'Nothing to review here.' : 'The pack will appear here.'}</EmptyState>}
       </div>
     </Section>
   );
