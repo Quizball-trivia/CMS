@@ -312,7 +312,7 @@ function Pack({ pack, show }: { pack: HarnessShowPack; show: HarnessShow }) {
   );
 }
 
-/** "Today at 22:00, register" to Georgian players: preview, a test to yourself, then one button for everyone. */
+/** "Today at 22:00, register" to Georgian players: a test to yourself, then one button for everyone. */
 function ShowEmail() {
   const { data: e, isLoading } = useShowEmail();
   const test = useTestShowEmail();
@@ -363,7 +363,6 @@ function ShowEmail() {
             {e.last.error ? ` ${e.last.error}` : ''}
           </p>
         )}
-        <iframe title="Email preview" srcDoc={e.html.replaceAll('https://quizball.io/assets/', '/api/email-asset/')} sandbox="" className="h-[640px] w-full rounded-lg border bg-white" />
       </div>
       <Dialog open={confirming} onOpenChange={(open) => !open && setConfirmFor(null)}>
         <DialogContent>
