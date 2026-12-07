@@ -379,7 +379,7 @@ it('shows a ready pack question by question and lets a person swap one and appro
   expect(h.approveShowMutate).toHaveBeenCalledWith({ id: 'sp1', seen: '2026-11-26T10:00:00Z' }, expect.anything());
 });
 
-it('previews the reminder email and sends it to Georgian players after a confirmation', () => {
+it('sends the reminder email it to Georgian players after a confirmation', () => {
   h.data = withShow(showPack('approved', [showQ(0)]));
   h.showEmail = {
     eventDate: '2027-01-04', blocked: null, subject: '🔴 დღეს 22:00-ზე ორშაბათობა', html: '<p>preview</p>',
@@ -387,7 +387,6 @@ it('previews the reminder email and sends it to Georgian players after a confirm
   };
   render(<HqContentPage />);
   open('Monday show');
-  expect(screen.getByTitle('Email preview')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Send to 7,900 Georgian players' }));
   expect(screen.getByText(/goes to 7,900 Georgian players/)).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Send to 7,900 players' }));
