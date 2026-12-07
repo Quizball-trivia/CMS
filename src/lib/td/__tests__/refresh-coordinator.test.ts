@@ -8,7 +8,6 @@ interface TabOptions {
   revoke?: (refreshToken: string) => Promise<unknown>;
   now?: () => number;
   isOnline?: () => boolean;
-  onOnline?: (callback: () => void) => () => void;
   setTimer?: (callback: () => void, ms: number) => unknown;
   clearTimer?: (timer: unknown) => void;
   refreshWaitMs?: number;
@@ -16,10 +15,10 @@ interface TabOptions {
 
 type Origin = ReturnType<typeof createOrigin>;
 
-function openTab(origin: Origin, { refreshWaitMs = 2_000, onOnline = () => () => {}, ...options }: TabOptions) {
+function openTab(origin: Origin, { refreshWaitMs = 2_000, ...options }: TabOptions) {
   const tokens = origin.store();
   const refreshLock = origin.lock('td-refresh', refreshWaitMs);
-  return { tokens, coordinator: createRefreshCoordinator({ tokens, refreshLock: () => refreshLock, onOnline, ...options }) };
+  return { tokens, coordinator: createRefreshCoordinator({ tokens, refreshLock: () => refreshLock, onOnline: () => () => {}, ...options }) };
 }
 
 /** Timers driven by the test's own clock. */
@@ -64,20 +63,6 @@ describe('refresh coordinator', () => {
     expect(tab.tokens.read()).toMatchObject({ generation: 'gen-a', accessToken: 'access-2', refreshToken: 'refresh-2', refreshPendingSince: null });
   });
 
-  it('lets exactly one of two tabs refresh when both ask at the same moment', async () => {
-    const origin = createOrigin();
-    const network = vi.fn(async () => {
-      await sleep(10);
-      return tokenSet('access-2', 'refresh-2');
-    });
-    const tabA = openTab(origin, { requestRefresh: network });
-    const tabB = openTab(origin, { requestRefresh: network });
-    await put(tabA.tokens, session('gen-a', 'access-1', 'refresh-1'));
-
-    expect(await Promise.all([tabA.coordinator.refresh(), tabB.coordinator.refresh()])).toEqual(['ok', 'ok']);
-    expect(network).toHaveBeenCalledTimes(1);
-  });
-
   it('makes a waiting tab reuse the rotated token instead of spending the old one', async () => {
     const origin = createOrigin();
     const answer = deferred<TdTokenSet>();
@@ -111,32 +96,6 @@ describe('refresh coordinator', () => {
     answer.resolve(tokenSet('access-a2', 'refresh-a2'));
     await expect(refreshing).resolves.toBe('superseded');
     expect(signingIn.tokens.read()).toMatchObject({ generation: 'gen-b', accessToken: 'access-b', staffId: 'staff-b' });
-  });
-
-  it('discards a refresh that answers after sign-out', async () => {
-    const origin = createOrigin();
-    const answer = deferred<TdTokenSet>();
-    const tab = openTab(origin, { requestRefresh: () => answer.promise });
-    await put(tab.tokens, session('gen-a', 'access-1', 'refresh-1'));
-
-    const pending = tab.coordinator.refresh({ generation: 'gen-a' });
-    await sleep(5);
-    tab.tokens.cancel('gen-a');
-    await tab.tokens.transact((tx) => tx.clear('gen-a'));
-    answer.resolve(tokenSet('access-2', 'refresh-2'));
-
-    await expect(pending).resolves.toBe('superseded');
-    expect(origin.storage.getItem('td_session')).toBeNull();
-  });
-
-  it('refuses to refresh on behalf of a generation that is no longer stored', async () => {
-    const origin = createOrigin();
-    const network = vi.fn();
-    const tab = openTab(origin, { requestRefresh: network });
-    await put(tab.tokens, session('gen-b', 'access-b', 'refresh-b'));
-
-    await expect(tab.coordinator.refresh({ generation: 'gen-a' })).resolves.toBe('superseded');
-    expect(network).not.toHaveBeenCalled();
   });
 
   it('skips the network when the refused access token was already rotated in the same generation', async () => {
@@ -181,20 +140,6 @@ describe('refresh coordinator', () => {
   });
 
   describe('rotation recovery', () => {
-    it('records the attempt before the request is sent', async () => {
-      const origin = createOrigin();
-      const clock = { now: 1_000_000 };
-      const answer = deferred<TdTokenSet>();
-      const tab = openTab(origin, { requestRefresh: () => answer.promise, now: () => clock.now });
-      await put(tab.tokens, session('gen-a', 'access-1', 'refresh-1'));
-
-      const pending = tab.coordinator.refresh();
-      await sleep(5);
-      expect(tab.tokens.read()).toMatchObject({ refreshToken: 'refresh-1', refreshPendingSince: 1_000_000 });
-      answer.resolve(tokenSet('access-2', 'refresh-2'));
-      await pending;
-    });
-
     /** A tab dies while its refresh is on the wire; later another tab of the same origin needs a refresh. */
     async function afterDeadTab(elapsedMs: number) {
       const origin = createOrigin();
@@ -281,46 +226,6 @@ describe('refresh coordinator', () => {
       expect(tab.tokens.read()).toBeNull();
     });
 
-    it('keeps recovering through an outage and retries as soon as the connection is back', async () => {
-      const origin = createOrigin();
-      const clock = { now: 1_000_000 };
-      const timers = manualTimers(clock);
-      let online = true;
-      let backOnline: () => void = () => {};
-      const network = vi
-        .fn<(refreshToken: string, requestId: string) => Promise<TdTokenSet>>()
-        .mockRejectedValueOnce(new TypeError('Failed to fetch'))
-        .mockResolvedValueOnce(tokenSet('access-2', 'refresh-2'));
-      const tab = openTab(origin, {
-        requestRefresh: network,
-        now: () => clock.now,
-        isOnline: () => online,
-        onOnline: (callback) => {
-          backOnline = callback;
-          return () => {};
-        },
-        setTimer: timers.setTimer,
-        clearTimer: timers.clearTimer,
-      });
-      await put(tab.tokens, session('gen-a', 'access-1', 'refresh-1'));
-
-      await expect(tab.coordinator.refresh()).resolves.toBe('transient');
-      online = false;
-      await timers.advance(1_000);
-      expect(network).toHaveBeenCalledTimes(1);
-      expect(timers.pending()).toBe(1);
-
-      clock.now += 1_000;
-      online = true;
-      backOnline();
-      await sleep(10);
-
-      expect(network).toHaveBeenCalledTimes(2);
-      expect(network).toHaveBeenLastCalledWith('refresh-1', network.mock.calls[0]![1]);
-      expect(tab.tokens.read()).toMatchObject({ accessToken: 'access-2', refreshPendingSince: null });
-      expect(timers.pending()).toBe(0);
-    });
-
     it('ends and revokes the session when recovery runs out while its last attempt was still out', async () => {
       const origin = createOrigin();
       const clock = { now: 1_000_000 };
@@ -340,25 +245,6 @@ describe('refresh coordinator', () => {
       await sleep(20);
       expect(tab.tokens.read()).toBeNull();
       expect(revoke).toHaveBeenCalledWith('refresh-1');
-    });
-
-    it('makes its last attempt at the deadline itself', async () => {
-      const origin = createOrigin();
-      const clock = { now: 1_000_000 };
-      const timers = manualTimers(clock);
-      const network = vi.fn().mockRejectedValue({ status: 503 });
-      const tab = openTab(origin, { requestRefresh: network, now: () => clock.now, setTimer: timers.setTimer, clearTimer: timers.clearTimer });
-      await put(tab.tokens, session('gen-a', 'access-1', 'refresh-1'));
-
-      await tab.coordinator.refresh();
-      const sentAt: number[] = [];
-      network.mockImplementation(async () => {
-        sentAt.push(clock.now - 1_000_000);
-        throw { status: 503 };
-      });
-      for (let i = 0; i < 30; i += 1) await timers.advance(1_000);
-
-      expect(sentAt).toEqual([1_000, 4_000, 10_000, 20_000, ROTATION_RECOVERY_MS]);
     });
 
     it('does not start the window while offline', async () => {

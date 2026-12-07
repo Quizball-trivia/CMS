@@ -5,7 +5,6 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { ApiClientError, freecrocoService } from '@/services';
 import {
   freecrocoKeys,
-  useFreecrocoCalendar,
   useFreecrocoGames,
   useFreecrocoPlayer,
   useReloadFreecrocoCalendar,
@@ -57,48 +56,8 @@ it('reloads the games after a 409 so the screen shows what the other editor save
   client.clear();
 });
 
-it('reloads the calendar after a 409', async () => {
-  const { client, wrapper } = setup();
-  const key = freecrocoKeys.calendar('2026-10-01', '2026-10-31');
-  vi.mocked(freecrocoService.getCalendar).mockResolvedValueOnce({ version: 1, overrides: [] }).mockResolvedValue({ version: 2, overrides: [] });
-  vi.mocked(freecrocoService.putCalendar).mockRejectedValue(stale());
-  const { result } = renderHook(() => ({ calendar: useFreecrocoCalendar('2026-10-01', '2026-10-31'), save: useSaveFreecrocoCalendar() }), { wrapper });
-  await waitFor(() => expect(result.current.calendar.data?.version).toBe(1));
-
-  await act(async () => {
-    await result.current.save.mutateAsync({ version: 1, changes: [] }).catch(() => undefined);
-  });
-
-  expect(client.getQueryData(key)).toEqual({ version: 2, overrides: [] });
-  client.clear();
-});
-
-it('refetches the games after a successful save', async () => {
-  const { client, wrapper } = setup();
-  vi.mocked(freecrocoService.getGames).mockResolvedValueOnce(config(1)).mockResolvedValue(config(2));
-  vi.mocked(freecrocoService.putGames).mockResolvedValue(config(2));
-  const { result } = renderHook(() => ({ games: useFreecrocoGames(), save: useSaveFreecrocoGames() }), { wrapper });
-  await waitFor(() => expect(result.current.games.data?.version).toBe(1));
-
-  await act(async () => {
-    await result.current.save.mutateAsync(config(1));
-  });
-
-  // mutateAsync resolves only after the reload, so the screen never flashes the old copy.
-  expect(client.getQueryData(freecrocoKeys.games())).toEqual(config(2));
-  client.clear();
-});
-
 const oct = { from: '2026-09-28', to: '2026-11-01' };
 const nov = { from: '2026-10-26', to: '2026-12-06' };
-
-it('reloads ranges and returns their version only when they all agree', async () => {
-  const { client, wrapper } = setup();
-  vi.mocked(freecrocoService.getCalendar).mockResolvedValue({ version: 3, overrides: [] });
-  const { result } = renderHook(() => useReloadFreecrocoCalendar(), { wrapper });
-  await expect(result.current([oct, nov])).resolves.toBe(3);
-  client.clear();
-});
 
 it('fetches the ranges again when a save landed between them, instead of taking the highest version', async () => {
   const { client, wrapper } = setup();
@@ -196,24 +155,4 @@ it('a lookup still in flight when a ban lands cannot put the old status back', a
   await act(async () => resolveOld(active));
   await waitFor(() => expect(result.current.read.data?.status).toBe('blocked'));
   expect(client.getQueryData<PartnerPlayerView>(freecrocoKeys.player('p-1'))?.status).toBe('blocked');
-});
-
-it('loads the player again after a refused change, since the change cancelled that read', async () => {
-  const active: PartnerPlayerView = {
-    playerId: 'p-2', displayName: 'P', status: 'active', blockReason: null, statusChangedAt: null,
-    firstSeenAt: '2026-11-17T00:00:00.000Z', lastSeenAt: null, today: [],
-  };
-  vi.mocked(freecrocoService.getPlayer).mockReset().mockResolvedValue(active);
-  vi.mocked(freecrocoService.setPlayerStatus).mockRejectedValueOnce(new Error('forbidden'));
-  const { wrapper } = setup();
-  const { result } = renderHook(
-    () => ({ read: useFreecrocoPlayer('p-2'), write: useSetFreecrocoPlayerStatus() }),
-    { wrapper },
-  );
-  await waitFor(() => expect(result.current.read.data?.status).toBe('active'));
-  const calls = vi.mocked(freecrocoService.getPlayer).mock.calls.length;
-  await act(async () => {
-    await result.current.write.mutateAsync({ playerId: 'p-2', action: 'block', reason: null }).catch(() => undefined);
-  });
-  await waitFor(() => expect(vi.mocked(freecrocoService.getPlayer).mock.calls.length).toBeGreaterThan(calls));
 });

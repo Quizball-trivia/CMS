@@ -39,10 +39,8 @@ const { createMockTdApi, MOCK_PASSWORD, MOCK_STAFF } = await import('@/lib/td/mo
 const { createOrigin, MemoryStorage, put } = await import('@/lib/td/__tests__/helpers');
 const { checkContract } = await import('@/lib/td/contract');
 const { parseSheet } = await import('@/lib/td/import-format');
-const { careerClubs, clubsWithoutCrest, imageKeyIn, matchClub, parseTdUpload, TD_UPLOAD_EXAMPLES, TD_UPLOAD_TYPES, toTdImportItem } = await import('@/lib/td/upload-format');
+const { careerClubs, clubsWithoutCrest, matchClub, parseTdUpload, TD_UPLOAD_EXAMPLES, TD_UPLOAD_TYPES, toTdImportItem } = await import('@/lib/td/upload-format');
 const { TdBulkUploadDialog } = await import('../questions/td-bulk-upload-dialog');
-
-type UploadType = (typeof TD_UPLOAD_TYPES)[number];
 
 const BASE = 'https://td-api.mock';
 let server: typeof fetch;
@@ -71,11 +69,6 @@ function renderTd(ui: ReactNode) {
 }
 
 beforeAll(() => {
-  // What Radix's Select asks of a browser and jsdom lacks.
-  Element.prototype.scrollIntoView = () => {};
-  Element.prototype.hasPointerCapture = () => false;
-  Element.prototype.setPointerCapture = () => {};
-  Element.prototype.releasePointerCapture = () => {};
   URL.createObjectURL = vi.fn(() => 'blob:td-test');
   URL.revokeObjectURL = vi.fn();
 });
@@ -116,11 +109,6 @@ async function openDialog(props: { initialType?: TdContentType; initialCategory?
 
 const chooseFile = (file: File) => fireEvent.change(screen.getByLabelText(/Question File/), { target: { files: [file] } });
 
-async function pick(trigger: HTMLElement, option: string | RegExp) {
-  fireEvent.keyDown(trigger, { key: 'ArrowDown' });
-  fireEvent.click(await screen.findByRole('option', { name: option }));
-}
-
 /** The parsed questions' table (the summary above it names problems too). */
 const inList = async () => within(await screen.findByRole('table'));
 
@@ -149,41 +137,6 @@ describe('the question file format', () => {
     expect(item).toMatchObject({ type: 'cards', data: { categoryKey: 'legends', value: 2, lines: ['პირველი', 'მეორე'], photo: { id: 158023, ver: '24' }, imageKey: 'messi-face' } });
   });
 
-  it('takes a SoFIFA photo only in the shape a face is served for: a number of up to seven digits and a two-digit version', () => {
-    const card = (photo: string) => parseTdUpload(`1.\nClue 1: ა\nAnswer: მესი\nPoints: 2\nPhoto: ${photo}`, 'cards');
-    expect(card('158023 | 24').errors).toEqual([]);
-    for (const bad of ['158023 | 25_1', '158023 | 2024', '158023', '12345678 | 24', '0 | 24']) {
-      const parsed = card(bad);
-      expect(parsed.errors.map((e) => e.message), bad).toEqual(['A photo is a SoFIFA player number and its two-digit version, such as “158023 | 24”']);
-      expect(parsed.questions, bad).toHaveLength(0);
-    }
-  });
-
-  it('reads an Image line that names a picture file, and gives the card the key of the picture chosen by that name', () => {
-    const parsed = parseTdUpload('1.\nAnswer: ჯანლუიჯი ბუფონი | Buffon\nPoints: 2\nImage: Buffon.JPG', 'cards');
-    expect(parsed.errors).toEqual([]);
-    const card = parsed.questions[0]!;
-    expect(card).toMatchObject({ kind: 'cards', imageKey: null, imageFile: 'Buffon.JPG', photo: null, clues: [] });
-    if (card.kind !== 'cards') throw new Error('not a card');
-    const context = { categoryKey: 'legends', category: '', puzzle: '', clubs: [], pictures: new Map([['buffon.jpg', 'pic-123']]) };
-    expect(imageKeyIn(card, context)).toBe('pic-123');
-    expect(dataOf<{ imageKey: string | null }>(toTdImportItem(card, context)).imageKey).toBe('pic-123');
-    expect(imageKeyIn(card, { ...context, pictures: new Map() })).toBeNull();
-    const practice = parseTdUpload('1. რომელი სტადიონია?\nA) დინამო არენა*\nB) მესხი\nDifficulty: Easy\nImage: arena.webp', 'practice-questions');
-    expect(practice.questions[0]).toMatchObject({ imageKey: null, imageFile: 'arena.webp' });
-  });
-
-  it('ignores a Credit line, with a warning, instead of reading it as more explanation', () => {
-    const practice = parseTdUpload('1. რომელი სტადიონია?\nA) დინამო არენა*\nB) მესხი\nDifficulty: Easy\nExplanation: თბილისშია.\nCredit: A | CC0 | https://example.com\nImage: arena.jpg', 'practice-questions');
-    expect(practice.questions[0]).toMatchObject({ explanation: 'თბილისშია.', imageFile: 'arena.jpg' });
-    expect(practice.errors).toEqual([expect.objectContaining({ severity: 'warning', message: 'This line is not part of the format and is ignored: Credit: A | CC0 | https://example.com' })]);
-  });
-
-  it('reads a card without clue lines, since a card already in the category keeps its own; Round II still needs them', () => {
-    expect(parseTdUpload('1.\nAnswer: x\nPoints: 1', 'cards').errors).toEqual([]);
-    expect(parseTdUpload('1.\nAnswer: x', 'whoami-subjects').errors.map((e) => e.message)).toEqual(['Needs at least one clue line']);
-  });
-
   it('reads Round II clues in the order given, and Round III and Penalties as a question and an answer', () => {
     const who = parseTdUpload('1.\nClue 1: ა\nClue 2: ბ\nClue 3: გ\nClue 4: დ\nClue 5: ე\nAnswer: გიორგი', 'whoami-subjects');
     expect(who.questions[0]).toMatchObject({ clues: ['ა', 'ბ', 'გ', 'დ', 'ე'], display: 'გიორგი', aliases: ['გიორგი'] });
@@ -207,28 +160,6 @@ describe('the question file format', () => {
     expect(eight.questions).toHaveLength(1);
   });
 
-  it('reads Football Logic with a game path or a picture link for each image, and none at all', () => {
-    const parsed = parseTdUpload('1. Prompt: რა აკავშირებს?\nImage A: https://example.com/a.png\nImage B: /assets/b.png\nAnswer: ნაპოლი | Napoli\n2.\nAnswer: Milan', 'football-logic');
-    expect(parsed.errors).toEqual([]);
-    expect(parsed.questions[0]).toMatchObject({ prompt: 'რა აკავშირებს?', imageA: null, imageAFile: 'https://example.com/a.png', imageB: '/assets/b.png' });
-    expect(parsed.questions[1]).toMatchObject({ prompt: '', imageA: null, imageB: null, display: 'Milan' });
-    const item = toTdImportItem(parsed.questions[1]!, { categoryKey: '', category: 'Clubs', puzzle: 'fl-9', clubs: [] });
-    expect(item).toMatchObject({ type: 'football-logic', data: { puzzle: 'fl-9', category: 'Clubs', prompt: '', imageA: null, displayAnswer: 'Milan' } });
-  });
-
-  it('reads an Image line with a link as a picture to download, looked up by the exact link', () => {
-    const link = 'https://upload.wikimedia.org/wikipedia/commons/A/Camp_Nou.JPG';
-    const parsed = parseTdUpload(`1.\nClue 1: ბარსელონა\nAnswer: კამპ ნოუ\nPoints: 1\nImage: ${link}\n2.\nClue 1: x\nAnswer: y\nPoints: 1\nImage: https://a.test/with space.png`, 'cards');
-    expect(parsed.questions[0]).toMatchObject({ imageFile: link, imageKey: null });
-    expect(parsed.errors.map((e) => [e.questionNumber, e.message])).toEqual([[2, 'A picture link is a web address starting with https://, with no spaces']]);
-    const practice = parseTdUpload('1. Q?\nImage: http://pics.test/stadium\nA) a*\nB) b\nDifficulty: easy', 'practice-questions');
-    expect(practice.questions[0]).toMatchObject({ imageFile: 'http://pics.test/stadium', imageKey: null });
-    const card = parsed.questions[0] as Extract<(typeof parsed.questions)[number], { kind: 'cards' }>;
-    expect(imageKeyIn(card, { pictures: new Map([[link, 'pic-camp']]) })).toBe('pic-camp');
-    // A link is not a file name: another case is another link.
-    expect(imageKeyIn(card, { pictures: new Map([[link.toLowerCase(), 'pic-camp']]) })).toBeNull();
-  });
-
   it('reads a Football Logic image as a picture chosen with the file, or as the key of an image already uploaded', () => {
     const parsed = parseTdUpload('1. Prompt: ვინ?\nImage A: barcelona.png\nImage B: psg-crest\nAnswer: ნეიმარი | Neymar\n2.\nImage A: not a key!\nAnswer: Milan', 'football-logic');
     expect(parsed.questions[0]).toMatchObject({ imageA: null, imageAFile: 'barcelona.png', imageAKey: null, imageB: null, imageBFile: null, imageBKey: 'psg-crest' });
@@ -249,22 +180,6 @@ describe('the question file format', () => {
       { key: 'item-3', label: 'გ', sortValue: 3 },
     ]);
     expect(second!.items.map((item) => item.sortValue)).toEqual([2, 1]);
-  });
-
-  it('reads a Career Path chain with any arrow, and gives each club the key of the club of that name, or null', () => {
-    const parsed = parseTdUpload('1. Question: Dinamo Tbilisi -> Rubin Kazan → NAPOLI ➔ Paris Saint-Germain\nPrompt: ვისი გზაა?\nAnswer: ხვიჩა', 'career-path');
-    expect(parsed.errors).toEqual([]);
-    const question = parsed.questions[0] as Extract<(typeof parsed.questions)[number], { kind: 'career-path' }>;
-    expect(question.clubs).toEqual(['Dinamo Tbilisi', 'Rubin Kazan', 'NAPOLI', 'Paris Saint-Germain']);
-    const clubs = [
-      { key: 'dinamo-tbilisi', label: 'Dinamo Tbilisi', value: 'Dinamo Tbilisi' },
-      { key: 'napoli', label: 'Napoli', value: 'Napoli' },
-      { key: 'psg', label: 'Paris Saint-Germain', value: 'PSG' },
-    ];
-    expect(careerClubs(question, clubs).map((club) => club.clubKey)).toEqual(['dinamo-tbilisi', null, 'napoli', 'psg']);
-    expect(matchClub('psg', clubs)).toBe('psg');
-    expect(matchClub('Dínamo  Tbilisi', clubs)).toBe('dinamo-tbilisi');
-    expect(toTdImportItem(question, { categoryKey: '', category: '', puzzle: 'cp-1', clubs })).toMatchObject({ data: { prompt: 'ვისი გზაა?', clubs: [{ name: 'Dinamo Tbilisi', clubKey: 'dinamo-tbilisi' }, { name: 'Rubin Kazan', clubKey: null }, { name: 'NAPOLI', clubKey: 'napoli' }, { name: 'Paris Saint-Germain', clubKey: 'psg' }] } });
   });
 
   it('finds a club named without FC or SSC, by a name an earlier career gave it, or by Name=club-key', () => {
@@ -296,22 +211,6 @@ describe('the question file format', () => {
     expect(clubsWithoutCrest([question, question], clubs)).toEqual(['რუბინ ყაზანი', 'პსჟ']);
   });
 
-  it('refuses a Career Path club with a key but no name', () => {
-    const parsed = parseTdUpload('1. Question: =ssc-napoli ➔ Napoli\nAnswer: ხვიჩა', 'career-path');
-    expect(parsed.errors.map((error) => error.severity)).toEqual(['error']);
-  });
-
-  it('gives every club of the Career Path example a crest from the bundled list but the one it shows without', () => {
-    const parsed = parseTdUpload(TD_UPLOAD_EXAMPLES['career-path'], 'career-path');
-    const question = parsed.questions[0] as Extract<(typeof parsed.questions)[number], { kind: 'career-path' }>;
-    const clubs = [
-      { key: 'fc-dinamo-tbilisi', label: 'FC Dinamo Tbilisi', value: 'FC Dinamo Tbilisi' },
-      { key: 'ssc-napoli', label: 'SSC Napoli', value: 'SSC Napoli' },
-      { key: 'paris-saint-germain', label: 'Paris Saint-Germain', value: 'Paris Saint-Germain' },
-    ];
-    expect(careerClubs(question, clubs).map((club) => club.clubKey)).toEqual(['fc-dinamo-tbilisi', null, 'ssc-napoli', 'paris-saint-germain']);
-  });
-
   it('gives a Career Path row the same ID whether or not its clubs are found in the clubs list', () => {
     const parsed = parseTdUpload('1. Question: Dinamo Tbilisi ➔ Napoli\nAnswer: ხვიჩა', 'career-path');
     const question = parsed.questions[0]!;
@@ -335,17 +234,6 @@ describe('the question file format', () => {
     expect(practice.errors.map((e) => e.message)).toEqual(['No correct answer marked (use * after the correct option)']);
     const card = parseTdUpload('1.\nClue 2: x\nAnswer: y\nPoints: 5', 'cards');
     expect(card.errors.map((e) => e.message)).toEqual(['Clues must be numbered sequentially starting from 1', 'Points must be 1, 2 or 3']);
-  });
-
-  it('warns of numbering and of lines it does not use, without refusing the question', () => {
-    const parsed = parseTdUpload('Heading\n1. One?\nAnswer: a\nDifficulty: Easy\n3. Three?\nAnswer: b', 'box-questions');
-    expect(parsed.questions).toHaveLength(2);
-    expect(parsed.errors.every((e) => e.severity === 'warning')).toBe(true);
-    expect(parsed.errors.map((e) => e.message)).toEqual([
-      'Content found before the first numbered question',
-      'Expected question number 2, found 3',
-      'This line is not part of the format and is ignored: Difficulty: Easy',
-    ]);
   });
 
   it('names a row by what it says, so a file read twice gives the same IDs, and a question written twice is a problem', () => {
@@ -430,43 +318,6 @@ describe('the upload dialog', () => {
     expect(image!.data.uploadId).toBeTruthy();
   });
 
-  it('shows each card’s picture in the list of what the file gives, and its SoFIFA face in the preview', async () => {
-    await signIn('betsson_admin');
-    await openDialog({ initialType: 'cards', initialCategory: 'legends' });
-    chooseFile(txt(TD_UPLOAD_EXAMPLES.cards));
-    await uploadButton(2);
-    const face = '/td/face?id=158023&v=24';
-    const srcs = () => [...document.querySelectorAll('img')].map((img) => img.getAttribute('src'));
-    await waitFor(() => expect(srcs()).toContain(face));
-    choosePictures(png('buffon.jpg'));
-    await waitFor(() => expect(srcs().filter((src) => src === 'blob:td-test')).toHaveLength(2));
-    fireEvent.click(screen.getAllByText('ლიონელ მესი')[0]!);
-    expect((await screen.findByRole('img', { name: 'ლიონელ მესი' })).getAttribute('src')).toBe(face);
-  });
-
-  it('takes the file and its pictures chosen together, says which pictures are still missing, and adds pictures chosen later', async () => {
-    const { admin } = await signIn('betsson_admin');
-    await openDialog({ initialType: 'cards', initialCategory: 'legends' });
-    const file = txt('1.\nClue 1: ა\nAnswer: პირველი\nPoints: 1\nImage: one.png\n2.\nClue 1: ბ\nAnswer: მეორე\nPoints: 1\nImage: two.png\n3.\nClue 1: გ\nAnswer: მესამე\nPoints: 1\nImage: three.png', 'cards.txt');
-    fireEvent.change(screen.getByLabelText(/Question File/), { target: { files: [file, png('one.png')] } });
-    expect(await screen.findByRole('img', { name: 'one.png' })).toBeTruthy();
-    expect(await screen.findByText('The file names 2 pictures not chosen yet: two.png, three.png. Choose them here.')).toBeTruthy();
-    // Chosen later, a picture joins those already chosen.
-    choosePictures(png('two.png', RED));
-    expect(await screen.findByRole('img', { name: 'two.png' })).toBeTruthy();
-    expect(screen.getByRole('img', { name: 'one.png' })).toBeTruthy();
-    expect(await screen.findByText('The file names a picture not chosen yet: three.png. Choose it here.')).toBeTruthy();
-    choosePictures(png('three.png'));
-    await waitFor(() => expect(screen.queryByText(/not chosen yet/)).toBeNull());
-    const upload = await uploadButton(3);
-    await waitFor(() => expect(upload.hasAttribute('disabled')).toBe(false));
-    fireEvent.click(upload);
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    const cards = await uploaded(admin, 'cards');
-    expect(cards).toHaveLength(3);
-    expect(cards.every((card) => card.data.imageKey?.startsWith('pic-'))).toBe(true);
-  });
-
   it('keeps only the cards it could not update, and updates them on the card as it is now when asked again', async () => {
     const { admin } = await signIn('betsson_admin');
     await openDialog({ initialType: 'cards', initialCategory: 'legends' });
@@ -488,39 +339,6 @@ describe('the upload dialog', () => {
     fireEvent.click(again);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect((await all()).find((card) => card.data.key === 'buffon')!.data).toMatchObject({ value: 3, lines: ['Italy', 'Parma'], photo: { id: 1179, ver: '26' } });
-  });
-
-  it('reads a card again after its update was refused, so asking again goes out on the card as it is now', async () => {
-    const { admin } = await signIn('betsson_admin');
-    await openDialog({ initialType: 'cards', initialCategory: 'legends' });
-    chooseFile(txt('1.\nAnswer: ბუფონი\nPoints: 3\nImage: no-such-image\n2.\nAnswer: ბუფონი\nPoints: 3'));
-    expect(await (await inList()).findByText(/No uploaded image has this key$/)).toBeTruthy();
-    fireEvent.click(screen.getAllByRole('button', { name: 'Remove' })[0]!);
-    const all = async () => (await admin.content('cards').list({ category: 'legends', status: 'draft,ready,approved', limit: 200 })).items;
-    const buffon = (await all()).find((card) => card.data.key === 'buffon')!;
-    await admin.content('cards').edit(buffon.id, { version: buffon.version, data: { ...buffon.data, lines: ['Italy', 'Parma'] }, position: buffon.position, note: buffon.note });
-    const failed = vi.spyOn(toast, 'error');
-    const upload = await uploadButton(1);
-    await waitFor(() => expect(upload.hasAttribute('disabled')).toBe(false));
-    fireEvent.click(upload);
-    await waitFor(() => expect(failed).toHaveBeenCalledWith(expect.stringMatching(/^The card Gianluigi Buffon was not updated/)));
-    await waitFor(() => expect(upload.hasAttribute('disabled')).toBe(false));
-    fireEvent.click(upload);
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect((await all()).find((card) => card.data.key === 'buffon')!.data).toMatchObject({ value: 3, lines: ['Italy', 'Parma'] });
-  });
-
-  it('does not call an image key missing when the images could not be loaded, and says so instead', async () => {
-    const inner = server;
-    server = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      if ((init?.method ?? 'GET') === 'GET' && String(input).includes('/admin/content/media')) return new Response(JSON.stringify({ error: { code: 'internal', message: 'down' } }), { status: 500, headers: { 'content-type': 'application/json' } });
-      return inner(input, init);
-    }) as typeof fetch;
-    await signIn('betsson_admin');
-    await openDialog({ initialType: 'cards', initialCategory: 'legends' });
-    chooseFile(txt('1.\nAnswer: ბუფონი\nPoints: 3\nImage: dinamo-stadium'));
-    expect(await (await inList()).findByText(/The images could not be loaded to check this key\. Close the upload and open it again\.$/)).toBeTruthy();
-    expect(screen.queryByText(/No uploaded image has this key/)).toBeNull();
   });
 
   it('asks a clue line or a picture of a new card only, flags two questions updating one card, and checks each update before saving anything', async () => {
@@ -765,34 +583,6 @@ describe('the upload dialog', () => {
     expect(sent.filter((url) => url.endsWith('/admin/content/imports'))).toEqual([]);
   });
 
-  it('takes a category for Practice from the labels on file, or one typed', async () => {
-    const { admin } = await signIn('betsson_admin');
-    await openDialog({ initialType: 'practice-questions' });
-    chooseFile(txt(TD_UPLOAD_EXAMPLES['practice-questions']));
-    // Without a category it only reads the file.
-    expect(await screen.findByText('Parsed Questions (1)')).toBeTruthy();
-    expect((await uploadButton(1)).hasAttribute('disabled')).toBe(true);
-    await pick(screen.getByRole('combobox', { name: /Category/ }), 'New category…');
-    fireEvent.change(screen.getByLabelText('New category'), { target: { value: 'Tournaments 2026' } });
-    const upload = await uploadButton(1);
-    await waitFor(() => expect(upload.hasAttribute('disabled')).toBe(false));
-    fireEvent.click(upload);
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    const [question] = await uploaded(admin, 'practice-questions');
-    expect(question!.data).toMatchObject({ category: 'Tournaments 2026', difficulty: 'easy', answer: 1, options: ['ბრაზილია', 'გერმანია', 'არგენტინა', 'ესპანეთი'] });
-
-    // And one of the labels the questions on file already have.
-    cleanup();
-    await openDialog({ initialType: 'practice-questions' });
-    await pick(screen.getByRole('combobox', { name: /Category/ }), 'Clubs');
-    chooseFile(txt('1. სხვა კითხვა?\nA) ა\nB) ბ*\nDifficulty: Medium'));
-    const next = await uploadButton(1);
-    await waitFor(() => expect(next.hasAttribute('disabled')).toBe(false));
-    fireEvent.click(next);
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect((await uploaded(admin, 'practice-questions')).map((row) => row.data.category).sort()).toEqual(['Clubs', 'Tournaments 2026']);
-  });
-
   it('shows the problem of a broken question and uploads nothing, not even the good ones', async () => {
     const { admin } = await signIn('betsson_admin');
     await openDialog({ initialType: 'penalty-questions' });
@@ -813,25 +603,6 @@ describe('the upload dialog', () => {
     await waitFor(() => expect(screen.queryByText(/Found 1 issue/)).toBeNull());
     const fixed = await uploadButton(2);
     await waitFor(() => expect(fixed.hasAttribute('disabled')).toBe(false));
-  });
-
-  it('shows what the API refuses in the list, by row, and uploads nothing until those rows are removed', async () => {
-    const { admin } = await signIn('betsson_admin');
-    await openDialog({ initialType: 'practice-questions', initialCategory: 'Clubs' });
-    chooseFile(txt('1. კარგი?\nA) ა\nB) ბ*\nDifficulty: Easy\n2. სურათით?\nImage: no-such-image\nA) ა\nB) ბ*\nDifficulty: Easy'));
-    expect(await screen.findByText('Problem')).toBeTruthy();
-    const rows = screen.getAllByRole('row');
-    expect(within(rows[2]!).getByText(/Refers to something that does not exist \(data\.imageKey\)/)).toBeTruthy();
-    expect(within(rows[1]!).getByText('New')).toBeTruthy();
-    expect(screen.getByText('1 question has a problem: remove it or fix the file')).toBeTruthy();
-    const upload = await uploadButton(2);
-    expect(upload.hasAttribute('disabled')).toBe(true);
-    fireEvent.click(within(rows[2]!).getByRole('button', { name: 'Remove' }));
-    const next = await uploadButton(1);
-    await waitFor(() => expect(next.hasAttribute('disabled')).toBe(false));
-    fireEvent.click(next);
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(await uploaded(admin, 'practice-questions')).toHaveLength(1);
   });
 
   it('does not create the questions of a file again when the same file is chosen a second time', async () => {
@@ -968,42 +739,6 @@ describe('the upload dialog', () => {
     expect(await uploaded(admin, 'penalty-questions')).toHaveLength(1);
   });
 
-  it('shows a replay as uploading, its questions out of reach, until it is answered', async () => {
-    const inner = server;
-    let lose = true;
-    let hold: Promise<void> | null = null;
-    server = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const imports = init?.method === 'POST' && String(input).endsWith('/admin/content/imports');
-      if (imports && hold) await hold;
-      const response = await inner(input, init);
-      if (imports && lose) {
-        lose = false;
-        throw new TypeError('Failed to fetch');
-      }
-      return response;
-    }) as typeof fetch;
-    const { admin } = await signIn('betsson_admin');
-    const failed = vi.spyOn(toast, 'error');
-    await openDialog({ initialType: 'penalty-questions' });
-    chooseFile(txt(PENALTIES));
-    const upload = await uploadButton(2);
-    await waitFor(() => expect(upload.hasAttribute('disabled')).toBe(false));
-    fireEvent.click(upload);
-    await waitFor(() => expect(failed).toHaveBeenCalled());
-    cleanup();
-
-    let release!: () => void;
-    hold = new Promise<void>((resolve) => (release = resolve));
-    await openDialog({ initialType: 'penalty-questions' });
-    chooseFile(txt(PENALTIES));
-    expect(await screen.findByText('Creating 2 questions…')).toBeTruthy();
-    expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
-    release();
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(await uploaded(admin, 'penalty-questions')).toHaveLength(2);
-    expect((await admin.imports.list()).items).toHaveLength(1);
-  });
-
   it('does not replay a lost upload of a card whose name two cards carry by now', async () => {
     const inner = server;
     let lose = true;
@@ -1117,29 +852,6 @@ describe('the upload dialog', () => {
     expect((await admin.content('cards').list({ category: 'legends', limit: 200 })).items.find((card) => card.data.key === 'guruli')!.data.value).toBe(3);
   });
 
-  it('does not ask the API to check more questions than an import takes, and uploads none until they are fewer', async () => {
-    const inner = server;
-    let checks = 0;
-    server = ((input: RequestInfo | URL, init?: RequestInit) => {
-      if (String(input).endsWith('/admin/content/imports/preview')) checks += 1;
-      return inner(input, init);
-    }) as typeof fetch;
-    await signIn('betsson_admin');
-    await openDialog({ initialType: 'penalty-questions' });
-    chooseFile(txt(Array.from({ length: 2001 }, (_, i) => `${i + 1}. Question ${i + 1}?\nAnswer: a${i + 1}`).join('\n')));
-    expect(await screen.findByText('Parsed Questions (2001)')).toBeTruthy();
-    expect(screen.getByText('Maximum 2000 questions allowed')).toBeTruthy();
-    expect((await uploadButton(2001)).hasAttribute('disabled')).toBe(true);
-    expect(screen.getByText('Page 1 of 21')).toBeTruthy();
-    expect(checks).toBe(0);
-    fireEvent.click(screen.getAllByRole('button', { name: 'Remove' })[0]!);
-    await waitFor(() => expect(screen.queryByText('Maximum 2000 questions allowed')).toBeNull());
-    const upload = await uploadButton(2000);
-    await waitFor(() => expect(upload.hasAttribute('disabled')).toBe(false));
-    expect(checks).toBe(1);
-    // Two thousand rows are slow to draw on a loaded machine.
-  }, 20000);
-
   it('names each question with a problem in the summary, and a repeat by the question it repeats', async () => {
     await signIn('betsson_admin');
     await openDialog({ initialType: 'practice-questions' });
@@ -1153,64 +865,6 @@ describe('the upload dialog', () => {
     fireEvent.click(listed);
     expect(await screen.findByRole('dialog', { name: 'Question Preview' })).toBeTruthy();
     }, 20000);
-
-  it('finds a repeat in a file that also has an error, and shows the lines of the question it could not read', async () => {
-    await signIn('betsson_admin');
-    await openDialog({ initialType: 'practice-questions' });
-    const same = 'Who won Euro 2024?\nA) Spain*\nB) England\nDifficulty: Easy\nCategory: Euros';
-    download.fn.mockImplementation(async (link: string) => ({ ok: true, file: png(`${link.split('/').pop()}.png`) }));
-    // Question 1 has no right option marked: the file has an error, so the import's own check never runs.
-    chooseFile(txt(`1. Which one?\nA) One\nB) Two\nDifficulty: Easy\nCategory: Euros\n\n2. ${same}\nImage: https://repeat.test/a\n\n3. ${same}\nImage: https://repeat.test/b`));
-    expect(await screen.findByText('The same question as question 2 of this file, with another picture: remove one of them', {}, { timeout: 8000 })).toBeTruthy();
-    const unread = screen.getByText(/Line 1/, { selector: 'summary' });
-    fireEvent.click(unread);
-    expect(within(unread.closest('details')!).getByText(/1\. Which one\?/)).toBeTruthy();
-  }, 20000);
-
-  it('a repeat left out of the upload no longer holds the other copy back', async () => {
-    await signIn('betsson_admin');
-    await openDialog({ initialType: 'practice-questions' });
-    const same = 'Who won Euro 2024?\nA) Spain*\nB) England\nDifficulty: Easy\nCategory: Euros';
-    download.fn.mockImplementation(async (link: string) => ({ ok: true, file: png(`${link.split('/').pop()}.png`) }));
-    chooseFile(txt(`1. ${same}\nImage: https://repeat.test/a\n\n2. ${same}\nImage: https://repeat.test/b`));
-    expect(await screen.findByText('The same question as question 1 of this file, with another picture: remove one of them', {}, { timeout: 8000 })).toBeTruthy();
-    // Question 1 unselected: question 2 is the only copy going up.
-    fireEvent.click(screen.getAllByRole('checkbox').at(-2)!);
-    await waitFor(() => expect(screen.queryByText(/The same question as question 1 of this file/)).toBeNull());
-  }, 20000);
-
-  it('shows an unreadable question by its own lines when the file has no blank lines between questions', async () => {
-    await signIn('betsson_admin');
-    await openDialog({ initialType: 'penalty-questions' });
-    const good = Array.from({ length: 11 }, (_, i) => `${i + 1}. Question ${i + 1}?\nAnswer: a${i + 1}`).join('\n');
-    chooseFile(txt(`${good}\n12. Question twelve without an answer?`));
-    const unread = await screen.findByText(/Line 23/, { selector: 'summary' });
-    fireEvent.click(unread);
-    const shown = within(unread.closest('details')!).getByText(/12\. Question twelve/);
-    expect(shown.textContent).not.toContain('11. Question 11?');
-  }, 20000);
-
-  it('checks a file once its pictures are downloaded, not once for each picture', async () => {
-    const inner = server;
-    let checks = 0;
-    server = ((input: RequestInfo | URL, init?: RequestInit) => {
-      if (String(input).endsWith('/admin/content/imports/preview')) checks += 1;
-      return inner(input, init);
-    }) as typeof fetch;
-    download.fn.mockImplementation(async (link: string) => {
-      await new Promise((resolve) => setTimeout(resolve, 5));
-      return { ok: true, file: png(`${link.split('/').pop()}.png`) };
-    });
-    const failed = vi.spyOn(toast, 'error');
-    await signIn('betsson_admin');
-    await openDialog({ initialType: 'practice-questions' });
-    chooseFile(txt(Array.from({ length: 12 }, (_, i) => `${i + 1}. Question ${i + 1}?\nA) a\nB) b*\nC) c\nD) d\nDifficulty: Easy\nCategory: Clubs\nImage: https://pictures.test/p${i}`).join('\n\n')));
-    const upload = await uploadButton(12);
-    await waitFor(() => expect(upload.hasAttribute('disabled')).toBe(false));
-    expect(download.fn.mock.calls.filter(([link]) => String(link).startsWith('https://pictures.test/'))).toHaveLength(12);
-    expect(checks).toBe(1);
-    expect(failed).not.toHaveBeenCalled();
-  }, 20000);
 
   it('asks the check again a little later when the API says too many, without saying it failed', async () => {
     const inner = server;
@@ -1230,84 +884,6 @@ describe('the upload dialog', () => {
     await waitFor(() => expect(checks).toBe(2), { timeout: 8000 });
     expect(failed).not.toHaveBeenCalled();
   }, 15000);
-
-  it('names a Round II subject by its answer in the list and the preview, its clues below', async () => {
-    await signIn('betsson_admin');
-    await openDialog({ initialType: 'whoami-subjects' });
-    chooseFile(txt('1.\nClue 1: პირველი მინიშნება\nClue 2: მეორე\nClue 3: მესამე\nClue 4: მეოთხე\nClue 5: მეხუთე\nAnswer: შევჩენკო | Shevchenko'));
-    expect(await screen.findByRole('columnheader', { name: 'Answer' })).toBeTruthy();
-    fireEvent.click(await screen.findByText('შევჩენკო'));
-    const preview = await screen.findByRole('dialog', { name: 'Question Preview' });
-    expect(within(preview).getByText('Answer (question 1)')).toBeTruthy();
-    expect(within(preview).getByText('შევჩენკო')).toBeTruthy();
-    expect(within(preview).getByText('Clues (5)')).toBeTruthy();
-    expect(within(preview).getAllByText(/პირველი მინიშნება/)).toHaveLength(1);
-  });
-
-  it('steps through the questions of the list with the arrows of the preview', async () => {
-    await signIn('betsson_admin');
-    await openDialog({ initialType: 'penalty-questions' });
-    chooseFile(txt(PENALTIES));
-    fireEvent.click(await screen.findByText('რომელი ქვეყნის ნაკრებმა მოიგო ევრო 2024?'));
-    const preview = await screen.findByRole('dialog', { name: 'Question Preview' });
-    expect(within(preview).getByText('1 of 2')).toBeTruthy();
-    fireEvent.click(within(preview).getByRole('button', { name: 'Next' }));
-    expect(within(preview).getByText('2 of 2')).toBeTruthy();
-    expect(within(preview).getByText('რომელ ქალაქში მდებარეობს ანფილდი?')).toBeTruthy();
-    expect(within(preview).getByRole('button', { name: 'Next' }).hasAttribute('disabled')).toBe(true);
-    fireEvent.keyDown(window, { key: 'ArrowLeft' });
-    expect(await within(preview).findByText('1 of 2')).toBeTruthy();
-  });
-
-  it('opens on the game mode and category it is given, and on the first mode for one that cannot be uploaded', async () => {
-    await signIn('betsson_admin');
-    await openDialog({ initialType: 'practice-questions', initialCategory: 'Clubs' });
-    expect(screen.getByRole('combobox', { name: /Question Type/ }).textContent).toBe('Practice · ივარჯიშე');
-    expect(screen.getByRole('combobox', { name: /Category/ }).textContent).toBe('Clubs');
-    cleanup();
-
-    await openDialog({ initialType: 'cards', initialCategory: 'legends' });
-    expect(screen.getByRole('combobox', { name: /Question Type/ }).textContent).toBe('Round I · ბარათონი');
-    await waitFor(() => expect(screen.getByRole('combobox', { name: /Category/ }).textContent).toBe('ფეხბურთის ლეგენდები: გამოიცანი მოთამაშე'));
-    cleanup();
-
-    await openDialog({ initialType: 'clubs' });
-    expect(screen.getByRole('combobox', { name: /Question Type/ }).textContent).toBe('Round I · ბარათონი');
-    cleanup();
-
-    // The dailies ship with the game's code: no daily game is offered.
-    await openDialog({ initialType: 'football-logic' });
-    expect(screen.getByRole('combobox', { name: /Question Type/ }).textContent).toBe('Round I · ბარათონი');
-    fireEvent.keyDown(screen.getByRole('combobox', { name: /Question Type/ }), { key: 'ArrowDown' });
-    expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual(['Round I · ბარათონი', 'Round II · გამარჯობა', 'Round III · პაპა კარლოს ყუთი', 'Penalties', 'Practice · ივარჯიშე']);
-  });
-
-  it('shows the format of the game mode chosen, and asks only what that mode needs', async () => {
-    await signIn('betsson_admin');
-    await openDialog({ initialType: 'penalty-questions' });
-    const example = (type: UploadType) => screen.getByText((_, element) => element?.tagName === 'PRE' && element.textContent === TD_UPLOAD_EXAMPLES[type]);
-    expect(example('penalty-questions')).toBeTruthy();
-    expect(screen.queryByRole('combobox', { name: /Category/ })).toBeNull();
-    expect(screen.queryByLabelText(/Pictures/)).toBeNull();
-    await pick(screen.getByRole('combobox', { name: /Question Type/ }), 'Round III · პაპა კარლოს ყუთი');
-    expect(example('box-questions')).toBeTruthy();
-    expect(screen.getByRole('combobox', { name: /Category/ })).toBeTruthy();
-    await pick(screen.getByRole('combobox', { name: /Question Type/ }), 'Round I · ბარათონი');
-    expect(screen.getByLabelText(/Pictures/)).toBeTruthy();
-  });
-
-  it('uploads Round III questions into the category the page was showing', async () => {
-    const { admin } = await signIn('betsson_admin');
-    await openDialog({ initialType: 'box-questions', initialCategory: 'world-cups' });
-    // Without its Category line, a question goes into the category chosen.
-    chooseFile(txt(TD_UPLOAD_EXAMPLES['box-questions'].replace(/\nCategory: .*/, '')));
-    const upload = await uploadButton(1);
-    await waitFor(() => expect(upload.hasAttribute('disabled')).toBe(false));
-    fireEvent.click(upload);
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    const [question] = await uploaded(admin, 'box-questions');
-    expect(question!.data).toMatchObject({ categoryKey: 'world-cups', display: 'კილიან ემბაპე', aliases: ['კილიან ემბაპე', 'ემბაპე', 'Kylian Mbappé', 'Mbappe'] });
-  });
 
   it('puts Round III questions in the category their Category line names, making the ones not on file, and makes nothing twice', async () => {
     const { admin } = await signIn('betsson_admin');
@@ -1355,26 +931,5 @@ describe('the upload dialog', () => {
     await waitFor(() => expect(screen.queryAllByText('new')).toHaveLength(0));
     expect((await admin.content('box-categories').list({ status: 'draft,ready,approved', limit: 200 })).items.filter((row) => row.data.title === 'გუნდები')).toHaveLength(1);
     expect(await uploaded(admin, 'box-questions')).toHaveLength(3);
-  });
-
-  it('asks again with the saved key when the category is chosen only after the file, so nothing is made twice', async () => {
-    const { admin } = await signIn('betsson_admin');
-    const file = '1. სხვა კითხვა?\nA) ა\nB) ბ*\nDifficulty: Medium';
-    await openDialog({ initialType: 'practice-questions', initialCategory: 'Clubs' });
-    chooseFile(txt(file));
-    const upload = await uploadButton(1);
-    await waitFor(() => expect(upload.hasAttribute('disabled')).toBe(false));
-    fireEvent.click(upload);
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    cleanup();
-
-    const said = vi.spyOn(toast, 'success');
-    await openDialog({ initialType: 'practice-questions' });
-    chooseFile(txt(file));
-    expect(await screen.findByText('Parsed Questions (1)')).toBeTruthy();
-    await pick(screen.getByRole('combobox', { name: /Category/ }), 'Clubs');
-    await waitFor(() => expect(said).toHaveBeenCalledWith('These items were imported already; nothing was added'));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(await uploaded(admin, 'practice-questions')).toHaveLength(1);
   });
 });

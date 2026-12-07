@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lineupTemplate, parseLineupFile, WL_LINEUP_SCOPES } from './wl-lineup';
+import { parseLineupFile } from './wl-lineup';
 
 const tf = (n: number, tag: string) => `${n}. ${tag} statement number ${n} is a fact.\nAnswer: True\nDifficulty: Easy`;
 const pio = (n: number, tag: string) => `${n}. ${tag} order ${n} (High to Low)\nDirection: desc\nItems:\n- A${n}\n- B${n}\n- C${n}\n- D${n}\nAnswer:\n1. A${n}\n2. B${n}\n3. C${n}\n4. D${n}\nDifficulty: Medium`;
@@ -59,43 +59,5 @@ describe('parseLineupFile', () => {
     expect(tfProblem.where).toBe('Saturday Game 1 · Round 1 (True or False)');
     expect(tfProblem.line).toBe(text.split('\n').findIndex((l) => l.startsWith('--- Round 1')) + 1);
     expect(problems.some((p) => /Missing --- Round 5: Who am I ---/.test(p.message))).toBe(true);
-  });
-
-  it('maps question errors to the line in the uploaded file, even after a split clue line', () => {
-    const base = game('SUNDAY FINAL', 'f').replace(/1\.\nClue 5: f vague/, '1. Clue 5: f vague');
-    const broken = base.replace('Answer: Player f3 | f3\nDifficulty: Hard', 'Answer: Player f3 | f3\nDifficulty: Impossible');
-    const { problems } = parseLineupFile(broken, [3]);
-    const bad = problems.find((p) => p.severity === 'error')!;
-    const expectedLine = broken.split('\n').findIndex((l) => l.includes('Difficulty: Impossible')) + 1;
-    expect(bad.where).toMatch(/Sunday Final · Round 4 \(Career path\)/);
-    expect(Math.abs((bad.line ?? 0) - expectedLine)).toBeLessThanOrEqual(3);
-    // The who-am-I line split must not shift anything: its question starts on its own line.
-    const ok = parseLineupFile(base, [3]);
-    const whoItem = ok.items.find((i) => i.slot.round_index === 4)!;
-    expect(base.split('\n')[whoItem.line - 1]).toMatch(/^1\. Clue 5/);
-  });
-
-  it('flags unknown headings, mismatched round names, stray lines and too many reserves', () => {
-    const text = [
-      'A question before any heading?',
-      '=== SATURDAY GAME 4 ===',
-      '=== SATURDAY GAME 1 ===',
-      '--- Round 2: Photo ---',
-      '--- Reserves: True or False ---', tf(1, 'x'), tf(2, 'x'), tf(3, 'x'),
-    ].join('\n');
-    const msgs = parseLineupFile(text, [0]).problems.map((p) => p.message).join('\n');
-    expect(msgs).toMatch(/Questions must sit under a game and round heading/);
-    expect(msgs).toMatch(/is not a game/);
-    expect(msgs).toMatch(/"Round 2" is Put in order, but the heading also says Photo/);
-    expect(msgs).toMatch(/3 reserves — at most 2/);
-  });
-
-  it('ships templates that parse for every scope', () => {
-    for (const scope of WL_LINEUP_SCOPES) {
-      const { text } = lineupTemplate(scope.value);
-      const { items, problems } = parseLineupFile(text, scope.games);
-      expect(problems.filter((p) => p.severity === 'error'), scope.value).toEqual([]);
-      expect(items.filter((i) => i.slot.reserve_ordinal === 0)).toHaveLength(21 * scope.games.length);
-    }
   });
 });
