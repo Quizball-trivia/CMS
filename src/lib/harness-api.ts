@@ -1,6 +1,6 @@
 // Data layer for the HQ Content tab (`/admin/harness`), through the shared apiClient like hq-api.ts.
 import { apiClient } from '@/services';
-import type { HarnessComedian, HarnessComedianReaction, HarnessEngTask, HarnessEngTaskStatus, HarnessEngTasks, HarnessDayRound, HarnessDays, HarnessFeedback, HarnessFeedbackPastEmails, HarnessFeedbackRead, HarnessIdeaKind, HarnessMarket, HarnessGameChange, HarnessGameChanges, HarnessGames, HarnessReport, HarnessReports, HarnessCreateEvent, HarnessCreateRequest, HarnessItemAction, HarnessOverview, HarnessPriority, HarnessSettings, HarnessUpdateSettingsRequest } from '@/types';
+import type { HarnessShowEmail, HarnessComedian, HarnessComedianReaction, HarnessEngTask, HarnessEngTaskStatus, HarnessEngTasks, HarnessDayRound, HarnessDays, HarnessFeedback, HarnessFeedbackPastEmails, HarnessFeedbackRead, HarnessIdeaKind, HarnessMarket, HarnessGameChange, HarnessGameChanges, HarnessGames, HarnessReport, HarnessReports, HarnessCreateEvent, HarnessCreateRequest, HarnessItemAction, HarnessOverview, HarnessPriority, HarnessSettings, HarnessUpdateSettingsRequest } from '@/types';
 
 const BASE = '/admin/harness';
 
@@ -151,6 +151,16 @@ export const harnessApi = {
   },
   newShowPack(id: string) {
     return apiClient.post<{ id: string; status: string }>(`${BASE}/show/${encodeURIComponent(id)}/new`, {});
+  },
+  showEmail() {
+    return apiClient.get<HarnessShowEmail>(`${BASE}/show/email`);
+  },
+  testShowEmail() {
+    return apiClient.post<{ sent: boolean }>(`${BASE}/show/email/test`, {});
+  },
+  /** `eventDate`: the Monday the page showed, so a stale page can't send another week's reminder. */
+  sendShowEmail(eventDate: string) {
+    return apiClient.post<{ started: boolean }>(`${BASE}/show/email/send`, { eventDate });
   },
   approveShowPack(id: string, seen: string) {
     return apiClient.post<{ id: string; status: string }>(`${BASE}/show/${encodeURIComponent(id)}/approve`, { seen });

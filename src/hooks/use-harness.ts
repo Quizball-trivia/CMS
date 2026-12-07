@@ -150,6 +150,27 @@ export function useNewShowPack() {
   return useHarnessMutation((id: string) => harnessApi.newShowPack(id), SHOW_CHANGE);
 }
 
+/** The reminder email's state; polls every 2 s while a send is running. */
+export function useShowEmail() {
+  return useQuery({
+    queryKey: [...harnessKeys.all, 'show-email'] as const,
+    queryFn: () => harnessApi.showEmail(),
+    refetchInterval: (q) => (q.state.data?.running ? 2_000 : 60_000),
+  });
+}
+
+export function useTestShowEmail() {
+  return useHarnessMutation(() => harnessApi.testShowEmail(), {
+    onSuccess: () => toast.success('Test email sent to your address.'),
+  });
+}
+
+export function useSendShowEmail() {
+  return useHarnessMutation((eventDate: string) => harnessApi.sendShowEmail(eventDate), {
+    onSuccess: () => toast.success('Sending the reminder to Georgian players.'),
+  });
+}
+
 export function useApproveShowPack() {
   return useHarnessMutation((v: { id: string; seen: string }) => harnessApi.approveShowPack(v.id, v.seen), SHOW_CHANGE);
 }

@@ -1,11 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import { Check, Loader2, RefreshCw, Repeat, ShieldCheck } from 'lucide-react';
+import { Check, Loader2, Mail, RefreshCw, Repeat, Send, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { useApproveShowPack, useCheckShowPack, useNewShowPack, useShowPackChanging, useSwapShowQuestion } from '@/hooks';
+import { useApproveShowPack, useCheckShowPack, useNewShowPack, useSendShowEmail, useShowEmail, useShowPackChanging, useSwapShowQuestion, useTestShowEmail } from '@/hooks';
 import { cn } from '@/lib/utils';
 import type { HarnessShow, HarnessShowPack, HarnessShowQuestion, HarnessShowText } from '@/types';
 import { EmptyState, errorMessage, Panel, Section } from '../hq-ui';
@@ -312,6 +312,83 @@ function Pack({ pack, show }: { pack: HarnessShowPack; show: HarnessShow }) {
   );
 }
 
+/** "Today at 22:00, register" to Georgian players: preview, a test to yourself, then one button for everyone. */
+function ShowEmail() {
+  const { data: e, isLoading } = useShowEmail();
+  const test = useTestShowEmail();
+  const send = useSendShowEmail();
+  // The Monday the confirmation was opened for: a dialog left open can't send another week's reminder.
+  const [confirmFor, setConfirmFor] = useState<string | null>(null);
+  if (isLoading || !e) return null;
+  const confirming = confirmFor !== null && confirmFor === e.eventDate;
+  const fmt = (n: number) => n.toLocaleString('en-US');
+  const onError = (err: Error) => toast.error(errorMessage(err, 'That did not work. Try again.'));
+  const r = e.running;
+  return (
+    <Panel aria-label="Reminder email">
+      <div className="space-y-3 p-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h3 className="flex items-center gap-2 text-sm font-semibold"><Mail className="h-4 w-4" /> Reminder email to Georgian players</h3>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Subject: <span className="text-foreground">{e.subject}</span>
+            </p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              For {showDay(e.eventDate)}: sent to {fmt(e.sent)}, {fmt(e.remaining)} still to reach (country Georgia or Georgian language, one per inbox, unsubscribed excluded).
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" size="sm" disabled={test.isPending} onClick={() => test.mutate(undefined, { onError })}>
+              {test.isPending ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Mail className="mr-1 h-4 w-4" />}
+              Send me a test
+            </Button>
+            <Button size="sm" disabled={!!e.blocked || !!r || send.isPending || e.remaining === 0} onClick={() => setConfirmFor(e.eventDate)}>
+              <Send className="mr-1 h-4 w-4" />
+              {e.remaining === 0 ? 'Sent to everyone' : `Send to ${fmt(e.remaining)} Georgian players`}
+            </Button>
+          </div>
+        </div>
+        {e.blocked && <p className="text-sm text-muted-foreground">{e.blocked}</p>}
+        {r && (
+          <div role="status" className="space-y-1">
+            <div className="text-sm">Sending: {fmt(r.sent)} of {fmt(r.total)}…</div>
+            <div className="h-2 overflow-hidden rounded-full bg-muted">
+              <div className="h-full bg-primary transition-all" style={{ width: `${r.total ? Math.round(((r.sent + r.failed + r.unclear) / r.total) * 100) : 0}%` }} />
+            </div>
+          </div>
+        )}
+        {!r && e.last && (
+          <p className={cn('text-sm', e.last.error ? 'text-destructive' : 'text-muted-foreground')}>
+            {`Last send by ${e.last.by}: ${fmt(e.last.sent)} emails${e.last.finishedAt ? `, finished ${new Date(e.last.finishedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : ''}.`}
+            {e.last.error ? ` ${e.last.error}` : ''}
+          </p>
+        )}
+        <iframe title="Email preview" srcDoc={e.html} sandbox="" className="h-[640px] w-full rounded-lg border bg-white" />
+      </div>
+      <Dialog open={confirming} onOpenChange={(open) => !open && setConfirmFor(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Send the reminder now?</DialogTitle>
+            <DialogDescription>
+              {`"${e.subject}" goes to ${fmt(e.remaining)} Georgian players. It takes about 3 minutes. Anyone already reached is skipped, so sending again never doubles up.`}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmFor(null)} disabled={send.isPending}>Cancel</Button>
+            <Button
+              disabled={send.isPending}
+              onClick={() => confirmFor && send.mutate(confirmFor, { onSuccess: () => setConfirmFor(null), onError })}
+            >
+              {send.isPending && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
+              Send to {fmt(e.remaining)} players
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </Panel>
+  );
+}
+
 /** The Monday show tab. */
 export function Show({ show, paused }: { show: HarnessShow; paused: boolean }) {
   const s = showStatus(show, paused);
@@ -325,6 +402,7 @@ export function Show({ show, paused }: { show: HarnessShow; paused: boolean }) {
           {s.text}
         </div>
         {show.pack ? <Pack pack={show.pack} show={show} /> : <EmptyState>{show.loaded ? 'Nothing to review here.' : 'The pack will appear here.'}</EmptyState>}
+        <ShowEmail />
       </div>
     </Section>
   );

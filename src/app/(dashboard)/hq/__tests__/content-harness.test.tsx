@@ -11,10 +11,15 @@ const h = vi.hoisted(() => ({
   checkShowMutate: vi.fn(),
   approveShowMutate: vi.fn(),
   showChanging: false,
+  showEmail: undefined as unknown,
+  sendEmailMutate: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({ usePathname: () => '/hq/content', useRouter: () => ({ replace: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('@/hooks', () => ({
+  useShowEmail: () => ({ data: h.showEmail, isLoading: false }),
+  useTestShowEmail: () => ({ mutate: vi.fn(), isPending: false }),
+  useSendShowEmail: () => ({ mutate: h.sendEmailMutate, isPending: false }),
   useHarnessOverview: () => ({ data: h.data, error: null, isLoading: false, refetch: vi.fn() }),
   useUpdateHarnessSettings: () => ({ mutate: vi.fn(), isPending: false }),
   useSetHarnessPolicy: () => ({ mutate: vi.fn(), isPending: false }),
@@ -174,6 +179,32 @@ it('shows a ready pack question by question and lets a person swap one and appro
   expect(screen.getByText(/2 questions are flagged or not checked: read them first/)).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Approve and load' }));
   expect(h.approveShowMutate).toHaveBeenCalledWith({ id: 'sp1', seen: '2026-11-26T10:00:00Z' }, expect.anything());
+});
+
+it('previews the reminder email and sends it to Georgian players after a confirmation', () => {
+  h.data = withShow(showPack('approved', [showQ(0)]));
+  h.showEmail = {
+    eventDate: '2027-01-04', blocked: null, subject: '🔴 დღეს 22:00-ზე ორშაბათობა', html: '<p>preview</p>',
+    sent: 21, remaining: 7900, running: null, last: null,
+  };
+  render(<HqContentPage />);
+  open('Monday show');
+  expect(screen.getByTitle('Email preview')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Send to 7,900 Georgian players' }));
+  expect(screen.getByText(/goes to 7,900 Georgian players/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Send to 7,900 players' }));
+  expect(h.sendEmailMutate).toHaveBeenCalledWith('2027-01-04', expect.anything());
+  h.showEmail = undefined;
+});
+
+it('keeps the reminder button off outside a show Monday and on servers without email', () => {
+  h.data = withShow(showPack('approved', [showQ(0)]));
+  h.showEmail = { eventDate: '2027-01-04', blocked: 'Email is off on this server: only production sends email.', subject: 's', html: '', sent: 0, remaining: 10, running: null, last: null };
+  render(<HqContentPage />);
+  open('Monday show');
+  expect((screen.getByRole('button', { name: 'Send to 10 Georgian players' }) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getByText(/only production sends email/)).toBeTruthy();
+  h.showEmail = undefined;
 });
 
 it('closes the approval question when the pack changes underneath it', () => {
