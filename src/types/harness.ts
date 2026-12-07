@@ -719,3 +719,31 @@ export interface HarnessDayRound {
   } | null;
   updatedAt: string;
 }
+
+/** The Monday show's reminder email ("today at 22:00, register"): preview and one-button send to Georgian players. */
+export interface HarnessShowEmailProgress {
+  by: string;
+  startedAt: string;
+  finishedAt: string | null;
+  total: number;
+  sent: number;
+  /** Refused by the provider: a later send retries them. */
+  failed: number;
+  /** Unclear whether they went out: never retried, to avoid doubles. */
+  unclear: number;
+  error: string | null;
+}
+export interface HarnessShowEmail {
+  /** The Monday this send belongs to (YYYY-MM-DD). */
+  eventDate: string;
+  /** Why it can't be sent right now (not production, not Monday, show not open…), or null. */
+  blocked: string | null;
+  subject: string;
+  html: string;
+  /** Already sent for this Monday. */
+  sent: number;
+  /** Georgian players it would still reach (one per inbox, opted out excluded). */
+  remaining: number;
+  running: HarnessShowEmailProgress | null;
+  last: HarnessShowEmailProgress | null;
+}
