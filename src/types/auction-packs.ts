@@ -123,6 +123,8 @@ export interface ListAuctionPackPlayersParams {
   position_group?: AuctionPackLine;
   not_in_pack?: string;
   ready?: 'true' | 'false';
+  /** With a search: also footballers nobody has rated yet. */
+  unrated?: 'true';
 }
 
 export interface AuctionPackPlayersResponse {
@@ -131,4 +133,67 @@ export interface AuctionPackPlayersResponse {
   limit: number;
   total: number;
   total_pages: number;
+}
+
+/** One card of a simulated deal: the footballer at the rating and in the version this match shows him. */
+export interface AuctionPackDealCard {
+  id: string;
+  name: string;
+  image_url: string | null;
+  nationality: string | null;
+  current_club: string | null;
+  position: AuctionPackPosition | null;
+  alt_positions: AuctionPackPosition[];
+  rating: number | null;
+  version: 'prime' | 'today' | null;
+  band: AuctionPackBand;
+}
+
+export interface AuctionManager {
+  id: string;
+  name: string;
+  /** Null when the rules no longer know his style: he is never put up. */
+  style: string | null;
+  image_url: string | null;
+  active: boolean;
+}
+
+export interface AuctionManagerStyle {
+  style: string;
+  gk: number;
+  def: number;
+  mid: number;
+  att: number;
+}
+
+export interface AuctionManagersResponse {
+  data: AuctionManager[];
+  styles: AuctionManagerStyle[];
+  needed: number;
+  in_play: number;
+}
+
+export interface CreateAuctionManagerRequest {
+  name: string;
+  style: string;
+  image_url: string | null;
+}
+
+export type UpdateAuctionManagerRequest = Partial<CreateAuctionManagerRequest & { active: boolean }>;
+
+/** A pack dealt as one match would be dealt it. The same seed gives the same deal again. */
+export interface AuctionPackDeal {
+  seed: string;
+  playable: boolean;
+  shortfall: Partial<Record<AuctionPackLine, number>>;
+  lines: Record<AuctionPackLine, {
+    ready: number;
+    quota: Record<AuctionPackBand, number>;
+    cards: AuctionPackDealCard[];
+  }>;
+  managers: {
+    needed: number;
+    in_play: boolean;
+    cards: Pick<AuctionManager, 'id' | 'name' | 'style' | 'image_url'>[];
+  };
 }
