@@ -11,6 +11,7 @@ import {
 import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { authService } from '@/services';
+import { clearAnalyticsBoardStorage } from '@/lib/analytics/board-cache';
 import { AUTH_TOKEN_KEY, REFRESH_TOKEN_KEY, AUTH_EXPIRY_KEY } from '@/lib/constants';
 import { logger } from '@/lib/logger';
 import type { User, LoginRequest } from '@/types';
@@ -55,6 +56,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     localStorage.removeItem(AUTH_TOKEN_KEY);
     localStorage.removeItem(REFRESH_TOKEN_KEY);
     localStorage.removeItem(AUTH_EXPIRY_KEY);
+    clearAnalyticsBoardStorage();
     queryClient.clear();
   }, [queryClient]);
 

@@ -49,6 +49,12 @@ export interface TileResult {
   computedAt: string;
 }
 
+export interface TilesBatchResult {
+  tiles: Record<string, TileResult>;
+  missing: string[];
+  errors: Record<string, string>;
+}
+
 export type PersonKind = 'member' | 'guest' | 'freecroco';
 export interface PersonRow {
   kind: PersonKind;
