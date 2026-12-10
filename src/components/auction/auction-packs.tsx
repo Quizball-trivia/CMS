@@ -22,6 +22,7 @@ import {
 } from '@/hooks';
 import { getErrorFeedback } from '@/lib/error-feedback';
 import { cn } from '@/lib/utils';
+import { PackDealPanel } from './auction-pack-deal';
 import {
   AUCTION_LINE_POSITIONS,
   AUCTION_PACK_BANDS,
@@ -399,6 +400,7 @@ function AddPlayersDialog({ pack, onClose }: { pack: AuctionPackDetail; onClose:
   const [search, setSearch] = useState('');
   const [line, setLine] = useState<AuctionPackLine | ''>('');
   const [readyOnly, setReadyOnly] = useState(false);
+  const [unrated, setUnrated] = useState(false);
   const [page, setPage] = useState(1);
   const [picked, setPicked] = useState<Record<string, string>>({});
   const debounced = useDebouncedValue(search, 300);
@@ -407,6 +409,8 @@ function AddPlayersDialog({ pack, onClose }: { pack: AuctionPackDetail; onClose:
     ...(debounced.trim() ? { search: debounced.trim() } : {}),
     ...(line ? { position_group: line } : {}),
     ...(readyOnly ? { ready: 'true' as const } : {}),
+    // Unrated footballers are everyone else in the database: only a search may bring them up.
+    ...(unrated && debounced.trim() ? { unrated: 'true' as const } : {}),
   });
   const lastPage = players.data?.total_pages ?? 1;
   if (!players.isPlaceholderData && players.data && page > lastPage) setPage(lastPage);
@@ -442,6 +446,10 @@ function AddPlayersDialog({ pack, onClose }: { pack: AuctionPackDetail; onClose:
             <input type="checkbox" checked={readyOnly} onChange={(event) => { setReadyOnly(event.target.checked); setPage(1); }} />
             Ready to deal only
           </label>
+          <label className="flex items-center gap-1.5 text-sm text-slate-700" title="Search by name to find a footballer nobody has rated yet. Add him, then give him a rating, a position and a photo with Edit.">
+            <input type="checkbox" checked={unrated} onChange={(event) => { setUnrated(event.target.checked); setPage(1); }} />
+            Include unrated (with a search)
+          </label>
         </div>
         <div className="rounded-lg border border-slate-200">
           {players.isLoading ? (
@@ -476,6 +484,7 @@ function AddPlayersDialog({ pack, onClose }: { pack: AuctionPackDetail; onClose:
                 <span className="shrink-0 text-right text-xs text-slate-600">
                   {player.prime_rating !== null ? <span className="block">Prime {player.prime_rating}</span> : null}
                   {player.today_rating !== null ? <span className="block">Today {player.today_rating}</span> : null}
+                  {player.prime_rating === null && player.today_rating === null ? <span className="block font-semibold text-amber-700">No rating yet</span> : null}
                 </span>
               </button>
             );
@@ -739,6 +748,7 @@ export function AuctionPackEditor({ id }: { id: string }) {
 
       <PackSettings key={`${data.id}:${JSON.stringify(data.title)}:${data.rating_basis}:${data.status}:${data.in_ranked_rotation}`} pack={data} />
       <DeckTable stats={data.stats} />
+      <PackDealPanel packId={data.id} />
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-[220px] flex-1">

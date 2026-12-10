@@ -1,6 +1,11 @@
 import { apiClient } from './api-client';
 import type {
+  AuctionManager,
+  AuctionManagersResponse,
+  AuctionPackDeal,
   AuctionPackDetail,
+  CreateAuctionManagerRequest,
+  UpdateAuctionManagerRequest,
   AuctionPackPlayer,
   AuctionPackPlayersResponse,
   AuctionPacksResponse,
@@ -44,5 +49,18 @@ export const auctionPacksService = {
   },
   updatePlayer(id: string, data: UpdateAuctionPackPlayerRequest): Promise<AuctionPackPlayer> {
     return apiClient.patch<AuctionPackPlayer>(`${PATH}/pack-players/${id}`, data);
+  },
+  /** Deals the pack as a match would. Changes nothing. */
+  simulatePack(id: string, seed?: string): Promise<AuctionPackDeal> {
+    return apiClient.post<AuctionPackDeal>(`${PATH}/packs/${id}/simulate`, seed ? { seed } : {});
+  },
+  listManagers(signal?: AbortSignal): Promise<AuctionManagersResponse> {
+    return apiClient.get<AuctionManagersResponse>(`${PATH}/managers`, undefined, signal);
+  },
+  createManager(data: CreateAuctionManagerRequest): Promise<AuctionManager> {
+    return apiClient.post<AuctionManager>(`${PATH}/managers`, data);
+  },
+  updateManager(id: string, data: UpdateAuctionManagerRequest): Promise<AuctionManager> {
+    return apiClient.patch<AuctionManager>(`${PATH}/managers/${id}`, data);
   },
 };
