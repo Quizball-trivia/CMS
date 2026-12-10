@@ -33,6 +33,22 @@ export interface HqAnalytics {
   retention: Array<{ cohortStart: string; size: number; d1: number | null; d7: number | null; d30: number | null }>;
 }
 
+/** The main numbers at the top of the HQ home page. */
+export interface HqMainNumbers {
+  generatedAt: string;
+  /** Unique visitors ever; `since` is the first day counted. 'own' is our own tracking, which holds less history than PostHog. Null when neither could be read. */
+  visitors: { total: number; since: string | null; source: 'posthog' | 'own' } | null;
+  /** Players and guests who played at least one game, from `since`. */
+  played: { total: number; since: string | null };
+  registered: number;
+  active: { last30Days: number; last7Days: number; last24Hours: number };
+  /** The ten countries with the most registered players; `played` is ever, `active30` the last 30 days. */
+  countries: Array<{ country: string; registered: number; played: number; active30: number }>;
+  countriesCount: number;
+  /** Registered players with no country on the account. */
+  noCountry: number;
+}
+
 export type HqPosthog =
   | { connected: false }
   | {

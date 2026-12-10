@@ -14,12 +14,18 @@ const h = vi.hoisted(() => ({
   showEmail: undefined as unknown,
   sendEmailMutate: vi.fn(),
 }));
-vi.mock('next/navigation', () => ({ usePathname: () => '/hq/content', useRouter: () => ({ replace: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/hq/content', useRouter: () => ({ replace: vi.fn() }), useSearchParams: () => new URLSearchParams('tab=today') }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('@/hooks', () => ({
   useShowEmail: () => ({ data: h.showEmail, isLoading: false }),
   useTestShowEmail: () => ({ mutate: vi.fn(), isPending: false }),
   useSendShowEmail: () => ({ mutate: h.sendEmailMutate, isPending: false }),
+  // The Day Builder sits on the Runway tab; these tests are about the rest of the page.
+  useHarnessDays: () => ({ data: { games: [] }, error: null }),
+  useHarnessContentMap: () => ({ data: undefined, error: null }),
+  useHarnessContentDay: () => ({ data: undefined, error: null, isLoading: false }),
+  useHarnessDayRounds: () => ({ data: [], error: null, isLoading: false }),
+  useBuildDays: () => ({ mutate: vi.fn(), isPending: false }),
   useHarnessOverview: () => ({ data: h.data, error: null, isLoading: false, refetch: vi.fn() }),
   useUpdateHarnessSettings: () => ({ mutate: vi.fn(), isPending: false }),
   useSetHarnessPolicy: () => ({ mutate: vi.fn(), isPending: false }),
