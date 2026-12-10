@@ -1,25 +1,43 @@
 'use client';
 
-import { use, useMemo, useState } from 'react';
+import { use, useMemo } from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ChevronRight, RefreshCw } from 'lucide-react';
 import { AnalyticsShell, TagPill } from '@/components/analytics/board/analytics-shell';
 import { DashboardGrid } from '@/components/analytics/board/dashboard-grid';
-import { useAnalyticsTileIds } from '@/hooks/use-analytics-board';
+import {
+  useAnalyticsDashboardTiles,
+  useRefreshAnalyticsDashboard,
+  useRefreshAnalyticsTile,
+} from '@/hooks/use-analytics-board';
 import { DASHBOARDS } from '@/lib/analytics/dashboards.generated';
+import { cn } from '@/lib/utils';
 
 export default function DashboardPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = use(params);
   const dashboard = DASHBOARDS.find((d) => d.slug === slug);
-  const [refreshKey, setRefreshKey] = useState(0);
-  const ids = useAnalyticsTileIds();
-  const data = ids.data;
-  const available = useMemo(() => new Set(data?.ids ?? []), [data]);
+
+  const insights = useMemo(
+    () => (dashboard ? dashboard.tiles.filter((t) => t.kind === 'insight') : []),
+    [dashboard],
+  );
+  const insightIds = useMemo(() => insights.map((t) => t.id), [insights]);
+
+  const batch = useAnalyticsDashboardTiles(slug, insightIds);
+  const { refresh, isRefreshing, refreshError } = useRefreshAnalyticsDashboard(slug, insightIds);
+  const { refreshTile, refreshingIds, tileErrors } = useRefreshAnalyticsTile(slug);
+
+  const missingIds = useMemo(() => new Set(batch.data?.missing ?? []), [batch.data]);
+  const mergedErrors = useMemo(
+    () => ({ ...(batch.data?.errors ?? {}), ...tileErrors }),
+    [batch.data, tileErrors],
+  );
+
   if (!dashboard) notFound();
 
-  const insights = dashboard.tiles.filter((t) => t.kind === 'insight');
-  const ready = insights.filter((t) => available.has(t.id)).length;
+  const ready = batch.data ? insights.filter((t) => !missingIds.has(t.id)).length : null;
+  const busy = isRefreshing || (batch.isFetching && !batch.data);
 
   return (
     <AnalyticsShell>
@@ -34,20 +52,33 @@ export default function DashboardPage({ params }: { params: Promise<{ slug: stri
           {dashboard.description && <p className="mt-0.5 max-w-4xl text-sm text-[#5B5E6B]">{dashboard.description}</p>}
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
             {dashboard.tags.map((t) => <TagPill key={t} tag={t} />)}
-            {data && <span className="text-xs text-[#9A9CA6]">{ready} of {insights.length} charts live</span>}
+            {ready !== null && <span className="text-xs text-[#9A9CA6]">{ready} of {insights.length} charts live</span>}
           </div>
         </div>
-        <button type="button" onClick={() => { setRefreshKey((k) => k + 1); if (ids.isError) void ids.refetch(); }}
-          className="flex h-9 items-center gap-1.5 rounded-md border border-[#D0D1C9] bg-white px-3 text-sm font-medium text-[#1E1F23] hover:bg-[#F7F8F5]">
-          <RefreshCw className="h-4 w-4" />Refresh
+        <button
+          type="button"
+          disabled={isRefreshing}
+          onClick={() => { void refresh(); }}
+          className="flex h-9 items-center gap-1.5 rounded-md border border-[#D0D1C9] bg-white px-3 text-sm font-medium text-[#1E1F23] hover:bg-[#F7F8F5] disabled:opacity-60"
+        >
+          <RefreshCw className={cn('h-4 w-4', busy && 'animate-spin')} />Refresh
         </button>
       </div>
-      {ids.isError && (
+      {((batch.isError && !batch.data) || refreshError) && (
         <div className="mb-4 rounded-md border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">
-          Could not load which charts are live, so every chart shows as waiting. Press Refresh to try again.
+          {refreshError ?? 'Could not load this dashboard. Press Refresh to try again.'}
         </div>
       )}
-      <DashboardGrid tiles={dashboard.tiles} availableIds={available} refreshKey={refreshKey} />
+      <DashboardGrid
+        tiles={dashboard.tiles}
+        results={batch.data?.tiles ?? {}}
+        missingIds={missingIds}
+        errors={mergedErrors}
+        isInitialLoading={batch.isLoading}
+        isBatchError={batch.isError}
+        refreshingIds={refreshingIds}
+        onRefreshTile={(id) => { void refreshTile(id); }}
+      />
     </AnalyticsShell>
   );
 }
