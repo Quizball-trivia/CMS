@@ -1,0 +1,82 @@
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { auctionPacksService } from '@/services';
+import type {
+  AuctionPackDetail,
+  CreateAuctionPackRequest,
+  ListAuctionPackPlayersParams,
+  UpdateAuctionPackCardRequest,
+  UpdateAuctionPackPlayerRequest,
+  UpdateAuctionPackRequest,
+} from '@/types';
+
+export const auctionPackKeys = {
+  all: ['auction-packs'] as const,
+  list: () => [...auctionPackKeys.all, 'list'] as const,
+  detail: (id: string) => [...auctionPackKeys.all, 'detail', id] as const,
+  players: (params: ListAuctionPackPlayersParams) => [...auctionPackKeys.all, 'players', params] as const,
+};
+
+export function useAuctionPacks() {
+  return useQuery({ queryKey: auctionPackKeys.list(), queryFn: ({ signal }) => auctionPacksService.listPacks(signal) });
+}
+
+export function useAuctionPack(id: string) {
+  return useQuery({
+    queryKey: auctionPackKeys.detail(id),
+    queryFn: ({ signal }) => auctionPacksService.getPack(id, signal),
+    enabled: Boolean(id),
+  });
+}
+
+export function useAuctionPackPlayers(params: ListAuctionPackPlayersParams, enabled = true) {
+  return useQuery({
+    queryKey: auctionPackKeys.players(params),
+    queryFn: ({ signal }) => auctionPacksService.listPlayers(params, signal),
+    enabled,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Every pack write answers with the pack as it now is: show that at once, and refresh the list and the candidates behind it. */
+function usePackWrite<V>(write: (variables: V) => Promise<AuctionPackDetail>) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: write,
+    onSuccess: (pack) => {
+      queryClient.setQueryData(auctionPackKeys.detail(pack.id), pack);
+      queryClient.invalidateQueries({ queryKey: auctionPackKeys.list() });
+      queryClient.invalidateQueries({ queryKey: [...auctionPackKeys.all, 'players'] });
+    },
+  });
+}
+
+export function useCreateAuctionPack() {
+  return usePackWrite((data: CreateAuctionPackRequest) => auctionPacksService.createPack(data));
+}
+
+export function useUpdateAuctionPack(id: string) {
+  return usePackWrite((data: UpdateAuctionPackRequest) => auctionPacksService.updatePack(id, data));
+}
+
+export function useAddAuctionPackCards(id: string) {
+  return usePackWrite((playerIds: string[]) => auctionPacksService.addCards(id, playerIds));
+}
+
+export function useUpdateAuctionPackCard(id: string) {
+  return usePackWrite(({ playerId, data }: { playerId: string; data: UpdateAuctionPackCardRequest }) =>
+    auctionPacksService.updateCard(id, playerId, data));
+}
+
+export function useRemoveAuctionPackCard(id: string) {
+  return usePackWrite((playerId: string) => auctionPacksService.removeCard(id, playerId));
+}
+
+/** A footballer's position, ratings and picture are his own: a change shows in every pack that holds him. */
+export function useUpdateAuctionPackPlayer() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string; data: UpdateAuctionPackPlayerRequest }) =>
+      auctionPacksService.updatePlayer(id, data),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: auctionPackKeys.all }),
+  });
+}

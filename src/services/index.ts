@@ -14,3 +14,4 @@ export { botTuningService } from './bot-tuning.service';
 export { campaignQuizPagesService } from './campaign-quiz-pages.service';
 export { retentionService } from './retention.service';
 export { freecrocoService, isFreecrocoMock } from './freecroco.service';
+export { auctionPacksService } from './auction-packs.service';
