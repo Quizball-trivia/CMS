@@ -137,7 +137,8 @@ export function AuctionManagerList() {
   const [editing, setEditing] = useState<AuctionManager | 'new' | null>(null);
 
   if (managers.isLoading) return <div className="flex items-center gap-2 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading the managers</div>;
-  if (managers.isError || !managers.data) {
+  // A failed refresh in the background keeps the list, and an open editor, as they are.
+  if (!managers.data) {
     return <div className="text-sm text-red-600">{getErrorFeedback(managers.error, 'Could not load the managers').description ?? 'Could not load the managers'}</div>;
   }
   const { data, styles, needed, in_play: inPlay } = managers.data;
@@ -149,6 +150,8 @@ export function AuctionManagerList() {
         <p className="text-sm text-slate-600"><strong className="text-slate-900">{inPlay}</strong> in matches · a match needs {needed}, one for every seat</p>
         <Button onClick={() => setEditing('new')}><Plus className="h-4 w-4" /> New manager</Button>
       </div>
+
+      {managers.isError ? <p className="text-xs text-amber-700">Could not refresh the list just now; this is the last one loaded.</p> : null}
 
       {inPlay < needed ? (
         <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
