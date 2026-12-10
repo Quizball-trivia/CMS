@@ -2,7 +2,9 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { auctionPacksService } from '@/services';
 import type {
   AuctionPackDetail,
+  CreateAuctionManagerRequest,
   CreateAuctionPackRequest,
+  UpdateAuctionManagerRequest,
   ListAuctionPackPlayersParams,
   UpdateAuctionPackCardRequest,
   UpdateAuctionPackPlayerRequest,
@@ -14,6 +16,7 @@ export const auctionPackKeys = {
   list: () => [...auctionPackKeys.all, 'list'] as const,
   detail: (id: string) => [...auctionPackKeys.all, 'detail', id] as const,
   players: (params: ListAuctionPackPlayersParams) => [...auctionPackKeys.all, 'players', params] as const,
+  managers: () => [...auctionPackKeys.all, 'managers'] as const,
 };
 
 export function useAuctionPacks() {
@@ -93,5 +96,30 @@ export function useUpdateAuctionPackPlayer() {
     mutationFn: ({ id, data }: { id: string; data: UpdateAuctionPackPlayerRequest }) =>
       auctionPacksService.updatePlayer(id, data),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: auctionPackKeys.all }),
+  });
+}
+
+/** A deal is asked for, not kept: every press deals a new match unless a seed replays one. */
+export function useSimulateAuctionPack(id: string) {
+  return useMutation({ mutationFn: (seed?: string) => auctionPacksService.simulatePack(id, seed) });
+}
+
+export function useAuctionManagers() {
+  return useQuery({ queryKey: auctionPackKeys.managers(), queryFn: ({ signal }) => auctionPacksService.listManagers(signal) });
+}
+
+export function useCreateAuctionManager() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: CreateAuctionManagerRequest) => auctionPacksService.createManager(data),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: auctionPackKeys.managers() }),
+  });
+}
+
+export function useUpdateAuctionManager() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string; data: UpdateAuctionManagerRequest }) => auctionPacksService.updateManager(id, data),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: auctionPackKeys.managers() }),
   });
 }
