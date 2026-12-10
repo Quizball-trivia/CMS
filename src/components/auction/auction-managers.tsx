@@ -39,7 +39,7 @@ function ManagerDialog({ manager, styles, onClose }: { manager: AuctionManager |
   const create = useCreateAuctionManager();
   const update = useUpdateAuctionManager();
   const [name, setName] = useState(manager?.name ?? '');
-  const [style, setStyle] = useState(manager?.style ?? styles[0]?.style ?? '');
+  const [style, setStyle] = useState(manager ? manager.style ?? '' : styles[0]?.style ?? '');
   const [image, setImage] = useState(manager?.image_url ?? '');
   const busy = create.isPending || update.isPending;
   const imageUrl = image.trim();
