@@ -263,21 +263,28 @@ function PlayerEditor({ player, line, onClose }: { player: AuctionPackPlayer; li
   };
 
   const save = () => {
-    const data: UpdateAuctionPackPlayerRequest = {
-      position: position === '' ? null : position,
-      alt_positions: position === '' ? [] : alternates.filter((entry) => entry !== position),
-      prime_rating: primeValue,
-      today_rating: todayValue,
-      photo: photoStarted
-        ? {
-          image_url: photo.image_url.trim(),
-          source_url: photo.source_url.trim(),
-          author: photo.author.trim() || null,
-          licence: photo.licence.trim(),
-          licence_url: photo.licence_url.trim() || null,
-        }
-        : null,
-    };
+    // Only what the editor changed is sent: a rating that is sent is recorded as an editor's own number.
+    const data: UpdateAuctionPackPlayerRequest = {};
+    const nextPosition = position === '' ? null : position;
+    const nextAlternates = nextPosition === null ? [] : alternates.filter((entry) => entry !== nextPosition);
+    if (nextPosition !== player.position) data.position = nextPosition;
+    if (nextAlternates.join() !== player.alt_positions.join()) data.alt_positions = nextAlternates;
+    if (primeValue !== undefined && primeValue !== player.prime_rating) data.prime_rating = primeValue;
+    if (todayValue !== undefined && todayValue !== player.today_rating) data.today_rating = todayValue;
+    const nextPhoto = photoStarted
+      ? {
+        image_url: photo.image_url.trim(),
+        source_url: photo.source_url.trim(),
+        author: photo.author.trim() || null,
+        licence: photo.licence.trim(),
+        licence_url: photo.licence_url.trim() || null,
+      }
+      : null;
+    if (JSON.stringify(nextPhoto) !== JSON.stringify(player.photo && {
+      image_url: player.photo.image_url, source_url: player.photo.source_url, author: player.photo.author,
+      licence: player.photo.licence, licence_url: player.photo.licence_url,
+    })) data.photo = nextPhoto;
+    if (Object.keys(data).length === 0) { onClose(); return; }
     update.mutate({ id: player.id, data }, {
       onSuccess: () => { toast.success(`${player.name} saved`); onClose(); },
       onError: (error) => showError(error, 'Could not save the player'),
@@ -384,6 +391,9 @@ function PlayerEditor({ player, line, onClose }: { player: AuctionPackPlayer; li
 
 // ── Add players ──────────────────────────────────────────────────────────────
 
+/** The most footballers the API takes in one request. */
+const MAX_ADD_AT_ONCE = 200;
+
 function AddPlayersDialog({ pack, onClose }: { pack: AuctionPackDetail; onClose: () => void }) {
   const add = useAddAuctionPackCards(pack.id);
   const [search, setSearch] = useState('');
@@ -398,7 +408,12 @@ function AddPlayersDialog({ pack, onClose }: { pack: AuctionPackDetail; onClose:
     ...(line ? { position_group: line } : {}),
     ...(readyOnly ? { ready: 'true' as const } : {}),
   });
+  const lastPage = players.data?.total_pages ?? 1;
+  if (!players.isPlaceholderData && players.data && page > lastPage) setPage(lastPage);
   const ids = Object.keys(picked);
+  const full = ids.length >= MAX_ADD_AT_ONCE;
+  // While a new search is on its way the list and its page count are still the old ones.
+  const stale = players.isPlaceholderData;
 
   const submit = () => {
     add.mutate(ids, {
@@ -439,12 +454,14 @@ function AddPlayersDialog({ pack, onClose }: { pack: AuctionPackDetail; onClose:
               <button
                 key={player.id}
                 type="button"
+                disabled={!chosen && full}
                 onClick={() => setPicked((current) => {
                   const next = { ...current };
-                  if (chosen) delete next[player.id]; else next[player.id] = player.name;
+                  if (chosen) delete next[player.id];
+                  else if (Object.keys(next).length < MAX_ADD_AT_ONCE) next[player.id] = player.name;
                   return next;
                 })}
-                className={cn('flex w-full items-center gap-3 border-b border-slate-100 px-3 py-2 text-left last:border-0', chosen ? 'bg-emerald-50' : 'hover:bg-slate-50')}
+                className={cn('flex w-full items-center gap-3 border-b border-slate-100 px-3 py-2 text-left last:border-0 disabled:opacity-50', chosen ? 'bg-emerald-50' : 'hover:bg-slate-50')}
               >
                 <span className={cn('flex h-5 w-5 shrink-0 items-center justify-center rounded border', chosen ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-300 bg-white')}>
                   {chosen ? <Check className="h-3.5 w-3.5" /> : null}
@@ -468,11 +485,12 @@ function AddPlayersDialog({ pack, onClose }: { pack: AuctionPackDetail; onClose:
           <div className="flex items-center justify-between text-xs text-slate-500">
             <span>{players.data.total} players · page {players.data.page} of {players.data.total_pages}</span>
             <span className="flex gap-1">
-              <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button>
-              <Button variant="outline" size="sm" disabled={page >= players.data.total_pages} onClick={() => setPage(page + 1)}>Next</Button>
+              <Button variant="outline" size="sm" disabled={stale || page <= 1} onClick={() => setPage(page - 1)}>Previous</Button>
+              <Button variant="outline" size="sm" disabled={stale || page >= players.data.total_pages} onClick={() => setPage(page + 1)}>Next</Button>
             </span>
           </div>
         ) : null}
+        {full ? <p className="text-xs text-amber-700">{MAX_ADD_AT_ONCE} players is the most that can be added at once. Add these, then pick the rest.</p> : null}
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button onClick={submit} disabled={ids.length === 0 || add.isPending}>

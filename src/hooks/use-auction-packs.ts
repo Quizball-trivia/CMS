@@ -37,13 +37,28 @@ export function useAuctionPackPlayers(params: ListAuctionPackPlayersParams, enab
   });
 }
 
-/** Every pack write answers with the pack as it now is: show that at once, and refresh the list and the candidates behind it. */
-function usePackWrite<V>(write: (variables: V) => Promise<AuctionPackDetail>) {
+const packWriteKey = (id: string) => [...auctionPackKeys.all, 'write', id] as const;
+
+/**
+ * Every pack write answers with the pack as it now is, so that is shown at
+ * once. Two writes on one pack can answer out of order, though, and the older
+ * answer must not be the last word: when the last write still running settles,
+ * the pack is read again.
+ */
+function usePackWrite<V>(id: string | null, write: (variables: V) => Promise<AuctionPackDetail>) {
   const queryClient = useQueryClient();
   return useMutation({
+    mutationKey: id ? packWriteKey(id) : undefined,
     mutationFn: write,
     onSuccess: (pack) => {
       queryClient.setQueryData(auctionPackKeys.detail(pack.id), pack);
+    },
+    onSettled: (pack) => {
+      const packId = id ?? pack?.id;
+      // This write still counts as running here: 1 means it is the last one.
+      if (packId && queryClient.isMutating({ mutationKey: packWriteKey(packId) }) <= 1) {
+        queryClient.invalidateQueries({ queryKey: auctionPackKeys.detail(packId) });
+      }
       queryClient.invalidateQueries({ queryKey: auctionPackKeys.list() });
       queryClient.invalidateQueries({ queryKey: [...auctionPackKeys.all, 'players'] });
     },
@@ -51,24 +66,24 @@ function usePackWrite<V>(write: (variables: V) => Promise<AuctionPackDetail>) {
 }
 
 export function useCreateAuctionPack() {
-  return usePackWrite((data: CreateAuctionPackRequest) => auctionPacksService.createPack(data));
+  return usePackWrite(null, (data: CreateAuctionPackRequest) => auctionPacksService.createPack(data));
 }
 
 export function useUpdateAuctionPack(id: string) {
-  return usePackWrite((data: UpdateAuctionPackRequest) => auctionPacksService.updatePack(id, data));
+  return usePackWrite(id, (data: UpdateAuctionPackRequest) => auctionPacksService.updatePack(id, data));
 }
 
 export function useAddAuctionPackCards(id: string) {
-  return usePackWrite((playerIds: string[]) => auctionPacksService.addCards(id, playerIds));
+  return usePackWrite(id, (playerIds: string[]) => auctionPacksService.addCards(id, playerIds));
 }
 
 export function useUpdateAuctionPackCard(id: string) {
-  return usePackWrite(({ playerId, data }: { playerId: string; data: UpdateAuctionPackCardRequest }) =>
+  return usePackWrite(id, ({ playerId, data }: { playerId: string; data: UpdateAuctionPackCardRequest }) =>
     auctionPacksService.updateCard(id, playerId, data));
 }
 
 export function useRemoveAuctionPackCard(id: string) {
-  return usePackWrite((playerId: string) => auctionPacksService.removeCard(id, playerId));
+  return usePackWrite(id, (playerId: string) => auctionPacksService.removeCard(id, playerId));
 }
 
 /** A footballer's position, ratings and picture are his own: a change shows in every pack that holds him. */
