@@ -54,9 +54,9 @@ export function needsYou(
       out.push({ key: 'show-none', area: 'Content', text: `There is no pack for the Monday show on ${o.show.eventDate}, and the agents are paused.`, href: '/hq/content?tab=show', action: 'Open the show' });
     }
     const stuck = o.stages.filter((s) => s.stage === 'escalated').reduce((n, s) => n + s.count, 0);
-    if (stuck > 0) out.push({ key: 'stuck', area: 'Content', text: `${plural(stuck, 'question is', 'questions are')} stuck after several tries and ${stuck === 1 ? 'needs' : 'need'} a decision.`, href: '/hq/content', action: 'Decide' });
+    if (stuck > 0) out.push({ key: 'stuck', area: 'Content', text: `${plural(stuck, 'question is', 'questions are')} stuck after several tries and ${stuck === 1 ? 'needs' : 'need'} a decision.`, href: '/hq/content?tab=today', action: 'Decide' });
     const answered = o.asks.filter((a) => a.status === 'answered').length;
-    if (answered > 0) out.push({ key: 'asks', area: 'Content', text: `${plural(answered, 'answer', 'answers')} from Ask HQ ${answered === 1 ? 'is' : 'are'} waiting for you to apply or dismiss.`, href: '/hq/content', action: 'Open Ask HQ' });
+    if (answered > 0) out.push({ key: 'asks', area: 'Content', text: `${plural(answered, 'answer', 'answers')} from Ask HQ ${answered === 1 ? 'is' : 'are'} waiting for you to apply or dismiss.`, href: '/hq/content?tab=today', action: 'Open Ask HQ' });
     const short = o.runway.filter((r) => r.daysLeft < 14);
     if (short.length) {
       const names = short.slice(0, 4).map((r) => `${r.label} (${plural(r.daysLeft, 'day', 'days')})`).join(', ');

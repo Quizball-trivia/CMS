@@ -7,15 +7,19 @@ import type { HarnessIdea, HarnessOverview } from '@/types';
 const h = vi.hoisted(() => ({
   data: undefined as unknown,
   query: '',
+  map: undefined as unknown,
   sending: false,
+  replace: vi.fn(),
   ideaMutate: vi.fn(),
 }));
 const idle = (mutate: unknown = vi.fn()) => ({ mutate, isPending: false });
-vi.mock('next/navigation', () => ({ usePathname: () => '/hq/content', useRouter: () => ({ replace: vi.fn() }), useSearchParams: () => new URLSearchParams(h.query) }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/hq/content', useRouter: () => ({ replace: h.replace }), useSearchParams: () => new URLSearchParams(h.query) }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('@/hooks', () => ({
   // The Day Builder sits on the Runway tab; these tests are about the rest of the page.
   useHarnessDays: () => ({ data: { games: [] }, error: null }),
+  useHarnessContentMap: () => ({ data: h.map, error: null }),
+  useHarnessContentDay: () => ({ data: undefined, error: null, isLoading: false }),
   useHarnessDayRounds: () => ({ data: [], error: null, isLoading: false }),
   useBuildDays: () => ({ mutate: vi.fn(), isPending: false }),
   useHarnessOverview: () => ({ data: h.data, error: null, isLoading: false, refetch: vi.fn() }),
@@ -67,7 +71,7 @@ function overview(over: Partial<HarnessOverview> = {}): HarnessOverview {
     show: null,
     runway: [],
     allCategories: [{ id: 'c1', name: 'Real Madrid', market: 'es' }],
-    markets: [{ key: 'ge', name: 'Georgia' }, { key: 'tr', name: 'Turkey' }, { key: 'ar', name: 'Argentina' }, { key: 'uk', name: 'the UK' }, { key: 'es', name: 'Spain' }],
+    markets: [{ key: 'ge', name: 'Georgia' }, { key: 'tr', name: 'Turkey' }, { key: 'ar', name: 'Argentina' }, { key: 'uk', name: 'the UK' }, { key: 'es', name: 'Spain' }, { key: 'br', name: 'Brazil' }],
     ideas: [
       idea(),
       idea({ id: 'i2', number: 2, market: 'es', kind: 'questions', title: 'Fill Real Madrid before the Clasico', sourceUrl: 'https://example.com/fixtures', actions: [{ valid: true, summary: 'Boost: Real Madrid', action: {} }] }),
@@ -130,4 +134,21 @@ it('sends an idea once: the page keeps the send, and clears the draft only when 
   rerender(<HqContentPage />);
   open('Ideas');
   expect((screen.getByLabelText('What do you want to launch?') as HTMLTextAreaElement).value).toBe('');
+});
+
+it('keeps a request written for a game while another tab is open, and opens the other tabs for every market', () => {
+  h.query = 'market=es';
+  h.map = {
+    today: '2026-12-03', days: ['2026-12-03'], madeInHq: 0,
+    games: [{ key: 'lists', name: 'Top Lists', group: 'daily', state: 'on', ranked: false, what: '', content: 'A list a day', madeIn: 'hand', how: 'By hand', shares: [], calendar: null, pool: 'A pool', questionBank: false, canBuildDays: false }],
+  };
+  render(<HqContentPage />);
+  fireEvent.click(screen.getByRole('button', { name: 'Top Lists' }));
+  fireEvent.change(screen.getByRole('textbox', { name: /What should be made for Top Lists/ }), { target: { value: 'Lists about African football' } });
+  // The request is for everyone, so Ideas opens with no market: it is not hidden behind the one picked earlier.
+  fireEvent.click(screen.getByRole('button', { name: 'See what was asked before' }));
+  expect(h.replace).toHaveBeenLastCalledWith('/hq/content?tab=ideas');
+  fireEvent.click(screen.getByRole('tab', { name: /^Games/ }));
+  expect((screen.getByRole('textbox', { name: /What should be made for Top Lists/ }) as HTMLTextAreaElement).value).toBe('Lists about African football');
+  h.map = undefined;
 });

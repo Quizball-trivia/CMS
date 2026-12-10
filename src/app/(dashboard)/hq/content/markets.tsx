@@ -18,6 +18,7 @@ export const MARKETS: Array<{ key: HarnessMarket; name: string; short: string }>
   { key: 'ar', name: 'Argentina', short: 'Argentina' },
   { key: 'uk', name: 'UK', short: 'UK' },
   { key: 'es', name: 'Spain', short: 'Spain' },
+  { key: 'br', name: 'Brazil', short: 'Brazil' },
 ];
 
 export const isMarket = (v: string | null | undefined): v is HarnessMarket => MARKETS.some((m) => m.key === v);
