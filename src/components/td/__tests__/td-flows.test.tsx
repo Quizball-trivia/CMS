@@ -342,20 +342,34 @@ describe('publish in one step', () => {
         return Promise.resolve(new Response(JSON.stringify({ code: 'rate_limited', message: 'Too many requests; try again in a minute' }), { status: 429, headers: { 'content-type': 'application/json' } }));
       return inner(input, init);
     }) as typeof fetch;
-    const { admin } = await signIn('betsson_admin');
-    const row = await admin.content('penalty-questions').create({ data: { ...penalty('one-step-paced'), q: 'Paced?' } });
-    window.history.replaceState(null, '', '?mode=penalties&q=Paced');
-    renderTd(<TdQuestionsTab />, 30_000);
-    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select Paced?' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Publish 1' }));
-    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Publish' })).getByRole('button', { name: 'Publish' }));
-    await waitFor(async () => expect((await admin.content('penalty-questions').get(row.id)).status).toBe('approved'), { timeout: 20_000 });
-    expect(approvals).toBe(2);
-    expect(screen.queryByText(/refused/)).toBeNull();
-    // The release it starts finishes here, not in the next test.
-    expect(await screen.findByText(/is current now\./, undefined, { timeout: 5000 })).toBeTruthy();
-    window.history.replaceState(null, '', window.location.pathname);
-  }, 30_000);
+    const realSetTimeout = globalThis.setTimeout;
+    const backoffs: number[] = [];
+    const timerSpy = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: TimerHandler, ms?: number, ...args: unknown[]) => {
+      if (ms === 10_000) {
+        backoffs.push(ms);
+        return realSetTimeout(fn, 10, ...args);
+      }
+      return realSetTimeout(fn, ms, ...args);
+    }) as typeof setTimeout);
+    try {
+      const { admin } = await signIn('betsson_admin');
+      const row = await admin.content('penalty-questions').create({ data: { ...penalty('one-step-paced'), q: 'Paced?' } });
+      window.history.replaceState(null, '', '?mode=penalties&q=Paced');
+      renderTd(<TdQuestionsTab />, 30_000);
+      fireEvent.click(await screen.findByRole('checkbox', { name: 'Select Paced?' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Publish 1' }));
+      fireEvent.click(within(await screen.findByRole('dialog', { name: 'Publish' })).getByRole('button', { name: 'Publish' }));
+      await waitFor(async () => expect((await admin.content('penalty-questions').get(row.id)).status).toBe('approved'));
+      expect(approvals).toBe(2);
+      expect(backoffs).toContain(10_000);
+      expect(screen.queryByText(/refused/)).toBeNull();
+      // The release it starts finishes here, not in the next test.
+      expect(await screen.findByText(/is current now\./, undefined, { timeout: 5000 })).toBeTruthy();
+      window.history.replaceState(null, '', window.location.pathname);
+    } finally {
+      timerSpy.mockRestore();
+    }
+  });
 
   it('nothing goes out when the release check fails: the questions stay published for the next one, and it says why', async () => {
     const { admin } = await signIn('betsson_admin');
