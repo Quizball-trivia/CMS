@@ -6,7 +6,11 @@ import { useRouter } from 'next/navigation';
 import { ArrowDown, ArrowUp, ArrowUpDown, Pin, PinOff, Search } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { AnalyticsShell, TagPill } from '@/components/analytics/board/analytics-shell';
-import { useAnalyticsTileIds } from '@/hooks/use-analytics-board';
+import {
+  useAnalyticsTileIds,
+  usePrefetchAnalyticsDashboard,
+  usePreloadPinnedDashboards,
+} from '@/hooks/use-analytics-board';
 import { DASHBOARDS } from '@/lib/analytics/dashboards.generated';
 import { georgiaDateTime, relativeTime } from '@/lib/analytics/format';
 import { cn } from '@/lib/utils';
@@ -32,6 +36,12 @@ export default function DashboardsPage() {
   const [pins, setPins] = useState<Record<string, boolean>>(() => (typeof window === 'undefined' ? {} : readPins()));
   const { data: ids } = useAnalyticsTileIds();
   const live = useMemo(() => new Set(ids?.ids ?? []), [ids]);
+  const prefetchDashboard = usePrefetchAnalyticsDashboard();
+  const effectiveDashboards = useMemo(
+    () => DASHBOARDS.map((d) => ({ ...d, pinned: pins[d.slug] ?? d.pinned })),
+    [pins],
+  );
+  usePreloadPinnedDashboards(effectiveDashboards);
 
   const isPinned = (slug: string, fallback: boolean) => pins[slug] ?? fallback;
   const togglePin = (slug: string, current: boolean) => {
@@ -100,9 +110,11 @@ export default function DashboardsPage() {
           <tbody>
             {rows.map((d) => {
               const insights = d.tiles.filter((t) => t.kind === 'insight');
+              const insightIds = insights.map((t) => t.id);
               const ready = insights.filter((t) => live.has(t.id)).length;
+              const warm = () => prefetchDashboard(d.slug, insightIds);
               return (
-                <tr key={d.slug} onClick={() => router.push(`/analytics/${d.slug}`)}
+                <tr key={d.slug} onClick={() => router.push(`/analytics/${d.slug}`)} onMouseEnter={warm} onFocus={warm}
                   className="cursor-pointer border-b border-[#EFF0EB] last:border-0 hover:bg-[#F7F8F5]">
                   <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}><Checkbox aria-label={`Select ${d.name}`} /></td>
                   <td className="py-3" onClick={(e) => e.stopPropagation()}>
