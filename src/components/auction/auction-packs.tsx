@@ -243,22 +243,29 @@ function ratingFrom(text: string): number | null | undefined {
 
 /** The longest side a picture is sent at. The server frames it as a 512 pixel square, so more is wasted. */
 const UPLOAD_MAX_SIDE = 1024;
+/** The most base64 characters the API takes for one picture, with room to spare. */
+const UPLOAD_MAX_CHARS = 900_000;
 
 /** A picture from the editor's computer, made small enough to send: base64 of a JPEG, without the data: prefix. */
 async function pictureForUpload(file: File): Promise<string> {
   const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
   try {
-    const scale = Math.min(1, UPLOAD_MAX_SIDE / Math.max(bitmap.width, bitmap.height));
     const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
     const context = canvas.getContext('2d');
     if (!context) throw new Error('This browser cannot prepare the picture');
-    // A see-through background would turn black as a JPEG.
-    context.fillStyle = '#ffffff';
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL('image/jpeg', 0.88).split(',')[1] ?? '';
+    // A very detailed picture can still be too heavy at full size: it is made smaller until it fits.
+    for (const [side, quality] of [[UPLOAD_MAX_SIDE, 0.88], [UPLOAD_MAX_SIDE, 0.75], [768, 0.8], [640, 0.7], [512, 0.6]] as const) {
+      const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height));
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      // A see-through background would turn black as a JPEG.
+      context.fillStyle = '#ffffff';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const encoded = canvas.toDataURL('image/jpeg', quality).split(',')[1] ?? '';
+      if (encoded.length > 0 && encoded.length <= UPLOAD_MAX_CHARS) return encoded;
+    }
+    throw new Error('This picture is too heavy to send');
   } finally {
     bitmap.close();
   }
@@ -294,9 +301,18 @@ function PlayerEditor({ player, line, onClose }: { player: AuctionPackPlayer; li
       setPreparing(false);
     }
     if (!imageBase64) return;
+    // The credit on screen belongs to the picture being replaced. When the new one arrives, whatever of it
+    // the editor has not retyped meanwhile is cleared; if the upload fails, nothing is touched.
+    const before = photo;
+    const fresh = (now: string, then: string) => (now === then ? '' : now);
     upload.mutate({ id: player.id, imageBase64 }, {
-      // Only the picture is new: where it comes from and its licence are the editor's to give.
-      onSuccess: ({ image_url }) => setPhoto({ image_url, source_url: '', author: '', licence: '', licence_url: '' }),
+      onSuccess: ({ image_url }) => setPhoto((current) => ({
+        image_url,
+        source_url: fresh(current.source_url, before.source_url),
+        author: fresh(current.author, before.author),
+        licence: fresh(current.licence, before.licence),
+        licence_url: fresh(current.licence_url, before.licence_url),
+      })),
       onError: (error) => showError(error, 'Could not upload the picture'),
     });
   };
@@ -503,7 +519,7 @@ function NewPlayerDialog({ pack, onClose, onCreated }: { pack: AuctionPackDetail
           <DialogTitle>New footballer</DialogTitle>
           <DialogDescription>Only for someone the database does not have. Search with Add players first: about 50,000 footballers are already there.</DialogDescription>
         </DialogHeader>
-        <div className="space-y-3">
+        <fieldset disabled={busy} className="space-y-3 disabled:opacity-70">
           <label className="block space-y-1 text-sm">
             <span className="font-medium text-slate-700">Name</span>
             <Input value={name} onChange={(event) => { setName(event.target.value); setSameName(null); }} placeholder="As it should read on the card" />
@@ -544,7 +560,7 @@ function NewPlayerDialog({ pack, onClose, onCreated }: { pack: AuctionPackDetail
               <p className="mt-1">If he is one of these, cancel and use Add players. If he is someone else, create him anyway.</p>
             </div>
           ) : null}
-        </div>
+        </fieldset>
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={busy}>Cancel</Button>
           <Button onClick={() => submit(sameName !== null)} disabled={!valid || busy}>
