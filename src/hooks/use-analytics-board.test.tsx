@@ -74,3 +74,47 @@ it('keeps the previous chart visible when its manual refresh fails', async () =>
   expect(result.current.manual.refreshError).toBeTruthy();
   expect(api.mock.calls.filter(([, options]) => options?.fresh).map(([requested]) => requested)).toEqual([['a'], ['b']]);
 });
+
+it('shows an expired hover preview while its cache-only request is pending', async () => {
+  const ids = ['a'];
+  const preview = batch('a');
+  let finish!: (data: TilesBatchResult) => void;
+  const refresh = new Promise<TilesBatchResult>((resolve) => { finish = resolve; });
+  const api = vi.spyOn(analyticsBoardService, 'tilesBatch').mockResolvedValueOnce(preview).mockReturnValueOnce(refresh);
+  const wrapper = setup();
+  const hover = renderHook(() => usePrefetchAnalyticsDashboard(), { wrapper });
+  const earlier = Date.now() - 31_000;
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(earlier);
+  try {
+    await act(async () => { await hover.result.current('example', ids); });
+  } finally { clock.mockRestore(); }
+  const { result } = renderHook(() => useAnalyticsDashboardTiles('example', ids), { wrapper });
+  await waitFor(() => expect(result.current.data?.tiles.a).toEqual(preview.tiles.a));
+  expect(api).toHaveBeenCalledTimes(2);
+  expect(result.current.isFetching).toBe(true);
+  await act(async () => { finish(batch('a')); });
+  await waitFor(() => expect(result.current.isFetching).toBe(false));
+});
+
+it('shares two slots between cold chart reads and stale revalidation', async () => {
+  const ids = ['cold1', 'cold2', 'stale'];
+  const cached = batch('stale');
+  cached.tiles.stale.computedAt = new Date(Date.now() - 600_000).toISOString();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  let active = 0;
+  let peak = 0;
+  const api = vi.spyOn(analyticsBoardService, 'tilesBatch').mockImplementation(async (requested, opts) => {
+    if (opts?.cachedOnly) return cached;
+    peak = Math.max(peak, ++active);
+    await gate;
+    active--;
+    return batch(...requested);
+  });
+  const { result } = renderHook(() => useAnalyticsDashboardTiles('example', ids), { wrapper: setup() });
+  await waitFor(() => expect(result.current.data?.tiles.stale).toBeDefined());
+  await act(async () => { release(); });
+  await waitFor(() => expect(result.current.isFetching).toBe(false));
+  expect(peak).toBe(2);
+  expect(api).toHaveBeenCalledTimes(4);
+});

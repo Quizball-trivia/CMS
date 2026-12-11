@@ -61,9 +61,14 @@ async function loadDashboard(client: QueryClient, slug: string, insightIds: read
     if (georgiaToday() === day) writeDashboardSnapshot(slug, merged);
   };
 
-  const cached: TilesBatchResult = fresh ? { tiles: {}, errors: {}, missing: [] }
-    : await client.fetchQuery(cachedBatchOptions(slug, insightIds));
-  if (!fresh) publish(cached);
+  let cached: TilesBatchResult = { tiles: {}, errors: {}, missing: [] };
+  if (!fresh) {
+    const options = cachedBatchOptions(slug, insightIds);
+    const preview = client.getQueryData<TilesBatchResult>(options.queryKey);
+    if (preview) publish(preview);
+    cached = await client.fetchQuery(options);
+    if (cached !== preview) publish(cached);
+  }
   const unavailable = new Set(cached.missing);
   const cold = insightIds.filter((id) => !cached.tiles[id] && !unavailable.has(id));
   const stale = Object.values(cached.tiles)
@@ -81,16 +86,18 @@ async function loadDashboard(client: QueryClient, slug: string, insightIds: read
     }
   };
 
+  const batches = cold.map((id) => [id]);
+  if (stale.length) batches.push(stale);
   let nextIndex = 0;
-  const fillCold = async () => {
-    while (nextIndex < cold.length) {
+  const runWorker = async () => {
+    while (nextIndex < batches.length) {
       signal.throwIfAborted();
-      const id = cold[nextIndex];
+      const ids = batches[nextIndex];
       nextIndex += 1;
-      await load([id]);
+      await load(ids);
     }
   };
-  await Promise.all([fillCold(), fillCold(), ...(stale.length ? [load(stale)] : [])]);
+  await Promise.all([runWorker(), runWorker()]);
   signal.throwIfAborted();
   return client.getQueryData<TilesBatchResult>(key)!;
 }
