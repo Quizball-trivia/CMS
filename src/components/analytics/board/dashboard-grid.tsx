@@ -166,7 +166,7 @@ export function DashboardGrid({
         const missing = missingIds.has(t.id);
         const result = results[t.id];
         const error = errors[t.id] ?? (isBatchError && !result && !missing ? 'Could not load this chart.' : undefined);
-        const loading = !missing && ((isInitialLoading && !result) || refreshingIds.has(t.id));
+        const loading = !missing && ((isInitialLoading && !result && !error) || refreshingIds.has(t.id));
         return (
           <InsightTile
             key={t.id}
