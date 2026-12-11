@@ -17,6 +17,8 @@ function cachedBatchOptions(slug: string, ids: readonly string[]) {
     queryKey: [...dashboardTilesQueryKey(slug), 'preview', ids] as const,
     queryFn: ({ signal }: { signal: AbortSignal }) =>
       analyticsBoardService.tilesBatch([...ids], { cachedOnly: true }, signal),
+    // Distinguish an actual response (even with identical rows) from replaying the same preview.
+    structuralSharing: false,
     staleTime: 30_000,
     gcTime: DASHBOARD_GC_MS,
     retry: false,
@@ -65,8 +67,17 @@ async function loadDashboard(client: QueryClient, slug: string, insightIds: read
   if (!fresh) {
     const options = cachedBatchOptions(slug, insightIds);
     const preview = client.getQueryData<TilesBatchResult>(options.queryKey);
-    if (preview) publish(preview);
-    cached = await client.fetchQuery(options);
+    if (preview) {
+      const current = client.getQueryData<TilesBatchResult>(key);
+      publish({ ...preview, missing: preview.missing.filter((id) => !current?.tiles[id]) });
+    }
+    try {
+      cached = await client.fetchQuery(options);
+    } catch (err) {
+      signal.throwIfAborted();
+      if (err instanceof ApiClientError && (err.status === 401 || err.status === 403)) throw err;
+      // The cache lookup is optional. Normal reads can still recover every chart.
+    }
     if (cached !== preview) publish(cached);
   }
   const unavailable = new Set(cached.missing);

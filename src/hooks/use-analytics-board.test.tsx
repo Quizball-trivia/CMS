@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { TilesBatchResult } from '@/lib/analytics/types';
+import { ApiClientError } from '@/services/api-client';
 import { analyticsBoardService } from '@/services/analytics-board.service';
 import { useAnalyticsDashboardTiles, usePrefetchAnalyticsDashboard, useRefreshAnalyticsDashboard } from './use-analytics-board';
 
@@ -117,4 +118,45 @@ it('shares two slots between cold chart reads and stale revalidation', async () 
   await waitFor(() => expect(result.current.isFetching).toBe(false));
   expect(peak).toBe(2);
   expect(api).toHaveBeenCalledTimes(4);
+});
+
+it('loads charts normally after a cache-only request fails', async () => {
+  const ids = ['a', 'b'];
+  const api = vi.spyOn(analyticsBoardService, 'tilesBatch').mockImplementation(async (requested, opts) => {
+    if (opts?.cachedOnly) throw new Error('preview unavailable');
+    return batch(...requested);
+  });
+  const { result } = renderHook(() => useAnalyticsDashboardTiles('example', ids), { wrapper: setup() });
+  await waitFor(() => expect(result.current.isSuccess).toBe(true));
+  await waitFor(() => expect(Object.keys(result.current.data!.tiles).sort()).toEqual(ids));
+  expect(api).toHaveBeenCalledTimes(3);
+});
+
+it('preserves a manually recovered chart when replaying an older missing marker', async () => {
+  const ids = ['a'];
+  const unavailable = { ...batch(), missing: ids };
+  const api = vi.spyOn(analyticsBoardService, 'tilesBatch').mockImplementation(async (requested, opts) =>
+    opts?.cachedOnly ? unavailable : batch(...requested));
+  const { result } = renderHook(() => ({
+    board: useAnalyticsDashboardTiles('example', ids),
+    manual: useRefreshAnalyticsDashboard('example', ids),
+  }), { wrapper: setup() });
+  await waitFor(() => expect(result.current.board.data?.missing).toEqual(ids));
+  await act(async () => { await result.current.manual.refresh(); });
+  await waitFor(() => expect(result.current.board.data?.tiles.a).toBeDefined());
+  await act(async () => {
+    const refreshed = await result.current.board.refetch();
+    expect(refreshed.data?.tiles.a).toBeDefined();
+  });
+  expect(result.current.board.data?.tiles.a).toBeDefined();
+  expect(result.current.board.data?.missing).toEqual([]);
+  expect(api.mock.calls.filter(([, opts]) => opts?.cachedOnly)).toHaveLength(1);
+});
+
+it.each([401, 403])('propagates a %i preview response without scheduling chart reads', async (status) => {
+  const error = new ApiClientError({ code: 'denied', message: 'denied', details: null, request_id: null }, status);
+  const api = vi.spyOn(analyticsBoardService, 'tilesBatch').mockRejectedValue(error);
+  const { result } = renderHook(() => useAnalyticsDashboardTiles('example', ['a']), { wrapper: setup() });
+  await waitFor(() => expect(result.current.error).toBe(error));
+  expect(api).toHaveBeenCalledTimes(1);
 });
