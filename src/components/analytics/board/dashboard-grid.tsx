@@ -7,9 +7,8 @@ import { Clock3, Loader2, MoreHorizontal, RefreshCw, Smartphone, MousePointerCli
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { useAnalyticsTile } from '@/hooks/use-analytics-board';
 import { relativeTime, georgiaDateTime } from '@/lib/analytics/format';
-import type { InsightTileDef, TextTileDef, TileDef, TileLayout } from '@/lib/analytics/types';
+import type { InsightTileDef, TextTileDef, TileDef, TileLayout, TileResult } from '@/lib/analytics/types';
 import { TileChart } from './tile-chart';
 
 const ROW_PX = 72;
@@ -72,22 +71,29 @@ function Waiting({ needs }: { needs: InsightTileDef['needs'] }) {
   );
 }
 
-/** Re-renders every minute so "Computed 3 minutes ago" keeps counting between fetches. */
-function useMinuteTick(): void {
-  const [, setTick] = useState(0);
+/** One shared interval for the whole dashboard so "Computed 3 minutes ago" keeps counting without 27 timers. */
+function useMinuteTick(): number {
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const id = setInterval(() => setTick((n) => n + 1), 60_000);
+    const id = setInterval(() => setNow(Date.now()), 60_000);
     return () => clearInterval(id);
   }, []);
+  return now;
 }
 
-function InsightTile({ tile, available, refreshKey }: { tile: InsightTileDef; available: boolean; refreshKey: number }) {
-  const [ownRefresh, setOwnRefresh] = useState(0);
-  useMinuteTick();
-  const key = refreshKey + ownRefresh;
-  const q = useAnalyticsTile(tile.id, available, key);
+interface InsightTileProps {
+  tile: InsightTileDef;
+  result?: TileResult;
+  missing: boolean;
+  error?: string;
+  loading: boolean;
+  onRefresh: () => void;
+  now: number;
+}
+
+function InsightTile({ tile, result, missing, error, loading, onRefresh, now }: InsightTileProps) {
   const p = placement(tile.layout, 5);
-  const loading = available && (q.isLoading || (q.isFetching && q.isPlaceholderData));
+  const available = !missing;
 
   return (
     <div style={p.style} className={`${p.className} group flex flex-col rounded-md border border-[#D0D1C9] bg-white`}>
@@ -104,7 +110,7 @@ function InsightTile({ tile, available, refreshKey }: { tile: InsightTileDef; av
               <MoreHorizontal className="h-4 w-4" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={() => setOwnRefresh((n) => n + 1)}>
+              <DropdownMenuItem onClick={onRefresh}>
                 <RefreshCw className="mr-2 h-4 w-4" />Refresh
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -112,9 +118,9 @@ function InsightTile({ tile, available, refreshKey }: { tile: InsightTileDef; av
         )}
       </div>
       <div className="relative min-h-0 flex-1 px-4 pb-2 pt-1">
-        {!available ? <Waiting needs={tile.needs} />
-          : q.isError ? <div className="flex h-full items-center justify-center text-sm text-red-600">Could not load this chart.</div>
-          : q.data ? <TileChart tile={tile} result={q.data} />
+        {missing ? <Waiting needs={tile.needs} />
+          : error && !result ? <div className="flex h-full items-center justify-center text-sm text-red-600">{error}</div>
+          : result ? <TileChart tile={tile} result={result} />
           : null}
         {loading && (
           <div className="absolute inset-0 flex items-center justify-center bg-white/60">
@@ -122,15 +128,15 @@ function InsightTile({ tile, available, refreshKey }: { tile: InsightTileDef; av
           </div>
         )}
       </div>
-      {available && q.data && (
+      {available && result && (
         <div className="flex items-center gap-3 border-t border-[#EFF0EB] px-4 py-1.5 text-[11px] text-[#9A9CA6]">
-          {q.data.note && (
-            <span className="flex min-w-0 items-center gap-1 text-[#B66A00]" title={q.data.note}>
-              <Info className="h-3 w-3 shrink-0" /><span className="truncate">{q.data.note}</span>
+          {result.note && (
+            <span className="flex min-w-0 items-center gap-1 text-[#B66A00]" title={result.note}>
+              <Info className="h-3 w-3 shrink-0" /><span className="truncate">{result.note}</span>
             </span>
           )}
-          <span className="ml-auto flex shrink-0 items-center gap-1" title={georgiaDateTime(q.data.computedAt)}>
-            <Clock3 className="h-3 w-3" />Computed {relativeTime(q.data.computedAt)}
+          <span className="ml-auto flex shrink-0 items-center gap-1" title={georgiaDateTime(result.computedAt)}>
+            <Clock3 className="h-3 w-3" />Computed {relativeTime(result.computedAt, false, now)}
           </span>
         </div>
       )}
@@ -138,12 +144,42 @@ function InsightTile({ tile, available, refreshKey }: { tile: InsightTileDef; av
   );
 }
 
-export function DashboardGrid({ tiles, availableIds, refreshKey }: { tiles: TileDef[]; availableIds: Set<string>; refreshKey: number }) {
+export interface DashboardGridProps {
+  tiles: TileDef[];
+  results: Record<string, TileResult>;
+  missingIds: Set<string>;
+  errors: Record<string, string>;
+  isInitialLoading: boolean;
+  isBatchError: boolean;
+  refreshingIds: Set<string>;
+  onRefreshTile: (id: string) => void;
+}
+
+export function DashboardGrid({
+  tiles, results, missingIds, errors, isInitialLoading, isBatchError, refreshingIds, onRefreshTile,
+}: DashboardGridProps) {
+  const now = useMinuteTick();
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:[grid-auto-rows:72px]">
-      {tiles.map((t) => t.kind === 'text'
-        ? <TextTile key={t.id} tile={t} />
-        : <InsightTile key={t.id} tile={t} available={availableIds.has(t.id)} refreshKey={refreshKey} />)}
+      {tiles.map((t) => {
+        if (t.kind === 'text') return <TextTile key={t.id} tile={t} />;
+        const missing = missingIds.has(t.id);
+        const result = results[t.id];
+        const error = errors[t.id] ?? (isBatchError && !result && !missing ? 'Could not load this chart.' : undefined);
+        const loading = !missing && ((isInitialLoading && !result) || refreshingIds.has(t.id));
+        return (
+          <InsightTile
+            key={t.id}
+            tile={t}
+            result={result}
+            missing={missing}
+            error={error}
+            loading={loading}
+            onRefresh={() => onRefreshTile(t.id)}
+            now={now}
+          />
+        );
+      })}
     </div>
   );
 }
