@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { TilesBatchResult } from '@/lib/analytics/types';
+import { ApiClientError } from '@/services/api-client';
 import { analyticsBoardService } from '@/services/analytics-board.service';
 import { useAnalyticsDashboardTiles, usePrefetchAnalyticsDashboard, useRefreshAnalyticsDashboard } from './use-analytics-board';
 
@@ -73,4 +74,89 @@ it('keeps the previous chart visible when its manual refresh fails', async () =>
   expect(result.current.board.data?.tiles.b).toBeDefined();
   expect(result.current.manual.refreshError).toBeTruthy();
   expect(api.mock.calls.filter(([, options]) => options?.fresh).map(([requested]) => requested)).toEqual([['a'], ['b']]);
+});
+
+it('shows an expired hover preview while its cache-only request is pending', async () => {
+  const ids = ['a'];
+  const preview = batch('a');
+  let finish!: (data: TilesBatchResult) => void;
+  const refresh = new Promise<TilesBatchResult>((resolve) => { finish = resolve; });
+  const api = vi.spyOn(analyticsBoardService, 'tilesBatch').mockResolvedValueOnce(preview).mockReturnValueOnce(refresh);
+  const wrapper = setup();
+  const hover = renderHook(() => usePrefetchAnalyticsDashboard(), { wrapper });
+  const earlier = Date.now() - 31_000;
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(earlier);
+  try {
+    await act(async () => { await hover.result.current('example', ids); });
+  } finally { clock.mockRestore(); }
+  const { result } = renderHook(() => useAnalyticsDashboardTiles('example', ids), { wrapper });
+  await waitFor(() => expect(result.current.data?.tiles.a).toEqual(preview.tiles.a));
+  expect(api).toHaveBeenCalledTimes(2);
+  expect(result.current.isFetching).toBe(true);
+  await act(async () => { finish(batch('a')); });
+  await waitFor(() => expect(result.current.isFetching).toBe(false));
+});
+
+it('shares two slots between cold chart reads and stale revalidation', async () => {
+  const ids = ['cold1', 'cold2', 'stale'];
+  const cached = batch('stale');
+  cached.tiles.stale.computedAt = new Date(Date.now() - 600_000).toISOString();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  let active = 0;
+  let peak = 0;
+  const api = vi.spyOn(analyticsBoardService, 'tilesBatch').mockImplementation(async (requested, opts) => {
+    if (opts?.cachedOnly) return cached;
+    peak = Math.max(peak, ++active);
+    await gate;
+    active--;
+    return batch(...requested);
+  });
+  const { result } = renderHook(() => useAnalyticsDashboardTiles('example', ids), { wrapper: setup() });
+  await waitFor(() => expect(result.current.data?.tiles.stale).toBeDefined());
+  await act(async () => { release(); });
+  await waitFor(() => expect(result.current.isFetching).toBe(false));
+  expect(peak).toBe(2);
+  expect(api).toHaveBeenCalledTimes(4);
+});
+
+it('loads charts normally after a cache-only request fails', async () => {
+  const ids = ['a', 'b'];
+  const api = vi.spyOn(analyticsBoardService, 'tilesBatch').mockImplementation(async (requested, opts) => {
+    if (opts?.cachedOnly) throw new Error('preview unavailable');
+    return batch(...requested);
+  });
+  const { result } = renderHook(() => useAnalyticsDashboardTiles('example', ids), { wrapper: setup() });
+  await waitFor(() => expect(result.current.isSuccess).toBe(true));
+  await waitFor(() => expect(Object.keys(result.current.data!.tiles).sort()).toEqual(ids));
+  expect(api).toHaveBeenCalledTimes(3);
+});
+
+it('preserves a manually recovered chart when replaying an older missing marker', async () => {
+  const ids = ['a'];
+  const unavailable = { ...batch(), missing: ids };
+  const api = vi.spyOn(analyticsBoardService, 'tilesBatch').mockImplementation(async (requested, opts) =>
+    opts?.cachedOnly ? unavailable : batch(...requested));
+  const { result } = renderHook(() => ({
+    board: useAnalyticsDashboardTiles('example', ids),
+    manual: useRefreshAnalyticsDashboard('example', ids),
+  }), { wrapper: setup() });
+  await waitFor(() => expect(result.current.board.data?.missing).toEqual(ids));
+  await act(async () => { await result.current.manual.refresh(); });
+  await waitFor(() => expect(result.current.board.data?.tiles.a).toBeDefined());
+  await act(async () => {
+    const refreshed = await result.current.board.refetch();
+    expect(refreshed.data?.tiles.a).toBeDefined();
+  });
+  expect(result.current.board.data?.tiles.a).toBeDefined();
+  expect(result.current.board.data?.missing).toEqual([]);
+  expect(api.mock.calls.filter(([, opts]) => opts?.cachedOnly)).toHaveLength(1);
+});
+
+it.each([401, 403])('propagates a %i preview response without scheduling chart reads', async (status) => {
+  const error = new ApiClientError({ code: 'denied', message: 'denied', details: null, request_id: null }, status);
+  const api = vi.spyOn(analyticsBoardService, 'tilesBatch').mockRejectedValue(error);
+  const { result } = renderHook(() => useAnalyticsDashboardTiles('example', ['a']), { wrapper: setup() });
+  await waitFor(() => expect(result.current.error).toBe(error));
+  expect(api).toHaveBeenCalledTimes(1);
 });
