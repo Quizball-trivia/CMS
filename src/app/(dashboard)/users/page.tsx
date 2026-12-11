@@ -1,10 +1,9 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { Loader2, Search, Trophy, Users as UsersIcon } from 'lucide-react';
 import { useAdminUsers } from '@/hooks';
-import { USER_TOTAL_DISPLAY_MULTIPLIER, useUserTotal } from '@/hooks/use-admin-users';
-import { currentStats } from '@/lib/stats-demo';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -106,15 +105,7 @@ export default function UsersPage() {
 
   const items = data?.items ?? [];
   const totalPages = data?.totalPages ?? 0;
-  // Display total is kept in sync with the /stats dashboard's Total Users figure
-  // (live Postgres total × 1.8; keeps last live value, demo anchor until the
-  // first successful fetch). Pagination still uses the real `totalPages`
-  // above; only the header label uses this display value.
-  const { data: liveTotal } = useUserTotal();
-  const displayTotal =
-    liveTotal != null && Number.isFinite(liveTotal.total)
-      ? Math.round(liveTotal.total * USER_TOTAL_DISPLAY_MULTIPLIER)
-      : currentStats().totalUsers;
+  const displayTotal = data?.total ?? 0;
 
   const openEdit = (user: AdminUserListItem) => {
     setEditingUser(user);
@@ -231,9 +222,16 @@ export default function UsersPage() {
                   <TableCell className="text-right tabular-nums">{user.coins.toLocaleString()}</TableCell>
                   <TableCell className="text-right tabular-nums">{user.tickets.toLocaleString()}</TableCell>
                   <TableCell className="text-right">
-                    <Button variant="outline" size="sm" onClick={() => openEdit(user)}>
-                      Edit
-                    </Button>
+                    <div className="inline-flex items-center gap-1.5">
+                      <Button variant="ghost" size="sm" asChild>
+                        <Link href={`/analytics/persons/registered/${encodeURIComponent(user.id)}`}>
+                          Journey
+                        </Link>
+                      </Button>
+                      <Button variant="outline" size="sm" onClick={() => openEdit(user)}>
+                        Edit
+                      </Button>
+                    </div>
                   </TableCell>
                 </TableRow>
               ))
