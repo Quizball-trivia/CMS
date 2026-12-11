@@ -1,8 +1,8 @@
 'use client';
 
-import { use, useMemo } from 'react';
+import { use, useEffect, useMemo } from 'react';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { notFound, useRouter } from 'next/navigation';
 import { ChevronRight, RefreshCw } from 'lucide-react';
 import { AnalyticsShell, TagPill } from '@/components/analytics/board/analytics-shell';
 import { DashboardGrid } from '@/components/analytics/board/dashboard-grid';
@@ -11,11 +11,18 @@ import {
   useRefreshAnalyticsDashboard,
   useRefreshAnalyticsTile,
 } from '@/hooks/use-analytics-board';
-import { DASHBOARDS } from '@/lib/analytics/dashboards.generated';
+import { DASHBOARDS, LEGACY_DASHBOARD_REDIRECTS } from '@/lib/analytics/dashboards';
 import { cn } from '@/lib/utils';
 
 export default function DashboardPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = use(params);
+  const router = useRouter();
+  const redirectTarget = LEGACY_DASHBOARD_REDIRECTS[slug];
+
+  useEffect(() => {
+    if (redirectTarget) router.replace(`/analytics/${redirectTarget}`);
+  }, [redirectTarget, router]);
+
   const dashboard = DASHBOARDS.find((d) => d.slug === slug);
 
   const insights = useMemo(
@@ -34,6 +41,7 @@ export default function DashboardPage({ params }: { params: Promise<{ slug: stri
     [batch.data, tileErrors],
   );
 
+  if (redirectTarget) return null;
   if (!dashboard) notFound();
 
   const ready = batch.data ? insights.filter((t) => !missingIds.has(t.id)).length : null;

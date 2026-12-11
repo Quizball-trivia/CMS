@@ -8,13 +8,13 @@ import type { HqAnalytics, HqMainNumbers, HqPosthog } from '@/types';
 const BASE = '/admin/hq';
 
 export const hqApi = {
-  analytics(days: number): Promise<HqAnalytics> {
-    return apiClient.get<HqAnalytics>(`${BASE}/analytics`, { days });
+  analytics(days: number, opts?: { fresh?: boolean }): Promise<HqAnalytics> {
+    return apiClient.get<HqAnalytics>(`${BASE}/analytics`, opts?.fresh ? { days, fresh: 1 } : { days });
   },
-  mainNumbers(): Promise<HqMainNumbers> {
-    return apiClient.get<HqMainNumbers>(`${BASE}/analytics/main`);
+  mainNumbers(opts?: { fresh?: boolean }): Promise<HqMainNumbers> {
+    return apiClient.get<HqMainNumbers>(`${BASE}/analytics/main`, opts?.fresh ? { fresh: 1 } : undefined);
   },
-  posthog(days: number): Promise<HqPosthog> {
-    return apiClient.get<HqPosthog>(`${BASE}/analytics/posthog`, { days });
+  posthog(days: number, opts?: { fresh?: boolean }): Promise<HqPosthog> {
+    return apiClient.get<HqPosthog>(`${BASE}/analytics/posthog`, opts?.fresh ? { days, fresh: 1 } : { days });
   },
 };

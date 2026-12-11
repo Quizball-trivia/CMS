@@ -77,7 +77,7 @@ export function MainNumbers() {
               <Stat label="Played in 7 days" value={n(m.active.last7Days)} />
             </Panel>
             <Panel>
-              <Stat label="Played in 24 hours" value={n(m.active.last24Hours)} />
+              <Stat label="Played today" value={n(m.active.last24Hours)} />
             </Panel>
           </div>
           <Panel className="overflow-hidden" as="section" aria-label="Top 10 countries">

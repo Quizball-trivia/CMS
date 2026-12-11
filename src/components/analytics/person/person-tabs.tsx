@@ -17,7 +17,7 @@ import { cn } from '@/lib/utils';
 type EventsQuery = ReturnType<typeof useAnalyticsPersonEvents>;
 
 const CARD = 'rounded-md border border-[#D0D1C9] bg-white';
-const TRACKING_START = 'our own tracking started on 30 Nov 2026';
+const TRACKING_START = 'tracking history starts 7 Feb 2026';
 const nf = new Intl.NumberFormat('en-US');
 
 export function copyText(text: string, what = 'ID') {
@@ -264,7 +264,7 @@ export function EventsTab({ events, kind }: { events: EventsQuery; kind: 'regist
               className="flex h-9 items-center gap-1.5 rounded-md border border-[#D0D1C9] bg-white px-3 font-medium text-[#1E1F23] hover:bg-[#F7F8F5] disabled:opacity-50">
               {events.isFetchingNextPage && <Loader2 className="h-4 w-4 animate-spin" />}Load more
             </button>
-          : <span className="text-[#9A9CA6]">That is everything since tracking started (30 Nov 2026)</span>}
+          : <span className="text-[#9A9CA6]">That is everything since tracking began (7 Feb 2026)</span>}
       </div>
       {events.isFetchNextPageError && <p className="mt-2 text-right text-sm text-red-600">Could not load more events.</p>}
     </div>

@@ -3,13 +3,35 @@
 /** The departments of the company; the sidebar has one group per department. */
 export type HqDepartmentKey = 'content' | 'games' | 'competitions' | 'marketing' | 'partners' | 'investors';
 
+export interface HqAnalyticsBreakdown {
+  quizball: number;
+  members: number;
+  guests: number;
+  freecroco: number;
+  tableDerby: number;
+}
+
 export interface HqAnalytics {
   generatedAt: string;
   days: number;
   series: Array<{ date: string; newUsers: number; activePlayers: number; matches: number }>;
-  actives: { dau: number; wau: number; mau: number };
-  /** usersInclPartners and tableDerbyUsers are absent on backends before Table Derby was counted in. */
-  totals: { registeredUsers: number; tableDerbyUsers?: number; usersInclPartners?: number };
+  actives: {
+    dau: number;
+    wau: number;
+    mau: number;
+    breakdown?: {
+      dau: HqAnalyticsBreakdown;
+      wau: HqAnalyticsBreakdown;
+      mau: HqAnalyticsBreakdown;
+    };
+  };
+  /** All platforms combined in usersInclPartners = registeredUsers (Quizball) + freecrocoUsers + tableDerbyUsers. */
+  totals: {
+    registeredUsers: number;
+    freecrocoUsers?: number;
+    tableDerbyUsers?: number;
+    usersInclPartners?: number;
+  };
   /** Table Derby's latest synced counts; its actives are in `actives` only when inActives (its day is today). */
   tableDerby?: {
     day: string;
@@ -53,6 +75,7 @@ export type HqPosthog =
   | { connected: false }
   | {
       connected: true;
+      source?: 'own' | 'posthog';
       visitorsByDay: Array<{ date: string; visitors: number; pageviews: number }>;
       topCountries: Array<{ country: string; visitors: number }>;
       topReferrers: Array<{ source: string; visitors: number }>;
@@ -60,5 +83,5 @@ export type HqPosthog =
       funnel: { visitors: number; signups: number; firstMatch: number };
       error?: undefined;
     }
-  /** Configured, but PostHog failed this time. */
+  /** Configured, but query failed this time. */
   | { connected: true; error: string };
