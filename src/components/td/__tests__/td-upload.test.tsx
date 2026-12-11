@@ -453,20 +453,35 @@ describe('the upload dialog', () => {
         return Promise.resolve(new Response(JSON.stringify({ code: 'rate_limited', message: 'Too many requests; try again in a minute' }), { status: 429, headers: { 'content-type': 'application/json' } }));
       return inner(input, init);
     }) as typeof fetch;
-    const failed = vi.spyOn(toast, 'error');
-    const { admin } = await signIn('betsson_admin');
-    await openDialog({ initialType: 'cards', initialCategory: 'legends' });
-    chooseFile(txt('1.\nClue 1: ა\nAnswer: პირველი\nPoints: 1\nImage: one.png\n2.\nClue 1: ბ\nAnswer: მეორე\nPoints: 1\nImage: two.png'));
-    choosePictures(png('one.png'), png('two.png', RED));
-    const upload = await uploadButton(2);
-    await waitFor(() => expect(upload.hasAttribute('disabled')).toBe(false));
-    fireEvent.click(upload);
-    expect(await screen.findByText('The API takes 30 pictures a minute: the rest go up in a moment.')).toBeTruthy();
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), { timeout: 20000 });
-    expect(failed).not.toHaveBeenCalled();
-    expect(uploads).toBe(3);
-    expect((await uploaded(admin, 'cards')).every((card) => /^pic-/.test(String(card.data.imageKey)))).toBe(true);
-  }, 30000);
+    const realSetTimeout = globalThis.setTimeout;
+    const retries: Array<() => void> = [];
+    const timerSpy = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: TimerHandler, ms?: number, ...args: unknown[]) => {
+      if (typeof fn === 'function' && ms === 10_000) {
+        retries.push(() => fn(...args));
+        return 0 as unknown as ReturnType<typeof setTimeout>;
+      }
+      return realSetTimeout(fn, ms, ...args);
+    }) as typeof setTimeout);
+    try {
+      const failed = vi.spyOn(toast, 'error');
+      const { admin } = await signIn('betsson_admin');
+      await openDialog({ initialType: 'cards', initialCategory: 'legends' });
+      chooseFile(txt('1.\nClue 1: ა\nAnswer: პირველი\nPoints: 1\nImage: one.png\n2.\nClue 1: ბ\nAnswer: მეორე\nPoints: 1\nImage: two.png'));
+      choosePictures(png('one.png'), png('two.png', RED));
+      const upload = await uploadButton(2);
+      await waitFor(() => expect(upload.hasAttribute('disabled')).toBe(false));
+      fireEvent.click(upload);
+      expect(await screen.findByText('The API takes 30 pictures a minute: the rest go up in a moment.')).toBeTruthy();
+      await waitFor(() => expect(retries).toHaveLength(1));
+      retries[0]!();
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(failed).not.toHaveBeenCalled();
+      expect(uploads).toBe(3);
+      expect((await uploaded(admin, 'cards')).every((card) => /^pic-/.test(String(card.data.imageKey)))).toBe(true);
+    } finally {
+      timerSpy.mockRestore();
+    }
+  });
 
   it('updates a card already in the category instead of adding another: its picture, points and spellings, keeping its clues', async () => {
     const { admin } = await signIn('betsson_admin');
@@ -876,14 +891,28 @@ describe('the upload dialog', () => {
       }
       return inner(input, init);
     }) as typeof fetch;
-    const failed = vi.spyOn(toast, 'error');
-    await signIn('betsson_admin');
-    await openDialog({ initialType: 'penalty-questions' });
-    chooseFile(txt('1. Who won Euro 2024?\nAnswer: Spain'));
-    await uploadButton(1);
-    await waitFor(() => expect(checks).toBe(2), { timeout: 8000 });
-    expect(failed).not.toHaveBeenCalled();
-  }, 15000);
+    const realSetTimeout = globalThis.setTimeout;
+    const backoffs: number[] = [];
+    const timerSpy = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: TimerHandler, ms?: number, ...args: unknown[]) => {
+      if (ms === 5_000) {
+        backoffs.push(ms);
+        return realSetTimeout(fn, 10, ...args);
+      }
+      return realSetTimeout(fn, ms, ...args);
+    }) as typeof setTimeout);
+    try {
+      const failed = vi.spyOn(toast, 'error');
+      await signIn('betsson_admin');
+      await openDialog({ initialType: 'penalty-questions' });
+      chooseFile(txt('1. Who won Euro 2024?\nAnswer: Spain'));
+      await uploadButton(1);
+      await waitFor(() => expect(checks).toBe(2));
+      expect(backoffs).toContain(5_000);
+      expect(failed).not.toHaveBeenCalled();
+    } finally {
+      timerSpy.mockRestore();
+    }
+  });
 
   it('puts Round III questions in the category their Category line names, making the ones not on file, and makes nothing twice', async () => {
     const { admin } = await signIn('betsson_admin');
