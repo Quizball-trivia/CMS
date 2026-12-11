@@ -3,6 +3,7 @@ import { auctionPacksService } from '@/services';
 import type {
   AuctionPackDetail,
   CreateAuctionManagerRequest,
+  CreateAuctionPackPlayerRequest,
   CreateAuctionPackRequest,
   UpdateAuctionManagerRequest,
   ListAuctionPackPlayersParams,
@@ -96,6 +97,22 @@ export function useUpdateAuctionPackPlayer() {
     mutationFn: ({ id, data }: { id: string; data: UpdateAuctionPackPlayerRequest }) =>
       auctionPacksService.updatePlayer(id, data),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: auctionPackKeys.all }),
+  });
+}
+
+/** A footballer the database does not have yet. */
+export function useCreateAuctionPackPlayer() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: CreateAuctionPackPlayerRequest) => auctionPacksService.createPlayer(data),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [...auctionPackKeys.all, 'players'] }),
+  });
+}
+
+/** Stores a picture for a footballer; it becomes his when the player is saved with its credit. */
+export function useUploadAuctionPlayerPhoto() {
+  return useMutation({
+    mutationFn: ({ id, imageBase64 }: { id: string; imageBase64: string }) => auctionPacksService.uploadPlayerPhoto(id, imageBase64),
   });
 }
 
