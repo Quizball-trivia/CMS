@@ -95,23 +95,25 @@ it('keeps the Freecroco Staff page for admins', () => {
   expect(new Set(links()).has('/freecroco/staff')).toBe(true);
 });
 
-it('opens the pages about players under Analytics, Player activity only for the allowed account', () => {
+it('opens the consolidated pages under Analytics, Editor activity only for the allowed account', () => {
   h.role = 'admin';
   h.pathname = '/hq';
   render(<Sidebar />);
-  expect(links()).not.toContain('/audience');
+  expect(links()).not.toContain('/analytics');
   cleanup();
   h.pathname = '/hq/analytics';
   render(<Sidebar />);
-  expect(links()).toEqual(expect.arrayContaining(['/audience', '/persons']));
+  expect(links()).toEqual(expect.arrayContaining(['/hq/analytics', '/analytics', '/analytics/persons']));
   // Twice each: as a row in the wide sidebar and as an icon in the narrow rail, where the rows are hidden.
-  expect(links().filter((href) => href === '/audience')).toHaveLength(2);
+  expect(links().filter((href) => href === '/analytics')).toHaveLength(2);
   expect(links()).not.toContain('/activity');
+  expect(links()).not.toContain('/audience');
+  expect(links()).not.toContain('/persons');
   cleanup();
-  h.pathname = '/persons/registered/1';
+  h.pathname = '/analytics/persons/registered/1';
   h.email = 'bighead@quizball.com';
   render(<Sidebar />);
-  expect(links()).toEqual(expect.arrayContaining(['/audience', '/persons', '/activity']));
+  expect(links()).toEqual(expect.arrayContaining(['/hq/analytics', '/analytics', '/analytics/persons', '/activity']));
 });
 
 it('lists the PostHog-style Dashboards and Persons among the Analytics pages', () => {
