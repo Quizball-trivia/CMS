@@ -1,8 +1,8 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { AlertTriangle, ArrowLeft, Check, ImageOff, Loader2, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Check, ImageOff, Loader2, Pencil, Plus, Search, Trash2, Upload, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -14,13 +14,16 @@ import {
   useAuctionPackPlayers,
   useAuctionPacks,
   useCreateAuctionPack,
+  useCreateAuctionPackPlayer,
   useDebouncedValue,
   useRemoveAuctionPackCard,
   useUpdateAuctionPack,
   useUpdateAuctionPackCard,
   useUpdateAuctionPackPlayer,
+  useUploadAuctionPlayerPhoto,
 } from '@/hooks';
 import { getErrorFeedback } from '@/lib/error-feedback';
+import { ApiClientError } from '@/services/api-client';
 import { cn } from '@/lib/utils';
 import { PackDealPanel } from './auction-pack-deal';
 import {
@@ -36,6 +39,7 @@ import {
   type AuctionPackPlayer,
   type AuctionPackPosition,
   type AuctionPackRatingBasis,
+  type AuctionPackSameName,
   type AuctionPackStats,
   type AuctionPackStatus,
   type AuctionPackSummary,
@@ -237,6 +241,29 @@ function ratingFrom(text: string): number | null | undefined {
   return Number.isInteger(value) ? value : undefined;
 }
 
+/** The longest side a picture is sent at. The server frames it as a 512 pixel square, so more is wasted. */
+const UPLOAD_MAX_SIDE = 1024;
+
+/** A picture from the editor's computer, made small enough to send: base64 of a JPEG, without the data: prefix. */
+async function pictureForUpload(file: File): Promise<string> {
+  const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  try {
+    const scale = Math.min(1, UPLOAD_MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('This browser cannot prepare the picture');
+    // A see-through background would turn black as a JPEG.
+    context.fillStyle = '#ffffff';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.88).split(',')[1] ?? '';
+  } finally {
+    bitmap.close();
+  }
+}
+
 function PlayerEditor({ player, line, onClose }: { player: AuctionPackPlayer; line: AuctionPackLine | null; onClose: () => void }) {
   const update = useUpdateAuctionPackPlayer();
   const [position, setPosition] = useState<AuctionPackPosition | ''>(player.position ?? '');
@@ -250,6 +277,29 @@ function PlayerEditor({ player, line, onClose }: { player: AuctionPackPlayer; li
     licence: player.photo?.licence ?? '',
     licence_url: player.photo?.licence_url ?? '',
   });
+
+  const upload = useUploadAuctionPlayerPhoto();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [preparing, setPreparing] = useState(false);
+  const uploading = preparing || upload.isPending;
+  const pickFile = async (file: File | undefined) => {
+    if (!file) return;
+    setPreparing(true);
+    let imageBase64 = '';
+    try {
+      imageBase64 = await pictureForUpload(file);
+    } catch {
+      toast.error('This file is not a picture that can be read');
+    } finally {
+      setPreparing(false);
+    }
+    if (!imageBase64) return;
+    upload.mutate({ id: player.id, imageBase64 }, {
+      // Only the picture is new: where it comes from and its licence are the editor's to give.
+      onSuccess: ({ image_url }) => setPhoto({ image_url, source_url: '', author: '', licence: '', licence_url: '' }),
+      onError: (error) => showError(error, 'Could not upload the picture'),
+    });
+  };
 
   const own = line ? AUCTION_LINE_POSITIONS[line] : AUCTION_PACK_POSITIONS;
   const offLine = position !== '' && line !== null && !AUCTION_LINE_POSITIONS[line].includes(position);
@@ -363,7 +413,20 @@ function PlayerEditor({ player, line, onClose }: { player: AuctionPackPlayer; li
             <div className="flex gap-3">
               <PlayerPhoto player={{ name: player.name, photo: photo.image_url.trim() ? { ...photo, author: null, licence_url: null } : null }} size={88} />
               <div className="flex-1 space-y-2">
-                <Input value={photo.image_url} onChange={(event) => setPhoto({ ...photo, image_url: event.target.value })} placeholder="Image address (https://…)" />
+                <div className="flex gap-2">
+                  <Input value={photo.image_url} onChange={(event) => setPhoto({ ...photo, image_url: event.target.value })} placeholder="Image address (https://…)" />
+                  <input
+                    ref={fileInput}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    onChange={(event) => { void pickFile(event.target.files?.[0]); event.target.value = ''; }}
+                  />
+                  <Button type="button" variant="outline" className="shrink-0" disabled={uploading} onClick={() => fileInput.current?.click()}>
+                    {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+                    Upload
+                  </Button>
+                </div>
                 <Input value={photo.source_url} onChange={(event) => setPhoto({ ...photo, source_url: event.target.value })} placeholder="Where it comes from (page address)" />
                 <div className="grid grid-cols-2 gap-2">
                   <Input value={photo.licence} onChange={(event) => setPhoto({ ...photo, licence: event.target.value })} placeholder="Licence, e.g. CC BY-SA 4.0" />
@@ -374,15 +437,119 @@ function PlayerEditor({ player, line, onClose }: { player: AuctionPackPlayer; li
             </div>
             {!photoStarted ? <p className="text-xs text-red-600">Without a photo he is not dealt in any match.</p> : null}
             {photoStarted && !photoComplete ? <p className="text-xs text-red-600">A photo needs its image address, where it comes from, and its licence.</p> : null}
-            <p className="text-xs text-slate-500">Only pictures we are free to use: the source and licence are shown on the credits page.</p>
+            <p className="text-xs text-slate-500">Only pictures we are free to use: the source and licence are shown on the credits page. An uploaded picture is cut to a square from its top, so the face should be in the upper part.</p>
           </section>
         </div>
 
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button onClick={save} disabled={!valid || update.isPending}>
+          <Button onClick={save} disabled={!valid || update.isPending || uploading}>
             {update.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
             Save player
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ── A new footballer ─────────────────────────────────────────────────────────
+
+/** A footballer the database does not have: he is created, put in this pack, and opened to be given a card's details. */
+function NewPlayerDialog({ pack, onClose, onCreated }: { pack: AuctionPackDetail; onClose: () => void; onCreated: (id: string) => void }) {
+  const create = useCreateAuctionPackPlayer();
+  const add = useAddAuctionPackCards(pack.id);
+  const [name, setName] = useState('');
+  const [line, setLine] = useState<AuctionPackLine | ''>('');
+  const [nationality, setNationality] = useState('');
+  const [club, setClub] = useState('');
+  const [born, setBorn] = useState('');
+  const [retired, setRetired] = useState(false);
+  const [sameName, setSameName] = useState<AuctionPackSameName[] | null>(null);
+  const busy = create.isPending || add.isPending;
+  const valid = name.trim().length >= 2 && line !== '';
+
+  const submit = (allowSameName: boolean) => {
+    if (line === '') return;
+    create.mutate({
+      name: name.trim(),
+      position_group: line,
+      nationality: nationality.trim() || null,
+      current_club: retired ? null : club.trim() || null,
+      date_of_birth: born || null,
+      retired,
+      allow_same_name: allowSameName,
+    }, {
+      onSuccess: (player) => {
+        add.mutate([player.id], {
+          onSuccess: () => { toast.success(`${player.name} created. Give him a rating, a position and a photo.`); onCreated(player.id); },
+          onError: (error) => { showError(error, `${player.name} was created but could not be added to the pack. Find him with Add players.`); onClose(); },
+        });
+      },
+      onError: (error) => {
+        const list = error instanceof ApiClientError && error.status === 409
+          ? (error.details as { same_name?: AuctionPackSameName[] } | null)?.same_name
+          : undefined;
+        if (list && list.length > 0) setSameName(list);
+        else showError(error, 'Could not create the footballer');
+      },
+    });
+  };
+
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>New footballer</DialogTitle>
+          <DialogDescription>Only for someone the database does not have. Search with Add players first: about 50,000 footballers are already there.</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          <label className="block space-y-1 text-sm">
+            <span className="font-medium text-slate-700">Name</span>
+            <Input value={name} onChange={(event) => { setName(event.target.value); setSameName(null); }} placeholder="As it should read on the card" />
+          </label>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block space-y-1 text-sm">
+              <span className="font-medium text-slate-700">Line</span>
+              <select className={cn(selectClass, 'w-full')} value={line} onChange={(event) => setLine(event.target.value as AuctionPackLine | '')}>
+                <option value="">Choose</option>
+                {AUCTION_PACK_LINES.map((value) => <option key={value} value={value}>{value}</option>)}
+              </select>
+            </label>
+            <label className="block space-y-1 text-sm">
+              <span className="font-medium text-slate-700">Date of birth (optional)</span>
+              <Input type="date" value={born} onChange={(event) => setBorn(event.target.value)} />
+            </label>
+            <label className="block space-y-1 text-sm">
+              <span className="font-medium text-slate-700">Nationality (optional)</span>
+              <Input value={nationality} onChange={(event) => setNationality(event.target.value)} />
+            </label>
+            <label className="block space-y-1 text-sm">
+              <span className="font-medium text-slate-700">Club today (optional)</span>
+              <Input value={retired ? '' : club} disabled={retired} onChange={(event) => setClub(event.target.value)} />
+            </label>
+          </div>
+          <label className="flex items-center gap-2 text-sm text-slate-700">
+            <input type="checkbox" checked={retired} onChange={(event) => setRetired(event.target.checked)} />
+            Retired: he only ever has a prime card
+          </label>
+          {sameName ? (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              <p className="font-medium">The database already has {sameName.length === 1 ? 'a footballer' : 'footballers'} of this name:</p>
+              <ul className="mt-1 list-disc pl-5">
+                {sameName.map((entry) => (
+                  <li key={entry.id}>{[entry.name, entry.position_group, entry.current_club, entry.birth_year ? `born ${entry.birth_year}` : null].filter(Boolean).join(' · ')}</li>
+                ))}
+              </ul>
+              <p className="mt-1">If he is one of these, cancel and use Add players. If he is someone else, create him anyway.</p>
+            </div>
+          ) : null}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button onClick={() => submit(sameName !== null)} disabled={!valid || busy}>
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+            {sameName ? 'Create anyway' : 'Create and add to pack'}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -703,6 +870,7 @@ export function AuctionPackEditor({ id }: { id: string }) {
   const [shown, setShown] = useState(PAGE_SIZE);
   const [editing, setEditing] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [creating, setCreating] = useState(false);
 
   const cards = useMemo(() => {
     const needle = search.trim().toLowerCase();
@@ -733,6 +901,7 @@ export function AuctionPackEditor({ id }: { id: string }) {
         </div>
         <div className="flex items-center gap-4">
           <ReadyBar stats={data.stats} />
+          <Button variant="outline" onClick={() => setCreating(true)}><UserPlus className="h-4 w-4" /> New footballer</Button>
           <Button onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> Add players</Button>
         </div>
       </div>
@@ -797,6 +966,7 @@ export function AuctionPackEditor({ id }: { id: string }) {
 
       {editingCard ? <PlayerEditor key={editingCard.id} player={editingCard} line={editingCard.position_group} onClose={() => setEditing(null)} /> : null}
       {adding ? <AddPlayersDialog pack={data} onClose={() => setAdding(false)} /> : null}
+      {creating ? <NewPlayerDialog pack={data} onClose={() => setCreating(false)} onCreated={(playerId) => { setCreating(false); setEditing(playerId); }} /> : null}
     </div>
   );
 }
