@@ -2,12 +2,14 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Activity, LayoutList } from 'lucide-react';
+import { Activity, LayoutList, Package, UserRound } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const AUCTION_TABS = [
   { href: '/auction', label: 'Cards', icon: LayoutList },
   { href: '/auction/pipeline', label: 'Pipeline', icon: Activity },
+  { href: '/auction/packs', label: 'Packs', icon: Package },
+  { href: '/auction/managers', label: 'Managers', icon: UserRound },
 ] as const;
 
 export function AuctionNav() {
