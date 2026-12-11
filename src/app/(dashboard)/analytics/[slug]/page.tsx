@@ -44,8 +44,8 @@ export default function DashboardPage({ params }: { params: Promise<{ slug: stri
   if (redirectTarget) return null;
   if (!dashboard) notFound();
 
-  const ready = batch.data ? insights.filter((t) => !missingIds.has(t.id)).length : null;
-  const busy = isRefreshing || (batch.isFetching && !batch.data);
+  const ready = batch.data ? insights.filter((t) => batch.data.tiles[t.id]).length : null;
+  const busy = isRefreshing || batch.isFetching;
 
   return (
     <AnalyticsShell>
@@ -65,7 +65,7 @@ export default function DashboardPage({ params }: { params: Promise<{ slug: stri
         </div>
         <button
           type="button"
-          disabled={isRefreshing}
+          disabled={busy}
           onClick={() => { void refresh(); }}
           className="flex h-9 items-center gap-1.5 rounded-md border border-[#D0D1C9] bg-white px-3 text-sm font-medium text-[#1E1F23] hover:bg-[#F7F8F5] disabled:opacity-60"
         >
@@ -82,7 +82,7 @@ export default function DashboardPage({ params }: { params: Promise<{ slug: stri
         results={batch.data?.tiles ?? {}}
         missingIds={missingIds}
         errors={mergedErrors}
-        isInitialLoading={batch.isLoading}
+        isInitialLoading={batch.isFetching}
         isBatchError={batch.isError}
         refreshingIds={refreshingIds}
         onRefreshTile={(id) => { void refreshTile(id); }}

@@ -1,28 +1,44 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useState } from 'react';
+import { keepPreviousData, type QueryClient, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { analyticsBoardService } from '@/services/analytics-board.service';
 import { ApiClientError } from '@/services/api-client';
-import { readDashboardSnapshot, writeDashboardSnapshot } from '@/lib/analytics/board-cache';
+import { georgiaToday, readDashboardSnapshot, writeDashboardSnapshot } from '@/lib/analytics/board-cache';
 import type { DashboardDef, PersonDetailKind, PersonKind, TileResult, TilesBatchResult } from '@/lib/analytics/types';
 
 export const DASHBOARD_STALE_MS = 5 * 60_000;
 const DASHBOARD_GC_MS = 30 * 60_000;
 
 export function dashboardTilesQueryKey(slug: string) {
-  return ['analytics-dashboard-tiles', slug] as const;
+  return ['analytics-dashboard-tiles', slug, georgiaToday()] as const;
 }
 
-function isBatchComplete(data: TilesBatchResult, insightIds: readonly string[]): boolean {
-  if (insightIds.length === 0) return true;
-  const missing = new Set(data.missing);
-  return insightIds.every((id) => id in data.tiles || missing.has(id));
+function cachedBatchOptions(slug: string, ids: readonly string[]) {
+  return {
+    queryKey: [...dashboardTilesQueryKey(slug), 'preview', ids] as const,
+    queryFn: ({ signal }: { signal: AbortSignal }) =>
+      analyticsBoardService.tilesBatch([...ids], { cachedOnly: true }, signal),
+    staleTime: 30_000,
+    gcTime: DASHBOARD_GC_MS,
+    retry: false,
+  };
 }
 
-function oldestTileTimestamp(data: TilesBatchResult): number {
-  const timestamps = Object.values(data.tiles)
-    .map((t) => Date.parse(t.computedAt))
-    .filter(Number.isFinite);
-  return timestamps.length > 0 ? Math.min(...timestamps) : Date.now();
+/** Keep the most recent successful result even when a subsequent refresh fails. */
+function mergeBatch(previous: TilesBatchResult | undefined, patch: TilesBatchResult): TilesBatchResult {
+  const tiles = { ...previous?.tiles };
+  const errors = { ...previous?.errors, ...patch.errors };
+  const missing = new Set(previous?.missing);
+  for (const id of patch.missing) {
+    delete tiles[id];
+    delete errors[id];
+    missing.add(id);
+  }
+  for (const [id, tile] of Object.entries(patch.tiles)) {
+    if (!tiles[id] || Date.parse(tile.computedAt) >= Date.parse(tiles[id].computedAt)) tiles[id] = tile;
+    delete errors[id];
+    missing.delete(id);
+  }
+  return { tiles, missing: [...missing], errors };
 }
 
 export function useAnalyticsTileIds() {
@@ -35,35 +51,67 @@ export function useAnalyticsTileIds() {
   });
 }
 
-/**
- * Loads every insight tile of a dashboard in one batch request, hydrating immediately from today's
- * localStorage snapshot (instant paint on reload) and keeping results warm for 30 minutes.
- */
-export function useAnalyticsDashboardTiles(slug: string, insightIds: readonly string[]) {
-  const snapshot = useMemo(() => {
-    const snap = readDashboardSnapshot(slug);
-    return snap && isBatchComplete(snap.data, insightIds) ? snap : null;
-  }, [slug, insightIds]);
+/** Paint cached results first. Cold charts publish independently, with two requests in flight. */
+async function loadDashboard(client: QueryClient, slug: string, insightIds: readonly string[], signal: AbortSignal, fresh = false) {
+  const key = dashboardTilesQueryKey(slug);
+  const day = key[2];
+  const publish = (patch: TilesBatchResult) => {
+    signal.throwIfAborted();
+    const merged = client.setQueryData<TilesBatchResult>(key, (prev) => mergeBatch(prev, patch), { updatedAt: 0 })!;
+    if (georgiaToday() === day) writeDashboardSnapshot(slug, merged);
+  };
 
+  const cached: TilesBatchResult = fresh ? { tiles: {}, errors: {}, missing: [] }
+    : await client.fetchQuery(cachedBatchOptions(slug, insightIds));
+  if (!fresh) publish(cached);
+  const unavailable = new Set(cached.missing);
+  const cold = insightIds.filter((id) => !cached.tiles[id] && !unavailable.has(id));
+  const stale = Object.values(cached.tiles)
+    .filter((tile) => Date.now() - Date.parse(tile.computedAt) >= DASHBOARD_STALE_MS)
+    .map((tile) => tile.id);
+  // Normal reads of existing stale entries trigger the server's background revalidation.
+  const load = async (ids: string[]) => {
+    try {
+      const patch = await analyticsBoardService.tilesBatch(ids, fresh ? { fresh: true } : {}, signal);
+      publish(patch);
+    } catch (err) {
+      signal.throwIfAborted();
+      if (err instanceof ApiClientError && (err.status === 401 || err.status === 403)) throw err;
+      publish({ tiles: {}, missing: [], errors: Object.fromEntries(ids.map((id) => [id, 'Could not load this chart.'])) });
+    }
+  };
+
+  let nextIndex = 0;
+  const fillCold = async () => {
+    while (nextIndex < cold.length) {
+      signal.throwIfAborted();
+      const id = cold[nextIndex];
+      nextIndex += 1;
+      await load([id]);
+    }
+  };
+  await Promise.all([fillCold(), fillCold(), ...(stale.length ? [load(stale)] : [])]);
+  signal.throwIfAborted();
+  return client.getQueryData<TilesBatchResult>(key)!;
+}
+
+export function useAnalyticsDashboardTiles(slug: string, insightIds: readonly string[]) {
+  const client = useQueryClient();
   return useQuery({
     queryKey: dashboardTilesQueryKey(slug),
-    queryFn: async ({ signal }) => {
-      const data = await analyticsBoardService.tilesBatch([...insightIds], {}, signal);
-      if (Object.keys(data.errors).length === 0) writeDashboardSnapshot(slug, data);
-      return data;
-    },
+    queryFn: ({ signal }) => loadDashboard(client, slug, insightIds, signal),
     enabled: insightIds.length > 0,
-    staleTime: DASHBOARD_STALE_MS,
+    staleTime: (query) => insightIds.every((id) => query.state.data?.tiles[id] || query.state.data?.missing.includes(id))
+      ? DASHBOARD_STALE_MS : 0,
     gcTime: DASHBOARD_GC_MS,
     refetchInterval: 10 * 60_000,
     refetchOnWindowFocus: false,
-    initialData: snapshot?.data,
-    initialDataUpdatedAt: snapshot?.savedAt,
-    placeholderData: keepPreviousData,
+    initialData: () => readDashboardSnapshot(slug)?.data,
+    initialDataUpdatedAt: () => readDashboardSnapshot(slug)?.savedAt,
   });
 }
 
-/** Recomputes an entire dashboard live (`fresh=1`) in one batch call while keeping current charts visible. */
+/** A manual refresh shares any load already in flight and keeps the last result visible per chart. */
 export function useRefreshAnalyticsDashboard(slug: string, insightIds: readonly string[]) {
   const queryClient = useQueryClient();
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -71,12 +119,17 @@ export function useRefreshAnalyticsDashboard(slug: string, insightIds: readonly 
 
   const refresh = useCallback(async () => {
     if (insightIds.length === 0 || isRefreshing) return;
+    const key = dashboardTilesQueryKey(slug);
     setIsRefreshing(true);
     setRefreshError(null);
     try {
-      const data = await analyticsBoardService.tilesBatch([...insightIds], { fresh: true });
-      queryClient.setQueryData<TilesBatchResult>(dashboardTilesQueryKey(slug), data);
-      if (Object.keys(data.errors).length === 0) writeDashboardSnapshot(slug, data);
+      const data = await queryClient.fetchQuery({
+        queryKey: key,
+        queryFn: ({ signal }) => loadDashboard(queryClient, slug, insightIds, signal, true),
+        staleTime: 0,
+        retry: false,
+      });
+      if (Object.keys(data.errors).length) setRefreshError('Some charts could not be refreshed.');
     } catch {
       setRefreshError('Could not refresh this dashboard. Please try again.');
     } finally {
@@ -94,6 +147,7 @@ export function useRefreshAnalyticsTile(slug: string) {
   const [tileErrors, setTileErrors] = useState<Record<string, string>>({});
 
   const refreshTile = useCallback(async (id: string) => {
+    const key = dashboardTilesQueryKey(slug);
     setRefreshingIds((prev) => new Set(prev).add(id));
     setTileErrors((prev) => {
       if (!(id in prev)) return prev;
@@ -103,15 +157,10 @@ export function useRefreshAnalyticsTile(slug: string) {
     });
     try {
       const tile: TileResult = await analyticsBoardService.tile(id, true);
-      queryClient.setQueryData<TilesBatchResult>(dashboardTilesQueryKey(slug), (prev) => {
-        const next: TilesBatchResult = {
-          tiles: { ...(prev?.tiles ?? {}), [id]: tile },
-          missing: (prev?.missing ?? []).filter((m) => m !== id),
-          errors: Object.fromEntries(Object.entries(prev?.errors ?? {}).filter(([k]) => k !== id)),
-        };
-        if (Object.keys(next.errors).length === 0) writeDashboardSnapshot(slug, next);
-        return next;
-      });
+      if (georgiaToday() !== key[2]) return;
+      const patch = { tiles: { [id]: tile }, errors: {}, missing: [] };
+      const merged = queryClient.setQueryData<TilesBatchResult>(key, (prev) => mergeBatch(prev, patch));
+      if (merged) writeDashboardSnapshot(slug, merged);
     } catch {
       setTileErrors((prev) => ({ ...prev, [id]: 'Could not load this chart.' }));
     } finally {
@@ -126,67 +175,26 @@ export function useRefreshAnalyticsTile(slug: string) {
   return { refreshTile, refreshingIds, tileErrors };
 }
 
-/** Prefetches a dashboard batch on row hover/focus so clicking opens instantaneously. */
+/** Hover and pinned-list preloads only read the server cache. Opening the board shares that request. */
 export function usePrefetchAnalyticsDashboard() {
-  const queryClient = useQueryClient();
-  return useCallback((slug: string, insightIds: readonly string[]) => {
-    if (insightIds.length === 0) return;
-    void queryClient.prefetchQuery({
-      queryKey: dashboardTilesQueryKey(slug),
-      queryFn: async ({ signal }) => {
-        const data = await analyticsBoardService.tilesBatch([...insightIds], {}, signal);
-        if (Object.keys(data.errors).length === 0) writeDashboardSnapshot(slug, data);
-        return data;
-      },
-      staleTime: DASHBOARD_STALE_MS,
-      gcTime: DASHBOARD_GC_MS,
-    });
-  }, [queryClient]);
+  const client = useQueryClient();
+  return useCallback((slug: string, ids: readonly string[]) => {
+    if (ids.length) return client.prefetchQuery(cachedBatchOptions(slug, ids));
+  }, [client]);
 }
 
-/**
- * Gently preloads already-cached tiles (`cachedOnly=1`) for pinned dashboards when viewing /analytics.
- * Never triggers DB queries on cold caches; when Redis is warm, pinned dashboards open in 0ms.
- */
 export function usePreloadPinnedDashboards(dashboards: readonly DashboardDef[]) {
-  const queryClient = useQueryClient();
-  const pinnedSlugsKey = dashboards.filter((d) => d.pinned).map((d) => d.slug).join(',');
-
+  const prefetch = usePrefetchAnalyticsDashboard();
   useEffect(() => {
-    if (!pinnedSlugsKey) return;
-    const controller = new AbortController();
-    const pinned = dashboards.filter((d) => d.pinned);
-
+    let active = true;
     void (async () => {
-      for (const d of pinned) {
-        if (controller.signal.aborted) return;
-        if (queryClient.getQueryData(dashboardTilesQueryKey(d.slug))) continue;
-        const insightIds = d.tiles.filter((t) => t.kind === 'insight').map((t) => t.id);
-        if (insightIds.length === 0) continue;
-
-        const snap = readDashboardSnapshot(d.slug);
-        if (snap && isBatchComplete(snap.data, insightIds) && Date.now() - snap.savedAt < DASHBOARD_STALE_MS) {
-          queryClient.setQueryData(dashboardTilesQueryKey(d.slug), snap.data, { updatedAt: snap.savedAt });
-          continue;
-        }
-
-        try {
-          const data = await analyticsBoardService.tilesBatch(insightIds, { cachedOnly: true }, controller.signal);
-          if (controller.signal.aborted) return;
-          if (isBatchComplete(data, insightIds)) {
-            const updatedAt = oldestTileTimestamp(data);
-            queryClient.setQueryData(dashboardTilesQueryKey(d.slug), data, { updatedAt });
-            if (Object.keys(data.errors).length === 0) writeDashboardSnapshot(d.slug, data);
-          }
-        } catch {
-          // Best-effort preload; opening the dashboard fetches normally.
-        }
+      for (const board of dashboards) {
+        if (!active) break;
+        if (board.pinned) await prefetch(board.slug, board.tiles.filter((t) => t.kind === 'insight').map((t) => t.id));
       }
     })();
-
-    return () => controller.abort();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pinnedSlugsKey, queryClient]);
+    return () => { active = false; };
+  }, [dashboards, prefetch]);
 }
 
 /** Kept for single-tile callers; uses the same 5-minute freshness window as the server. */
