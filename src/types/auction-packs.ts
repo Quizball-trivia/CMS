@@ -116,6 +116,28 @@ export type UpdateAuctionPackPlayerRequest = Partial<{
   photo: AuctionPackPhoto | null;
 }>;
 
+/** A footballer the database does not have yet. */
+export interface CreateAuctionPackPlayerRequest {
+  name: string;
+  position_group: AuctionPackLine;
+  nationality?: string | null;
+  current_club?: string | null;
+  /** YYYY-MM-DD */
+  date_of_birth?: string | null;
+  retired?: boolean;
+  /** Sent after the editor has seen the footballers of the same name and still wants a new one. */
+  allow_same_name?: boolean;
+}
+
+/** What the API lists when a footballer of that name already exists. */
+export interface AuctionPackSameName {
+  id: string;
+  name: string;
+  position_group: AuctionPackLine | null;
+  current_club: string | null;
+  birth_year: number | null;
+}
+
 export interface ListAuctionPackPlayersParams {
   page?: number;
   limit?: number;

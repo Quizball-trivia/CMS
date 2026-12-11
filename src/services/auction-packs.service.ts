@@ -7,6 +7,7 @@ import type {
   CreateAuctionManagerRequest,
   UpdateAuctionManagerRequest,
   AuctionPackPlayer,
+  CreateAuctionPackPlayerRequest,
   AuctionPackPlayersResponse,
   AuctionPacksResponse,
   CreateAuctionPackRequest,
@@ -49,6 +50,14 @@ export const auctionPacksService = {
   },
   updatePlayer(id: string, data: UpdateAuctionPackPlayerRequest): Promise<AuctionPackPlayer> {
     return apiClient.patch<AuctionPackPlayer>(`${PATH}/pack-players/${id}`, data);
+  },
+  /** A footballer who is not in the database yet. He is nobody's card until he has a rating, a position and a picture. */
+  createPlayer(data: CreateAuctionPackPlayerRequest): Promise<AuctionPackPlayer> {
+    return apiClient.post<AuctionPackPlayer>(`${PATH}/pack-players`, data);
+  },
+  /** Stores a picture, framed like every card picture, and answers with its address. Saving the player makes it his. */
+  uploadPlayerPhoto(id: string, imageBase64: string): Promise<{ image_url: string }> {
+    return apiClient.post<{ image_url: string }>(`${PATH}/pack-players/${id}/photo`, { image_base64: imageBase64 });
   },
   /** Deals the pack as a match would. Changes nothing. */
   simulatePack(id: string, seed?: string): Promise<AuctionPackDeal> {
