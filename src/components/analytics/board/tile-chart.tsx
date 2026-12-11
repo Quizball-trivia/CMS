@@ -256,6 +256,7 @@ export function TileChart({ tile, result }: { tile: InsightTileDef; result: Tile
 
   const legend = tile.legend || p.series.length > 1;
   const tick = (v: TileValue) => formatX(p.x, v);
+  const axisY = (v: number) => (v >= 10_000 ? `${Math.round(v / 1000)}k` : v >= 1000 ? `${(v / 1000).toFixed(1).replace(/\.0$/, '')}k` : formatNumber(v));
 
   if (tile.display === 'pie') {
     const s = p.series[0];
@@ -276,24 +277,29 @@ export function TileChart({ tile, result }: { tile: InsightTileDef; result: Tile
     const stacked = tile.display === 'stackedBar' || Boolean(tile.breakdown);
     const bars = p.series.filter((s) => !s.line);
     const lines = p.series.filter((s) => s.line);
-    return (
-      <ResponsiveContainer width="100%" height="100%">
-        <ComposedChart data={p.data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
-          <CartesianGrid vertical={false} stroke={GRID} strokeDasharray="3 3" />
-          <XAxis dataKey={p.x} tickFormatter={tick} tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} minTickGap={12} />
-          <YAxis tick={AXIS} tickLine={false} axisLine={false} width={44} tickFormatter={(v) => formatNumber(v)} />
-          <Tooltip content={<ChartTooltip xKey={p.x} />} cursor={{ fill: 'rgba(0,0,0,0.04)' }} />
-          {legend && <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12 }} />}
-          {bars.map((s, i) => (
-            <Bar key={s.key} dataKey={s.key} name={s.label} fill={s.color} stackId={stacked ? 'a' : undefined}
-              radius={stacked && i < bars.length - 1 ? 0 : [3, 3, 0, 0]} maxBarSize={36} />
-          ))}
-          {lines.map((s) => (
-            <Line key={s.key} type="linear" dataKey={s.key} name={s.label} stroke={s.color} strokeWidth={2} dot={false} />
-          ))}
-        </ComposedChart>
-      </ResponsiveContainer>
-    );
+    // Grouped (unstacked) multi-series daily charts with >48 total bars collapse into 1px hairlines;
+    // render them as crisp lines instead.
+    const crowdedGrouped = !stacked && bars.length > 1 && lines.length === 0 && p.data.length * bars.length > 48;
+    if (!crowdedGrouped) {
+      return (
+        <ResponsiveContainer width="100%" height="100%">
+          <ComposedChart data={p.data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} barGap={1} barCategoryGap="16%">
+            <CartesianGrid vertical={false} stroke={GRID} strokeDasharray="3 3" />
+            <XAxis dataKey={p.x} tickFormatter={tick} tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} minTickGap={12} />
+            <YAxis tick={AXIS} tickLine={false} axisLine={false} width={48} tickFormatter={axisY} />
+            <Tooltip content={<ChartTooltip xKey={p.x} />} cursor={{ fill: 'rgba(0,0,0,0.04)' }} />
+            {legend && <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12 }} />}
+            {bars.map((s, i) => (
+              <Bar key={s.key} dataKey={s.key} name={s.label} fill={s.color} stackId={stacked ? 'a' : undefined}
+                radius={stacked && i < bars.length - 1 ? 0 : [3, 3, 0, 0]} maxBarSize={36} />
+            ))}
+            {lines.map((s) => (
+              <Line key={s.key} type="linear" dataKey={s.key} name={s.label} stroke={s.color} strokeWidth={2} dot={false} />
+            ))}
+          </ComposedChart>
+        </ResponsiveContainer>
+      );
+    }
   }
 
   return (
@@ -301,11 +307,11 @@ export function TileChart({ tile, result }: { tile: InsightTileDef; result: Tile
       <LineChart data={p.data} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
         <CartesianGrid vertical={false} stroke={GRID} strokeDasharray="3 3" />
         <XAxis dataKey={p.x} tickFormatter={tick} tick={AXIS} tickLine={false} axisLine={{ stroke: GRID }} minTickGap={16} />
-        <YAxis tick={AXIS} tickLine={false} axisLine={false} width={44} tickFormatter={(v) => formatNumber(v)} />
+        <YAxis tick={AXIS} tickLine={false} axisLine={false} width={48} tickFormatter={axisY} />
         <Tooltip content={<ChartTooltip xKey={p.x} />} />
         {legend && <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12 }} />}
         {p.series.map((s) => (
-          <Line key={s.key} type="monotone" dataKey={s.key} name={s.label} stroke={s.color} strokeWidth={2}
+          <Line key={s.key} type="monotone" dataKey={s.key} name={s.label} stroke={s.color} strokeWidth={2.25}
             dot={p.data.length <= 14 ? { r: 2.5 } : false} activeDot={{ r: 4 }} />
         ))}
       </LineChart>

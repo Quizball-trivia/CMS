@@ -2,8 +2,8 @@
 
 import { useState, type ReactNode } from 'react';
 import { Area, AreaChart, Bar, BarChart, Cell, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { ChevronRight, Loader2, Plug } from 'lucide-react';
-import { useHqAnalytics, useHqPosthog } from '@/hooks';
+import { ChevronRight, Loader2, Plug, RefreshCw } from 'lucide-react';
+import { useHqAnalytics, useHqPosthog, usePrefetchHqAnalytics, useRefreshHqAnalytics } from '@/hooks';
 import { cn } from '@/lib/utils';
 import { formatTbilisi } from '@/lib/hq-time';
 import { tableDerbyAsOf, tableDerbyLine } from '@/lib/table-derby-line';
@@ -37,6 +37,7 @@ const COUNTRIES_SHOWN = 6;
 const shortDate = (ymd: string) =>
   new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short' }).format(new Date(`${ymd}T00:00:00Z`));
 const n = (v: number) => Math.round(v).toLocaleString('en-US');
+const formatAxisCount = (v: number) => (v >= 10_000 ? `${Math.round(v / 1000)}k` : v >= 1000 ? `${(v / 1000).toFixed(1).replace(/\.0$/, '')}k` : String(v));
 
 /** A share as a label: whole percent from 1%, one decimal below it, so small countries don't all read "0%". */
 function shareLabel(share: number): string {
@@ -49,45 +50,72 @@ export default function AnalyticsPage() {
   const [days, setDays] = useState<(typeof PERIODS)[number]>(30);
   const [tab, setTab] = useState<AnalyticsTab>('players');
   const { data, isLoading, error, refetch, isFetching } = useHqAnalytics(days);
+  const { prefetchPlayers, prefetchWebsite } = usePrefetchHqAnalytics();
+  const { refresh, isRefreshing } = useRefreshHqAnalytics();
 
   return (
     <div className={HQ_PAGE}>
       <PageHeader
         title="Analytics"
-        description="How many players we have, where they come from, what they play, and whether they come back."
+        description="Unified player activity, growth, retention, and website acquisition across all QuizBall platforms (Georgia time)."
         actions={
           <>
             <div className="inline-flex rounded-md border border-slate-200 bg-white p-0.5" role="group" aria-label="Analytics view">
-              {TABS.map((t) => (
-                <button
-                  key={t.key}
-                  type="button"
-                  aria-pressed={tab === t.key}
-                  onClick={() => setTab(t.key)}
-                  className={cn('rounded px-3 py-1.5 text-sm font-medium transition', tab === t.key ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900')}
-                >
-                  {t.label}
-                </button>
-              ))}
+              {TABS.map((t) => {
+                const warmTab = () => {
+                  if (t.key === 'website') prefetchWebsite(days);
+                  else prefetchPlayers(days);
+                };
+                return (
+                  <button
+                    key={t.key}
+                    type="button"
+                    aria-pressed={tab === t.key}
+                    onMouseEnter={warmTab}
+                    onFocus={warmTab}
+                    onClick={() => setTab(t.key)}
+                    className={cn('rounded px-3 py-1.5 text-sm font-medium transition', tab === t.key ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900')}
+                  >
+                    {t.label}
+                  </button>
+                );
+              })}
             </div>
             <div className="flex items-center gap-2" title="Sets the window for new players, the charts, countries, game modes and the website numbers. Active today, 7 days and 30 days, registered players and retention do not change.">
             <span id="trend-period-label" className="text-[11px] font-semibold uppercase tracking-[0.12em] text-white/60">
               Trend period
             </span>
             <div className="inline-flex rounded-md border border-slate-200 bg-white p-0.5" role="group" aria-labelledby="trend-period-label">
-              {PERIODS.map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  aria-pressed={days === p}
-                  onClick={() => setDays(p)}
-                  className={cn('rounded px-3 py-1.5 text-sm font-medium tabular-nums transition', days === p ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900')}
-                >
-                  {p} days
-                </button>
-              ))}
+              {PERIODS.map((p) => {
+                const warmPeriod = () => {
+                  if (tab === 'website') prefetchWebsite(p);
+                  else prefetchPlayers(p);
+                };
+                return (
+                  <button
+                    key={p}
+                    type="button"
+                    aria-pressed={days === p}
+                    onMouseEnter={warmPeriod}
+                    onFocus={warmPeriod}
+                    onClick={() => setDays(p)}
+                    className={cn('rounded px-3 py-1.5 text-sm font-medium tabular-nums transition', days === p ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900')}
+                  >
+                    {p} days
+                  </button>
+                );
+              })}
             </div>
             </div>
+            <button
+              type="button"
+              disabled={isRefreshing}
+              onClick={() => { void refresh(tab, days); }}
+              className="inline-flex items-center gap-1.5 rounded-md border border-white/20 bg-white/10 px-3 py-1.5 text-sm font-medium text-white transition hover:bg-white/20 disabled:opacity-60"
+            >
+              <RefreshCw className={cn('h-3.5 w-3.5', (isRefreshing || isFetching) && 'animate-spin')} />
+              Refresh
+            </button>
           </>
         }
       />
@@ -186,32 +214,53 @@ function retentionHeadline(data: HqAnalytics) {
 function SummaryStrip({ data }: { data: HqAnalytics }) {
   const now = useNow(60_000);
   const td = data.tableDerby ?? null;
-  // Table Derby's actives are included only when its latest synced day is today; otherwise they are named apart.
-  const activeNote = (value: (t: NonNullable<typeof td>) => number) =>
-    !td
+  const bd = data.actives.breakdown;
+  const formatBreakdown = (
+    period: 'dau' | 'wau' | 'mau',
+    fallbackPrefix: string,
+    tdValue: (t: NonNullable<typeof td>) => number,
+  ) => {
+    const b = bd?.[period];
+    if (b) {
+      const parts = [`Quizball ${n(b.quizball)} (${n(b.members)} members)`];
+      if (b.freecroco > 0) parts.push(`Freecroco ${n(b.freecroco)}`);
+      if (td) {
+        parts.push(
+          td.inActives
+            ? `Table Derby ${n(b.tableDerby)}`
+            : `Table Derby not in total (${n(tdValue(td))}${tableDerbyAsOf(td, now)})`,
+        );
+      }
+      return parts.join(' · ');
+    }
+    const tdNote = !td
       ? ''
       : td.inActives
-        ? tableDerbyLine(td, value, now, n)
-        : ` · Table Derby not included (${n(value(td))}${tableDerbyAsOf(td, now)})`;
+        ? tableDerbyLine(td, tdValue, now, n)
+        : ` · Table Derby not included (${n(tdValue(td))}${tableDerbyAsOf(td, now)})`;
+    return `${fallbackPrefix}${tdNote}`;
+  };
   const newInPeriod = data.series.reduce((sum, d) => sum + d.newUsers, 0);
   const d7 = retentionHeadline(data);
   const small = d7?.size !== undefined && d7.size < SMALL_SAMPLE;
+  const fcTotal = data.totals.freecrocoUsers ?? 0;
+  const totalParts = [`Quizball ${n(data.totals.registeredUsers)}`];
+  if (fcTotal > 0) totalParts.push(`Freecroco ${n(fcTotal)}`);
+  if (td) totalParts.push(`Table Derby ${n(td.totalUsers)}`);
+  const headlineTotal = data.totals.usersInclPartners ?? data.totals.registeredUsers + fcTotal + (td?.totalUsers ?? 0);
+
   return (
-    <Section title="Summary" description={`QuizBall database · as of ${formatTbilisi(data.generatedAt)}, Tbilisi time. Only New players follows the trend period; the other figures use fixed windows.`}>
+    <Section title="Summary" description={`Unified all-platform database · as of ${formatTbilisi(data.generatedAt)}, Tbilisi time. Only New players follows the trend period; the other figures use fixed windows.`}>
       <Panel className="grid grid-cols-2 gap-px overflow-hidden bg-slate-200 lg:grid-cols-3 2xl:grid-cols-6 [&>*]:bg-white">
-        <Metric label="Active today" value={n(data.actives.dau)} hint={`DAU · incl. guests, Tbilisi day${activeNote((t) => t.dau)}`} />
-        <Metric label="Active 7 days" value={n(data.actives.wau)} hint={`WAU · incl. guests and today${activeNote((t) => t.wau)}`} />
-        <Metric label="Active 30 days" value={n(data.actives.mau)} hint={`MAU · incl. guests and today${activeNote((t) => t.mau)}`} />
-        <Metric label="New players" value={n(newInPeriod)} hint={`registered, last ${data.days} days`} />
-        {data.totals.usersInclPartners !== undefined && td ? (
-          <Metric
-            label="Players"
-            value={n(data.totals.usersInclPartners)}
-            hint={`${n(data.totals.registeredUsers)} registered accounts (no guests)${tableDerbyLine(td, (t) => t.totalUsers, now, n)}`}
-          />
-        ) : (
-          <Metric label="Registered players" value={n(data.totals.registeredUsers)} hint="all accounts, no guests" />
-        )}
+        <Metric label="Active today" value={n(data.actives.dau)} hint={formatBreakdown('dau', 'DAU · incl. guests, Tbilisi day', (t) => t.dau)} />
+        <Metric label="Active 7 days" value={n(data.actives.wau)} hint={formatBreakdown('wau', 'WAU · incl. guests and today', (t) => t.wau)} />
+        <Metric label="Active 30 days" value={n(data.actives.mau)} hint={formatBreakdown('mau', 'MAU · incl. guests and today', (t) => t.mau)} />
+        <Metric label="New players" value={n(newInPeriod)} hint={`all platforms, last ${data.days} days`} />
+        <Metric
+          label="Registered players"
+          value={n(headlineTotal)}
+          hint={totalParts.join(' · ')}
+        />
         <Metric
           label="Week-2 retention"
           value={d7 ? d7.label : '—'}
@@ -236,13 +285,13 @@ function SummaryStrip({ data }: { data: HqAnalytics }) {
 
 function GrowthSection({ data }: { data: HqAnalytics }) {
   return (
-    <Section title="Growth" description={`QuizBall database · new registered players per day, last ${data.days} days.`}>
+    <Section title="Growth" description={`All platforms · new registered players per day, last ${data.days} days.`}>
       <Panel>
         <div className="h-48 p-4">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={data.series} margin={{ top: 4, right: 4, bottom: 0, left: 0 }}>
               <XAxis dataKey="date" tickFormatter={shortDate} minTickGap={32} {...axisProps} />
-              <YAxis width={36} allowDecimals={false} {...axisProps} />
+              <YAxis width={48} allowDecimals={false} tickFormatter={formatAxisCount} {...axisProps} />
               <ChartTooltip />
               <Bar dataKey="newUsers" name="New players" fill="#2563eb" radius={[2, 2, 0, 0]} maxBarSize={20} />
             </BarChart>
@@ -250,7 +299,7 @@ function GrowthSection({ data }: { data: HqAnalytics }) {
         </div>
         <div className="border-t border-slate-100 px-4 py-2.5">
           <HowCounted>
-            <p>New registered accounts per Tbilisi day. Guests, bots and deleted accounts are not counted.</p>
+            <p>New registered accounts per Tbilisi day across Quizball, Freecroco (first redeemed session), and Table Derby. Guests, bots, staff and deleted accounts are not counted.</p>
           </HowCounted>
         </div>
       </Panel>
@@ -262,13 +311,13 @@ function GrowthSection({ data }: { data: HqAnalytics }) {
 
 function ActivitySection({ data }: { data: HqAnalytics }) {
   return (
-    <Section title="Activity" description={`QuizBall database · players per day (green) and all games played (grey), last ${data.days} days.`}>
+    <Section title="Activity" description={`All platforms · players per day (green) and all games played (grey), last ${data.days} days.`}>
       <Panel>
         <div className="h-48 p-4 pb-2">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={data.series} margin={{ top: 4, right: 4, bottom: 0, left: 0 }}>
               <XAxis dataKey="date" tickFormatter={shortDate} minTickGap={32} {...axisProps} />
-              <YAxis width={36} allowDecimals={false} {...axisProps} />
+              <YAxis width={48} allowDecimals={false} tickFormatter={formatAxisCount} {...axisProps} />
               <ChartTooltip />
               <Line type="monotone" dataKey="activePlayers" name="Active players" stroke="#059669" strokeWidth={2} dot={false} />
               <Line type="monotone" dataKey="matches" name="All games played" stroke="#94a3b8" strokeWidth={1.5} dot={false} />
@@ -534,7 +583,7 @@ function ModesSection({ data }: { data: HqAnalytics }) {
                   <ResponsiveContainer width="100%" height="100%">
                     <AreaChart data={daily} margin={{ top: 4, right: 4, bottom: 0, left: 0 }}>
                       <XAxis dataKey="date" tickFormatter={shortDate} minTickGap={32} {...axisProps} />
-                      <YAxis width={36} allowDecimals={false} {...axisProps} />
+                      <YAxis width={48} allowDecimals={false} tickFormatter={formatAxisCount} {...axisProps} />
                       <ChartTooltip />
                       {top.map((m, i) => (
                         <Area key={m.mode} type="monotone" dataKey={m.mode} name={m.label} stackId="modes" stroke="none" fill={colorOf(m.mode, i)} fillOpacity={0.9} />
@@ -557,7 +606,7 @@ function PosthogSection({ days }: { days: number }) {
   const { data, isLoading, error, refetch, isPlaceholderData } = useHqPosthog(days);
   if (isLoading && !data) {
     return (
-      <Section title="Website (PostHog)">
+      <Section title="Website & acquisition">
         <Panel className="flex items-center gap-2 p-4 text-sm text-slate-500">
           <Loader2 className="h-4 w-4 animate-spin" /> Loading website stats…
         </Panel>
@@ -567,11 +616,10 @@ function PosthogSection({ days }: { days: number }) {
   if (!data) return <LoadErrorState error={error} fallback="Could not load website stats." onRetry={() => void refetch()} />;
   if (!data.connected) return <ConnectPosthog />;
   if (data.error !== undefined) {
-    // Configured, but PostHog failed this time (the backend caches for 10 min).
     return (
-      <Section title="Website (PostHog)">
+      <Section title="Website & acquisition">
         <Panel className="p-4">
-          <p className="text-sm text-slate-600">PostHog didn’t answer this time. Website numbers will be back shortly.</p>
+          <p className="text-sm text-slate-600">Website metrics could not be loaded right now.</p>
           <button type="button" onClick={() => void refetch()} className="mt-2 text-sm font-medium text-slate-700 underline">
             Try again
           </button>
@@ -621,7 +669,7 @@ function PosthogStats({ data, days, stale = false }: { data: PosthogConnected; d
       </p>
       <Section
         title="Summary"
-        description={`PostHog events from the website${period}. Not the same as the Players tab, which counts accounts in the QuizBall database.`}
+        description={`First-party website events${period} (Georgia time). Counts web visitors who converted in the same browser; total signups across mobile, partners, and ad-blocked browsers are on the Players tab.`}
       >
         <Panel className="grid grid-cols-1 divide-y divide-slate-200 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
           {steps.length > 0 ? (
@@ -639,7 +687,7 @@ function PosthogStats({ data, days, stale = false }: { data: PosthogConnected; d
         </Panel>
       </Section>
       {visitors.length > 0 && (
-        <Section title="Website visitors" description={`PostHog · visitors (blue) and pageviews (grey) per day${period}.`}>
+        <Section title="Website visitors" description={`First-party tracker · visitors (blue) and pageviews (grey) per day${period}. (Historical backfill has a 25–29 Nov 2026 gap before our own tracker went live on 30 Nov.)`}>
           <Panel className="h-44 p-4">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={visitors} margin={{ top: 4, right: 4, bottom: 0, left: 0 }}>

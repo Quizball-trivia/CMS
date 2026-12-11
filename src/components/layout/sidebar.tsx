@@ -73,6 +73,7 @@ function matches(pathname: string, route: string): boolean {
 
 function isItemActive(pathname: string, item: NavItem): boolean {
   if (item.alsoActive?.some((r) => matches(pathname, r))) return true;
+  if (item.href === '/analytics' && matches(pathname, '/analytics/persons')) return false;
   return item.exact ? pathname === item.href : matches(pathname, item.href);
 }
 
@@ -92,14 +93,19 @@ export function Sidebar({ variant = 'rail' }: { variant?: 'rail' | 'drawer' }) {
 
   const top = navItemsForRole(hqItems, user?.role);
   const analyticsTools = navItemsForRole(
-    HQ_ANALYTICS_TOOLS.filter((tool) => canSeeTool(tool, user?.email)).map((tool) => ({ title: tool.title, href: tool.href, icon: tool.icon })),
+    HQ_ANALYTICS_TOOLS.filter((tool) => canSeeTool(tool, user?.email)).map((tool) => ({
+      title: tool.title,
+      href: tool.href,
+      icon: tool.icon,
+      exact: tool.exact,
+    })),
     user?.role
   );
   const groups = navGroupsForRole(departmentGroups(user?.email, t), user?.role)
     .map((group) => ({ ...group, children: navItemsForRole(group.children, user?.role) }))
     .filter((group) => group.children.length > 0);
-  // Analytics opens its player pages under it while one of them (or Analytics itself) is showing.
   const inAnalytics = matches(pathname, '/hq/analytics') || analyticsTools.some((i) => isItemActive(pathname, i));
+  const analyticsExpanded = openGroups.analytics ?? inAnalytics;
   const name = user?.nickname || user?.email || 'Signed in';
   const initial = (user?.nickname || user?.email || '?').trim()[0]?.toUpperCase() ?? '?';
 
@@ -124,26 +130,48 @@ export function Sidebar({ variant = 'rail' }: { variant?: 'rail' | 'drawer' }) {
       <nav className="scrollbar-hide flex-1 overflow-y-auto px-3 pb-4" aria-label="CMS navigation">
         {top.length > 0 && (
           <div className="space-y-0.5 pt-2">
-            {top.map((item) => (
-              <div key={item.href}>
-                <NavLink item={item} active={item.href === '/hq/analytics' ? inAnalytics && matches(pathname, '/hq/analytics') : isItemActive(pathname, item)} />
-                {item.href === '/hq/analytics' && inAnalytics && analyticsTools.length > 0 && (
-                  <>
-                    <div className="mt-0.5 hidden space-y-0.5 pb-1 pl-5 navwide:block">
-                      {analyticsTools.map((sub) => (
-                        <SubLink key={sub.href} item={sub} active={isItemActive(pathname, sub)} />
-                      ))}
+            {top.map((item) => {
+              if (item.href === '/hq/analytics' && analyticsTools.length > 0) {
+                return (
+                  <div key={item.href}>
+                    <div className={cn('group', ROW, inAnalytics ? ROW_ACTIVE : ROW_IDLE)}>
+                      <Link href={item.href} title={item.title} className="flex h-full min-w-0 flex-1 items-center justify-center gap-3 px-3 navwide:justify-start">
+                        {item.icon && <item.icon className={cn('size-4 shrink-0', inAnalytics ? 'text-brand' : 'text-slate-400 group-hover:text-white')} aria-hidden />}
+                        <span className="hidden min-w-0 flex-1 truncate navwide:block">{item.title}</span>
+                      </Link>
+                      <button
+                        type="button"
+                        aria-label={`${analyticsExpanded ? 'Collapse' : 'Expand'} ${item.title}`}
+                        aria-expanded={analyticsExpanded}
+                        onClick={() => setOpenGroups((prev) => ({ ...prev, analytics: !analyticsExpanded }))}
+                        className="mr-1 hidden h-11 w-11 shrink-0 place-items-center rounded-md text-slate-500 hover:bg-white/10 hover:text-white md:h-7 md:w-7 navwide:grid"
+                      >
+                        <ChevronRight className={cn('size-4 transition', analyticsExpanded && 'rotate-90')} />
+                      </button>
                     </div>
-                    {/* Collapsed rail (< lg): the same pages as icons. */}
-                    <div className="space-y-1 pb-2 pt-1 navwide:hidden">
-                      {analyticsTools.map((sub) => (
-                        <RailLink key={sub.href} item={sub} active={isItemActive(pathname, sub)} />
-                      ))}
-                    </div>
-                  </>
-                )}
-              </div>
-            ))}
+                    {analyticsExpanded && (
+                      <div className="mt-0.5 hidden space-y-0.5 pb-1 pl-5 navwide:block">
+                        {analyticsTools.map((sub) => (
+                          <SubLink key={sub.href} item={sub} active={isItemActive(pathname, sub)} />
+                        ))}
+                      </div>
+                    )}
+                    {inAnalytics && (
+                      <div className="space-y-1 pb-2 pt-1 navwide:hidden">
+                        {analyticsTools.map((sub) => (
+                          <RailLink key={sub.href} item={sub} active={isItemActive(pathname, sub)} />
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              }
+              return (
+                <div key={item.href}>
+                  <NavLink item={item} active={isItemActive(pathname, item)} />
+                </div>
+              );
+            })}
           </div>
         )}
 
