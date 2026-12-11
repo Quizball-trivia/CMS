@@ -4,6 +4,7 @@
 
 import {
   Activity,
+  BarChart3,
   Bot,
   CalendarDays,
   ChartColumn,
@@ -14,7 +15,6 @@ import {
   Gamepad,
   Gamepad2,
   Gavel,
-  Globe2,
   Handshake,
   Landmark,
   Mail,
@@ -133,14 +133,13 @@ export const HQ_DEPARTMENTS: HqDepartmentInfo[] = [
   },
 ];
 
-/** Pages about players and numbers that belong to the whole company, listed under Analytics. */
+/** Consolidated Analytics tools listed under Analytics in the HQ sidebar. */
 export const HQ_ANALYTICS_TOOLS: HqDepartmentTool[] = [
-  { title: 'Dashboards', href: '/analytics', icon: ChartColumn, description: 'Every PostHog dashboard, from our own data.' },
-  { title: 'Persons', href: '/analytics/persons', icon: Users, description: 'Every member, guest and Freecroco player, PostHog-style.' },
-  { title: 'Audience', href: '/audience', icon: Globe2, description: 'Who plays, where they come from, which games.' },
-  { title: 'Player journeys', href: '/persons', icon: UserSearch, description: 'What one real player did, step by step.' },
+  { title: 'Overview', href: '/hq/analytics', icon: BarChart3, description: 'Unified players, retention, and website overview.', exact: true },
+  { title: 'Dashboards', href: '/analytics', icon: ChartColumn, description: 'Curated topic dashboards from our own data.' },
+  { title: 'Persons', href: '/analytics/persons', icon: Users, description: 'Unified player & guest journey explorer (members, guests, Freecroco).' },
   // The page itself redirects anyone but ACTIVITY_ALLOWED_EMAIL, so only list it for them.
-  { title: 'Player activity', href: '/activity', icon: Activity, description: 'Who played what, and when.', allowedEmails: [ACTIVITY_ALLOWED_EMAIL] },
+  { title: 'Editor activity', href: '/activity', icon: Activity, description: 'CMS staff content authoring and edits.', allowedEmails: [ACTIVITY_ALLOWED_EMAIL] },
 ];
 
 /** Each department's icon and colours, the same in the sidebar, on the HQ home and on its own page. */

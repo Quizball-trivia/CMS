@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Copy, History, RotateCw } from 'lucide-react';
+import { ArrowLeft, Copy, RotateCw } from 'lucide-react';
 import { useAnalyticsPerson, useAnalyticsPersonEvents } from '@/hooks/use-analytics-board';
 import { usePersonJourney } from '@/hooks/use-admin-persons';
 import { ApiClientError } from '@/services/api-client';
@@ -140,10 +140,6 @@ function PersonHeader({ p }: { p: PersonDetail }) {
           </span>
         </div>
       </div>
-      <Link href={`/persons/${p.kind}/${encodeURIComponent(p.id)}`}
-        className="flex h-9 items-center gap-1.5 rounded-md border border-[#D0D1C9] bg-white px-3 text-sm font-medium text-[#1E1F23] hover:bg-[#F7F8F5]">
-        <History className="h-4 w-4" />Old journey view
-      </Link>
     </div>
   );
 }
@@ -192,7 +188,7 @@ function StatCards({ p }: { p: PersonDetail }) {
       {p.tracked && s.pageviews != null ? (
         <StatCard label="Web" value={<>{nf.format(s.pageviews)} <span className="text-[15px] font-normal text-[#5B5E6B]">views</span></>}
           sub={`${nf.format(s.sessions ?? 0)} sessions · ${s.lastTracked ? `tracked ${relativeTime(s.lastTracked)}` : 'not tracked yet'}`}
-          title={s.lastTracked ? `Last tracked ${georgiaDateTime(s.lastTracked)}` : 'Our own tracking started on 30 Nov 2026'} />
+          title={s.lastTracked ? `Last tracked ${georgiaDateTime(s.lastTracked)}` : 'Tracking history starts 7 Feb 2026'} />
       ) : (
         <StatCard label="Web" value={dash} sub={member ? 'tracking not available' : 'guest browsers are not linked'}
           title="Our own web tracking can't attribute this person's visits" />
