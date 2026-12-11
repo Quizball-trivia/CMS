@@ -287,6 +287,12 @@ function PlayerEditor({ player, line, onClose }: { player: AuctionPackPlayer; li
 
   const upload = useUploadAuctionPlayerPhoto();
   const fileInput = useRef<HTMLInputElement>(null);
+  /** The credit fields typed in since the picture on screen arrived. */
+  const creditTyped = useRef(new Set<'source_url' | 'author' | 'licence' | 'licence_url'>());
+  const typeCredit = (field: 'source_url' | 'author' | 'licence' | 'licence_url', value: string) => {
+    creditTyped.current.add(field);
+    setPhoto((current) => ({ ...current, [field]: value }));
+  };
   const [preparing, setPreparing] = useState(false);
   const uploading = preparing || upload.isPending;
   const pickFile = async (file: File | undefined) => {
@@ -301,18 +307,21 @@ function PlayerEditor({ player, line, onClose }: { player: AuctionPackPlayer; li
       setPreparing(false);
     }
     if (!imageBase64) return;
-    // The credit on screen belongs to the picture being replaced. When the new one arrives, whatever of it
-    // the editor has not retyped meanwhile is cleared; if the upload fails, nothing is touched.
-    const before = photo;
-    const fresh = (now: string, then: string) => (now === then ? '' : now);
+    // The credit on screen belongs to the picture being replaced. When the new one arrives, every credit
+    // field the editor has not typed in since the last picture arrived is cleared; what he typed, for this
+    // upload or for a try before it that failed, is the new picture's and stays. A failed upload touches nothing.
     upload.mutate({ id: player.id, imageBase64 }, {
-      onSuccess: ({ image_url }) => setPhoto((current) => ({
-        image_url,
-        source_url: fresh(current.source_url, before.source_url),
-        author: fresh(current.author, before.author),
-        licence: fresh(current.licence, before.licence),
-        licence_url: fresh(current.licence_url, before.licence_url),
-      })),
+      onSuccess: ({ image_url }) => {
+        const typed = creditTyped.current;
+        creditTyped.current = new Set();
+        setPhoto((current) => ({
+          image_url,
+          source_url: typed.has('source_url') ? current.source_url : '',
+          author: typed.has('author') ? current.author : '',
+          licence: typed.has('licence') ? current.licence : '',
+          licence_url: typed.has('licence_url') ? current.licence_url : '',
+        }));
+      },
       onError: (error) => showError(error, 'Could not upload the picture'),
     });
   };
@@ -443,12 +452,12 @@ function PlayerEditor({ player, line, onClose }: { player: AuctionPackPlayer; li
                     Upload
                   </Button>
                 </div>
-                <Input value={photo.source_url} onChange={(event) => setPhoto({ ...photo, source_url: event.target.value })} placeholder="Where it comes from (page address)" />
+                <Input value={photo.source_url} onChange={(event) => typeCredit('source_url', event.target.value)} placeholder="Where it comes from (page address)" />
                 <div className="grid grid-cols-2 gap-2">
-                  <Input value={photo.licence} onChange={(event) => setPhoto({ ...photo, licence: event.target.value })} placeholder="Licence, e.g. CC BY-SA 4.0" />
-                  <Input value={photo.author} onChange={(event) => setPhoto({ ...photo, author: event.target.value })} placeholder="Author" />
+                  <Input value={photo.licence} onChange={(event) => typeCredit('licence', event.target.value)} placeholder="Licence, e.g. CC BY-SA 4.0" />
+                  <Input value={photo.author} onChange={(event) => typeCredit('author', event.target.value)} placeholder="Author" />
                 </div>
-                <Input value={photo.licence_url} onChange={(event) => setPhoto({ ...photo, licence_url: event.target.value })} placeholder="Licence address (optional)" />
+                <Input value={photo.licence_url} onChange={(event) => typeCredit('licence_url', event.target.value)} placeholder="Licence address (optional)" />
               </div>
             </div>
             {!photoStarted ? <p className="text-xs text-red-600">Without a photo he is not dealt in any match.</p> : null}
@@ -514,7 +523,7 @@ function NewPlayerDialog({ pack, onClose, onCreated }: { pack: AuctionPackDetail
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>New footballer</DialogTitle>
           <DialogDescription>Only for someone the database does not have. Search with Add players first: about 50,000 footballers are already there.</DialogDescription>
