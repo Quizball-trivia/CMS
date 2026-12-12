@@ -52,7 +52,7 @@ export default function AnalyticsPage() {
   const [tab, setTab] = useState<AnalyticsTab>('players');
   const { data, isLoading, error, refetch, isFetching } = useHqAnalytics(days, tab === 'players');
   const { prefetchPlayers, prefetchWebsite } = usePrefetchHqAnalytics();
-  const { refresh, isRefreshing, refreshError } = useRefreshHqAnalytics();
+  const { refresh, isRefreshing } = useRefreshHqAnalytics();
 
   return (
     <div className={HQ_PAGE}>
@@ -121,7 +121,6 @@ export default function AnalyticsPage() {
         }
       />
 
-      {refreshError && <RefreshErrorBanner />}
       {tab === 'website' ? (
         <PosthogSection days={days} />
       ) : isLoading && !data ? (
@@ -132,7 +131,7 @@ export default function AnalyticsPage() {
         <LoadErrorState error={error} fallback="Could not load analytics." onRetry={() => void refetch()} />
       ) : (
         <div className={cn('space-y-8 transition-opacity', isRefreshing && 'opacity-70')}>
-          {error && <RefreshErrorBanner />}
+          {error && <RefreshErrorBanner>Couldn&apos;t refresh. Showing the last loaded data. Select Refresh to try again.</RefreshErrorBanner>}
           {data.engine === 'clickhouse' && <Freshness label="ClickHouse" asOf={data.generatedAt} />}
           <SummaryStrip data={data} />
           <div className="grid gap-8 lg:grid-cols-2">
@@ -632,7 +631,7 @@ function PosthogSection({ days }: { days: number }) {
   }
   return (
     <>
-      {error && <RefreshErrorBanner />}
+      {error && <RefreshErrorBanner>Couldn&apos;t refresh. Showing the last loaded data. Select Refresh to try again.</RefreshErrorBanner>}
       {data.engine === 'clickhouse' && data.generatedAt && <Freshness label="ClickHouse" asOf={data.generatedAt} />}
       <PosthogStats data={data} days={days} />
     </>

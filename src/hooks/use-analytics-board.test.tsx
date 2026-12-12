@@ -180,3 +180,23 @@ it('refreshes the entire ClickHouse board in one request even if its timestamp i
   expect(api.mock.calls[1][0]).toEqual(ids);
   expect(api.mock.calls[1][1]).toEqual({ fresh: true });
 });
+
+it.each([
+  ['snapshot and missing', 2],
+  ['all missing', 1],
+  ['mixed engines', 1],
+] as const)('uses the appropriate polling interval for %s', async (scenario, calls) => {
+  vi.useFakeTimers();
+  try {
+    const ids = ['a', 'b'];
+    const loaded = batch(...(scenario === 'mixed engines' ? ids : scenario === 'all missing' ? [] : ['a']));
+    if (loaded.tiles.a) loaded.tiles.a.engine = 'clickhouse';
+    loaded.missing = ids.filter((id) => !loaded.tiles[id]);
+    const api = vi.spyOn(analyticsBoardService, 'tilesBatch').mockResolvedValue(loaded);
+    renderHook(() => useAnalyticsDashboardTiles('snapshot', ids), { wrapper: setup() });
+    await act(async () => { await vi.advanceTimersByTimeAsync(20_010); });
+    expect(api).toHaveBeenCalledTimes(calls);
+  } finally {
+    vi.useRealTimers();
+  }
+});
