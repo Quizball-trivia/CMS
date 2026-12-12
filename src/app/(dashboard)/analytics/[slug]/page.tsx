@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { notFound, useRouter } from 'next/navigation';
 import { ChevronRight, RefreshCw } from 'lucide-react';
 import { AnalyticsShell, TagPill } from '@/components/analytics/board/analytics-shell';
+import { Freshness } from '@/components/analytics/freshness';
 import { DashboardGrid } from '@/components/analytics/board/dashboard-grid';
 import {
   useAnalyticsDashboardTiles,
@@ -44,6 +45,9 @@ export default function DashboardPage({ params }: { params: Promise<{ slug: stri
   if (redirectTarget) return null;
   if (!dashboard) notFound();
 
+  const loaded = insightIds.map((id) => batch.data?.tiles[id]).filter((tile) => tile !== undefined);
+  const oldest = loaded.map((tile) => tile.computedAt).sort()[0];
+  const label = loaded.every((tile) => tile.engine === 'clickhouse') ? 'ClickHouse · oldest chart' : 'Oldest chart';
   const ready = batch.data ? insights.filter((t) => batch.data.tiles[t.id]).length : null;
   const busy = isRefreshing || batch.isFetching;
 
@@ -60,7 +64,8 @@ export default function DashboardPage({ params }: { params: Promise<{ slug: stri
           {dashboard.description && <p className="mt-0.5 max-w-4xl text-sm text-[#5B5E6B]">{dashboard.description}</p>}
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
             {dashboard.tags.map((t) => <TagPill key={t} tag={t} />)}
-            {ready !== null && <span className="text-xs text-[#9A9CA6]">{ready} of {insights.length} charts live</span>}
+            {ready !== null && <span className="text-xs text-[#9A9CA6]">{ready} of {insights.length} charts loaded</span>}
+            {oldest && <Freshness label={label} asOf={oldest} />}
           </div>
         </div>
         <button

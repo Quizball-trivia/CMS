@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from 'react';
 import { Area, AreaChart, Bar, BarChart, Cell, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ChevronRight, Loader2, Plug, RefreshCw } from 'lucide-react';
+import { Freshness } from '@/components/analytics/freshness';
 import { useHqAnalytics, useHqPosthog, usePrefetchHqAnalytics, useRefreshHqAnalytics } from '@/hooks';
 import { cn } from '@/lib/utils';
 import { formatTbilisi } from '@/lib/hq-time';
@@ -49,9 +50,9 @@ function shareLabel(share: number): string {
 export default function AnalyticsPage() {
   const [days, setDays] = useState<(typeof PERIODS)[number]>(30);
   const [tab, setTab] = useState<AnalyticsTab>('players');
-  const { data, isLoading, error, refetch, isFetching } = useHqAnalytics(days);
+  const { data, isLoading, error, refetch, isFetching } = useHqAnalytics(days, tab === 'players');
   const { prefetchPlayers, prefetchWebsite } = usePrefetchHqAnalytics();
-  const { refresh, isRefreshing } = useRefreshHqAnalytics();
+  const { refresh, isRefreshing, refreshError } = useRefreshHqAnalytics();
 
   return (
     <div className={HQ_PAGE}>
@@ -120,6 +121,7 @@ export default function AnalyticsPage() {
         }
       />
 
+      {refreshError && <RefreshErrorBanner />}
       {tab === 'website' ? (
         <PosthogSection days={days} />
       ) : isLoading && !data ? (
@@ -129,8 +131,9 @@ export default function AnalyticsPage() {
       ) : !data ? (
         <LoadErrorState error={error} fallback="Could not load analytics." onRetry={() => void refetch()} />
       ) : (
-        <div className={cn('space-y-8 transition-opacity', isFetching && 'opacity-70')}>
+        <div className={cn('space-y-8 transition-opacity', isRefreshing && 'opacity-70')}>
           {error && <RefreshErrorBanner />}
+          {data.engine === 'clickhouse' && <Freshness label="ClickHouse" asOf={data.generatedAt} />}
           <SummaryStrip data={data} />
           <div className="grid gap-8 lg:grid-cols-2">
             <GrowthSection data={data} />
@@ -603,7 +606,7 @@ function ModesSection({ data }: { data: HqAnalytics }) {
 // ── PostHog ──
 
 function PosthogSection({ days }: { days: number }) {
-  const { data, isLoading, error, refetch, isPlaceholderData } = useHqPosthog(days);
+  const { data, isLoading, error, refetch } = useHqPosthog(days);
   if (isLoading && !data) {
     return (
       <Section title="Website & acquisition">
@@ -627,7 +630,13 @@ function PosthogSection({ days }: { days: number }) {
       </Section>
     );
   }
-  return <PosthogStats data={data} days={days} stale={isPlaceholderData} />;
+  return (
+    <>
+      {error && <RefreshErrorBanner />}
+      {data.engine === 'clickhouse' && data.generatedAt && <Freshness label="ClickHouse" asOf={data.generatedAt} />}
+      <PosthogStats data={data} days={days} />
+    </>
+  );
 }
 
 function ConnectPosthog() {
@@ -653,20 +662,16 @@ function ConnectPosthog() {
 
 type PosthogConnected = Extract<HqPosthog, { connected: true; error?: undefined }>;
 
-/** `stale`: the previous period's numbers, shown until the selected period's arrive, so they carry no period label. */
-function PosthogStats({ data, days, stale = false }: { data: PosthogConnected; days: number; stale?: boolean }) {
+function PosthogStats({ data, days }: { data: PosthogConnected; days: number }) {
   const visitors = data.visitorsByDay;
   const totalVisitors = visitors.reduce((sum, d) => sum + d.visitors, 0);
   const funnel = data.funnel;
   const steps = funnelSteps(funnel);
   const top = steps[0]?.[1] ?? 0;
-  const period = stale ? '' : `, last ${days} days`;
+  const period = `, last ${days} days`;
 
   return (
-    <div className={cn('space-y-8 transition-opacity', stale && 'opacity-70')}>
-      <p role="status" aria-live="polite" className={cn('text-[13px] text-slate-600', !stale && 'sr-only')}>
-        {stale ? 'Loading; showing the previous period' : ''}
-      </p>
+    <div className="space-y-8">
       <Section
         title="Summary"
         description={`First-party website events${period} (Georgia time). Counts web visitors who converted in the same browser; total signups across mobile, partners, and ad-blocked browsers are on the Players tab.`}
