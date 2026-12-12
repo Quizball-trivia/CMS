@@ -1,5 +1,6 @@
 'use client';
 
+import { Freshness } from '@/components/analytics/freshness';
 import Link from 'next/link';
 import { ArrowRight, Loader2 } from 'lucide-react';
 import { useHqMainNumbers } from '@/hooks';
@@ -54,6 +55,7 @@ export function MainNumbers() {
     >
       {m ? (
         <div className="space-y-3">
+          {m.engine === 'clickhouse' && <Freshness label="ClickHouse" asOf={m.generatedAt} />}
           <div className="grid gap-3 sm:grid-cols-3">
             <Panel>
               <Stat label="Unique visitors" value={m.visitors ? n(m.visitors.total) : '—'} hint={m.visitors ? visitorsHint(m.visitors) : 'could not be counted right now'} />
