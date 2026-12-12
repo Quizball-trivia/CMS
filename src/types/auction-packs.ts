@@ -42,6 +42,9 @@ export interface AuctionPackSummary {
   status: AuctionPackStatus;
   in_ranked_rotation: boolean;
   sort_order: number;
+  /** Country codes (GE) and language codes (ka) the pack is kept for. Both empty or absent: the pack is for everyone. */
+  audience_countries?: string[];
+  audience_languages?: string[];
   stats: AuctionPackStats;
 }
 
@@ -101,6 +104,8 @@ export type UpdateAuctionPackRequest = Partial<{
   status: AuctionPackStatus;
   in_ranked_rotation: boolean;
   sort_order: number;
+  audience_countries: string[];
+  audience_languages: string[];
 }>;
 
 export type UpdateAuctionPackCardRequest = Partial<{
