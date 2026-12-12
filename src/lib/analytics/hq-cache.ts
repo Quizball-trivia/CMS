@@ -2,7 +2,7 @@
  * Georgia-day-scoped browser snapshot cache for HQ Analytics (`/hq` main
  * numbers, `/hq/analytics` Players & Website views). Hydrates React Query
  * immediately on open/tab switch/reload (0ms) while refreshing in the
- * background when stale (>5 min). Cleared on sign-out via `clearHqAnalyticsStorage()`.
+ * background when stale (20 seconds). Cleared on sign-out via `clearHqAnalyticsStorage()`.
  */
 
 import { georgiaToday } from './board-cache';

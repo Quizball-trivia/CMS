@@ -10,6 +10,13 @@ const SNAPSHOT_MS = 20_000;
 const fromClickHouse = (tile?: TileResult) => tile?.engine === 'clickhouse';
 const DASHBOARD_GC_MS = 30 * 60_000;
 
+// The API explicitly lists unsupported charts. They have no engine to check.
+function isSnapshotBoard(ids: readonly string[], data?: TilesBatchResult) {
+  if (!data) return false;
+  const supported = ids.filter((id) => !data.missing.includes(id));
+  return supported.length > 0 && supported.every((id) => fromClickHouse(data.tiles[id]));
+}
+
 export function dashboardTilesQueryKey(slug: string) {
   return ['analytics-dashboard-tiles', slug, georgiaToday()] as const;
 }
@@ -100,7 +107,7 @@ async function loadDashboard(client: QueryClient, slug: string, insightIds: read
   };
 
   const previous = client.getQueryData<TilesBatchResult>(key);
-  const batchRefresh = fresh && cold.every((id) => fromClickHouse(previous?.tiles[id]));
+  const batchRefresh = fresh && isSnapshotBoard(cold, previous);
   const batches = batchRefresh ? [cold] : cold.map((id) => [id]);
   if (stale.length) batches.push(stale);
   let nextIndex = 0;
@@ -124,9 +131,9 @@ export function useAnalyticsDashboardTiles(slug: string, insightIds: readonly st
     queryFn: ({ signal }) => loadDashboard(client, slug, insightIds, signal),
     enabled: insightIds.length > 0,
     staleTime: (query) => insightIds.every((id) => query.state.data?.tiles[id] || query.state.data?.missing.includes(id))
-      ? (insightIds.every((id) => fromClickHouse(query.state.data?.tiles[id])) ? SNAPSHOT_MS : DASHBOARD_STALE_MS) : 0,
+      ? (isSnapshotBoard(insightIds, query.state.data) ? SNAPSHOT_MS : DASHBOARD_STALE_MS) : 0,
     gcTime: DASHBOARD_GC_MS,
-    refetchInterval: (query) => insightIds.every((id) => fromClickHouse(query.state.data?.tiles[id]))
+    refetchInterval: (query) => isSnapshotBoard(insightIds, query.state.data)
       ? SNAPSHOT_MS : 10 * 60_000,
     refetchOnWindowFocus: false,
     initialData: () => readDashboardSnapshot(slug)?.data,

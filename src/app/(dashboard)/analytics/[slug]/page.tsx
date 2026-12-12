@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { notFound, useRouter } from 'next/navigation';
 import { ChevronRight, RefreshCw } from 'lucide-react';
 import { AnalyticsShell, TagPill } from '@/components/analytics/board/analytics-shell';
+import { oldestTimestamp } from '@/lib/analytics/freshness';
 import { Freshness } from '@/components/analytics/freshness';
 import { DashboardGrid } from '@/components/analytics/board/dashboard-grid';
 import {
@@ -46,7 +47,7 @@ export default function DashboardPage({ params }: { params: Promise<{ slug: stri
   if (!dashboard) notFound();
 
   const loaded = insightIds.map((id) => batch.data?.tiles[id]).filter((tile) => tile !== undefined);
-  const oldest = loaded.map((tile) => tile.computedAt).sort()[0];
+  const oldest = oldestTimestamp(loaded.map((tile) => tile.computedAt));
   const label = loaded.every((tile) => tile.engine === 'clickhouse') ? 'ClickHouse · oldest chart' : 'Oldest chart';
   const ready = batch.data ? insights.filter((t) => batch.data.tiles[t.id]).length : null;
   const busy = isRefreshing || batch.isFetching;

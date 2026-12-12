@@ -6,3 +6,16 @@ export function snapshotAge(asOf: string, now: number) {
     : seconds < 3600 ? `${Math.floor(seconds / 60)}m ago` : `${Math.floor(seconds / 3600)}h ago`;
   return { delayed: seconds >= 120, text };
 }
+
+export function oldestTimestamp(values: readonly string[]): string | undefined {
+  let oldest: string | undefined;
+  let earliest = Infinity;
+  for (const value of values) {
+    const time = Date.parse(value);
+    if (time < earliest) {
+      earliest = time;
+      oldest = value;
+    }
+  }
+  return oldest;
+}
