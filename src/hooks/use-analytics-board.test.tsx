@@ -160,3 +160,43 @@ it.each([401, 403])('propagates a %i preview response without scheduling chart r
   await waitFor(() => expect(result.current.error).toBe(error));
   expect(api).toHaveBeenCalledTimes(1);
 });
+
+it('refreshes the entire ClickHouse board in one request even if its timestamp is old', async () => {
+  const ids = ['a', 'b', 'c'];
+  const loaded = batch(...ids);
+  for (const tile of Object.values(loaded.tiles)) {
+    tile.engine = 'clickhouse';
+    tile.computedAt = new Date(Date.now() - 43_200_000).toISOString();
+  }
+  const api = vi.spyOn(analyticsBoardService, 'tilesBatch').mockResolvedValue(loaded);
+  const { result } = renderHook(() => ({
+    query: useAnalyticsDashboardTiles('snapshot', ids),
+    action: useRefreshAnalyticsDashboard('snapshot', ids),
+  }), { wrapper: setup() });
+  await waitFor(() => expect(result.current.query.isSuccess).toBe(true));
+  expect(api).toHaveBeenCalledTimes(1);
+  await act(async () => result.current.action.refresh());
+  expect(api).toHaveBeenCalledTimes(2);
+  expect(api.mock.calls[1][0]).toEqual(ids);
+  expect(api.mock.calls[1][1]).toEqual({ fresh: true });
+});
+
+it.each([
+  ['snapshot and missing', 2],
+  ['all missing', 1],
+  ['mixed engines', 1],
+] as const)('uses the appropriate polling interval for %s', async (scenario, calls) => {
+  vi.useFakeTimers();
+  try {
+    const ids = ['a', 'b'];
+    const loaded = batch(...(scenario === 'mixed engines' ? ids : scenario === 'all missing' ? [] : ['a']));
+    if (loaded.tiles.a) loaded.tiles.a.engine = 'clickhouse';
+    loaded.missing = ids.filter((id) => !loaded.tiles[id]);
+    const api = vi.spyOn(analyticsBoardService, 'tilesBatch').mockResolvedValue(loaded);
+    renderHook(() => useAnalyticsDashboardTiles('snapshot', ids), { wrapper: setup() });
+    await act(async () => { await vi.advanceTimersByTimeAsync(20_010); });
+    expect(api).toHaveBeenCalledTimes(calls);
+  } finally {
+    vi.useRealTimers();
+  }
+});

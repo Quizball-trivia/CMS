@@ -234,10 +234,10 @@ export function LoadErrorState({ error, fallback, onRetry }: { error: unknown; f
 }
 
 /** Non-destructive notice for a failed background refetch while cached data stays on screen. */
-export function RefreshErrorBanner({ className }: { className?: string }) {
+export function RefreshErrorBanner({ className, children }: { className?: string; children?: ReactNode }) {
   return (
     <div role="status" className={cn('rounded-md border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-800', className)}>
-      Couldn&apos;t refresh — retrying. You&apos;re seeing the last loaded version.
+      {children ?? "Couldn't refresh — retrying. You're seeing the last loaded version."}
     </div>
   );
 }

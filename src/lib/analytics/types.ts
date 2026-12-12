@@ -42,6 +42,7 @@ export interface DashboardDef {
 
 export type TileValue = string | number | null;
 export interface TileResult {
+  engine?: 'clickhouse';
   id: string;
   columns: string[];
   rows: Record<string, TileValue>[];
