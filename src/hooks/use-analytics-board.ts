@@ -6,6 +6,8 @@ import { georgiaToday, readDashboardSnapshot, writeDashboardSnapshot } from '@/l
 import type { DashboardDef, PersonDetailKind, PersonKind, TileResult, TilesBatchResult } from '@/lib/analytics/types';
 
 export const DASHBOARD_STALE_MS = 5 * 60_000;
+const SNAPSHOT_MS = 20_000;
+const fromClickHouse = (tile?: TileResult) => tile?.engine === 'clickhouse';
 const DASHBOARD_GC_MS = 30 * 60_000;
 
 export function dashboardTilesQueryKey(slug: string) {
@@ -19,7 +21,7 @@ function cachedBatchOptions(slug: string, ids: readonly string[]) {
       analyticsBoardService.tilesBatch([...ids], { cachedOnly: true }, signal),
     // Distinguish an actual response (even with identical rows) from replaying the same preview.
     structuralSharing: false,
-    staleTime: 30_000,
+    staleTime: 5_000,
     gcTime: DASHBOARD_GC_MS,
     retry: false,
   };
@@ -83,7 +85,7 @@ async function loadDashboard(client: QueryClient, slug: string, insightIds: read
   const unavailable = new Set(cached.missing);
   const cold = insightIds.filter((id) => !cached.tiles[id] && !unavailable.has(id));
   const stale = Object.values(cached.tiles)
-    .filter((tile) => Date.now() - Date.parse(tile.computedAt) >= DASHBOARD_STALE_MS)
+    .filter((tile) => !fromClickHouse(tile) && Date.now() - Date.parse(tile.computedAt) >= DASHBOARD_STALE_MS)
     .map((tile) => tile.id);
   // Normal reads of existing stale entries trigger the server's background revalidation.
   const load = async (ids: string[]) => {
@@ -97,7 +99,9 @@ async function loadDashboard(client: QueryClient, slug: string, insightIds: read
     }
   };
 
-  const batches = cold.map((id) => [id]);
+  const previous = client.getQueryData<TilesBatchResult>(key);
+  const batchRefresh = fresh && cold.every((id) => fromClickHouse(previous?.tiles[id]));
+  const batches = batchRefresh ? [cold] : cold.map((id) => [id]);
   if (stale.length) batches.push(stale);
   let nextIndex = 0;
   const runWorker = async () => {
@@ -120,9 +124,10 @@ export function useAnalyticsDashboardTiles(slug: string, insightIds: readonly st
     queryFn: ({ signal }) => loadDashboard(client, slug, insightIds, signal),
     enabled: insightIds.length > 0,
     staleTime: (query) => insightIds.every((id) => query.state.data?.tiles[id] || query.state.data?.missing.includes(id))
-      ? DASHBOARD_STALE_MS : 0,
+      ? (insightIds.every((id) => fromClickHouse(query.state.data?.tiles[id])) ? SNAPSHOT_MS : DASHBOARD_STALE_MS) : 0,
     gcTime: DASHBOARD_GC_MS,
-    refetchInterval: 10 * 60_000,
+    refetchInterval: (query) => insightIds.every((id) => fromClickHouse(query.state.data?.tiles[id]))
+      ? SNAPSHOT_MS : 10 * 60_000,
     refetchOnWindowFocus: false,
     initialData: () => readDashboardSnapshot(slug)?.data,
     initialDataUpdatedAt: () => readDashboardSnapshot(slug)?.savedAt,
@@ -223,7 +228,7 @@ export function useAnalyticsTile(id: string, enabled: boolean, refreshKey: numbe
     enabled,
     staleTime: DASHBOARD_STALE_MS,
     gcTime: DASHBOARD_GC_MS,
-    refetchInterval: 10 * 60_000,
+    refetchInterval: (query) => fromClickHouse(query.state.data) ? SNAPSHOT_MS : 10 * 60_000,
     refetchOnWindowFocus: false,
     placeholderData: keepPreviousData,
   });

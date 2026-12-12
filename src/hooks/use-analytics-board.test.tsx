@@ -160,3 +160,23 @@ it.each([401, 403])('propagates a %i preview response without scheduling chart r
   await waitFor(() => expect(result.current.error).toBe(error));
   expect(api).toHaveBeenCalledTimes(1);
 });
+
+it('refreshes the entire ClickHouse board in one request even if its timestamp is old', async () => {
+  const ids = ['a', 'b', 'c'];
+  const loaded = batch(...ids);
+  for (const tile of Object.values(loaded.tiles)) {
+    tile.engine = 'clickhouse';
+    tile.computedAt = new Date(Date.now() - 43_200_000).toISOString();
+  }
+  const api = vi.spyOn(analyticsBoardService, 'tilesBatch').mockResolvedValue(loaded);
+  const { result } = renderHook(() => ({
+    query: useAnalyticsDashboardTiles('snapshot', ids),
+    action: useRefreshAnalyticsDashboard('snapshot', ids),
+  }), { wrapper: setup() });
+  await waitFor(() => expect(result.current.query.isSuccess).toBe(true));
+  expect(api).toHaveBeenCalledTimes(1);
+  await act(async () => result.current.action.refresh());
+  expect(api).toHaveBeenCalledTimes(2);
+  expect(api.mock.calls[1][0]).toEqual(ids);
+  expect(api.mock.calls[1][1]).toEqual({ fresh: true });
+});

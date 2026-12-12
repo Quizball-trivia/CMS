@@ -12,6 +12,7 @@ export interface HqAnalyticsBreakdown {
 }
 
 export interface HqAnalytics {
+  engine?: 'clickhouse';
   generatedAt: string;
   days: number;
   series: Array<{ date: string; newUsers: number; activePlayers: number; matches: number }>;
@@ -57,6 +58,7 @@ export interface HqAnalytics {
 
 /** The main numbers at the top of the HQ home page. */
 export interface HqMainNumbers {
+  engine?: 'clickhouse';
   generatedAt: string;
   /** Unique visitors ever; `since` is the first day counted. 'own' is our own tracking, which holds less history than PostHog. Null when neither could be read. */
   visitors: { total: number; since: string | null; source: 'posthog' | 'own' } | null;
@@ -75,6 +77,8 @@ export type HqPosthog =
   | { connected: false }
   | {
       connected: true;
+      engine?: 'clickhouse';
+      generatedAt?: string;
       source?: 'own' | 'posthog';
       visitorsByDay: Array<{ date: string; visitors: number; pageviews: number }>;
       topCountries: Array<{ country: string; visitors: number }>;

@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { readHqSnapshot, writeHqSnapshot } from '@/lib/analytics/hq-cache';
 import { hqApi } from '@/lib/hq-api';
@@ -14,13 +14,18 @@ export const hqKeys = {
   posthog: (days: number) => [...hqKeys.all, 'posthog', days] as const,
 };
 
-const STALE_MS = 5 * 60_000;
+const STALE_MS = 20_000;
 const GC_MS = 30 * 60_000;
 
-export function useHqAnalytics(days: number) {
+function snapshotInterval(data: HqAnalytics | HqMainNumbers | HqPosthog | undefined) {
+  return data && 'engine' in data && data.engine === 'clickhouse' ? STALE_MS : false;
+}
+
+export function useHqAnalytics(days: number, enabled = true) {
   const scope = `players:${days}`;
   const snapshot = useMemo(() => readHqSnapshot<HqAnalytics>(scope), [scope]);
   return useQuery({
+    enabled,
     queryKey: hqKeys.analytics(days),
     queryFn: async () => {
       const data = await hqApi.analytics(days);
@@ -31,7 +36,7 @@ export function useHqAnalytics(days: number) {
     initialDataUpdatedAt: snapshot?.updatedAt,
     staleTime: STALE_MS,
     gcTime: GC_MS,
-    placeholderData: keepPreviousData,
+    refetchInterval: (query) => snapshotInterval(query.state.data),
   });
 }
 
@@ -49,6 +54,7 @@ export function useHqMainNumbers() {
     initialDataUpdatedAt: snapshot?.updatedAt,
     staleTime: STALE_MS,
     gcTime: GC_MS,
+    refetchInterval: (query) => snapshotInterval(query.state.data),
   });
 }
 
@@ -66,7 +72,7 @@ export function useHqPosthog(days: number) {
     initialDataUpdatedAt: snapshot?.updatedAt,
     staleTime: STALE_MS,
     gcTime: GC_MS,
-    placeholderData: keepPreviousData,
+    refetchInterval: (query) => snapshotInterval(query.state.data),
   });
 }
 
@@ -108,10 +114,12 @@ export function usePrefetchHqAnalytics() {
 export function useRefreshHqAnalytics() {
   const qc = useQueryClient();
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [refreshError, setRefreshError] = useState(false);
 
   const refresh = useCallback(
     async (tab: 'players' | 'website', days: number) => {
       setIsRefreshing(true);
+      setRefreshError(false);
       try {
         if (tab === 'players') {
           const data = await hqApi.analytics(days, { fresh: true });
@@ -122,6 +130,8 @@ export function useRefreshHqAnalytics() {
           if (data.connected && !('error' in data && data.error)) writeHqSnapshot(`website:${days}`, data);
           qc.setQueryData(hqKeys.posthog(days), data);
         }
+      } catch {
+        setRefreshError(true);
       } finally {
         setIsRefreshing(false);
       }
@@ -129,7 +139,7 @@ export function useRefreshHqAnalytics() {
     [qc],
   );
 
-  return { refresh, isRefreshing };
+  return { refresh, isRefreshing, refreshError };
 }
 
 /**
