@@ -792,12 +792,12 @@ function PackSettings({ pack }: { pack: AuctionPackDetail }) {
       <div className="mt-3 grid gap-3 md:grid-cols-2">
         <label className="block space-y-1 text-sm">
           <span className="font-medium text-slate-700">Only for countries</span>
-          <Input value={countries} onChange={(event) => setCountries(event.target.value)} placeholder="Everyone" />
+          <Input value={countries} onChange={(event) => setCountries(event.target.value)} placeholder="Everyone" disabled={update.isPending} />
           <span className="block text-xs text-slate-500">Two-letter country codes, separated by commas: GE, TR. Leave empty for everyone.</span>
         </label>
         <label className="block space-y-1 text-sm">
           <span className="font-medium text-slate-700">Only for languages</span>
-          <Input value={languages} onChange={(event) => setLanguages(event.target.value)} placeholder="Everyone" />
+          <Input value={languages} onChange={(event) => setLanguages(event.target.value)} placeholder="Everyone" disabled={update.isPending} />
           <span className="block text-xs text-slate-500">Language codes: ka, tr. A ranked match draws this pack only when every player at the table is from one of the countries or uses one of the languages.</span>
         </label>
       </div>
