@@ -194,6 +194,7 @@ function PackRow({ pack }: { pack: AuctionPackSummary }) {
       <div className="flex items-center gap-1.5">
         <Badge variant="outline" className={STATUS_STYLE[pack.status]}>{pack.status}</Badge>
         {pack.in_ranked_rotation ? <Badge variant="outline" className="border-emerald-300 bg-emerald-50 text-emerald-700">In ranked</Badge> : null}
+        {audienceLabel(pack) ? <Badge variant="outline" className="border-sky-200 bg-sky-50 text-sky-700">Only {audienceLabel(pack)}</Badge> : null}
         {!pack.stats.playable ? <Badge variant="outline" className="border-red-200 bg-red-50 text-red-700">Too few ready cards</Badge> : null}
       </div>
       <ReadyBar stats={pack.stats} />
@@ -706,6 +707,17 @@ function AddPlayersDialog({ pack, onClose }: { pack: AuctionPackDetail; onClose:
 
 // ── One pack ─────────────────────────────────────────────────────────────────
 
+/** "GE, ka" → ["GE", "KA"]: codes typed with commas or spaces, tidied and de-duplicated. */
+export function parseAudienceCodes(text: string, form: 'upper' | 'lower'): string[] {
+  const codes = text.split(/[\s,;]+/).map((code) => code.trim()).filter(Boolean);
+  return [...new Set(codes.map((code) => (form === 'upper' ? code.toUpperCase() : code.toLowerCase())))];
+}
+
+/** Who a pack is kept for, as one short phrase; empty when it is for everyone. */
+export function audienceLabel(pack: Pick<AuctionPackSummary, 'audience_countries' | 'audience_languages'>): string {
+  return [...(pack.audience_countries ?? []), ...(pack.audience_languages ?? [])].join(', ');
+}
+
 function PackSettings({ pack }: { pack: AuctionPackDetail }) {
   const update = useUpdateAuctionPack(pack.id);
   const [en, setEn] = useState(pack.title.en ?? '');
@@ -713,13 +725,25 @@ function PackSettings({ pack }: { pack: AuctionPackDetail }) {
   const [basis, setBasis] = useState(pack.rating_basis);
   const [status, setStatus] = useState(pack.status);
   const [ranked, setRanked] = useState(pack.in_ranked_rotation);
-  const dirty = en !== (pack.title.en ?? '') || ka !== (pack.title.ka ?? '') || basis !== pack.rating_basis || status !== pack.status || ranked !== pack.in_ranked_rotation;
+  const savedCountries = (pack.audience_countries ?? []).join(', ');
+  const savedLanguages = (pack.audience_languages ?? []).join(', ');
+  const [countries, setCountries] = useState(savedCountries);
+  const [languages, setLanguages] = useState(savedLanguages);
+  const countryCodes = parseAudienceCodes(countries, 'upper');
+  const languageCodes = parseAudienceCodes(languages, 'lower');
+  const audienceDirty = countryCodes.join(', ') !== savedCountries || languageCodes.join(', ') !== savedLanguages;
+  const audienceValid = countryCodes.every((code) => /^[A-Z]{2}$/.test(code)) && languageCodes.every((code) => /^[a-z]{2,3}$/.test(code));
+  const dirty = en !== (pack.title.en ?? '') || ka !== (pack.title.ka ?? '') || basis !== pack.rating_basis || status !== pack.status || ranked !== pack.in_ranked_rotation || audienceDirty;
 
   const save = () => {
     // Other locales are kept as they are; clearing the Georgian name removes it.
     const title = Object.fromEntries(Object.entries(pack.title).filter(([locale]) => locale !== 'en' && locale !== 'ka'));
     update.mutate(
-      { title: { ...title, en: en.trim(), ...(ka.trim() ? { ka: ka.trim() } : {}) }, rating_basis: basis, status, in_ranked_rotation: ranked },
+      {
+        title: { ...title, en: en.trim(), ...(ka.trim() ? { ka: ka.trim() } : {}) }, rating_basis: basis, status, in_ranked_rotation: ranked,
+        // Sent only when changed, so a pack is never given an audience by an unrelated save.
+        ...(audienceDirty ? { audience_countries: countryCodes, audience_languages: languageCodes } : {}),
+      },
       {
         onSuccess: () => toast.success('Pack saved'),
         onError: (error) => showError(error, 'Could not save the pack'),
@@ -753,13 +777,26 @@ function PackSettings({ pack }: { pack: AuctionPackDetail }) {
           </select>
         </label>
       </div>
+      <div className="mt-3 grid gap-3 md:grid-cols-2">
+        <label className="block space-y-1 text-sm">
+          <span className="font-medium text-slate-700">Only for countries</span>
+          <Input value={countries} onChange={(event) => setCountries(event.target.value)} placeholder="Everyone" />
+          <span className="block text-xs text-slate-500">Two-letter country codes, separated by commas: GE, TR. Leave empty for everyone.</span>
+        </label>
+        <label className="block space-y-1 text-sm">
+          <span className="font-medium text-slate-700">Only for languages</span>
+          <Input value={languages} onChange={(event) => setLanguages(event.target.value)} placeholder="Everyone" />
+          <span className="block text-xs text-slate-500">Language codes: ka, tr. A ranked match draws this pack only when every player at the table is from one of the countries or uses one of the languages.</span>
+        </label>
+      </div>
+      {!audienceValid ? <p className="mt-2 text-xs font-medium text-red-600">Use two-letter country codes (GE) and two- or three-letter language codes (ka).</p> : null}
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
         <label className="flex items-center gap-2 text-sm text-slate-700">
           <input type="checkbox" checked={ranked} onChange={(event) => setRanked(event.target.checked)} />
           In the ranked rotation
           <span className="text-xs text-slate-500">Ranked matches draw one pack at random from those that are active and in the rotation.</span>
         </label>
-        <Button onClick={save} disabled={!dirty || en.trim().length === 0 || update.isPending}>
+        <Button onClick={save} disabled={!dirty || !audienceValid || en.trim().length === 0 || update.isPending}>
           {update.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
           Save pack
         </Button>
@@ -940,7 +977,7 @@ export function AuctionPackEditor({ id }: { id: string }) {
         </div>
       ) : null}
 
-      <PackSettings key={`${data.id}:${JSON.stringify(data.title)}:${data.rating_basis}:${data.status}:${data.in_ranked_rotation}`} pack={data} />
+      <PackSettings key={`${data.id}:${JSON.stringify(data.title)}:${data.rating_basis}:${data.status}:${data.in_ranked_rotation}:${audienceLabel(data)}`} pack={data} />
       <DeckTable stats={data.stats} />
       <PackDealPanel packId={data.id} />
 
