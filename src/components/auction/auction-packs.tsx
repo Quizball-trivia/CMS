@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { AlertTriangle, ArrowLeft, Check, ImageOff, Loader2, Pencil, Plus, Search, Trash2, Upload, UserPlus } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Check, Globe, ImageOff, Loader2, Pencil, Plus, Search, Trash2, Upload, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -194,7 +194,9 @@ function PackRow({ pack }: { pack: AuctionPackSummary }) {
       <div className="flex items-center gap-1.5">
         <Badge variant="outline" className={STATUS_STYLE[pack.status]}>{pack.status}</Badge>
         {pack.in_ranked_rotation ? <Badge variant="outline" className="border-emerald-300 bg-emerald-50 text-emerald-700">In ranked</Badge> : null}
-        {audienceLabel(pack) ? <Badge variant="outline" className="border-sky-200 bg-sky-50 text-sky-700">Only {audienceLabel(pack)}</Badge> : null}
+        {audienceLabel(pack)
+          ? <Badge variant="outline" className="border-sky-300 bg-sky-50 text-sky-800"><Globe className="mr-1 h-3 w-3" />Region pack: {audienceLabel(pack)}</Badge>
+          : <Badge variant="outline" className="border-slate-200 bg-slate-50 text-slate-600">Everyone</Badge>}
         {!pack.stats.playable ? <Badge variant="outline" className="border-red-200 bg-red-50 text-red-700">Too few ready cards</Badge> : null}
       </div>
       <ReadyBar stats={pack.stats} />
@@ -713,9 +715,19 @@ export function parseAudienceCodes(text: string, form: 'upper' | 'lower'): strin
   return [...new Set(codes.map((code) => (form === 'upper' ? code.toUpperCase() : code.toLowerCase())))];
 }
 
-/** Who a pack is kept for, as one short phrase; empty when it is for everyone. */
+const nameOf = (type: 'region' | 'language', code: string): string => {
+  try {
+    return new Intl.DisplayNames(['en'], { type }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+};
+
+/** Who a pack is kept for, in words ("Georgia, or Georgian language"); empty when it is for everyone. */
 export function audienceLabel(pack: Pick<AuctionPackSummary, 'audience_countries' | 'audience_languages'>): string {
-  return [...(pack.audience_countries ?? []), ...(pack.audience_languages ?? [])].join(', ');
+  const countries = (pack.audience_countries ?? []).map((code) => nameOf('region', code)).join(', ');
+  const languages = (pack.audience_languages ?? []).map((code) => `${nameOf('language', code)} language`).join(', ');
+  return [countries, languages].filter(Boolean).join(', or ');
 }
 
 function PackSettings({ pack }: { pack: AuctionPackDetail }) {
@@ -967,6 +979,15 @@ export function AuctionPackEditor({ id }: { id: string }) {
           <Button onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> Add players</Button>
         </div>
       </div>
+
+      {audienceLabel(data) ? (
+        <div className="flex items-start gap-2 rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+          <Globe className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>
+            <strong>Region pack.</strong> Only players from {audienceLabel(data)} get this pack in ranked matches, and only when everyone at the table qualifies. Everybody else never sees it.
+          </span>
+        </div>
+      ) : null}
 
       {!data.stats.playable ? (
         <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
