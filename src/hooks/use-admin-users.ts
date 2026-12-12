@@ -65,7 +65,6 @@ export function useAdjustWallet() {
     mutationFn: (body: {
       userId: string;
       coinsDelta?: number;
-      ticketsDelta?: number;
       reason: string;
       idempotencyKey?: string;
       notify?: boolean;
@@ -75,24 +74,6 @@ export function useAdjustWallet() {
     },
     onError: (error, variables) => {
       logger.error('admin-users', 'Failed to adjust wallet', {
-        userId: variables.userId,
-        ...getErrorLogDetails(error),
-      });
-    },
-  });
-}
-
-export function useResetTicketWindow() {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: (body: { userId: string; reason: string }) =>
-      adminUsersService.resetTicketWindow(body),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: adminUserKeys.all });
-    },
-    onError: (error, variables) => {
-      logger.error('admin-users', 'Failed to reset ticket window', {
         userId: variables.userId,
         ...getErrorLogDetails(error),
       });
