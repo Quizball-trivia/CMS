@@ -9,10 +9,11 @@ import type {
   LeaderboardResetResponse,
 } from '@/types/admin-users';
 
-/** Body for the existing store admin wallet-adjustment endpoint (coins). */
+/** Body for the existing store admin wallet-adjustment endpoint (coins/tickets). */
 interface WalletAdjustmentBody {
   userId: string;
   coinsDelta?: number;
+  ticketsDelta?: number;
   reason: string;
   idempotencyKey?: string;
   notify?: boolean;
@@ -20,8 +21,13 @@ interface WalletAdjustmentBody {
 
 interface WalletAdjustmentResult {
   applied: boolean;
-  wallet: { coins: number };
+  wallet: { coins: number; tickets: number };
   inventoryApplied: Array<{ productSlug: string; quantity: number }>;
+}
+
+interface ResetTicketWindowBody {
+  userId: string;
+  reason: string;
 }
 
 /** Guest-inclusive user total (mirrors backend AdminUserTotalResponse). */
@@ -32,6 +38,11 @@ export interface AdminUserTotal {
   /** Table Derby players ever registered (counts only), included in total. Absent on older backends. */
   tableDerby?: number;
   total: number;
+}
+
+interface ResetTicketWindowResult {
+  voided: number;
+  wallet: { coins: number; tickets: number };
 }
 
 /**
@@ -73,6 +84,10 @@ export const adminUsersService = {
 
   async adjustWallet(body: WalletAdjustmentBody): Promise<WalletAdjustmentResult> {
     return apiClient.post<WalletAdjustmentResult>('/store/admin/adjustments', body);
+  },
+
+  async resetTicketWindow(body: ResetTicketWindowBody): Promise<ResetTicketWindowResult> {
+    return apiClient.post<ResetTicketWindowResult>('/store/admin/reset-ticket-window', body);
   },
 
   async resetLeaderboard(body: LeaderboardResetBody): Promise<LeaderboardResetResponse> {
