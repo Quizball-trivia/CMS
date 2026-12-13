@@ -123,7 +123,7 @@ export default function UsersPage() {
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-slate-900">Users</h1>
             <p className="text-sm text-slate-500">
-              View and grant XP, rank points and coins.
+              View and grant XP, rank points, coins and tickets.
             </p>
           </div>
         </div>
@@ -178,25 +178,26 @@ export default function UsersPage() {
               <TableHead className="text-right">RP</TableHead>
               <TableHead>Tier</TableHead>
               <TableHead className="text-right">Coins</TableHead>
+              <TableHead className="text-right">Tickets</TableHead>
               <TableHead className="text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {isLoading ? (
               <TableRow>
-                <TableCell colSpan={8} className="h-32 text-center text-sm text-gray-400">
+                <TableCell colSpan={9} className="h-32 text-center text-sm text-gray-400">
                   <Loader2 className="mx-auto h-5 w-5 animate-spin" />
                 </TableCell>
               </TableRow>
             ) : isError ? (
               <TableRow>
-                <TableCell colSpan={8} className="h-32 text-center text-sm text-red-500">
+                <TableCell colSpan={9} className="h-32 text-center text-sm text-red-500">
                   Failed to load users. You may not have admin access.
                 </TableCell>
               </TableRow>
             ) : items.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={8} className="h-32 text-center text-sm text-gray-400">
+                <TableCell colSpan={9} className="h-32 text-center text-sm text-gray-400">
                   No users found.
                 </TableCell>
               </TableRow>
@@ -219,6 +220,7 @@ export default function UsersPage() {
                     </Badge>
                   </TableCell>
                   <TableCell className="text-right tabular-nums">{user.coins.toLocaleString()}</TableCell>
+                  <TableCell className="text-right tabular-nums">{user.tickets.toLocaleString()}</TableCell>
                   <TableCell className="text-right">
                     <div className="inline-flex items-center gap-1.5">
                       <Button variant="ghost" size="sm" asChild>
