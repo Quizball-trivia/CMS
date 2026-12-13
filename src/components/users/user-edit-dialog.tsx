@@ -15,7 +15,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
-import { useAdjustWallet, useBanUser, useSetProgression, useUnbanUser } from '@/hooks';
+import { useAdjustWallet, useBanUser, useResetTicketWindow, useSetProgression, useUnbanUser } from '@/hooks';
 import { ApiClientError } from '@/services';
 import type { AdminUserListItem } from '@/types/admin-users';
 
@@ -75,29 +75,32 @@ export function UserEditDialog({ user, open, onOpenChange }: UserEditDialogProps
   const [xp, setXp] = useState('');
   const [rp, setRp] = useState('');
   const [coins, setCoins] = useState('');
+  const [tickets, setTickets] = useState('');
   const [reason, setReason] = useState('');
   const [notify, setNotify] = useState(true);
 
   const setProgression = useSetProgression();
   const adjustWallet = useAdjustWallet();
+  const resetTicketWindow = useResetTicketWindow();
   const banUser = useBanUser();
   const unbanUser = useUnbanUser();
   const saving = setProgression.isPending || adjustWallet.isPending;
   const banPending = banUser.isPending || unbanUser.isPending;
   // Any in-flight mutation locks the whole dialog so save/ban can't overlap on
   // the same user.
-  const busy = saving || banPending;
+  const busy = saving || banPending || resetTicketWindow.isPending;
 
   const validation = useMemo(() => {
     const fields = [
       { v: xp, name: 'XP' },
       { v: rp, name: 'RP' },
       { v: coins, name: 'Coins' },
+      { v: tickets, name: 'Tickets' },
     ];
     const touched = fields.filter(({ v }) => v.trim() !== '');
     const invalid = touched.find(({ v }) => !Number.isInteger(parseValue(v) ?? NaN));
     return { hasChange: touched.length > 0, invalidField: invalid?.name ?? null };
-  }, [xp, rp, coins]);
+  }, [xp, rp, coins, tickets]);
 
   if (!user) return null;
 
@@ -130,18 +133,22 @@ export function UserEditDialog({ user, open, onOpenChange }: UserEditDialogProps
     if (xpValue !== null) progressionBody.xp = { mode: 'set', value: xpValue };
     if (rpValue !== null && user.rp !== null) progressionBody.rp = { mode: 'set', value: rpValue };
 
-    // Coins → the store endpoint is delta-based, so compute delta = target − current.
+    // Coins/tickets → the store endpoint is delta-based, so compute delta = target − current.
     const coinsValue = parseValue(coins);
+    const ticketsValue = parseValue(tickets);
     const coinsDelta = coinsValue === null ? 0 : coinsValue - user.coins;
+    const ticketsDelta = ticketsValue === null ? 0 : ticketsValue - user.tickets;
+    const hasWalletChange = coinsDelta !== 0 || ticketsDelta !== 0;
 
     try {
       if (progressionBody.xp || progressionBody.rp) {
         await setProgression.mutateAsync({ userId: user.id, body: progressionBody });
       }
-      if (coinsDelta !== 0) {
+      if (hasWalletChange) {
         await adjustWallet.mutateAsync({
           userId: user.id,
-          coinsDelta,
+          coinsDelta: coinsDelta || undefined,
+          ticketsDelta: ticketsDelta || undefined,
           reason: reasonText,
           idempotencyKey,
           notify,
@@ -152,6 +159,24 @@ export function UserEditDialog({ user, open, onOpenChange }: UserEditDialogProps
     } catch (error) {
       const message =
         error instanceof ApiClientError ? error.message : 'Failed to apply changes';
+      toast.error(message);
+    }
+  };
+
+  const handleResetTicketWindow = async () => {
+    try {
+      const result = await resetTicketWindow.mutateAsync({
+        userId: user.id,
+        reason: reason.trim().length >= 3 ? reason.trim() : 'Admin reset of daily ticket-buy window',
+      });
+      toast.success(
+        result.voided > 0
+          ? `Ticket window cleared (${result.voided} purchase${result.voided === 1 ? '' : 's'} voided)`
+          : 'Ticket window already clear'
+      );
+    } catch (error) {
+      const message =
+        error instanceof ApiClientError ? error.message : 'Failed to reset ticket window';
       toast.error(message);
     }
   };
@@ -212,6 +237,7 @@ export function UserEditDialog({ user, open, onOpenChange }: UserEditDialogProps
               note="No ranked profile yet — RP can't be edited until they play a ranked match."
             />
             <EditRow label="Coins" current={user.coins} value={coins} onValue={setCoins} disabled={busy} />
+            <EditRow label="Tickets" current={user.tickets} value={tickets} onValue={setTickets} disabled={busy} />
           </div>
 
           <div className="space-y-1.5">
@@ -226,6 +252,24 @@ export function UserEditDialog({ user, open, onOpenChange }: UserEditDialogProps
               onChange={(e) => setReason(e.target.value)}
               rows={2}
             />
+          </div>
+
+          {/* Ticket-purchase window control */}
+          <div className="flex items-center justify-between rounded-lg border border-gray-200 px-3 py-2.5">
+            <div>
+              <p className="text-sm font-medium text-gray-900">Daily ticket-buy limit</p>
+              <p className="text-xs text-gray-400">
+                Clear the last 24h of ticket purchases so they can buy again.
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleResetTicketWindow}
+              disabled={busy}
+            >
+              {resetTicketWindow.isPending ? 'Resetting…' : 'Reset window'}
+            </Button>
           </div>
 
           <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer select-none">
@@ -254,7 +298,7 @@ export function UserEditDialog({ user, open, onOpenChange }: UserEditDialogProps
                 variant="outline"
                 size="sm"
                 onClick={handleUnban}
-                disabled={banPending}
+                disabled={busy}
               >
                 {unbanUser.isPending ? 'Unbanning…' : 'Unban'}
               </Button>
@@ -263,7 +307,7 @@ export function UserEditDialog({ user, open, onOpenChange }: UserEditDialogProps
                 variant="destructive"
                 size="sm"
                 onClick={handleBan}
-                disabled={banPending || saving}
+                disabled={busy}
               >
                 {banUser.isPending ? 'Banning…' : 'Ban'}
               </Button>
