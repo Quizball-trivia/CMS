@@ -959,9 +959,9 @@ function ManagerFace({ manager, size = 32 }: { manager: Pick<PackManager, 'image
 }
 
 /** Every manager there is, ticked when he is in this pack. Saving makes the ticked ones the pack's managers. */
-function ChoosePackManagersDialog({ pack, current, onClose }: { pack: AuctionPackDetail; current: PackManager[]; onClose: () => void }) {
+/** `save` is the pack section's own write: one write at a time across the chooser and the remove buttons, since each sends the whole list. */
+function ChoosePackManagersDialog({ pack, current, save, onClose }: { pack: AuctionPackDetail; current: PackManager[]; save: ReturnType<typeof useSetAuctionPackManagers>; onClose: () => void }) {
   const all = useAuctionManagers();
-  const save = useSetAuctionPackManagers(pack.id);
   const [chosen, setChosen] = useState<Set<string>>(() => new Set(current.map((manager) => manager.id)));
   const [search, setSearch] = useState('');
   const needle = search.trim().toLowerCase();
@@ -973,7 +973,7 @@ function ChoosePackManagersDialog({ pack, current, onClose }: { pack: AuctionPac
   });
 
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+    <Dialog open onOpenChange={(open) => { if (!open && !save.isPending) onClose(); }}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Managers of {pack.title.en ?? pack.slug}</DialogTitle>
@@ -997,7 +997,7 @@ function ChoosePackManagersDialog({ pack, current, onClose }: { pack: AuctionPac
         </div>
         <DialogFooter>
           <span className="mr-auto self-center text-xs text-slate-500">{chosen.size} chosen</span>
-          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button variant="outline" disabled={save.isPending} onClick={onClose}>Cancel</Button>
           <Button
             disabled={save.isPending || !all.data}
             onClick={() => save.mutate([...chosen], {
@@ -1069,7 +1069,7 @@ function PackManagers({ pack }: { pack: AuctionPackDetail }) {
           ))}
         </div>
       ) : null}
-      {choosing ? <ChoosePackManagersDialog pack={pack} current={managers} onClose={() => setChoosing(false)} /> : null}
+      {choosing ? <ChoosePackManagersDialog pack={pack} current={managers} save={save} onClose={() => setChoosing(false)} /> : null}
     </div>
   );
 }
