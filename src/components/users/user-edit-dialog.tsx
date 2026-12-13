@@ -88,7 +88,7 @@ export function UserEditDialog({ user, open, onOpenChange }: UserEditDialogProps
   const banPending = banUser.isPending || unbanUser.isPending;
   // Any in-flight mutation locks the whole dialog so save/ban can't overlap on
   // the same user.
-  const busy = saving || banPending;
+  const busy = saving || banPending || resetTicketWindow.isPending;
 
   const validation = useMemo(() => {
     const fields = [
@@ -266,7 +266,7 @@ export function UserEditDialog({ user, open, onOpenChange }: UserEditDialogProps
               variant="outline"
               size="sm"
               onClick={handleResetTicketWindow}
-              disabled={resetTicketWindow.isPending || busy}
+              disabled={busy}
             >
               {resetTicketWindow.isPending ? 'Resetting…' : 'Reset window'}
             </Button>
@@ -298,7 +298,7 @@ export function UserEditDialog({ user, open, onOpenChange }: UserEditDialogProps
                 variant="outline"
                 size="sm"
                 onClick={handleUnban}
-                disabled={banPending}
+                disabled={busy}
               >
                 {unbanUser.isPending ? 'Unbanning…' : 'Unban'}
               </Button>
@@ -307,7 +307,7 @@ export function UserEditDialog({ user, open, onOpenChange }: UserEditDialogProps
                 variant="destructive"
                 size="sm"
                 onClick={handleBan}
-                disabled={banPending || saving}
+                disabled={busy}
               >
                 {banUser.isPending ? 'Banning…' : 'Ban'}
               </Button>
