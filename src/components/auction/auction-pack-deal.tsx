@@ -95,7 +95,7 @@ function DealView({ deal }: { deal: AuctionPackDeal }) {
           <span className="text-xs text-slate-500">
             {deal.managers.in_play
               ? `Put up last, until each of the ${deal.managers.needed} seats has one`
-              : `Not put up: a match needs ${deal.managers.needed} active managers and there are ${deal.managers.cards.length}`}
+              : `Not put up: a match needs ${deal.managers.needed} managers in this pack and it has ${deal.managers.cards.length}`}
             {' · '}
             <Link href="/auction/managers" className="font-medium text-slate-700 underline">Edit managers</Link>
           </span>
