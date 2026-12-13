@@ -93,8 +93,8 @@ function Judgements() {
                     {RARITY.map((label, tier) => <option key={label} value={tier}>{label}</option>)}
                   </select>
                   <Button size="sm" disabled={decide.isPending || !of(j).name.trim()} onClick={() => decide.mutate({ id: j.id, body: { action: 'merge', name: of(j).name.trim(), tier: of(j).tier } })}>Add to the list</Button>
-                  <Button size="sm" variant="outline" disabled={decide.isPending} onClick={() => decide.mutate({ id: j.id, body: { action: 'agree' } })}>Agree</Button>
-                  {j.fits && !j.refused
+                  <Button size="sm" variant="outline" disabled={decide.isPending} onClick={() => decide.mutate({ id: j.id, body: { action: 'agree' } })}>{j.refused ? 'Keep refusing it' : 'Agree'}</Button>
+                  {j.refused ? null : j.fits
                     ? <Button size="sm" variant="outline" disabled={decide.isPending} onClick={() => decide.mutate({ id: j.id, body: { action: 'set', fits: false } })}>It is wrong: refuse it</Button>
                     : <Button size="sm" variant="outline" disabled={decide.isPending || !of(j).name.trim()} onClick={() => decide.mutate({ id: j.id, body: { action: 'set', fits: true, name: of(j).name.trim(), tier: of(j).tier } })}>It is right: accept it</Button>}
                 </div>
@@ -143,22 +143,25 @@ function Days() {
 
 function AnswerRows({ answers, onChange }: { answers: SkyAnswer[]; onChange: (next: SkyAnswer[]) => void }) {
   const [filter, setFilter] = useState('');
-  const shown = useMemo(() => {
-    const needle = filter.trim().toLowerCase();
-    const all = answers.map((answer, index) => ({ answer, index }));
-    return needle ? all.filter(({ answer }) => [...Object.values(answer.name), ...answer.alt].some((s) => s?.toLowerCase().includes(needle))) : all;
-  }, [answers, filter]);
+  // The ids found when the search text was typed: a found row stays on screen while its own text is being changed.
+  const [found, setFound] = useState<Set<string> | null>(null);
+  const search = (text: string) => {
+    setFilter(text);
+    const needle = text.trim().toLowerCase();
+    setFound(needle ? new Set(answers.filter((answer) => [...Object.values(answer.name), ...answer.alt].some((s) => s?.toLowerCase().includes(needle))).map((a) => a.id)) : null);
+  };
+  const shown = useMemo(() => answers.map((answer, index) => ({ answer, index })).filter(({ answer }) => !found || found.has(answer.id)), [answers, found]);
   const set = (index: number, patch: Partial<SkyAnswer>) => onChange(answers.map((a, i) => (i === index ? { ...a, ...patch } : a)));
   const name = (index: number, locale: SkyLocale, value: string) => set(index, { name: { ...answers[index].name, [locale]: value } });
   const add = () => {
     const id = idOf(`answer-${answers.length + 1}`, new Set(answers.map((a) => a.id)));
     onChange([{ id, name: { en: '' }, alt: [], tier: 2 }, ...answers]);
-    setFilter('');
+    search('');
   };
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
-        <input className={cn(FIELD, 'w-64')} placeholder="Find an answer…" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        <input className={cn(FIELD, 'w-64')} placeholder="Find an answer…" value={filter} onChange={(e) => search(e.target.value)} />
         <Button size="sm" variant="outline" onClick={add}><Plus className="size-4" /> Add an answer</Button>
         <span className="text-[12px] text-slate-500">{answers.length} answers{shown.length > ANSWERS_SHOWN ? `, showing the first ${ANSWERS_SHOWN}: use the search to find the rest` : ''}</span>
       </div>
@@ -197,19 +200,22 @@ function Editor({ question, onClose }: { question: SkyQuestion | null; onClose: 
   const [content, setContent] = useState<SkyContent>(question?.content ?? BLANK);
   const [status, setStatus] = useState<SkyStatus>(question?.status ?? 'draft');
   const [note, setNote] = useState(question?.note ?? '');
+  // The version this draft was started from: a later read of the question must not lend its version to older text.
+  const [version] = useState(question?.version ?? 0);
   const [allLanguages, setAllLanguages] = useState(false);
   const save = useMutation({
     mutationFn: async () => {
       // Other names of an answer (Spanish, Turkish…) are kept as they were; only empty spellings are dropped.
-      const taken = new Set<string>();
-      const answers = content.answers.filter((a) => a.name.en.trim()).map((a) => {
+      const kept = content.answers.filter((a) => a.name.en.trim());
+      const taken = new Set(kept.filter((a) => !a.id.startsWith('answer-')).map((a) => a.id));
+      const answers = kept.map((a) => {
         const id = a.id.startsWith('answer-') ? idOf(a.name.en, taken) : a.id;
         taken.add(id);
         return { ...a, id, name: cleanText(a.name), alt: a.alt.map((s) => s.trim()).filter(Boolean) };
       });
       const body = { ...content, question: cleanText(content.question), rule: content.rule.trim(), answers };
       if (!question) return skyShotApi.createQuestion({ content: body, status: status === 'ready' ? 'ready' : 'draft', note });
-      return skyShotApi.updateQuestion(question.id, { version: question.version, content: body, status, note });
+      return skyShotApi.updateQuestion(question.id, { version, content: body, status, note });
     },
     onSuccess: (r) => { toast.success('daysUpdated' in r && r.daysUpdated ? `Saved. ${r.daysUpdated} coming day${r.daysUpdated === 1 ? '' : 's'} updated.` : 'Saved.'); void invalidate(); onClose(); },
     onError: (error) => toast.error(errorMessage(error, 'Could not save the question.')),
@@ -270,10 +276,11 @@ function Editor({ question, onClose }: { question: SkyQuestion | null; onClose: 
 }
 
 function OpenQuestion({ id, onClose }: { id: string; onClose: () => void }) {
-  const query = useQuery({ queryKey: [...KEYS.questions, id], queryFn: () => skyShotApi.question(id), gcTime: 0 });
-  if (query.isError) return <LoadErrorState error={query.error} fallback="Could not load the question." onRetry={() => void query.refetch()} />;
+  // Read once when opened: a background refetch must never replace a question someone is editing.
+  const query = useQuery({ queryKey: [...KEYS.questions, id], queryFn: () => skyShotApi.question(id), gcTime: 0, staleTime: Infinity, refetchOnWindowFocus: false, refetchOnReconnect: false });
+  if (query.isError && !query.data) return <LoadErrorState error={query.error} fallback="Could not load the question." onRetry={() => void query.refetch()} />;
   if (!query.data) return <p className="text-sm text-slate-500">Loading…</p>;
-  return <Editor key={`${id}:${query.data.version}`} question={query.data} onClose={onClose} />;
+  return <Editor key={id} question={query.data} onClose={onClose} />;
 }
 
 function QuestionList({ rows, onOpen }: { rows: SkyQuestionSummary[]; onOpen: (id: string) => void }) {
