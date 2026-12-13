@@ -64,7 +64,7 @@ function ManagerDialog({ manager, styles, packs, onClose }: { manager: AuctionMa
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{manager ? manager.name : 'New manager'}</DialogTitle>
           <DialogDescription>His style is the one tactic only his side can pick. He is put up only in matches played with a pack he is in. Matches see a change within a few minutes.</DialogDescription>

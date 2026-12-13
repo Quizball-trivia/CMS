@@ -974,13 +974,13 @@ function ChoosePackManagersDialog({ pack, current, onClose }: { pack: AuctionPac
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Managers of {pack.title.en ?? pack.slug}</DialogTitle>
           <DialogDescription>Tick the managers a match with this pack may put up. A manager can be in several packs. New managers are made on the Managers page.</DialogDescription>
         </DialogHeader>
         <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search managers" />
-        <div className="max-h-[50vh] overflow-y-auto rounded-lg border border-slate-200">
+        <div className="max-h-[40vh] overflow-y-auto rounded-lg border border-slate-200">
           {all.isLoading ? <div className="flex items-center gap-2 px-3 py-4 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading the managers</div> : null}
           {all.isError && !all.data ? <div className="px-3 py-4 text-sm text-red-600">Could not load the managers.</div> : null}
           {list.map((manager) => (
@@ -1032,7 +1032,8 @@ function PackManagers({ pack }: { pack: AuctionPackDetail }) {
             Put up after the players, in a new order every match. {stats.ready} can be put up · a match needs {stats.needed}, one for every seat.
           </p>
         </div>
-        <Button variant="outline" size="sm" onClick={() => setChoosing(true)}><Pencil className="h-3.5 w-3.5" /> Choose managers</Button>
+        {/* The chooser starts from the list as it is: not while a removal is still on its way. */}
+        <Button variant="outline" size="sm" disabled={save.isPending} onClick={() => setChoosing(true)}><Pencil className="h-3.5 w-3.5" /> Choose managers</Button>
       </div>
       {!stats.in_play ? (
         <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
