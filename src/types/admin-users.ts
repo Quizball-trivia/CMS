@@ -21,7 +21,7 @@ export type LeaderboardResetBody = NonNullable<
 >['content']['application/json'];
 
 /** Which currency/stat a single edit row targets. */
-export type AdminEditField = 'xp' | 'rp' | 'coins';
+export type AdminEditField = 'xp' | 'rp' | 'coins' | 'tickets';
 
 /** How a single edit applies: set an absolute value or grant a delta. */
 export type AdminEditMode = 'set' | 'delta';
