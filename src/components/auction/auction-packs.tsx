@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { AlertTriangle, ArrowLeft, Check, Globe, ImageOff, Loader2, Pencil, Plus, Search, Trash2, Upload, UserPlus } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Check, Globe, ImageOff, Loader2, Pencil, Plus, Search, Trash2, Upload, UserPlus, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import {
   useAddAuctionPackCards,
+  useAuctionManagers,
   useAuctionPack,
   useAuctionPackPlayers,
   useAuctionPacks,
@@ -17,6 +18,7 @@ import {
   useCreateAuctionPackPlayer,
   useDebouncedValue,
   useRemoveAuctionPackCard,
+  useSetAuctionPackManagers,
   useUpdateAuctionPack,
   useUpdateAuctionPackCard,
   useUpdateAuctionPackPlayer,
@@ -26,6 +28,7 @@ import { getErrorFeedback } from '@/lib/error-feedback';
 import { ApiClientError } from '@/services/api-client';
 import { cn } from '@/lib/utils';
 import { PackDealPanel } from './auction-pack-deal';
+import { managerStyleName } from './auction-manager-styles';
 import {
   AUCTION_LINE_POSITIONS,
   AUCTION_PACK_BANDS,
@@ -198,6 +201,9 @@ function PackRow({ pack }: { pack: AuctionPackSummary }) {
           ? <Badge variant="outline" className="border-sky-300 bg-sky-50 text-sky-800"><Globe className="mr-1 h-3 w-3" />Region pack: {audienceLabel(pack)}</Badge>
           : <Badge variant="outline" className="border-slate-200 bg-slate-50 text-slate-600">Everyone</Badge>}
         {!pack.stats.playable ? <Badge variant="outline" className="border-red-200 bg-red-50 text-red-700">Too few ready cards</Badge> : null}
+        {pack.manager_stats && !pack.manager_stats.in_play
+          ? <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-800">{pack.manager_stats.ready === 0 ? 'No managers' : `Only ${pack.manager_stats.ready} of ${pack.manager_stats.needed} managers`}</Badge>
+          : null}
       </div>
       <ReadyBar stats={pack.stats} />
       <div className="min-w-[200px] text-xs text-slate-500">
@@ -935,6 +941,138 @@ function CardRow({ card, pack, onEdit }: { card: AuctionPackCard; pack: AuctionP
 
 const PAGE_SIZE = 50;
 
+type PackManager = NonNullable<AuctionPackDetail['managers']>[number];
+
+function ManagerFace({ manager, size = 32 }: { manager: Pick<PackManager, 'image_url' | 'name'>; size?: number }) {
+  if (!manager.image_url) {
+    return (
+      <span className="flex shrink-0 items-center justify-center rounded-md border border-dashed border-slate-300 bg-slate-50 text-slate-400" style={{ width: size, height: size }} title="No picture">
+        <ImageOff className="h-3.5 w-3.5" />
+      </span>
+    );
+  }
+  return (
+    // A picture may sit on any host an editor chose, so this is a plain image, not an optimised one.
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={manager.image_url} alt={manager.name} width={size} height={size} loading="lazy" className="shrink-0 rounded-md border border-slate-200 bg-slate-100 object-cover" style={{ width: size, height: size }} />
+  );
+}
+
+/** Every manager there is, ticked when he is in this pack. Saving makes the ticked ones the pack's managers. */
+function ChoosePackManagersDialog({ pack, current, onClose }: { pack: AuctionPackDetail; current: PackManager[]; onClose: () => void }) {
+  const all = useAuctionManagers();
+  const save = useSetAuctionPackManagers(pack.id);
+  const [chosen, setChosen] = useState<Set<string>>(() => new Set(current.map((manager) => manager.id)));
+  const [search, setSearch] = useState('');
+  const needle = search.trim().toLowerCase();
+  const list = (all.data?.data ?? []).filter((manager) => needle === '' || manager.name.toLowerCase().includes(needle));
+  const toggle = (id: string) => setChosen((before) => {
+    const next = new Set(before);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Managers of {pack.title.en ?? pack.slug}</DialogTitle>
+          <DialogDescription>Tick the managers a match with this pack may put up. A manager can be in several packs. New managers are made on the Managers page.</DialogDescription>
+        </DialogHeader>
+        <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search managers" />
+        <div className="max-h-[50vh] overflow-y-auto rounded-lg border border-slate-200">
+          {all.isLoading ? <div className="flex items-center gap-2 px-3 py-4 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading the managers</div> : null}
+          {all.isError && !all.data ? <div className="px-3 py-4 text-sm text-red-600">Could not load the managers.</div> : null}
+          {list.map((manager) => (
+            <label key={manager.id} className={cn('flex cursor-pointer items-center gap-3 border-b border-slate-100 px-3 py-2 text-sm last:border-0 hover:bg-slate-50', manager.active ? '' : 'opacity-60')}>
+              <input type="checkbox" className="h-4 w-4" checked={chosen.has(manager.id)} onChange={() => toggle(manager.id)} />
+              <ManagerFace manager={manager} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium text-slate-900">{manager.name}</span>
+                <span className="block truncate text-xs text-slate-500">{manager.style ? managerStyleName(manager.style) : 'Unknown style'}{manager.active ? '' : ' · rested'}</span>
+              </span>
+            </label>
+          ))}
+          {all.data && list.length === 0 ? <div className="px-3 py-4 text-sm text-slate-500">No manager matches.</div> : null}
+        </div>
+        <DialogFooter>
+          <span className="mr-auto self-center text-xs text-slate-500">{chosen.size} chosen</span>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button
+            disabled={save.isPending || !all.data}
+            onClick={() => save.mutate([...chosen], {
+              onSuccess: () => { toast.success('Managers saved'); onClose(); },
+              onError: (error) => showError(error, 'Could not save the managers'),
+            })}
+          >
+            {save.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+            Save
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** The pack's own managers. A match played with the pack puts them up after the players, when there is one for every seat. */
+function PackManagers({ pack }: { pack: AuctionPackDetail }) {
+  const save = useSetAuctionPackManagers(pack.id);
+  const [choosing, setChoosing] = useState(false);
+  // A server that still keeps one list of managers for every pack sends none of this.
+  if (!pack.managers || !pack.manager_stats) return null;
+  const managers = pack.managers;
+  const stats = pack.manager_stats;
+
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="text-sm font-bold text-slate-900">Managers</h3>
+          <p className="text-xs text-slate-500">
+            Put up after the players, in a new order every match. {stats.ready} can be put up · a match needs {stats.needed}, one for every seat.
+          </p>
+        </div>
+        <Button variant="outline" size="sm" onClick={() => setChoosing(true)}><Pencil className="h-3.5 w-3.5" /> Choose managers</Button>
+      </div>
+      {!stats.in_play ? (
+        <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>Matches with this pack are played without managers until it has {stats.needed}. It has {stats.ready}.</span>
+        </div>
+      ) : null}
+      {managers.length > 0 ? (
+        <div className="mt-3 grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {managers.map((manager) => (
+            <div key={manager.id} className={cn('flex items-center gap-2 rounded-lg border border-slate-200 px-2 py-1.5', manager.active && manager.style ? '' : 'opacity-60')}>
+              <ManagerFace manager={manager} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-semibold text-slate-900">{manager.name}</span>
+                <span className="block truncate text-[11px] text-slate-600">
+                  {manager.style ? managerStyleName(manager.style) : 'Unknown style'}{manager.active ? '' : ' · rested'}
+                </span>
+              </span>
+              <button
+                type="button"
+                className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-red-600 disabled:opacity-40"
+                title={`Take ${manager.name} out of this pack`}
+                aria-label={`Take ${manager.name} out of this pack`}
+                disabled={save.isPending}
+                onClick={() => save.mutate(
+                  managers.filter((entry) => entry.id !== manager.id).map((entry) => entry.id),
+                  { onError: (error) => showError(error, 'Could not take him out') }
+                )}
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+      ) : null}
+      {choosing ? <ChoosePackManagersDialog pack={pack} current={managers} onClose={() => setChoosing(false)} /> : null}
+    </div>
+  );
+}
+
 export function AuctionPackEditor({ id }: { id: string }) {
   const pack = useAuctionPack(id);
   const [search, setSearch] = useState('');
@@ -1000,6 +1138,7 @@ export function AuctionPackEditor({ id }: { id: string }) {
 
       <PackSettings key={`${data.id}:${JSON.stringify(data.title)}:${data.rating_basis}:${data.status}:${data.in_ranked_rotation}:${audienceLabel(data)}`} pack={data} />
       <DeckTable stats={data.stats} />
+      <PackManagers pack={data} />
       <PackDealPanel packId={data.id} />
 
       <div className="flex flex-wrap items-center gap-2">

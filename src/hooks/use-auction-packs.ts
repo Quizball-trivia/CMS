@@ -65,6 +65,7 @@ function usePackWrite<V>(id: string | null, write: (variables: V) => Promise<Auc
       }
       queryClient.invalidateQueries({ queryKey: auctionPackKeys.list() });
       queryClient.invalidateQueries({ queryKey: [...auctionPackKeys.all, 'players'] });
+      queryClient.invalidateQueries({ queryKey: auctionPackKeys.managers() });
     },
   });
 }
@@ -84,6 +85,10 @@ export function useAddAuctionPackCards(id: string) {
 export function useUpdateAuctionPackCard(id: string) {
   return usePackWrite(id, ({ playerId, data }: { playerId: string; data: UpdateAuctionPackCardRequest }) =>
     auctionPacksService.updateCard(id, playerId, data));
+}
+
+export function useSetAuctionPackManagers(id: string) {
+  return usePackWrite(id, (managerIds: string[]) => auctionPacksService.setPackManagers(id, managerIds));
 }
 
 export function useRemoveAuctionPackCard(id: string) {
@@ -129,7 +134,8 @@ export function useCreateAuctionManager() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (data: CreateAuctionManagerRequest) => auctionPacksService.createManager(data),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: auctionPackKeys.managers() }),
+    // The packs show their managers too.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: auctionPackKeys.all }),
   });
 }
 
@@ -137,6 +143,6 @@ export function useUpdateAuctionManager() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, data }: { id: string; data: UpdateAuctionManagerRequest }) => auctionPacksService.updateManager(id, data),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: auctionPackKeys.managers() }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: auctionPackKeys.all }),
   });
 }

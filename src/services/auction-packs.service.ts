@@ -63,6 +63,10 @@ export const auctionPacksService = {
   simulatePack(id: string, seed?: string): Promise<AuctionPackDeal> {
     return apiClient.post<AuctionPackDeal>(`${PATH}/packs/${id}/simulate`, seed ? { seed } : {});
   },
+  /** Makes these the pack's managers: who is left out is taken from it. */
+  setPackManagers(id: string, managerIds: string[]): Promise<AuctionPackDetail> {
+    return apiClient.put<AuctionPackDetail>(`${PATH}/packs/${id}/managers`, { manager_ids: managerIds });
+  },
   listManagers(signal?: AbortSignal): Promise<AuctionManagersResponse> {
     return apiClient.get<AuctionManagersResponse>(`${PATH}/managers`, undefined, signal);
   },
