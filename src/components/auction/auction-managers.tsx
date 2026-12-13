@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { useAuctionManagers, useCreateAuctionManager, useUpdateAuctionManager } from '@/hooks';
 import { getErrorFeedback } from '@/lib/error-feedback';
 import { cn } from '@/lib/utils';
-import type { AuctionManager, AuctionManagerStyle } from '@/types';
+import type { AuctionManager, AuctionManagerPack, AuctionManagerStyle } from '@/types';
 import { managerStyleEffect, managerStyleName } from './auction-manager-styles';
 
 const selectClass = 'h-9 w-full rounded-md border border-slate-200 bg-white px-2 text-sm text-slate-800 disabled:opacity-50';
@@ -35,19 +35,28 @@ function ManagerFace({ manager, size = 40 }: { manager: Pick<AuctionManager, 'im
   );
 }
 
-function ManagerDialog({ manager, styles, onClose }: { manager: AuctionManager | null; styles: AuctionManagerStyle[]; onClose: () => void }) {
+const packName = (pack: AuctionManagerPack) => pack.title.en ?? pack.slug;
+
+/** `packs` is absent on a server that still keeps one list of managers for every pack: the choice is then not offered. */
+function ManagerDialog({ manager, styles, packs, onClose }: { manager: AuctionManager | null; styles: AuctionManagerStyle[]; packs: AuctionManagerPack[] | undefined; onClose: () => void }) {
   const create = useCreateAuctionManager();
   const update = useUpdateAuctionManager();
   const [name, setName] = useState(manager?.name ?? '');
   const [style, setStyle] = useState(manager ? manager.style ?? '' : styles[0]?.style ?? '');
   const [image, setImage] = useState(manager?.image_url ?? '');
+  const [packIds, setPackIds] = useState<Set<string>>(() => new Set(manager?.pack_ids ?? []));
+  const togglePack = (id: string) => setPackIds((before) => {
+    const next = new Set(before);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
   const busy = create.isPending || update.isPending;
   const imageUrl = image.trim();
   const imageOk = imageUrl === '' || /^https:\/\/\S+$/i.test(imageUrl);
   const valid = name.trim().length >= 2 && style !== '' && imageOk;
 
   const save = () => {
-    const data = { name: name.trim(), style, image_url: imageUrl === '' ? null : imageUrl };
+    const data = { name: name.trim(), style, image_url: imageUrl === '' ? null : imageUrl, ...(packs ? { pack_ids: [...packIds] } : {}) };
     const done = { onSuccess: () => { toast.success(`${data.name} saved`); onClose(); }, onError: (error: unknown) => showError(error, 'Could not save the manager') };
     if (manager) update.mutate({ id: manager.id, data }, done);
     else create.mutate(data, done);
@@ -58,7 +67,7 @@ function ManagerDialog({ manager, styles, onClose }: { manager: AuctionManager |
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{manager ? manager.name : 'New manager'}</DialogTitle>
-          <DialogDescription>His style is the one tactic only his side can pick. Matches see a change within a few minutes.</DialogDescription>
+          <DialogDescription>His style is the one tactic only his side can pick. He is put up only in matches played with a pack he is in. Matches see a change within a few minutes.</DialogDescription>
         </DialogHeader>
         <div className="space-y-3 text-sm">
           <label className="block space-y-1">
@@ -78,6 +87,22 @@ function ManagerDialog({ manager, styles, onClose }: { manager: AuctionManager |
             {imageOk ? <span className="block text-xs text-slate-500">Only a picture we are free to show. He can be put up without one.</span>
               : <span className="block text-xs text-red-600">The address must start with https://</span>}
           </label>
+          {packs ? (
+            <fieldset className="space-y-1">
+              <legend className="font-medium text-slate-700">Packs he is in</legend>
+              <div className="max-h-44 overflow-y-auto rounded-md border border-slate-200">
+                {packs.map((pack) => (
+                  <label key={pack.id} className="flex cursor-pointer items-center gap-2 border-b border-slate-100 px-2 py-1.5 last:border-0 hover:bg-slate-50">
+                    <input type="checkbox" className="h-4 w-4" checked={packIds.has(pack.id)} onChange={() => togglePack(pack.id)} />
+                    <span className="flex-1 truncate text-slate-800">{packName(pack)}</span>
+                    {pack.status !== 'active' ? <span className="text-xs text-slate-400">{pack.status}</span> : null}
+                  </label>
+                ))}
+                {packs.length === 0 ? <div className="px-2 py-2 text-xs text-slate-500">There are no packs yet.</div> : null}
+              </div>
+              {packIds.size === 0 ? <span className="block text-xs text-amber-700">In no pack he is never put up.</span> : null}
+            </fieldset>
+          ) : null}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
@@ -91,7 +116,7 @@ function ManagerDialog({ manager, styles, onClose }: { manager: AuctionManager |
   );
 }
 
-function ManagerRow({ manager, style, onEdit }: { manager: AuctionManager; style: AuctionManagerStyle | undefined; onEdit: () => void }) {
+function ManagerRow({ manager, style, packs, onEdit }: { manager: AuctionManager; style: AuctionManagerStyle | undefined; packs: AuctionManagerPack[] | undefined; onEdit: () => void }) {
   const update = useUpdateAuctionManager();
   return (
     <tr className={cn('border-b border-slate-100 last:border-0', manager.active ? '' : 'opacity-60')}>
@@ -106,6 +131,19 @@ function ManagerRow({ manager, style, onEdit }: { manager: AuctionManager; style
           ? <span className="text-xs font-semibold text-red-600">Unknown style: he is not put up until one is chosen</span>
           : <><span className="font-medium text-slate-800">{managerStyleName(manager.style)}</span> <span className="text-xs text-slate-500">{managerStyleEffect(style)}</span></>}
       </td>
+      {packs ? (
+        <td className="px-4 py-2">
+          {(manager.pack_ids ?? []).length === 0
+            ? <span className="text-xs font-semibold text-amber-700">In no pack: never put up</span>
+            : (
+              <span className="flex flex-wrap gap-1">
+                {packs.filter((pack) => manager.pack_ids?.includes(pack.id)).map((pack) => (
+                  <Badge key={pack.id} variant="outline" className="border-slate-200 bg-slate-50 font-normal text-slate-700">{packName(pack)}</Badge>
+                ))}
+              </span>
+            )}
+        </td>
+      ) : null}
       <td className="px-4 py-2">
         <Badge variant="outline" className={manager.active ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-slate-200 bg-white text-slate-500'}>
           {manager.active ? 'In matches' : 'Rested'}
@@ -141,22 +179,29 @@ export function AuctionManagerList() {
   if (!managers.data) {
     return <div className="text-sm text-red-600">{getErrorFeedback(managers.error, 'Could not load the managers').description ?? 'Could not load the managers'}</div>;
   }
-  const { data, styles, needed, in_play: inPlay } = managers.data;
+  const { data, styles, needed, packs } = managers.data;
   const styleOf = (style: string | null) => styles.find((entry) => entry.style === style);
+  // Packs players can meet whose matches would go without managers.
+  const short = (packs ?? []).filter((pack) => pack.status === 'active' && pack.managers < needed);
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-slate-600"><strong className="text-slate-900">{inPlay}</strong> in matches · a match needs {needed}, one for every seat</p>
+        <p className="text-sm text-slate-600">
+          <strong className="text-slate-900">{data.length}</strong> managers · a match puts up the managers of its pack, and needs {needed} of them, one for every seat
+        </p>
         <Button onClick={() => setEditing('new')}><Plus className="h-4 w-4" /> New manager</Button>
       </div>
 
       {managers.isError ? <p className="text-xs text-amber-700">Could not refresh the list just now; this is the last one loaded.</p> : null}
 
-      {inPlay < needed ? (
+      {short.length > 0 ? (
         <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>Matches are played without managers until {needed} are in matches. There {inPlay === 1 ? 'is' : 'are'} {inPlay}.</span>
+          <span>
+            Matches with these packs are played without managers until each has {needed}:{' '}
+            {short.map((pack) => `${packName(pack)} (${pack.managers})`).join(', ')}.
+          </span>
         </div>
       ) : null}
 
@@ -166,12 +211,13 @@ export function AuctionManagerList() {
             <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500">
               <th className="px-4 py-2 font-semibold">Manager</th>
               <th className="px-4 py-2 font-semibold">Style · what it does to his side</th>
+              {packs ? <th className="px-4 py-2 font-semibold">Packs</th> : null}
               <th className="px-4 py-2 font-semibold">Status</th>
               <th className="px-4 py-2" />
             </tr>
           </thead>
           <tbody>
-            {data.map((manager) => <ManagerRow key={manager.id} manager={manager} style={styleOf(manager.style)} onEdit={() => setEditing(manager)} />)}
+            {data.map((manager) => <ManagerRow key={manager.id} manager={manager} style={styleOf(manager.style)} packs={packs} onEdit={() => setEditing(manager)} />)}
           </tbody>
         </table>
         {data.length === 0 ? <div className="px-4 py-8 text-sm text-slate-500">No managers yet.</div> : null}
@@ -190,7 +236,7 @@ export function AuctionManagerList() {
         </div>
       </div>
 
-      {editing ? <ManagerDialog key={editing === 'new' ? 'new' : editing.id} manager={editing === 'new' ? null : editing} styles={styles} onClose={() => setEditing(null)} /> : null}
+      {editing ? <ManagerDialog key={editing === 'new' ? 'new' : editing.id} manager={editing === 'new' ? null : editing} styles={styles} packs={packs} onClose={() => setEditing(null)} /> : null}
     </div>
   );
 }
