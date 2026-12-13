@@ -46,6 +46,16 @@ export interface AuctionPackSummary {
   audience_countries?: string[];
   audience_languages?: string[];
   stats: AuctionPackStats;
+  /** The pack's own managers: a match puts them up only when the pack has one for every seat. Absent on a server that still has one list for all packs. */
+  manager_stats?: AuctionPackManagerStats;
+}
+
+export interface AuctionPackManagerStats {
+  total: number;
+  /** Not rested, and with a style the rules know. */
+  ready: number;
+  needed: number;
+  in_play: boolean;
 }
 
 export interface AuctionPackPhoto {
@@ -83,6 +93,7 @@ export interface AuctionPackCard extends AuctionPackPlayer {
 
 export interface AuctionPackDetail extends AuctionPackSummary {
   cards: AuctionPackCard[];
+  managers?: Omit<AuctionManager, 'pack_ids'>[];
 }
 
 export interface AuctionPacksResponse {
@@ -183,6 +194,17 @@ export interface AuctionManager {
   style: string | null;
   image_url: string | null;
   active: boolean;
+  /** The packs he is in. A match puts up the managers of its pack. */
+  pack_ids?: string[];
+}
+
+/** A pack as the managers page needs it: its name and how many of its managers a match can put up. */
+export interface AuctionManagerPack {
+  id: string;
+  slug: string;
+  title: Record<string, string>;
+  status: AuctionPackStatus;
+  managers: number;
 }
 
 export interface AuctionManagerStyle {
@@ -197,13 +219,18 @@ export interface AuctionManagersResponse {
   data: AuctionManager[];
   styles: AuctionManagerStyle[];
   needed: number;
-  in_play: number;
+  /** Absent on a server that still keeps one list of managers for every pack. */
+  packs?: AuctionManagerPack[];
+  /** Only from such a server: how many managers its one list can put up. */
+  in_play?: number;
 }
 
 export interface CreateAuctionManagerRequest {
   name: string;
   style: string;
   image_url: string | null;
+  /** The whole list of packs he is in: a pack left out is one he is taken from. */
+  pack_ids?: string[];
 }
 
 export type UpdateAuctionManagerRequest = Partial<CreateAuctionManagerRequest & { active: boolean }>;
