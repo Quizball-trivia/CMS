@@ -179,7 +179,7 @@ export function AuctionManagerList() {
   if (!managers.data) {
     return <div className="text-sm text-red-600">{getErrorFeedback(managers.error, 'Could not load the managers').description ?? 'Could not load the managers'}</div>;
   }
-  const { data, styles, needed, packs } = managers.data;
+  const { data, styles, needed, packs, in_play: inPlay } = managers.data;
   const styleOf = (style: string | null) => styles.find((entry) => entry.style === style);
   // Packs players can meet whose matches would go without managers.
   const short = (packs ?? []).filter((pack) => pack.status === 'active' && pack.managers < needed);
@@ -194,6 +194,13 @@ export function AuctionManagerList() {
       </div>
 
       {managers.isError ? <p className="text-xs text-amber-700">Could not refresh the list just now; this is the last one loaded.</p> : null}
+
+      {!packs && inPlay !== undefined && inPlay < needed ? (
+        <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>Matches are played without managers until {needed} are in matches. There {inPlay === 1 ? 'is' : 'are'} {inPlay}.</span>
+        </div>
+      ) : null}
 
       {short.length > 0 ? (
         <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">

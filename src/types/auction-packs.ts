@@ -219,7 +219,10 @@ export interface AuctionManagersResponse {
   data: AuctionManager[];
   styles: AuctionManagerStyle[];
   needed: number;
+  /** Absent on a server that still keeps one list of managers for every pack. */
   packs?: AuctionManagerPack[];
+  /** Only from such a server: how many managers its one list can put up. */
+  in_play?: number;
 }
 
 export interface CreateAuctionManagerRequest {
