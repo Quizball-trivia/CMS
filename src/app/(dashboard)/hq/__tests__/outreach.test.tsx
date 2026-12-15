@@ -19,7 +19,7 @@ const investor = (over: Partial<HarnessOutreach['investors'][number]>): HarnessO
   last_reply_at: null, reply_summary: null, note: null, created_at: '2026-12-13T10:00:00Z', stuck: false, ...over,
 });
 const data = (over: Partial<HarnessOutreach> = {}): HarnessOutreach => ({
-  settings: { enabled: true, dailyNew: 15, followUpDays: 5, maxFollowUps: 2, forms: true, raise: 'Pre-seed', revenue: 'Ads', deckUrl: '', founder: '', factsUpdatedAt: null, hasFacts: true, gmail: { connected: false, address: null, checkedAt: null, error: null } },
+  settings: { enabled: true, dailyNew: 15, followUpDays: 5, maxFollowUps: 2, forms: true, raise: 'Pre-seed', revenue: 'Ads', deckUrl: '', founder: '', highlights: '', factsUpdatedAt: null, hasFacts: true, gmail: { connected: false, address: null, checkedAt: null, error: null } },
   agentActive: true,
   blockers: ['Gmail is not connected yet.', 'No deck link yet: every email links the deck.'],
   counts: { waiting: 4, contacted: 1, answered: 1, interested: 1, declined: 0, bounced: 0, sent_today: 1, follow_ups: 0, cap: 15 },

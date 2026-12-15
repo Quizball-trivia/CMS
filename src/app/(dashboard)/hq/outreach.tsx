@@ -40,7 +40,7 @@ function Settings({ data }: { data: HarnessOutreach }) {
   const s = data.settings;
   const update = useUpdateOutreach();
   // Only what a person changed is kept here; everything else follows the server, so a refresh never undoes typing.
-  const server = { deckUrl: s.deckUrl, raise: s.raise, revenue: s.revenue, founder: s.founder, dailyNew: s.dailyNew, maxFollowUps: s.maxFollowUps, followUpDays: s.followUpDays, forms: s.forms };
+  const server = { deckUrl: s.deckUrl, raise: s.raise, revenue: s.revenue, founder: s.founder, highlights: s.highlights, dailyNew: s.dailyNew, maxFollowUps: s.maxFollowUps, followUpDays: s.followUpDays, forms: s.forms };
   const [edits, setEdits] = useState<Partial<typeof server>>({});
   const form = { ...server, ...edits };
   const dirty = (Object.keys(edits) as Array<keyof typeof server>).some((k) => edits[k] !== server[k]);
@@ -70,6 +70,10 @@ function Settings({ data }: { data: HarnessOutreach }) {
         <label className="sm:col-span-2">
           <span className={label}>Deck link (every first email links it; nothing is sent without it)</span>
           <input className={field} value={form.deckUrl} onChange={(e) => set('deckUrl', e.target.value)} placeholder="https://…" />
+        </label>
+        <label className="sm:col-span-2">
+          <span className={label}>Numbers from the deck (emails quote these first, so they never contradict it; any number here may be used)</span>
+          <textarea className={cn(field, 'min-h-[96px]')} value={form.highlights} onChange={(e) => set('highlights', e.target.value)} />
         </label>
         <label>
           <span className={label}>What we are raising</span>

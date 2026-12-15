@@ -806,6 +806,7 @@ export interface HarnessOutreachSettings {
   revenue: string;
   deckUrl: string;
   founder: string;
+  highlights: string;
   factsUpdatedAt: string | null;
   hasFacts: boolean;
   gmail: { connected: boolean; address: string | null; checkedAt: string | null; error: string | null };
@@ -858,4 +859,4 @@ export interface HarnessOutreachMessage {
   sent_at: string | null;
 }
 
-export type HarnessOutreachUpdate = Partial<Pick<HarnessOutreachSettings, 'enabled' | 'dailyNew' | 'followUpDays' | 'maxFollowUps' | 'forms' | 'raise' | 'revenue' | 'deckUrl' | 'founder'>>;
+export type HarnessOutreachUpdate = Partial<Pick<HarnessOutreachSettings, 'enabled' | 'dailyNew' | 'followUpDays' | 'maxFollowUps' | 'forms' | 'raise' | 'revenue' | 'deckUrl' | 'founder' | 'highlights'>>;
