@@ -53,7 +53,7 @@ const TILE_OVERRIDES: Record<string, TileOverride> = {
   '12293251': {
     name: 'Total users — registered + guests (played) + partners',
     description:
-      'Registered accounts + guests who played (latest snapshot) + every Freecroco player + Table Derby players.',
+      'Registered accounts + guests who played and never signed up + every Freecroco player (since launch, 1 Nov) + Table Derby players.',
   },
   '9305410': {
     name: 'Daily active players — Members + Guests + Partners = total',
