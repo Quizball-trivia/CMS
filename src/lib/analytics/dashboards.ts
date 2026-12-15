@@ -50,6 +50,11 @@ const TILE_OVERRIDES: Record<string, TileOverride> = {
     description:
       'Distinct active players in the last 7 Georgia days across Quizball (members & guests), Freecroco, and Table Derby.',
   },
+  '12293251': {
+    name: 'Total users — registered + guests (played) + partners',
+    description:
+      'Registered accounts + guests who played (latest snapshot) + every Freecroco player + Table Derby players.',
+  },
   '9305410': {
     name: 'Daily active players — Members + Guests + Partners = total',
     description:
