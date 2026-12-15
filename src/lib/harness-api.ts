@@ -1,6 +1,6 @@
 // Data layer for the HQ Content tab (`/admin/harness`), through the shared apiClient like hq-api.ts.
 import { apiClient } from '@/services';
-import type { HarnessShowEmail, HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessComedianReaction, HarnessEngTask, HarnessEngTaskStatus, HarnessEngTasks, HarnessDayRound, HarnessDays, HarnessFeedback, HarnessFeedbackPastEmails, HarnessFeedbackRead, HarnessIdeaKind, HarnessMarket, HarnessGameChange, HarnessGameChanges, HarnessGames, HarnessReport, HarnessReports, HarnessCreateEvent, HarnessCreateRequest, HarnessItemAction, HarnessOverview, HarnessPriority, HarnessSettings, HarnessUpdateSettingsRequest } from '@/types';
+import type { HarnessShowEmail, HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessComedianReaction, HarnessEngTask, HarnessEngTaskStatus, HarnessEngTasks, HarnessDayRound, HarnessDays, HarnessFeedback, HarnessFeedbackPastEmails, HarnessFeedbackRead, HarnessIdeaKind, HarnessMarket, HarnessGameChange, HarnessGameChanges, HarnessGames, HarnessReport, HarnessReports, HarnessCreateEvent, HarnessCreateRequest, HarnessItemAction, HarnessOverview, HarnessPriority, HarnessSettings, HarnessUpdateSettingsRequest, HarnessOutreach, HarnessOutreachMessage, HarnessOutreachSettings, HarnessOutreachUpdate, HarnessInvestorStatus } from '@/types';
 
 const BASE = '/admin/harness';
 
@@ -55,6 +55,18 @@ export const harnessApi = {
   },
   importFeedbackEmails() {
     return apiClient.post<HarnessFeedbackPastEmails>(`${BASE}/feedback/past-emails`, {});
+  },
+  outreach(): Promise<HarnessOutreach> {
+    return apiClient.get<HarnessOutreach>(`${BASE}/outreach`);
+  },
+  updateOutreach(body: HarnessOutreachUpdate) {
+    return apiClient.patch<HarnessOutreachSettings>(`${BASE}/outreach`, body);
+  },
+  investorMessages(id: string): Promise<HarnessOutreachMessage[]> {
+    return apiClient.get<HarnessOutreachMessage[]>(`${BASE}/outreach/investors/${encodeURIComponent(id)}/messages`);
+  },
+  setInvestor(id: string, body: { status?: Extract<HarnessInvestorStatus, 'do_not_contact' | 'replied' | 'interested' | 'declined'>; note?: string }) {
+    return apiClient.patch<{ id: string; name: string; status: HarnessInvestorStatus }>(`${BASE}/outreach/investors/${encodeURIComponent(id)}`, body);
   },
   reports(): Promise<HarnessReports> {
     return apiClient.get<HarnessReports>(`${BASE}/reports`);

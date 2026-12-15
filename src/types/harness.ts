@@ -791,3 +791,71 @@ export interface HarnessShowEmail {
   running: HarnessShowEmailProgress | null;
   last: HarnessShowEmailProgress | null;
 }
+
+// ── Investor outreach (HQ → Investors, founders only) ──────────────────────
+
+export type HarnessInvestorStatus = 'new' | 'contacted' | 'replied' | 'interested' | 'declined' | 'bounced' | 'do_not_contact' | 'unreachable';
+
+export interface HarnessOutreachSettings {
+  enabled: boolean;
+  dailyNew: number;
+  followUpDays: number;
+  maxFollowUps: number;
+  forms: boolean;
+  raise: string;
+  revenue: string;
+  deckUrl: string;
+  founder: string;
+  factsUpdatedAt: string | null;
+  hasFacts: boolean;
+  gmail: { connected: boolean; address: string | null; checkedAt: string | null; error: string | null };
+}
+
+export interface HarnessInvestor {
+  id: string;
+  name: string;
+  kind: string;
+  person: string | null;
+  email: string | null;
+  form_url: string | null;
+  where_text: string;
+  why: string;
+  source: string;
+  status: HarnessInvestorStatus;
+  channel: 'email' | 'form' | null;
+  follow_ups: number;
+  first_contacted_at: string | null;
+  last_contacted_at: string | null;
+  next_follow_up_at: string | null;
+  last_reply_at: string | null;
+  reply_summary: string | null;
+  note: string | null;
+  created_at: string;
+  /** A message the worker started and never finished: check by hand whether it went out. */
+  stuck: boolean;
+}
+
+export interface HarnessOutreach {
+  settings: HarnessOutreachSettings;
+  agentActive: boolean;
+  /** What stops sending right now; empty = it sends. */
+  blockers: string[];
+  counts: { waiting: number; contacted: number; answered: number; interested: number; declined: number; bounced: number; sent_today: number; follow_ups: number; cap: number };
+  investors: HarnessInvestor[];
+}
+
+export interface HarnessOutreachMessage {
+  id: string;
+  direction: 'out' | 'in';
+  channel: 'email' | 'form';
+  kind: 'first' | 'follow_up' | 'reply';
+  status: 'sending' | 'sent' | 'failed' | 'received';
+  to_address: string | null;
+  subject: string | null;
+  body: string;
+  error: string | null;
+  created_at: string;
+  sent_at: string | null;
+}
+
+export type HarnessOutreachUpdate = Partial<Pick<HarnessOutreachSettings, 'enabled' | 'dailyNew' | 'followUpDays' | 'maxFollowUps' | 'forms' | 'raise' | 'revenue' | 'deckUrl' | 'founder'>>;

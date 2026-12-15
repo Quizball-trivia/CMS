@@ -12,6 +12,11 @@ vi.mock('@/hooks', () => ({
   useCreateReport: () => ({ mutate: h.create, isPending: false }),
   useArchiveReport: () => ({ mutate: h.archive, isPending: false }),
   useSetHarnessPolicy: () => ({ mutate: h.setPolicy, isPending: false }),
+  // Investor outreach is founders-only; its own tests are in outreach.test.tsx. Here: not loaded.
+  useHarnessOutreach: () => ({ data: undefined, error: null, isLoading: true, refetch: vi.fn() }),
+  useUpdateOutreach: () => ({ mutate: vi.fn(), isPending: false }),
+  useSetInvestor: () => ({ mutate: vi.fn(), isPending: false }),
+  useInvestorMessages: () => ({ data: [], error: null, isLoading: false }),
 }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
