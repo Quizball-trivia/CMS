@@ -52,9 +52,11 @@ function Settings({ data }: { data: HarnessOutreach }) {
       if (v !== undefined && v !== server[k]) (body as Record<string, unknown>)[k] = typeof v === 'string' ? v.trim() : v;
     }
     if (!Object.keys(body).length) return setEdits({});
+    const submitted = { ...edits };
     update.mutate(body, {
       onSuccess: () => {
-        setEdits({});
+        // Only what was saved is cleared: anything typed while saving stays.
+        setEdits((now) => Object.fromEntries(Object.entries(now).filter(([k, v]) => submitted[k as keyof typeof server] !== v)) as Partial<typeof server>);
         toast.success('Saved');
       },
       onError: (e) => toast.error(errorMessage(e, 'Could not save')),
@@ -177,7 +179,7 @@ function Row({ i }: { i: HarnessInvestor }) {
               </button>
             </>
           )}
-          {i.first_contacted_at && (
+          {(i.first_contacted_at || i.stuck || i.status !== 'new') && (
             <button type="button" className="inline-flex items-center gap-0.5 text-[12px] text-slate-500 hover:text-slate-900" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
               Emails <ChevronDown className={cn('size-3.5 transition', open && 'rotate-180')} aria-hidden />
             </button>

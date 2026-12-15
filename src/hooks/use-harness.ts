@@ -233,6 +233,8 @@ export function useInvestorMessages(id: string, enabled: boolean) {
     queryKey: [...harnessKeys.all, 'outreach', 'messages', id] as const,
     queryFn: () => harnessApi.investorMessages(id),
     enabled,
+    // While open: a reply or a finished send shows up without closing and reopening.
+    refetchInterval: 30_000,
   });
 }
 
