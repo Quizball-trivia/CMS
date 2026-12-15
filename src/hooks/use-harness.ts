@@ -1,8 +1,9 @@
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { harnessApi } from '@/lib/harness-api';
+import { ApiClientError } from '@/services';
 import { categoryKeys } from './use-categories';
-import type { HarnessComedianReaction, HarnessCreateEvent, HarnessCreateRequest, HarnessEngTaskStatus, HarnessIdeaKind, HarnessItemAction, HarnessMarket, HarnessPriority, HarnessUpdateSettingsRequest } from '@/types';
+import type { HarnessComedianReaction, HarnessCreateEvent, HarnessCreateRequest, HarnessEngTaskStatus, HarnessIdeaKind, HarnessItemAction, HarnessMarket, HarnessPriority, HarnessUpdateSettingsRequest, HarnessOutreachUpdate } from '@/types';
 
 // The Content tab polls: agents work in the background.
 export const HARNESS_REFETCH_MS = 10_000;
@@ -217,6 +218,34 @@ export function useCancelGameChange() {
 }
 
 /** What the desk agents wrote. Refreshes quickly while one is being written. */
+/** Investor outreach. Founders only: anyone else gets a 403 and the panel stays hidden (no retries on it). */
+export function useHarnessOutreach() {
+  return useQuery({
+    queryKey: [...harnessKeys.all, 'outreach'] as const,
+    queryFn: () => harnessApi.outreach(),
+    refetchInterval: 60_000,
+    retry: (n, e) => !(e instanceof ApiClientError && (e.status === 403 || e.status === 401)) && n < 2,
+  });
+}
+
+export function useInvestorMessages(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...harnessKeys.all, 'outreach', 'messages', id] as const,
+    queryFn: () => harnessApi.investorMessages(id),
+    enabled,
+    // While open: a reply or a finished send shows up without closing and reopening.
+    refetchInterval: 30_000,
+  });
+}
+
+export function useUpdateOutreach() {
+  return useHarnessMutation((body: HarnessOutreachUpdate) => harnessApi.updateOutreach(body));
+}
+
+export function useSetInvestor() {
+  return useHarnessMutation((v: { id: string; status?: 'do_not_contact' | 'replied' | 'interested' | 'declined'; note?: string }) => harnessApi.setInvestor(v.id, { status: v.status, note: v.note }));
+}
+
 export function useHarnessReports() {
   return useQuery({
     queryKey: [...harnessKeys.all, 'reports'] as const,
