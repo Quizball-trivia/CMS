@@ -76,7 +76,7 @@ it('opens the emails sent to an investor', () => {
 
 const draft = (over: Partial<NonNullable<HarnessOutreach['investors'][number]['draft']>> = {}): NonNullable<HarnessOutreach['investors'][number]['draft']> => ({
   id: 'd1', to_address: 'jc@fund.vc', cc: ['ann@fund.vc'], subject: 'Re: QuizBall', body: 'Hi Julien, we just applied.', needs: [], status: 'waiting', decided_by: null, decided_at: null, error: null,
-  created_at: '2026-12-16T10:00:00Z', their_text: 'Please apply on our site', their_from: 'jc@fund.vc', their_at: '2026-12-15T12:26:00Z', ...over,
+  created_at: '2026-12-16T10:00:00Z', their_text: 'Please apply on our site', their_from: 'jc@fund.vc', their_at: '2026-12-15T12:26:00Z', outdated: false, ...over,
 });
 
 it('sends the suggested reply as it stands, as edited, or not at all', () => {
@@ -106,4 +106,24 @@ it('an answered investor leaves "Needs you"; a polite no with a reply to decide 
   render(<Outreach />);
   expect(screen.getByRole('button', { name: /Needs you \(1\)/ })).toBeTruthy();
   expect(screen.getByText('Courtside')).toBeTruthy();
+});
+
+it('comes back to "Needs you" when they write again after the reply was sent', () => {
+  h.data = data({ investors: [investor({ status: 'interested', draft: draft({ status: 'sent', outdated: true }) })] });
+  render(<Outreach />);
+  expect(screen.getByRole('button', { name: /Needs you \(1\)/ })).toBeTruthy();
+  expect(screen.getByText(/They wrote again/)).toBeTruthy();
+});
+
+it('follows the saved text when it changes, and keeps typing while it does not', () => {
+  h.data = data({ investors: [investor({ status: 'interested', draft: draft() })] });
+  const view = render(<Outreach />);
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  const box = () => screen.getByRole('textbox', { name: 'Reply to Games Fund' }) as HTMLTextAreaElement;
+  fireEvent.change(box(), { target: { value: 'Typing' } });
+  view.rerender(<Outreach />);
+  expect(box().value).toBe('Typing');
+  h.data = data({ investors: [investor({ status: 'interested', draft: draft({ body: 'Saved by the other founder' }) })] });
+  view.rerender(<Outreach />);
+  expect(box().value).toBe('Saved by the other founder');
 });

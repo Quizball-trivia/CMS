@@ -142,13 +142,16 @@ function Messages({ id }: { id: string }) {
   );
 }
 
-const GAP = /\[[^\][]{1,200}\]/;
+const GAP = /\[[^\][]*\]/;
 
 /** Their answer and the reply the agent suggests. Nothing goes out until Send; what is on the screen is what is sent. */
 function SuggestedReply({ name, draft }: { name: string; draft: HarnessReplyDraft }) {
   const decide = useDecideReply();
   const [editing, setEditing] = useState(false);
-  const [text, setText] = useState(draft.body);
+  // What was typed, on top of the text it started from: when the saved text changes (sent and returned, or edited by
+  // the other founder), the screen follows it.
+  const [edited, setEdited] = useState<{ base: string; text: string } | null>(null);
+  const text = edited?.base === draft.body ? edited.text : draft.body;
   const gap = GAP.exec(text)?.[0];
   const button = 'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium disabled:opacity-40';
 
@@ -160,6 +163,9 @@ function SuggestedReply({ name, draft }: { name: string; draft: HarnessReplyDraf
       </p>
     );
   }
+  if (draft.outdated && draft.status !== 'waiting') {
+    return <p className="px-3.5 pb-3 text-[13px] font-medium text-amber-900">They wrote again and there is no suggested reply yet. Open Emails to read it.</p>;
+  }
   if (draft.status === 'sent' || draft.status === 'refused' || draft.status === 'by_hand') {
     const note = { sent: 'Your reply was sent.', refused: 'You chose not to send the suggested reply.', by_hand: 'You answered them in Gmail.' }[draft.status];
     return <p className="px-3.5 pb-3 text-[12px] text-slate-500">{note}</p>;
@@ -169,7 +175,12 @@ function SuggestedReply({ name, draft }: { name: string; draft: HarnessReplyDraf
   const send = () =>
     decide.mutate(
       { id: draft.id, decision: 'send', body: text.trim() },
-      { onSuccess: () => toast.success(`Sending your reply to ${name}`), onError: (e) => toast.error(errorMessage(e, 'Could not send it')) },
+      {
+        onSuccess: () => {
+          setEditing(false);
+          toast.success(`Sending your reply to ${name}`);
+        },
+         onError: (e) => toast.error(errorMessage(e, 'Could not send it')) },
     );
   const refuse = () => decide.mutate({ id: draft.id, decision: 'refuse' }, { onError: (e) => toast.error(errorMessage(e, 'Could not change it')) });
   return (
@@ -190,7 +201,8 @@ function SuggestedReply({ name, draft }: { name: string; draft: HarnessReplyDraf
             className="mt-2 min-h-[200px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm leading-relaxed text-slate-900 focus:border-slate-500 focus:outline-none"
             value={text}
             maxLength={10_000}
-            onChange={(e) => setText(e.target.value)}
+            readOnly={decide.isPending}
+            onChange={(e) => setEdited({ base: draft.body, text: e.target.value })}
           />
         ) : (
           <pre className="mt-2 whitespace-pre-wrap break-words rounded-lg border border-slate-200 bg-white px-3 py-2 font-sans text-sm leading-relaxed text-slate-900">{text}</pre>
@@ -217,7 +229,7 @@ function SuggestedReply({ name, draft }: { name: string; draft: HarnessReplyDraf
           {editing ? 'Done editing' : 'Edit'}
         </button>
         {text !== draft.body && (
-          <button type="button" onClick={() => setText(draft.body)} disabled={decide.isPending} className={cn(button, 'text-slate-500 hover:text-slate-900')}>
+          <button type="button" onClick={() => setEdited(null)} disabled={decide.isPending} className={cn(button, 'text-slate-500 hover:text-slate-900')}>
             Undo changes
           </button>
         )}
@@ -231,7 +243,7 @@ function SuggestedReply({ name, draft }: { name: string; draft: HarnessReplyDraf
 
 /** Waiting on the founder: a reply to decide on, or an answer nobody has dealt with yet. */
 const needsYou = (i: HarnessInvestor) =>
-  i.stuck || i.draft?.status === 'waiting' || (['interested', 'replied'].includes(i.status) && !(i.draft && !i.drafting && ['sent', 'refused', 'by_hand'].includes(i.draft.status)));
+  i.stuck || i.draft?.status === 'waiting' || (['interested', 'replied'].includes(i.status) && !(i.draft && !i.drafting && !i.draft.outdated && ['sent', 'refused', 'by_hand'].includes(i.draft.status)));
 
 function Row({ i }: { i: HarnessInvestor }) {
   const [open, setOpen] = useState(false);

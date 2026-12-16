@@ -857,6 +857,8 @@ export interface HarnessReplyDraft {
   their_text: string;
   their_from: string | null;
   their_at: string;
+  /** They wrote again since the message this reply is for. */
+  outdated: boolean;
 }
 
 export type HarnessReplyDecision = { decision: 'send'; body: string } | { decision: 'refuse' };
