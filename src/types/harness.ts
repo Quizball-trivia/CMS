@@ -834,7 +834,32 @@ export interface HarnessInvestor {
   created_at: string;
   /** A message the worker started and never finished: check by hand whether it went out. */
   stuck: boolean;
+  /** The latest suggested reply to them, and what was decided about it. */
+  draft: HarnessReplyDraft | null;
+  /** A suggested reply is being written right now. */
+  drafting: boolean;
 }
+
+export interface HarnessReplyDraft {
+  id: string;
+  to_address: string;
+  cc: string[];
+  subject: string;
+  body: string;
+  /** What to know, fill in or do before sending it. */
+  needs: string[];
+  status: 'waiting' | 'approved' | 'sending' | 'sent' | 'refused' | 'by_hand' | 'superseded';
+  decided_by: string | null;
+  decided_at: string | null;
+  /** Why an approved reply came back instead of going out. */
+  error: string | null;
+  created_at: string;
+  their_text: string;
+  their_from: string | null;
+  their_at: string;
+}
+
+export type HarnessReplyDecision = { decision: 'send'; body: string } | { decision: 'refuse' };
 
 export interface HarnessOutreach {
   settings: HarnessOutreachSettings;
@@ -849,7 +874,7 @@ export interface HarnessOutreachMessage {
   id: string;
   direction: 'out' | 'in';
   channel: 'email' | 'form';
-  kind: 'first' | 'follow_up' | 'reply';
+  kind: 'first' | 'follow_up' | 'reply' | 'answer';
   status: 'sending' | 'sent' | 'failed' | 'received';
   to_address: string | null;
   subject: string | null;

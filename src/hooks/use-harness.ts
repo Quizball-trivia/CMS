@@ -3,7 +3,7 @@ import { toast } from 'sonner';
 import { harnessApi } from '@/lib/harness-api';
 import { ApiClientError } from '@/services';
 import { categoryKeys } from './use-categories';
-import type { HarnessComedianReaction, HarnessCreateEvent, HarnessCreateRequest, HarnessEngTaskStatus, HarnessIdeaKind, HarnessItemAction, HarnessMarket, HarnessPriority, HarnessUpdateSettingsRequest, HarnessOutreachUpdate } from '@/types';
+import type { HarnessComedianReaction, HarnessCreateEvent, HarnessCreateRequest, HarnessEngTaskStatus, HarnessIdeaKind, HarnessItemAction, HarnessMarket, HarnessPriority, HarnessUpdateSettingsRequest, HarnessOutreachUpdate, HarnessReplyDecision } from '@/types';
 
 // The Content tab polls: agents work in the background.
 export const HARNESS_REFETCH_MS = 10_000;
@@ -223,7 +223,8 @@ export function useHarnessOutreach() {
   return useQuery({
     queryKey: [...harnessKeys.all, 'outreach'] as const,
     queryFn: () => harnessApi.outreach(),
-    refetchInterval: 60_000,
+    // Quicker while a reply is being written or is on its way out.
+    refetchInterval: (q) => (q.state.data?.investors.some((i) => i.drafting || i.draft?.status === 'approved' || i.draft?.status === 'sending') ? HARNESS_REFETCH_MS : 60_000),
     retry: (n, e) => !(e instanceof ApiClientError && (e.status === 403 || e.status === 401)) && n < 2,
   });
 }
@@ -244,6 +245,11 @@ export function useUpdateOutreach() {
 
 export function useSetInvestor() {
   return useHarnessMutation((v: { id: string; status?: 'do_not_contact' | 'replied' | 'interested' | 'declined'; note?: string }) => harnessApi.setInvestor(v.id, { status: v.status, note: v.note }));
+}
+
+/** Sends a suggested reply (with the text on the screen) or refuses it. */
+export function useDecideReply() {
+  return useHarnessMutation(({ id, ...body }: { id: string } & HarnessReplyDecision) => harnessApi.decideReply(id, body as HarnessReplyDecision));
 }
 
 export function useHarnessReports() {
