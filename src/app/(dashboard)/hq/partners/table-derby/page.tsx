@@ -79,7 +79,8 @@ function PeriodTable({ periods, heads }: { periods: Periods; heads: string[] }) 
 
 function DailiesTable({ periods, heads }: { periods: Periods; heads: string[] }) {
   const month = periods[2]?.dailies;
-  const games = GAMES.filter((g) => g.key !== 'footballLogic' || (month?.games.footballLogic.attempts ?? 0) > 0);
+  // Hidden only when the 30 days are known and hold no attempt of it: an unknown figure is not a zero.
+  const games = GAMES.filter((g) => g.key !== 'footballLogic' || !month || month.games.footballLogic.attempts > 0);
   return (
     <Panel className="overflow-x-auto">
       <table className="w-full text-sm">
@@ -146,7 +147,7 @@ function Charts({ data }: { data: HqTableDerby }) {
               <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
               <XAxis dataKey="day" tickFormatter={shortDay} tick={tick} tickLine={false} axisLine={false} minTickGap={24} />
               <YAxis allowDecimals={false} tick={tick} tickLine={false} axisLine={false} width={52} tickFormatter={(v) => n(Number(v))} />
-              <Tooltip contentStyle={tooltipStyle} labelFormatter={(d) => longDay(String(d))} formatter={(v) => [v == null ? 'Not synced' : n(Number(v)), 'Players']} />
+              <Tooltip contentStyle={tooltipStyle} filterNull={false} labelFormatter={(d) => longDay(String(d))} formatter={(v) => [v == null ? 'Not synced' : n(Number(v)), 'Players']} />
               <Area type="monotone" dataKey="players" stroke={look.hex} strokeWidth={2} fill="url(#td-players)" />
             </AreaChart>
           </ResponsiveContainer>
@@ -160,7 +161,7 @@ function Charts({ data }: { data: HqTableDerby }) {
               <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
               <XAxis dataKey="day" tickFormatter={shortDay} tick={tick} tickLine={false} axisLine={false} minTickGap={24} />
               <YAxis allowDecimals={false} tick={tick} tickLine={false} axisLine={false} width={52} tickFormatter={(v) => n(Number(v))} />
-              <Tooltip cursor={{ fill: '#f1f5f9' }} contentStyle={tooltipStyle} labelFormatter={(d) => longDay(String(d))} formatter={(v) => [v == null ? 'Not synced' : n(Number(v)), 'Matches played']} />
+              <Tooltip cursor={{ fill: '#f1f5f9' }} contentStyle={tooltipStyle} filterNull={false} labelFormatter={(d) => longDay(String(d))} formatter={(v) => [v == null ? 'Not synced' : n(Number(v)), 'Matches played']} />
               <Bar dataKey="matches" fill="#0f172a" radius={[4, 4, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>

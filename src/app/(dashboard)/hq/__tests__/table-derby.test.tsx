@@ -82,6 +82,11 @@ it('lists the daily games with how many were finished, and Football Logic only w
   h.data = board({ last30Days: period('2026-11-18', 2190, { dailies: dailies(100, 7) }) });
   render(<TableDerbyPage />);
   expect(within(screen.getAllByRole('table')[1]!).getByText('Football Logic')).toBeTruthy();
+  cleanup();
+  // 30 days not known for every day: the row stays (unknown is not zero).
+  h.data = board({ last30Days: period('2026-11-18', 2190, { dailies: null }) });
+  render(<TableDerbyPage />);
+  expect(within(screen.getAllByRole('table')[1]!).getByText('Football Logic')).toBeTruthy();
 });
 
 it('lists the days newest first, with a dash where the detail was not synced yet', () => {
