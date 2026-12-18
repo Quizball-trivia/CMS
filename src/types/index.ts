@@ -12,6 +12,7 @@ export * from './bot-tuning';
 export * from './campaign-quiz-page';
 export * from './retention';
 export * from './hq';
+export * from './hq-table-derby';
 export * from './content-gaps';
 export * from './harness';
 export * from './auction-packs';

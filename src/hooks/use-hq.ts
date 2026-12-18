@@ -12,6 +12,7 @@ export const hqKeys = {
   analytics: (days: number) => [...hqKeys.all, 'analytics', days] as const,
   mainNumbers: () => [...hqKeys.all, 'main-numbers'] as const,
   posthog: (days: number) => [...hqKeys.all, 'posthog', days] as const,
+  tableDerby: () => [...hqKeys.all, 'partners', 'table-derby'] as const,
 };
 
 const STALE_MS = 20_000;
@@ -145,4 +146,15 @@ export function useHqClock(intervalMs = 60_000): Date {
     return () => clearInterval(id);
   }, [intervalMs]);
   return now;
+}
+
+/** Table Derby's dashboard (HQ → Partners). The backend syncs today every 5 minutes; a 1-minute poll shows it soon after. */
+export function useHqTableDerby() {
+  return useQuery({
+    queryKey: hqKeys.tableDerby(),
+    queryFn: ({ signal }) => hqApi.tableDerby(signal),
+    staleTime: 60_000,
+    gcTime: GC_MS,
+    refetchInterval: 60_000,
+  });
 }
