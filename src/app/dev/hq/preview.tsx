@@ -12,12 +12,13 @@ import HqEngineeringPage from '@/app/(dashboard)/hq/engineering/page';
 import HqFeedbackPage from '@/app/(dashboard)/hq/feedback/page';
 import HqGamesPage from '@/app/(dashboard)/hq/games/page';
 import HqHomePage from '@/app/(dashboard)/hq/page';
+import HqTableDerbyPage from '@/app/(dashboard)/hq/partners/table-derby/page';
 import { Header, Sidebar } from '@/components/layout';
 import { contentGapsApi } from '@/lib/content-gaps-api';
 import { harnessApi } from '@/lib/harness-api';
 import { hqApi } from '@/lib/hq-api';
 import { AuthContext } from '@/providers/auth-provider';
-import type { HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessEngTask, HarnessFeedback, HarnessGameChange, HarnessGames, HarnessOverview, HarnessReports, HqAnalytics, HqMainNumbers } from '@/types';
+import type { HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessEngTask, HarnessFeedback, HarnessGameChange, HarnessGames, HarnessOverview, HarnessReports, HqAnalytics, HqMainNumbers, HqTableDerby } from '@/types';
 
 export interface HqSnapshot {
   takenAt: string;
@@ -37,6 +38,8 @@ export interface HqSnapshot {
   engineering?: HarnessEngTask[];
   /** Optional: GET /admin/hq/analytics/main. Without it the home page says the main numbers could not load. */
   mainNumbers?: HqMainNumbers;
+  /** Optional: GET /admin/hq/partners/table-derby, for /dev/hq/partners/table-derby. */
+  tableDerby?: HqTableDerby;
   /** Optional: GET /admin/harness/comedian. Without it the home page shows no comedian. */
   comedian?: HarnessComedian;
 }
@@ -80,6 +83,10 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
       if (!snapshot.mainNumbers) throw new Error('No main numbers in the snapshot');
       return structuredClone(snapshot.mainNumbers);
     },
+    tableDerby: async () => {
+      if (!snapshot.tableDerby) throw new Error('No Table Derby figures in the snapshot');
+      return structuredClone(snapshot.tableDerby);
+    },
   });
   patch(contentGapsApi, { list: async () => ({ items: [] }), summary: async () => ({ items: [] }), listFixes: async () => ({ items: [] }) });
   return () => undo.forEach((f) => f());
@@ -104,7 +111,7 @@ function scheduleUninstall(): void {
 }
 
 /** HQ pages the preview can show, by the path they have in the real dashboard. */
-const PREVIEW_PATH = /^\/hq(?:\/(content-gaps|content|games|analytics|agents|feedback|engineering|competitions|marketing|partners|investors))?\/?(\?.*)?$/;
+const PREVIEW_PATH = /^\/hq(?:\/(content-gaps|content|games|analytics|agents|feedback|engineering|competitions|marketing|partners\/table-derby|partners|investors))?\/?(\?.*)?$/;
 
 /**
  * Every link out of a preview page is a full page load: an HQ page opens as its preview (/hq/games → /dev/hq/games),
@@ -137,8 +144,8 @@ const ADMIN = { id: 'preview', email: 'preview@quizball.io', role: 'admin', nick
 
 function Frame() {
   // The page is in the path (/dev/hq/content), so a page's own tabs, which rewrite the query, stay on that page.
-  const page = usePathname().split('/')[3] ?? 'home';
-  const Page = PAGES[page as keyof typeof PAGES] ?? HqHomePage;
+  const [, , , page = 'home', sub] = usePathname().split('/');
+  const Page = page === 'partners' && sub === 'table-derby' ? HqTableDerbyPage : (PAGES[page as keyof typeof PAGES] ?? HqHomePage);
   return (
     <div className="flex min-h-screen" onClickCapture={leaveByFullLoad}>
       <Sidebar />

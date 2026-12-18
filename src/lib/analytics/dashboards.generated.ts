@@ -3003,7 +3003,7 @@ export const DASHBOARDS: DashboardDef[] = [
   "slug": "table-derby",
   "posthogId": 0,
   "name": "Table Derby",
-  "description": "Table Derby players (Betsson white-label), synced from its own database every 30 minutes. Georgia time.",
+  "description": "Table Derby players (Betsson white-label), synced from its own database: today every 5 minutes, every day every 30. Georgia time.",
   "tags": [
    "partner",
    "table-derby"
