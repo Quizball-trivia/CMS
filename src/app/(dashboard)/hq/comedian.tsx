@@ -7,6 +7,8 @@ import { cn } from '@/lib/utils';
 import type { HarnessComedianAudio, HarnessComedianReaction, HarnessComedianSet } from '@/types';
 import { errorMessage } from './hq-ui';
 
+// ARCHIVED (19 Dec 2026): the home page no longer shows him and his agent writes nothing. Kept so he can come back.
+//
 // The comedian opens the HQ home page: a grumpy stand-up who roasts the company
 // with its real numbers, in Georgian, once a day. His words and the words around
 // them are Georgian; the rest of HQ stays English. A roast is not read, it is

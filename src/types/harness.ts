@@ -523,8 +523,8 @@ export interface HarnessComedianAudio {
 export interface HarnessComedian {
   /** His stage name; empty until the owners pick one. */
   name: string;
-  /** null: the agent is not set up on this server. */
-  status: 'on' | 'paused' | null;
+  /** null: the agent is not set up on this server. 'archived': he is put away and writes nothing; his sets are kept. */
+  status: 'on' | 'paused' | 'archived' | null;
   writing: boolean;
   /** Why his newest try did not work, when it did not. */
   failed: string | null;

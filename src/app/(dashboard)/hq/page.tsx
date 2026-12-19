@@ -8,7 +8,6 @@ import { agentsOf, atWork, readyToStart } from '@/lib/hq-agents';
 import { DEPARTMENT_LOOK, HQ_DEPARTMENTS, type HqDepartmentInfo } from '@/lib/hq-departments';
 import { cn } from '@/lib/utils';
 import type { HarnessGames, HarnessOverview } from '@/types';
-import { Comedian } from './comedian';
 import { agentsNow, seatState } from './content/plain';
 import { worthALook } from './games/games';
 import { needsYou, pulse } from './home';
@@ -155,9 +154,9 @@ export default function HqHomePage() {
 
   return (
     <div className={HQ_PAGE}>
-      {/* First a laugh: the comedian's set for today. */}
-      <Comedian />
-      {/* Then the main numbers: everyone who came, played and registered, and where they are from. */}
+      {/* The comedian used to open the page. He is archived (the owner's call, 19 Dec 2026): ./comedian.tsx is kept
+          so that putting <Comedian /> back here is all it takes once his agent is switched on again. */}
+      {/* The main numbers: everyone who came, played and registered, and where they are from. */}
       <MainNumbers />
       {/* The one line that matters first: are the agents working, and is anything stopping them. */}
       <Hero
