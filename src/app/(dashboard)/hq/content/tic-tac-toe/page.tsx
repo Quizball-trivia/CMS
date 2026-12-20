@@ -75,14 +75,14 @@ function Numbers({ data }: { data: GridOverview }) {
 const HOW = [
   ['Where the content comes from', 'Boards and answers come from public football records: Wikipedia, Wikidata and match-by-match career data. Each board is three rows and three columns, such as a club, a country, a league, a trophy, a manager or a teammate. Nobody makes new boards now.'],
   ['How an answer is checked', 'Every row and column has a list of footballers. A name is right when the footballer is on both lists. If one list misses a footballer, a right answer is refused. A club, country or league needs two records that agree. A trophy needs a game he played on the way to it.'],
-  ['When a board is blocked', 'With every update of the answers, each board is checked. Players do not get it when a square has too few answers, or when one side already says the other (La Liga winner and La Liga).'],
+  ['When a board is blocked', 'With every update of the answers, each board is checked. A board fails when a square has too few answers, or when one side already says the other (La Liga winner and La Liga).'],
   ['How it gets better', 'Each morning we look at the right names the game refused in the last days (Updates says how many days). What our records prove is added. The rest waits. See Updates below.'],
   ['Every language', 'Every row, column and footballer must be written in all 12 languages of the game. Until it is, no update of the answers is switched on.'],
 ] as const;
 
-function MiniBoard({ board, onOpen }: { board: GridBoard; onOpen: () => void }) {
+function MiniBoard({ board, onOpen, enforced }: { board: GridBoard; onOpen: () => void; enforced: boolean }) {
   return (
-    <button type="button" onClick={onOpen} aria-label={`Open board: ${board.rows.join(', ')} by ${board.columns.join(', ')}. ${STATE[board.state].label}`} className={cn('hq-card flex w-full flex-col p-4 text-left transition hover:border-slate-400', FOCUS)}>
+    <button type="button" onClick={onOpen} aria-label={`Open board: ${board.rows.join(', ')} by ${board.columns.join(', ')}. ${stateLabel(board.state, enforced)}`} className={cn('hq-card flex w-full flex-col p-4 text-left transition hover:border-slate-400', FOCUS)}>
       <span className="flex w-full flex-wrap items-center justify-between gap-2 text-[12px] text-slate-600">
         <span>{packName(board.theme)} · {DIFFICULTY[board.difficulty] ?? board.difficulty}</span>
         <span className={cn('rounded-full px-2 py-0.5 font-medium', STATE[board.state].tone)}>{STATE[board.state].short}</span>
@@ -149,7 +149,7 @@ function BoardDetail({ id, onClose, enforced }: { id: string; onClose: () => voi
     mutationKey: [KEY, 'switch', id],
     mutationFn: (target: GridBoard) => ticTacToeApi.switchBoard(target, target.state === 'off', target.state === 'off' ? 'Switched on again in HQ' : reason.trim()),
     onSuccess: async (_, target) => {
-      toast.success(target.state === 'off' ? 'Board switched back on. Players get it again if its squares pass the checks.' : target.state === 'daily' ? 'Switched off. Its day keeps it until the daily boards are filled again.' : 'The board will not be given to players.');
+      toast.success(target.state === 'off' ? enforced ? 'Board switched back on. Players get it again if its squares pass the checks.' : 'Board switched back on. Players get it again.' : target.state === 'daily' ? 'Switched off. Its day keeps it until the daily boards are filled again.' : 'The board will not be given to players.');
       setReason('');
       // A read that started before the switch would bring the old state back: it is dropped, and every copy is read
       // again, open or not, before the board unlocks.
@@ -427,7 +427,7 @@ function Boards({ overview, open, onOpen, state, setState }: { overview: GridOve
             {query.isError && <RefreshErrorBanner />}
             {total === 0 && settled ? <EmptyState>No board matches.</EmptyState> : (
               <div inert={stale || undefined} className={cn('grid gap-3 md:grid-cols-2 2xl:grid-cols-3', stale && 'pointer-events-none opacity-60')}>
-                {query.data.boards.map((board) => <MiniBoard key={board.id} board={board} onOpen={() => onOpen(board.id)} />)}
+                {query.data.boards.map((board) => <MiniBoard key={board.id} board={board} enforced={overview.checksEnforced !== false} onOpen={() => onOpen(board.id)} />)}
               </div>
             )}
             {pages > 1 && (
@@ -608,7 +608,7 @@ export default function TicTacToePage() {
             )}
             <Panel className="grid gap-5 p-5 md:grid-cols-2 xl:grid-cols-5">
               {HOW.map(([title, text]) => (
-                <div key={title}><h2 className="font-display text-base font-semibold text-slate-950">{title}</h2><p className="mt-1 text-sm leading-relaxed text-slate-700">{text}</p></div>
+                <div key={title}><h2 className="font-display text-base font-semibold text-slate-950">{title}</h2><p className="mt-1 text-sm leading-relaxed text-slate-700">{text}{title === 'When a board is blocked' && (data.checksEnforced === false ? ' The game here still gives failing boards to players; switch one off to stop it.' : ' Players do not get a failing board.')}</p></div>
               ))}
             </Panel>
             {query.isError && <RefreshErrorBanner />}
