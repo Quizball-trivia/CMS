@@ -300,3 +300,28 @@ it('opens a board from an older server that does not say why it is blocked', asy
   await openBoard();
   expect(await screen.findByText('Blocked: failed the answer check')).toBeTruthy();
 });
+
+it('a failed board refresh can be tried again from the board', async () => {
+  show();
+  await openBoard();
+  await screen.findByRole('button', { name: 'Switch board off' });
+  h.board.mockRejectedValueOnce(new Error('down'));
+  await client.refetchQueries({ queryKey: ['tic-tac-toe', 'board'] });
+  fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull());
+});
+
+it('a morning that added only spellings does not say it added nothing', async () => {
+  h.updates.mockResolvedValue({ late: false, versions: [], nights: [night({ playersAdded: 0, factsAdded: 0 })] });
+  show();
+  expect((await screen.findAllByText('Spellings only')).length).toBeGreaterThan(0);
+});
+
+it('only footballers missing a language: no "Nothing matches" above their list', async () => {
+  h.overview.mockResolvedValue(overview({ untranslated: { conditions: 0, players: 1 } }));
+  h.conditions.mockResolvedValue({ conditions: [], unnamed: [{ player: 'Ivo Quill', missing: ['ka'] }], unnamedTotal: 1 });
+  show();
+  fireEvent.click(await screen.findByRole('button', { name: 'Show them' }));
+  expect(await screen.findByText('Ivo Quill')).toBeTruthy();
+  expect(screen.queryByText('Nothing matches.')).toBeNull();
+});

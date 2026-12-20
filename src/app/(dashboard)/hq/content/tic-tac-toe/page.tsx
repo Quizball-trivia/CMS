@@ -59,8 +59,8 @@ function Numbers({ data }: { data: GridOverview }) {
   return (
     <Panel className="grid divide-y divide-slate-100 sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
       <Stat label="Boards in play" value={live.toLocaleString()} hint={data.liveWithPointless > 0 ? `${data.liveWithPointless.toLocaleString()} with a pointless square` : blocked === 0 ? 'None blocked' : `${blocked.toLocaleString()} blocked`} tone={data.liveWithPointless > 0 ? 'attention' : 'neutral'} />
-      <Stat label="Guesses right, last 24 hours" value={data.typed && typed ? `${Math.round((data.typed.accepted / typed) * 100)}%` : '–'} hint={data.typed ? `Of ${typed.toLocaleString()} names typed that were right or wrong` : 'Too slow to count now'} />
-      <Stat label="Names we did not know" value={data.typed ? data.typed.unknown.toLocaleString() : '–'} hint={data.typed ? 'Last 24 hours, count only' : 'Too slow to count now'} />
+      <Stat label="Guesses right, last 24 hours" value={data.typed && typed ? `${Math.round((data.typed.accepted / typed) * 100)}%` : '–'} hint={data.typed ? `Of ${typed.toLocaleString()} names typed (not counting already played or unclear ones)` : 'Too slow to count now'} />
+      <Stat label="Names we could not match" value={data.typed ? data.typed.unknown.toLocaleString() : '–'} hint={data.typed ? 'Last 24 hours: typos, made-up names and footballers we lack' : 'Too slow to count now'} />
       <Stat label="Daily boards ready until" value={data.readyUntil ? dateText(data.readyUntil) : 'None for today'} hint={poor ? `${poor} to replace` : `${count(data.days.length, 'day', 'days')} stored`} tone={!data.readyUntil || poor > 0 ? 'attention' : 'neutral'} />
     </Panel>
   );
@@ -141,7 +141,7 @@ function BoardDetail({ id, onClose }: { id: string; onClose: () => void }) {
   const flip = useMutation({
     mutationFn: (target: GridBoard) => ticTacToeApi.switchBoard(target, target.state === 'off', target.state === 'off' ? 'Switched on again in HQ' : reason.trim()),
     onSuccess: async (_, target) => {
-      toast.success(target.state === 'off' ? 'The switch is off. Players get the board again if its squares pass the checks.' : target.state === 'daily' ? 'Switched off. Its day keeps it until the daily boards are filled again.' : 'The board will not be given to players.');
+      toast.success(target.state === 'off' ? 'Board switched back on. Players get it again if its squares pass the checks.' : target.state === 'daily' ? 'Switched off. Its day keeps it until the daily boards are filled again.' : 'The board will not be given to players.');
       setReason('');
       await client.invalidateQueries({ queryKey: [KEY] });
     },
@@ -164,7 +164,12 @@ function BoardDetail({ id, onClose }: { id: string; onClose: () => void }) {
         </div>
         <Button size="sm" variant="outline" onClick={onClose}>Close board</Button>
       </div>
-      {query.isError && <RefreshErrorBanner className="mt-3">Could not refresh this board. Its state may be out of date, so it cannot be switched until it loads again.</RefreshErrorBanner>}
+      {query.isError && (
+        <RefreshErrorBanner className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <span>Could not refresh this board. Its state may be out of date, so it cannot be switched until it loads again.</span>
+          <Button size="sm" variant="outline" disabled={query.isFetching} onClick={() => void query.refetch()}>Try again</Button>
+        </RefreshErrorBanner>
+      )}
       {(board.blockedWhy?.length ?? 0) > 0 && (
         <ul className="mt-3 list-disc space-y-0.5 pl-5 text-sm text-red-700">{board.blockedWhy.map((why, i) => <li key={i}>{why}</li>)}</ul>
       )}
@@ -247,7 +252,8 @@ function morning(night: GridNight) {
     after: none ? '–' : share(night.rightAfter, night.rightTyped),
     was: !none && night.rightAfter !== night.rightBefore ? `was ${share(night.rightBefore, night.rightTyped)}` : null,
     better: !none && night.rightAfter > night.rightBefore,
-    added: none ? ['–'] : shown.length ? shown : ['Nothing'],
+    // The night does not count spellings: an update that added no footballer or fact added spellings.
+    added: none ? ['–'] : shown.length ? shown : night.status === 'updated' ? ['Spellings only'] : ['Nothing'],
     waiting: none ? '–' : night.waiting.toLocaleString(),
   };
 }
@@ -494,7 +500,7 @@ function Conditions({ gaps, setGaps }: { gaps: boolean; setGaps: (gaps: boolean)
       {query.isError && query.data && <RefreshErrorBanner />}
       {query.isError && !query.data ? <LoadErrorState error={query.error} fallback="Could not load the rows and columns." onRetry={() => void query.refetch()} />
         : !query.data ? <p className="text-sm text-slate-600">Loading…</p>
-        : rows.length === 0 ? <EmptyState>Nothing matches.</EmptyState>
+        : rows.length === 0 ? (gaps && unnamed.length > 0 ? null : <EmptyState>Nothing matches.</EmptyState>)
         : (
           <Panel className="max-h-[70vh] overflow-auto">
             <table className="w-full min-w-[440px] text-left text-sm">
