@@ -70,7 +70,7 @@ function Changes({ changes, withQuestion = false }: { changes: Array<SkyChange &
         <li key={c.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-1.5 text-[13px]">
           <span className="w-24 shrink-0 tabular-nums text-slate-500">{WHEN.format(new Date(c.at))}</span>
           <span className={cn('w-28 shrink-0 font-medium', c.kind === 'disputed' ? 'text-amber-800' : 'text-slate-900')}>{KIND[c.kind]}</span>
-          <span className="min-w-0 flex-1 text-slate-800">
+          <span className="min-w-[12rem] flex-1 text-slate-800">
             {c.detail}{c.source && isPage(c.source) && <> · <a href={c.source} target="_blank" rel="noreferrer" className="underline underline-offset-2">{siteOf(c.source)}</a></>}
             {withQuestion && c.question && <span className="block text-slate-500">{c.question.en}</span>}
           </span>
@@ -93,7 +93,7 @@ export function Progress() {
           <div className="grid gap-3 xl:grid-cols-2">
             <Panel className="overflow-x-auto p-4">
               <p className="text-[13px] text-slate-600">{data.total.questions} questions with {data.total.answers.toLocaleString('en-GB')} answers in the library{data.total.waiting ? `. ${data.total.waiting} typed answer${data.total.waiting === 1 ? ' needs' : 's need'} a person` : ''}.</p>
-              <table className="mt-2 w-full text-[13px] tabular-nums">
+              <table className="mt-2 w-full min-w-[520px] text-[13px] tabular-nums [&_td]:pr-3 [&_th]:pr-3">
                 <thead><tr className="text-left text-[12px] text-slate-500"><th className="pb-1 font-medium">Day</th><th className="pb-1 text-right font-medium">Games</th><th className="pb-1 text-right font-medium">Unknown answers</th><th className="pb-1 text-right font-medium">Answers added</th><th className="pb-1 text-right font-medium">Spellings added</th><th className="pb-1 text-right font-medium">New questions</th></tr></thead>
                 <tbody>
                   {data.perDay.slice(0, all ? undefined : 7).map((d) => (

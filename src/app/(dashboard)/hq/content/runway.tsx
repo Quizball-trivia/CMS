@@ -45,20 +45,24 @@ function Library({ library }: { library: NonNullable<HarnessRunwayRow['library']
     onSuccess: () => { toast.success('Asked the builder for 7 more questions'); void client.invalidateQueries({ queryKey: ['sky-shot', 'builder'] }); void client.invalidateQueries({ queryKey: harnessKeys.overview() }); },
     onError: (error) => toast.error(errorMessage(error, 'The builder could not be asked')),
   });
-  const b = library.builder;
+  // The live read (when in) is newer than the cached runway: its status and counts win.
+  const b = live.data?.status ? { ...library.builder, ...live.data.status } : library.builder;
+  const counts = live.data ?? library;
   const builder = !b ? 'Builder not set up yet' : b.running ? `Builder: ${b.doing || 'waiting for work'} (${ago(b.seenAt)})` : `Builder stopped (last seen ${ago(b.seenAt)})`;
   const request = live.data ? (open(live.data.request) ? live.data.request : null) : library.request;
+  const failed = live.data?.request?.state === 'failed' ? live.data.request : null;
   const asked = request ? `${request.questions} more asked, ${request.state === 'working' ? `${request.made} done so far` : 'waiting for the builder (it looks every 10 minutes)'}` : null;
   return (
     <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 pl-0 text-[12px] text-slate-600 sm:pl-44">
       <span>
-        Library: <b className="text-slate-900">{library.unused}</b> approved questions not in a day yet ({library.daysInLibrary} more {library.daysInLibrary === 1 ? 'day' : 'days'}) · {library.drafts} waiting for review
+        Library: <b className="text-slate-900">{counts.unused}</b> approved questions not in a day yet ({counts.daysInLibrary} more {counts.daysInLibrary === 1 ? 'day' : 'days'}) · {counts.drafts} waiting for review
       </span>
       <span className={cn(b?.running ? 'text-emerald-700' : 'text-amber-800')}>{builder}</span>
       {asked ? <span className="text-slate-700">{asked}</span> : null}
+      {failed ? <span className="text-red-700">The last request failed ({failed.made} of {failed.questions} made){failed.note ? `: ${failed.note}` : ''}</span> : null}
       {b?.usage && Object.keys(b.usage).length ? (
-        <span title="Counted from the builder's own log; it runs on the Claude subscription, the dollars are what the same calls would cost on the API">
-          Builder today: {Object.entries(b.usage).map(([model, u]) => `${count(u.calls)} ${model}`).join(', ')} calls (about {dollars(Object.values(b.usage).reduce((sum, u) => sum + u.dollars, 0))} at API prices)
+        <span>
+          Builder today, on the Claude subscription (not billed per call): {Object.entries(b.usage).map(([model, u]) => `${count(u.calls)} ${model}`).join(', ')} calls (would be about {dollars(Object.values(b.usage).reduce((sum, u) => sum + u.dollars, 0))} on the API)
         </span>
       ) : null}
       <button
@@ -82,7 +86,7 @@ const dollars = (n: number) => `$${n.toFixed(2)}`;
 function LiveCheckLine({ check }: { check: NonNullable<NonNullable<HarnessRunwayRow['library']>['liveCheck']> }) {
   const v = check.verdicts;
   const model = MODEL[check.model] ?? check.model;
-  if (!check.on) return <span className="w-full text-amber-800">Answer check is off: no model key on this server, so unknown answers wait for HQ</span>;
+  if (!check.on) return <span className="w-full text-amber-800">Answer check is off (no model key on this server): a right answer missing from the list is refused</span>;
   return (
     <span className="w-full">
       Answer check ({model}, web search when unsure): today <b className="text-slate-900">{count(check.today.recall)}</b> checks, {count(check.today.search)} searches (about {dollars(check.costToday)})

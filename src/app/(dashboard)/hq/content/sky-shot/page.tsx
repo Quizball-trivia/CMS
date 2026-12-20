@@ -103,7 +103,9 @@ function Judgements() {
                     {RARITY.map((label, tier) => <option key={label} value={tier}>{label}</option>)}
                   </select>
                   <Button size="sm" disabled={decide.isPending || !of(j).name.trim()} onClick={() => decide.mutate({ id: j.id, body: { action: 'merge', rev: of(j).rev, name: of(j).name.trim(), tier: of(j).tier } })}>Add to the list</Button>
-                  <Button size="sm" variant="outline" disabled={decide.isPending} onClick={() => decide.mutate({ id: j.id, body: { action: 'agree', rev: of(j).rev } })}>{j.refused ? 'Keep refusing it' : 'Agree'}</Button>
+                  {/* Nobody could settle it: there is nothing to agree with, only right or wrong. */}
+                  {j.unsure ? null : <Button size="sm" variant="outline" disabled={decide.isPending} onClick={() => decide.mutate({ id: j.id, body: { action: 'agree', rev: of(j).rev } })}>{j.refused ? 'Keep refusing it' : 'Agree'}</Button>}
+                  {j.unsure ? <Button size="sm" variant="outline" disabled={decide.isPending} onClick={() => decide.mutate({ id: j.id, body: { action: 'set', rev: of(j).rev, fits: false } })}>It is wrong: refuse it</Button> : null}
                   {j.refused ? null : j.fits
                     ? <Button size="sm" variant="outline" disabled={decide.isPending} onClick={() => decide.mutate({ id: j.id, body: { action: 'set', rev: of(j).rev, fits: false } })}>It is wrong: refuse it</Button>
                     : <Button size="sm" variant="outline" disabled={decide.isPending || !of(j).name.trim()} onClick={() => decide.mutate({ id: j.id, body: { action: 'set', rev: of(j).rev, fits: true, name: of(j).name.trim(), tier: of(j).tier } })}>It is right: accept it</Button>}
@@ -199,12 +201,12 @@ function Days({ questions }: { questions: SkyQuestionSummary[] }) {
                         {!day.locked && spare.length > 0 && (
                           swapping?.day === day.day && swapping.kick === index ? (
                             <span className="mt-1 flex items-center gap-2">
-                              <select autoFocus aria-label="Another question" className={FIELD} value={swapping.questionId} disabled={swap.isPending}
+                              <select autoFocus aria-label="Another question" className={cn(FIELD, 'min-w-0 flex-1')} value={swapping.questionId} disabled={swap.isPending}
                                 onChange={(e) => { if (e.target.value) setSwapping({ ...swapping, questionId: e.target.value }); else setSwapping(null); }}>
                                 <option value="">Keep this one</option>
                                 {spare.map((q) => <option key={q.id} value={q.id}>{q.question.en}</option>)}
                               </select>
-                              {swapping.questionId && <Button size="sm" disabled={swap.isPending} onClick={() => swap.mutate(swapping)}>Use it</Button>}
+                              {swapping.questionId && <Button size="sm" className="shrink-0" disabled={swap.isPending} onClick={() => swap.mutate(swapping)}>Use it</Button>}
                             </span>
                           ) : <button type="button" className="ml-1.5 text-slate-600 underline underline-offset-2 hover:text-slate-950" onClick={() => setSwapping({ day: day.day, kick: index, questionId: '', replaces: kick.id })}>change</button>
                         )}
