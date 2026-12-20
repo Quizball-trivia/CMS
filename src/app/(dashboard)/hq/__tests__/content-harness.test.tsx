@@ -31,6 +31,7 @@ const h = vi.hoisted(() => ({
 }));
 vi.mock('next/navigation', () => ({ usePathname: () => '/hq/content', useRouter: () => ({ replace: vi.fn() }), useSearchParams: () => new URLSearchParams('tab=today') }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock('../content/ranked-runway', () => ({ RankedRunway: () => null }));
 vi.mock('@/hooks', () => ({
   useShowEmail: () => ({ data: h.showEmail, isLoading: false }),
   useTestShowEmail: () => ({ mutate: vi.fn(), isPending: false }),
