@@ -149,7 +149,7 @@ function BoardDetail({ id, onClose, enforced }: { id: string; onClose: () => voi
     mutationKey: [KEY, 'switch', id],
     mutationFn: (target: GridBoard) => ticTacToeApi.switchBoard(target, target.state === 'off', target.state === 'off' ? 'Switched on again in HQ' : reason.trim()),
     onSuccess: async (_, target) => {
-      toast.success(target.state === 'off' ? enforced ? 'Board switched back on. New games get it again if its squares pass the checks.' : 'Board switched back on. New games get it again.' : target.state === 'daily' ? 'Switched off. Its day keeps it until the daily boards are filled again.' : 'New games will not get this board. A day that already holds it still plays it.');
+      toast.success(target.state === 'off' ? enforced ? 'Board switched back on. New games can get it again if its squares pass the checks and no day holds it.' : 'Board switched back on. New games can get it again unless a day holds it.' : target.state === 'daily' ? 'Switched off. Its day keeps it until the daily boards are filled again.' : 'New games will not get this board. A day that already holds it still plays it.');
       setReason('');
       // A read that started before the switch would bring the old state back: it is dropped, and every copy is read
       // again, open or not, before the board unlocks.
