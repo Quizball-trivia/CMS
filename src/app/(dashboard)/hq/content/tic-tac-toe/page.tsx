@@ -245,14 +245,17 @@ function morning(night: GridNight) {
 /** What the night read. The football records are rebuilt by hand, so their age is shown and turns amber after two weeks. */
 function NightSources({ night }: { night: GridNight }) {
   const read = night.sources;
-  if (!read || (!read.footballDb && read.typedNights === undefined)) return null;
-  const age = read.footballDb ? Math.round((Date.parse(`${night.night.slice(0, 10)}T12:00:00Z`) - Date.parse(`${read.footballDb}T12:00:00Z`)) / 86_400_000) : null;
+  const built = typeof read?.footballDb === 'string' && Number.isFinite(Date.parse(`${read.footballDb.slice(0, 10)}T12:00:00Z`)) ? read.footballDb.slice(0, 10) : null;
+  const nights = typeof read?.typedNights === 'number' ? read.typedNights : null;
+  if (!built && nights === null) return null;
+  const age = built ? Math.round((Date.parse(`${night.night.slice(0, 10)}T12:00:00Z`) - Date.parse(`${built}T12:00:00Z`)) / 86_400_000) : null;
+  const known = age !== null && Number.isFinite(age);
   return (
     <span className="mt-1 block max-w-72 text-[12px] text-slate-600">
       Read:{' '}
-      {read.footballDb && <span className={cn(age !== null && age > 14 && 'font-medium text-amber-700')}>football records of {dateText(read.footballDb)}{age !== null && age > 0 && ` (${count(age, 'day', 'days')} old)`}</span>}
-      {read.footballDb && read.typedNights !== undefined && ' · '}
-      {read.typedNights !== undefined && count(read.typedNights, 'day of typed names', 'days of typed names')}
+      {built && <span className={cn(known && age > 14 && 'font-medium text-amber-700')}>football records of {dateText(built)}{known && age > 0 && ` (${count(age, 'day', 'days')} old)`}</span>}
+      {built && nights !== null && ' · '}
+      {nights !== null && count(nights, 'day of typed names', 'days of typed names')}
     </span>
   );
 }
