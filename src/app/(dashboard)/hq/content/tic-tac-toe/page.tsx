@@ -7,7 +7,7 @@ import { ArrowLeft, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { ticTacToeApi, type GridBoard, type GridBoardState, type GridNight, type GridOverview, type GridTest } from '@/lib/tic-tac-toe-api';
+import { ticTacToeApi, type GridBoard, type GridBoardsQuery, type GridBoardState, type GridNight, type GridOverview, type GridTest } from '@/lib/tic-tac-toe-api';
 import { CountPill, EmptyState, errorMessage, HQ_LABEL, HQ_PAGE, LoadErrorState, PageHeader, Panel, RefreshErrorBanner, Section, Stat } from '../../hq-ui';
 
 // Tic Tac Toe in HQ: where the boards come from, every board with the answers of each square, and the names players
@@ -23,7 +23,7 @@ const STATE: Record<GridBoardState, { label: string; short: string; tone: string
   live: { label: 'In play', short: 'In play', tone: 'bg-emerald-50 text-emerald-700' },
   daily: { label: 'Kept for a daily board', short: 'Daily', tone: 'bg-sky-50 text-sky-800' },
   pointless: { label: 'Blocked: a square asks nothing', short: 'Pointless square', tone: 'bg-amber-50 text-amber-800' },
-  unanswerable: { label: 'Blocked: not enough answers', short: 'Not enough answers', tone: 'bg-red-50 text-red-700' },
+  unanswerable: { label: 'Blocked: failed the answer check', short: 'Failed the answer check', tone: 'bg-red-50 text-red-700' },
   off: { label: 'Switched off by a person', short: 'Switched off', tone: 'bg-slate-100 text-slate-700' },
 };
 const FAMILY: Record<string, string> = {
@@ -42,26 +42,26 @@ const TABS = [['updates', 'Updates'], ['boards', 'Boards'], ['refused', 'Refused
 type Tab = (typeof TABS)[number][0];
 
 const packName = (theme: string) => PACK[theme] ?? theme;
-const badDay = (day: GridOverview['days'][number]) => day.pointless || day.state === null || day.state === 'off' || day.state === 'unanswerable';
+const badDay = (day: GridOverview['days'][number]) => day.reserved || day.pointless || day.state === null || day.state === 'off' || day.state === 'unanswerable';
 const dateText = (day: string) => new Date(`${day.slice(0, 10)}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`;
-const count = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+/** A count the data may not have: a dash, never a zero. */
+const count = (n: number | null, one: string, many: string) => (n === null ? `– ${many}` : `${n.toLocaleString()} ${n === 1 ? one : many}`);
 const times = (n: number) => (n === 1 ? 'once' : `${n.toLocaleString()} times`);
 
 function Numbers({ data }: { data: GridOverview }) {
   const live = data.packs.reduce((sum, pack) => sum + pack.live, 0);
   const all = data.packs.reduce((sum, pack) => sum + pack.boards, 0);
   const typed = data.typed ? data.typed.accepted + data.typed.known + data.typed.unknown : 0;
-  const last = data.days.at(-1);
   const daily = data.packs.reduce((sum, pack) => sum + pack.daily, 0);
   const blocked = all - live - daily;
   const poor = data.days.filter(badDay).length;
   return (
     <Panel className="grid divide-y divide-slate-100 sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
       <Stat label="Boards in play" value={live.toLocaleString()} hint={data.liveWithPointless > 0 ? `${data.liveWithPointless.toLocaleString()} with a pointless square` : blocked === 0 ? 'None blocked' : `${blocked.toLocaleString()} blocked`} tone={data.liveWithPointless > 0 ? 'attention' : 'neutral'} />
-      <Stat label="Guesses right, last 24 hours" value={data.typed && typed ? `${Math.round((data.typed.accepted / typed) * 100)}%` : '–'} hint={data.typed ? `Of ${typed.toLocaleString()} names typed, right or wrong` : 'Too slow to count now'} />
+      <Stat label="Guesses right, last 24 hours" value={data.typed && typed ? `${Math.round((data.typed.accepted / typed) * 100)}%` : '–'} hint={data.typed ? `Of ${typed.toLocaleString()} names typed that were right or wrong` : 'Too slow to count now'} />
       <Stat label="Names we did not know" value={data.typed ? data.typed.unknown.toLocaleString() : '–'} hint={data.typed ? 'Last 24 hours, count only' : 'Too slow to count now'} />
-      <Stat label="Daily boards ready until" value={last ? dateText(last.day) : 'None'} hint={poor ? `${poor} to replace` : `${count(data.days.length, 'day', 'days')} stored`} tone={!last || poor > 0 ? 'attention' : 'neutral'} />
+      <Stat label="Daily boards ready until" value={data.readyUntil ? dateText(data.readyUntil) : 'None for today'} hint={poor ? `${poor} to replace` : `${count(data.days.length, 'day', 'days')} stored`} tone={!data.readyUntil || poor > 0 ? 'attention' : 'neutral'} />
     </Panel>
   );
 }
@@ -119,7 +119,7 @@ function TestAnswer({ boardId, cell }: { boardId: string; cell: number }) {
     <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); if (text.trim()) test.mutate(); }}>
       <label className={HQ_LABEL} htmlFor="ttt-test">Try a name in this square</label>
       <div className="flex gap-2">
-        <input id="ttt-test" className={cn(FIELD, 'min-w-0 flex-1')} value={text} onChange={(event) => { setText(event.target.value); test.reset(); }} placeholder="Type a footballer" autoComplete="off" />
+        <input id="ttt-test" maxLength={100} className={cn(FIELD, 'min-w-0 flex-1')} value={text} onChange={(event) => { setText(event.target.value); test.reset(); }} placeholder="Type a footballer" autoComplete="off" />
         <Button size="sm" type="submit" disabled={test.isPending || !text.trim()}>{test.isPending ? <Loader2 className="size-4 animate-spin" /> : 'Check'}</Button>
       </div>
       {test.data && <p role="status" className={cn('rounded-lg px-3 py-2 text-sm', test.data.accepted ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-900')}>{verdict(test.data)}</p>}
@@ -162,6 +162,10 @@ function BoardDetail({ id, onClose }: { id: string; onClose: () => void }) {
         </div>
         <Button size="sm" variant="outline" onClick={onClose}>Close board</Button>
       </div>
+      {query.isError && <RefreshErrorBanner className="mt-3">Could not refresh this board. Its state may be out of date, so it cannot be switched until it loads again.</RefreshErrorBanner>}
+      {board.blockedWhy.length > 0 && (
+        <ul className="mt-3 list-disc space-y-0.5 pl-5 text-sm text-red-700">{board.blockedWhy.map((why) => <li key={why}>{why}</li>)}</ul>
+      )}
       <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="grid grid-cols-[minmax(0,1.1fr)_repeat(3,minmax(0,1fr))] gap-1.5 self-start text-[13px] leading-tight sm:text-sm">
           <span />
@@ -174,7 +178,7 @@ function BoardDetail({ id, onClose }: { id: string; onClose: () => void }) {
                 const pointless = board.pointless.includes(index);
                 return (
                   <button
-                    key={c} type="button" aria-pressed={cell === index} aria-label={`${label} and ${board.columns[c]}: ${count(board.cells[index] ?? 0, 'answer', 'answers')}${pointless ? ', pointless square' : ''}`}
+                    key={c} type="button" aria-pressed={cell === index} aria-label={`${label} and ${board.columns[c]}: ${board.cells[index] === undefined ? 'answers not counted' : count(board.cells[index], 'answer', 'answers')}${pointless ? ', pointless square' : ''}`}
                     onClick={() => setCell(index)}
                     className={cn('flex min-h-20 flex-col items-center justify-center rounded-lg border px-1 py-2 transition', FOCUS,
                       pointless ? 'bg-amber-50 text-amber-900' : 'bg-slate-50 text-slate-900', cell === index ? 'border-slate-900 ring-1 ring-slate-900' : 'border-slate-200 hover:border-slate-400')}
@@ -196,14 +200,14 @@ function BoardDetail({ id, onClose }: { id: string; onClose: () => void }) {
           {board.judged && <TestAnswer key={cell} boardId={board.id} cell={cell} />}
           <div className="space-y-2 border-t border-slate-100 pt-4">
             {board.state === 'off' ? (
-              <Button size="sm" disabled={flip.isPending} onClick={() => flip.mutate(board)}>Let players get this board again</Button>
+              <Button size="sm" disabled={flip.isPending || query.isError} onClick={() => flip.mutate(board)}>Let players get this board again</Button>
             ) : board.state === 'live' || board.state === 'daily' ? (
-              <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); if (!flip.isPending && reason.trim().length >= 3) flip.mutate(board); }}>
+              <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); if (!flip.isPending && !query.isError && reason.trim().length >= 3) flip.mutate(board); }}>
                 <label className={HQ_LABEL} htmlFor="ttt-off">Stop giving this board to players</label>
                 {board.state === 'daily' && <p className="text-sm text-slate-600">It belongs to a daily board. That day keeps it until a person fills the daily boards again.</p>}
                 <div className="flex flex-wrap gap-2">
-                  <input id="ttt-off" className={cn(FIELD, 'min-w-0 flex-1')} value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Say what is wrong with it" />
-                  <Button size="sm" variant="outline" type="submit" disabled={flip.isPending || reason.trim().length < 3}>Switch board off</Button>
+                  <input id="ttt-off" maxLength={500} className={cn(FIELD, 'min-w-0 flex-1')} value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Say what is wrong with it" />
+                  <Button size="sm" variant="outline" type="submit" disabled={flip.isPending || query.isError || reason.trim().length < 3}>Switch board off</Button>
                 </div>
               </form>
             ) : <p className="text-sm text-slate-600">Players do not get this board.</p>}
@@ -222,6 +226,10 @@ const NIGHT: Record<GridNight['status'], { label: string; tone: string }> = {
   failed: { label: 'Did not finish', tone: 'bg-red-50 text-red-700' },
 };
 const plus = (n: number, one: string, many: string) => `${n > 0 ? '+' : ''}${count(n, one, many)}`;
+/** What an update added; a count either update did not record is left out. */
+const changes = (added: { players: number | null; facts: number | null; names: number | null }) => (
+  [[added.players, 'footballer', 'footballers'], [added.facts, 'fact', 'facts'], [added.names, 'spelling', 'spellings']] as const
+).flatMap(([n, one, many]) => (n === null || n === 0 ? [] : [plus(n, one, many)])).join(', ');
 const CELL = 'px-4 py-2.5 text-right tabular-nums';
 
 const dateTimeText = (at: string) => new Date(at).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tbilisi' });
@@ -278,7 +286,8 @@ function Updates() {
   if (!data) return <p className="text-sm text-slate-600">Loading…</p>;
   return (
     <div className="space-y-9">
-      <Section title="Every morning" description="Of the right names players typed the day before: how many the game accepted when they were typed, and how many the answers accept after this morning's update.">
+      {query.isError && <RefreshErrorBanner />}
+      <Section title="Every morning" description="Of the right names players typed over the days each morning read (under its date): how many the game accepted when they were typed, and how many the answers accept after that morning's update.">
         {data.late && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">The morning check did not run.{data.nights[0] && ` The last one was ${dateText(data.nights[0].night)}.`}</div>}
         {data.nights.length === 0 ? <EmptyState>The morning check has not run yet.</EmptyState> : (
           <>
@@ -322,7 +331,8 @@ function Updates() {
           </>
         )}
       </Section>
-      <Section title="The answers over time" description="Every set of answers players were judged by, newest first. A morning update only adds; an older full rebuild could also take out.">
+      <Section title="The answers over time" description="The last 12 sets of answers players were judged by, newest first. A morning update only adds; an older full rebuild could also take out.">
+        {data.versions.length === 0 ? <EmptyState>No set of answers has been in use yet.</EmptyState> : (
         <Panel className="divide-y divide-slate-100">
           {data.versions.map((version) => (
             <div key={version.label} className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-4 py-3 text-sm text-slate-700">
@@ -331,26 +341,37 @@ function Updates() {
               {version.added && (
                 <span className="w-full text-[13px] tabular-nums text-slate-600">
                   {version.added.players || version.added.facts || version.added.names
-                    ? [[version.added.players, 'footballer', 'footballers'], [version.added.facts, 'fact', 'facts'], [version.added.names, 'spelling', 'spellings']].filter(([n]) => n !== 0).map(([n, one, many]) => plus(n as number, one as string, many as string)).join(', ')
-                    : 'Same size as before'}
+                    ? changes(version.added)
+                    : version.added.players === 0 && version.added.facts === 0 && version.added.names === 0 ? 'Same size as before' : 'Change not recorded'}
                 </span>
               )}
             </div>
           ))}
         </Panel>
+        )}
       </Section>
     </div>
   );
 }
 
-function Boards({ overview, open, onOpen, state, setState }: { overview: GridOverview; open: string | null; onOpen: (id: string | null) => void; state: GridBoardState | ''; setState: (state: GridBoardState | '') => void }) {
+/** The state filter: a board state, or in-play boards that have a pointless square. */
+type BoardFilter = GridBoardState | 'live-pointless' | '';
+const filterQuery = (filter: BoardFilter): Pick<GridBoardsQuery, 'state' | 'pointless'> =>
+  filter === 'live-pointless' ? { state: 'live', pointless: true } : { state: filter || undefined };
+
+function Boards({ overview, open, onOpen, state, setState }: { overview: GridOverview; open: string | null; onOpen: (id: string | null) => void; state: BoardFilter; setState: (state: BoardFilter) => void }) {
   const [theme, setTheme] = useState('');
   const [q, setQ] = useState('');
   const search = useDeferredValue(q);
   const [page, setPage] = useState(0);
-  const filters = { theme: theme || undefined, state: state || undefined, q: search.trim() || undefined, limit: PAGE_SIZE, offset: page * PAGE_SIZE };
-  const query = useQuery({ queryKey: [KEY, 'boards', filters], queryFn: () => ticTacToeApi.boards(filters), placeholderData: (before) => before });
-  const inState = (key: GridBoardState) => overview.packs.reduce((sum, pack) => sum + pack[key], key === 'pointless' ? overview.liveWithPointless : 0);
+  const filters: GridBoardsQuery = { theme: theme || undefined, ...filterQuery(state), q: search.trim() || undefined, limit: PAGE_SIZE, offset: page * PAGE_SIZE };
+  const same = JSON.stringify({ ...filters, offset: 0 });
+  const query = useQuery({
+    queryKey: [KEY, 'boards', filters], queryFn: () => ticTacToeApi.boards(filters),
+    // The last page stays on screen while the next one loads, never the results of other filters.
+    placeholderData: (before, previous) => (previous && JSON.stringify({ ...(previous.queryKey[2] as GridBoardsQuery), offset: 0 }) === same ? before : undefined),
+  });
+  const inState = (key: GridBoardState) => (key === 'pointless' ? overview.withPointless : overview.packs.reduce((sum, pack) => sum + pack[key], 0));
   const total = query.data?.total ?? 0;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   // A shorter list after a board is switched off: back to its last page, never an empty page with no way back.
@@ -364,20 +385,21 @@ function Boards({ overview, open, onOpen, state, setState }: { overview: GridOve
           <option value="">All packs</option>
           {overview.packs.map((pack) => <option key={pack.theme} value={pack.theme}>{packName(pack.theme)} ({pack.boards})</option>)}
         </select>
-        <select aria-label="State" className={FIELD} value={state} onChange={(event) => { setState(event.target.value as GridBoardState | ''); reset(); }}>
+        <select aria-label="State" className={FIELD} value={state} onChange={(event) => { setState(event.target.value as BoardFilter); reset(); }}>
           <option value="">In play and blocked</option>
           {(Object.keys(STATE) as GridBoardState[]).map((key) => <option key={key} value={key}>{key === 'pointless' ? 'Has a pointless square' : STATE[key].label} ({inState(key)})</option>)}
+          <option value="live-pointless">In play, with a pointless square ({overview.liveWithPointless})</option>
         </select>
-        <input aria-label="Search rows and columns" type="search" className={cn(FIELD, 'min-w-56 flex-1')} value={q} onChange={(event) => { setQ(event.target.value); reset(); }} placeholder="Search rows and columns, like Nigeria Premier League" />
+        <input aria-label="Search rows and columns" type="search" maxLength={80} className={cn(FIELD, 'min-w-56 flex-1')} value={q} onChange={(event) => { setQ(event.target.value); reset(); }} placeholder="Search rows and columns, like Nigeria Premier League" />
       </div>
       {open && <BoardDetail key={open} id={open} onClose={() => onOpen(null)} />}
       {query.isError && !query.data ? <LoadErrorState error={query.error} fallback="Could not load the boards." onRetry={() => void query.refetch()} />
         : !query.data ? <p className="text-sm text-slate-600">Loading…</p>
-        : total === 0 ? <EmptyState>No board matches.</EmptyState>
+        : total === 0 && settled ? <EmptyState>No board matches.</EmptyState>
         : (
           <>
             {query.isError && <RefreshErrorBanner />}
-            <div className={cn('grid gap-3 md:grid-cols-2 2xl:grid-cols-3', query.isPlaceholderData && 'opacity-60')}>
+            <div aria-busy={query.isPlaceholderData} inert={query.isPlaceholderData || undefined} className={cn('grid gap-3 md:grid-cols-2 2xl:grid-cols-3', query.isPlaceholderData && 'pointer-events-none opacity-60')}>
               {query.data.boards.map((board) => <MiniBoard key={board.id} board={board} onOpen={() => onOpen(board.id)} />)}
             </div>
             {pages > 1 && (
@@ -400,10 +422,11 @@ function Refused() {
   if (query.isError && !data) return <LoadErrorState error={query.error} fallback="Could not load the refused answers." onRetry={() => void query.refetch()} />;
   if (!data) return <p className="text-sm text-slate-600">Loading…</p>;
   const found = data.doubts?.rows ?? [];
-  const hit = found.some((row) => row.refused > 0);
+  const hit = found.some((row) => (row.refused ?? 0) > 0);
   const doubts = all ? found : found.slice(0, DOUBTS_SHOWN);
   return (
     <div className="space-y-9">
+      {query.isError && <RefreshErrorBanner />}
       <p className="text-sm text-slate-700">The morning check adds what our records prove. Updates shows how many.</p>
       <Section title="Our lists disagree" count={data.doubts?.total} countTone={hit ? 'attention' : 'neutral'} description="These footballers are on a club’s list, and nearly everyone from that club is on the league’s list, but they are not. Some are true (no league game played). The rest are missing answers.">
         {!data.doubts ? <EmptyState>{TOO_SLOW}</EmptyState> : found.length === 0 ? <EmptyState>Nothing to check.</EmptyState> : (
@@ -411,7 +434,7 @@ function Refused() {
             {doubts.map((row, i) => (
               <p key={`${i}-${row.player}`} className="flex flex-wrap items-baseline justify-between gap-x-4 px-4 py-2.5 text-sm text-slate-700">
                 <span><span className="font-semibold text-slate-950">{row.player}</span> is listed at {row.has} but not in {row.lacks}</span>
-                {row.refused > 0 && <span className="font-medium text-amber-800">refused {times(row.refused)}</span>}
+                {row.refused !== null && row.refused > 0 && <span className="font-medium text-amber-800">refused {times(row.refused)}</span>}
               </p>
             ))}
             {found.length > DOUBTS_SHOWN && (
@@ -432,7 +455,7 @@ function Refused() {
         )}
       </Section>
       <Section title="Refused most" description={`Names we know that did not fit, last ${data.days} days. Most are honest mistakes. Look for one you know is right.`}>
-        {!data.most ? <EmptyState>{TOO_SLOW}</EmptyState> : data.most.length === 0 ? <EmptyState>Nothing was refused in the last {data.days} days.</EmptyState> : (
+        {!data.most ? <EmptyState>{TOO_SLOW}</EmptyState> : data.most.length === 0 ? <EmptyState>No footballer we know was refused for a missing condition in the last {data.days} days.</EmptyState> : (
           <Panel className="divide-y divide-slate-100">
             {data.most.map((row, i) => (
               <p key={`${i}-${row.player}`} className="flex flex-wrap items-baseline justify-between gap-x-4 px-4 py-2.5 text-sm text-slate-700">
@@ -451,6 +474,7 @@ function Conditions({ gaps, setGaps }: { gaps: boolean; setGaps: (gaps: boolean)
   const [q, setQ] = useState('');
   const [family, setFamily] = useState('');
   const unnamed = query.data?.unnamed ?? [];
+  const unnamedTotal = query.data?.unnamedTotal ?? unnamed.length;
   const rows = (query.data?.conditions ?? []).filter((row) => (!gaps || row.missing.length > 0) && (!family || row.family === family) && row.label.toLowerCase().includes(q.trim().toLowerCase()));
   return (
     <Section title="Rows and columns" count={query.data ? rows.length : undefined} description="Everything a board can ask, how many footballers are on its list, and how many boards use it.">
@@ -462,6 +486,7 @@ function Conditions({ gaps, setGaps }: { gaps: boolean; setGaps: (gaps: boolean)
         <input aria-label="Search" type="search" className={cn(FIELD, 'min-w-56 flex-1')} value={q} onChange={(event) => setQ(event.target.value)} placeholder="Search, like Arsenal" />
         <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={gaps} onChange={(event) => setGaps(event.target.checked)} /> Missing a language</label>
       </div>
+      {query.isError && query.data && <RefreshErrorBanner />}
       {query.isError && !query.data ? <LoadErrorState error={query.error} fallback="Could not load the rows and columns." onRetry={() => void query.refetch()} />
         : !query.data ? <p className="text-sm text-slate-600">Loading…</p>
         : rows.length === 0 ? <EmptyState>Nothing matches.</EmptyState>
@@ -471,9 +496,9 @@ function Conditions({ gaps, setGaps }: { gaps: boolean; setGaps: (gaps: boolean)
               <thead className="sticky top-0 border-b border-slate-200 bg-white shadow-[0_1px_0_#e2e8f0]"><tr className={HQ_LABEL}><th className="px-4 py-2.5">Row or column</th><th className="px-4 py-2.5">Kind</th><th className="px-4 py-2.5 text-right">Footballers</th><th className="px-4 py-2.5 text-right">Boards</th></tr></thead>
               <tbody className="divide-y divide-slate-100">
                 {rows.map((row) => (
-                  <tr key={row.key} className="text-slate-700">
+                  <tr key={row.id} className="text-slate-700">
                     <td className="px-4 py-2 font-medium text-slate-950">{row.label}{row.missing.length > 0 && <span className="block text-[12px] text-amber-800">Missing in {languages(row.missing)}</span>}</td><td className="px-4 py-2">{FAMILY[row.family] ?? row.family}</td>
-                    <td className="px-4 py-2 text-right tabular-nums">{row.players.toLocaleString()}</td><td className="px-4 py-2 text-right tabular-nums">{row.boards.toLocaleString()}</td>
+                    <td className="px-4 py-2 text-right tabular-nums">{row.players === null ? <span className="text-amber-800">Not linked</span> : row.players.toLocaleString()}</td><td className="px-4 py-2 text-right tabular-nums">{row.boards.toLocaleString()}</td>
                   </tr>
                 ))}
               </tbody>
@@ -482,7 +507,7 @@ function Conditions({ gaps, setGaps }: { gaps: boolean; setGaps: (gaps: boolean)
         )}
       {gaps && unnamed.length > 0 && (
         <Panel className="divide-y divide-slate-100">
-          <h3 className="px-4 py-2.5 font-display text-base font-semibold text-slate-950">Footballers missing a language</h3>
+          <h3 className="px-4 py-2.5 font-display text-base font-semibold text-slate-950">Footballers missing a language{unnamedTotal > unnamed.length && <span className="ml-2 text-sm font-normal text-slate-600">the first {unnamed.length.toLocaleString()} of {unnamedTotal.toLocaleString()}</span>}</h3>
           {unnamed.map((row, i) => (
             <p key={`${i}-${row.player}`} className="flex flex-wrap justify-between gap-x-4 px-4 py-2.5 text-sm text-slate-700"><span className="font-medium text-slate-950">{row.player}</span><span>{languages(row.missing)}</span></p>
           ))}
@@ -498,11 +523,11 @@ function Days({ overview, onOpen }: { overview: GridOverview; onOpen: (id: strin
       {overview.days.length === 0 ? <EmptyState>No daily board is stored from today on.</EmptyState> : (
         <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-5">
           {overview.days.map((day) => (
-            <button key={day.day} type="button" disabled={day.state === null} onClick={() => onOpen(day.boardId)} className={cn('hq-card px-3 py-2.5 text-left text-sm text-slate-900 transition enabled:hover:border-slate-400 disabled:cursor-default disabled:opacity-60', FOCUS)}>
+            <button key={day.day} type="button" disabled={day.state === null || !day.boardId} onClick={() => day.boardId && onOpen(day.boardId)} className={cn('hq-card px-3 py-2.5 text-left text-sm text-slate-900 transition enabled:hover:border-slate-400 disabled:cursor-default disabled:opacity-60', FOCUS)}>
               <span className="font-medium">{dateText(day.day)}</span>
               {badDay(day) && (
                 <span className="block text-[12px] font-medium text-amber-800">
-                  {day.state === null ? 'Board not found' : day.state === 'off' ? 'Switched off, still set for this day' : day.state === 'unanswerable' ? 'Not enough answers' : 'Has a pointless square'}
+                  {day.reserved ? 'Held, not published: players do not get it' : day.state === null ? 'Board not found' : day.state === 'off' ? 'Switched off, still set for this day' : day.state === 'unanswerable' ? 'Not enough answers' : 'Has a pointless square'}
                 </span>
               )}
             </button>
@@ -516,8 +541,10 @@ function Days({ overview, onOpen }: { overview: GridOverview; onOpen: (id: strin
 export default function TicTacToePage() {
   const [tab, setTab] = useState<Tab>('updates');
   const [open, setOpen] = useState<string | null>(null);
-  const [state, setState] = useState<GridBoardState | ''>('');
+  const [state, setState] = useState<BoardFilter>('');
   const [onlyGaps, setOnlyGaps] = useState(false);
+  // A shortcut starts its list afresh: other filters, the search and the page go back to none.
+  const [fresh, setFresh] = useState(0);
   const query = useQuery({ queryKey: [KEY, 'overview'], queryFn: ticTacToeApi.overview });
   const data = query.data;
   return (
@@ -535,13 +562,13 @@ export default function TicTacToePage() {
             {data.liveWithPointless > 0 && (
               <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
                 <span className="min-w-0 flex-1">{count(data.liveWithPointless, 'board in play has', 'boards in play have')} a pointless square. The next update of the answers stops them. You can switch one off now.</span>
-                <Button size="sm" variant="outline" onClick={() => { setTab('boards'); setOpen(null); setState('pointless'); }}>Show them</Button>
+                <Button size="sm" variant="outline" onClick={() => { setTab('boards'); setOpen(null); setState('live-pointless'); setFresh((n) => n + 1); }}>Show them</Button>
               </div>
             )}
             {(data.untranslated.conditions > 0 || data.untranslated.players > 0) && (
               <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
                 <span className="min-w-0 flex-1">Not written in every language: {count(data.untranslated.conditions, 'row or column', 'rows and columns')} and {count(data.untranslated.players, 'footballer', 'footballers')}.</span>
-                <Button size="sm" variant="outline" onClick={() => { setOnlyGaps(true); setTab('conditions'); setOpen(null); }}>Show them</Button>
+                <Button size="sm" variant="outline" onClick={() => { setOnlyGaps(true); setTab('conditions'); setOpen(null); setFresh((n) => n + 1); }}>Show them</Button>
               </div>
             )}
             <Panel className="grid gap-5 p-5 md:grid-cols-2 xl:grid-cols-5">
@@ -560,9 +587,9 @@ export default function TicTacToePage() {
               ))}
             </div>
             {tab === 'updates' && <Updates />}
-            {tab === 'boards' && <Boards overview={data} open={open} onOpen={setOpen} state={state} setState={setState} />}
+            {tab === 'boards' && <Boards key={fresh} overview={data} open={open} onOpen={setOpen} state={state} setState={setState} />}
             {tab === 'refused' && <Refused />}
-            {tab === 'conditions' && <Conditions gaps={onlyGaps} setGaps={setOnlyGaps} />}
+            {tab === 'conditions' && <Conditions key={fresh} gaps={onlyGaps} setGaps={setOnlyGaps} />}
             {tab === 'days' && <Days overview={data} onOpen={(id) => { setTab('boards'); setOpen(id); }} />}
           </>
         )}

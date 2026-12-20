@@ -12,16 +12,20 @@ const { default: TicTacToePage } = await import('../content/tic-tac-toe/page');
 // Invented clubs, countries and footballers.
 const board = (over: Partial<GridBoard> = {}): GridBoard => ({
   id: 'b1', releaseId: 'r1', theme: 'european', difficulty: 'easy', state: 'live', inPool: true, judged: true, rows: ['Moon City', 'Star Cup winner', 'Vesper'], columns: ['Lumen League', 'Forward', 'Old Coach'],
-  cells: [11, 12, 13, 14, 15, 16, 17, 18, 19], pointless: [], offReason: null, ...over,
+  cells: [11, 12, 13, 14, 15, 16, 17, 18, 19], pointless: [], offReason: null, blockedWhy: [], ...over,
 });
 const overview = (over: Partial<GridOverview> = {}): GridOverview => ({
-  answersUpdatedAt: '2030-01-02T10:00:00Z', players: 500, conditions: 60, packs: [{ theme: 'european', boards: 11, live: 7, daily: 1, pointless: 2, unanswerable: 1, off: 0 }], liveWithPointless: 0, untranslated: { conditions: 0, players: 0 },
-  typed: { accepted: 75, known: 20, unknown: 5 }, days: [{ day: '2030-01-03', boardId: 'b1', pointless: false, state: 'daily' }], ...over,
+  answersUpdatedAt: '2030-01-02T10:00:00Z', players: 500, conditions: 60, packs: [{ theme: 'european', boards: 11, live: 7, daily: 1, pointless: 2, unanswerable: 1, off: 0 }], liveWithPointless: 0, withPointless: 2, untranslated: { conditions: 0, players: 0 },
+  typed: { accepted: 75, known: 20, unknown: 5 }, readyUntil: '2030-01-03', days: [{ day: '2030-01-03', boardId: 'b1', reserved: false, pointless: false, state: 'daily' }], ...over,
 });
 const night = (over: Partial<GridNight> = {}): GridNight => ({
   night: '2030-01-02', ranAt: '2030-01-02T04:30:00Z', status: 'updated', note: null, rightTyped: 1000, rightInGame: 970, rightBefore: 970, rightAfter: 994, playersAdded: 3, factsAdded: 41, waiting: 6, ...over,
 });
-const show = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TicTacToePage /></QueryClientProvider>);
+let client: QueryClient;
+const show = () => {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<QueryClientProvider client={client}><TicTacToePage /></QueryClientProvider>);
+};
 
 beforeEach(() => {
   Object.values(h).forEach((fn) => fn.mockReset());
@@ -100,11 +104,43 @@ it('says when the morning check did not run', async () => {
   expect((await screen.findByRole('alert')).textContent).toContain('The morning check did not run. The last one was 2 Jan 2030.');
 });
 
-it('says the morning check is late even before any night was saved', async () => {
-  h.updates.mockResolvedValue({ late: true, nights: [], versions: [] });
+it('before any morning was saved, says it has not run, with no alert (the backend never calls that late)', async () => {
+  h.updates.mockResolvedValue({ late: false, nights: [], versions: [] });
   show();
-  expect((await screen.findByRole('alert')).textContent).toBe('The morning check did not run.');
-  expect(screen.getByText('The morning check has not run yet.')).toBeTruthy();
+  expect(await screen.findByText('The morning check has not run yet.')).toBeTruthy();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByText('No set of answers has been in use yet.')).toBeTruthy();
+});
+
+it('shows a count an update did not record as a dash, never a crash or a zero', async () => {
+  h.updates.mockResolvedValue({ late: false, nights: [], versions: [
+    { label: 'old', at: '2030-01-02T04:30:00Z', active: true, nightly: false, players: 503, facts: null, names: null, boards: null, blocked: null, added: { players: 3, facts: null, names: null } },
+  ] });
+  show();
+  expect(await screen.findByText('503 footballers · – facts · – spellings')).toBeTruthy();
+  expect(screen.getByText('+3 footballers')).toBeTruthy();
+});
+
+it('says when the updates could not be refreshed, keeping the last ones', async () => {
+  h.updates.mockResolvedValue({ late: false, nights: [night()], versions: [] });
+  show();
+  expect((await screen.findAllByText('99.4%')).length).toBeGreaterThan(0);
+  h.updates.mockRejectedValue(new Error('down'));
+  await client.refetchQueries({ queryKey: ['tic-tac-toe', 'updates'] });
+  expect(await screen.findByText(/Couldn't refresh/)).toBeTruthy();
+  expect(screen.getAllByText('99.4%').length).toBeGreaterThan(0);
+});
+
+it('daily boards are ready until the end of the run players get, and a held day is named', async () => {
+  h.overview.mockResolvedValue(overview({ readyUntil: '2030-01-03', days: [
+    { day: '2030-01-03', boardId: 'b1', reserved: false, pointless: false, state: 'daily' }, { day: '2030-01-04', boardId: null, reserved: true, pointless: false, state: null },
+    { day: '2030-01-05', boardId: 'b1', reserved: false, pointless: false, state: 'daily' },
+  ] }));
+  show();
+  expect(await screen.findByText('3 Jan 2030')).toBeTruthy();
+  expect(screen.getByText('1 to replace')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: /^Daily boards/ }));
+  expect(await screen.findByText('Held, not published: players do not get it')).toBeTruthy();
 });
 
 it('warns when boards in play have a pointless square', async () => {
@@ -112,7 +148,40 @@ it('warns when boards in play have a pointless square', async () => {
   show();
   expect((await screen.findByRole('alert')).textContent).toContain('4 boards in play have a pointless square');
   fireEvent.click(screen.getByRole('button', { name: 'Show them' }));
-  await waitFor(() => expect(h.boards).toHaveBeenLastCalledWith(expect.objectContaining({ state: 'pointless' })));
+  await waitFor(() => expect(h.boards).toHaveBeenLastCalledWith(expect.objectContaining({ state: 'live', pointless: true })));
+});
+
+it('a warning shortcut starts the board list afresh: no pack, search or page left over', async () => {
+  h.overview.mockResolvedValue(overview({ liveWithPointless: 4 }));
+  h.boards.mockResolvedValue({ total: 60, boards: [board()] });
+  show();
+  fireEvent.click(await screen.findByRole('button', { name: 'Boards' }));
+  fireEvent.change(await screen.findByLabelText('Search rows and columns'), { target: { value: 'Moon' } });
+  fireEvent.click(await screen.findByRole('button', { name: 'Next' }));
+  await waitFor(() => expect(h.boards).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'Moon', offset: 24 })));
+  fireEvent.click(screen.getByRole('button', { name: 'Show them' }));
+  await waitFor(() => expect(h.boards).toHaveBeenLastCalledWith({ theme: undefined, state: 'live', pointless: true, q: undefined, limit: 24, offset: 0 }));
+  expect((screen.getByLabelText('Search rows and columns') as HTMLInputElement).value).toBe('');
+});
+
+it('never shows the boards of other filters while new ones load', async () => {
+  show();
+  fireEvent.click(await screen.findByRole('button', { name: 'Boards' }));
+  expect(await screen.findByRole('button', { name: /Moon City/ })).toBeTruthy();
+  h.boards.mockReturnValue(new Promise(() => {}));
+  fireEvent.change(screen.getByLabelText('State'), { target: { value: 'off' } });
+  expect(await screen.findByText('Loading…')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /Moon City/ })).toBeNull();
+  expect(screen.queryByText('No board matches.')).toBeNull();
+});
+
+it('says why a board is blocked, and keeps input within what the server takes', async () => {
+  h.board.mockResolvedValue({ board: board({ state: 'unanswerable', judged: false, blockedWhy: ['Cell 4 has fewer than two recognizable answers'] }), squares: [] });
+  show();
+  await openBoard();
+  expect(await screen.findByText('Cell 4 has fewer than two recognizable answers')).toBeTruthy();
+  expect(screen.getByText('Blocked: failed the answer check')).toBeTruthy();
+  expect(screen.getByLabelText('Search rows and columns').getAttribute('maxlength')).toBe('80');
 });
 
 it('shows the footballers of a square and says why a name is refused there', async () => {
@@ -144,14 +213,18 @@ it('switches a board off only with a reason', async () => {
 it('warns about a missing language and lists what lacks it', async () => {
   h.overview.mockResolvedValue(overview({ untranslated: { conditions: 1, players: 1 } }));
   h.conditions.mockResolvedValue({
-    conditions: [{ key: 'a', label: 'Moon City', family: 'club', players: 9, boards: 2, missing: ['ka', 'el'] }, { key: 'b', label: 'Vesper', family: 'country', players: 9, boards: 2, missing: [] }],
-    unnamed: [{ player: 'Ivo Quill', missing: ['ru'] }],
+    conditions: [
+      { id: 'd1', key: 'a', label: 'Moon City', family: 'club', players: null, boards: 2, missing: ['ka', 'el'] }, { id: 'd2', key: 'b', label: 'Vesper', family: 'country', players: 9, boards: 2, missing: [] },
+    ],
+    unnamed: [{ player: 'Ivo Quill', missing: ['ru'] }], unnamedTotal: 3,
   });
   show();
   expect((await screen.findByRole('alert')).textContent).toContain('1 row or column and 1 footballer.');
   fireEvent.click(screen.getByRole('button', { name: 'Show them' }));
   expect(await screen.findByText('Missing in Georgian, Greek')).toBeTruthy();
   expect(screen.getByText('Russian')).toBeTruthy();
+  expect(screen.getByText('Not linked')).toBeTruthy();
+  expect(screen.getByText('the first 1 of 3')).toBeTruthy();
   expect(screen.queryByText('Vesper')).toBeNull();
   // Cleared by hand, then asked for again: the filter comes back.
   fireEvent.click(screen.getByRole('checkbox', { name: 'Missing a language' }));
@@ -161,7 +234,7 @@ it('warns about a missing language and lists what lacks it', async () => {
 });
 
 it('marks a daily board a person switched off, which its day still plays', async () => {
-  h.overview.mockResolvedValue(overview({ days: [{ day: '2030-01-03', boardId: 'b1', pointless: false, state: 'off' }] }));
+  h.overview.mockResolvedValue(overview({ days: [{ day: '2030-01-03', boardId: 'b1', reserved: false, pointless: false, state: 'off' }] }));
   show();
   expect(await screen.findByText('1 to replace')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: /^Daily boards/ }));
@@ -171,7 +244,7 @@ it('marks a daily board a person switched off, which its day still plays', async
 it('lists the refused answers that look like our mistake', async () => {
   h.refused.mockResolvedValue({
     days: 3, shortNames: [{ typed: 'bo', player: 'Bo Quill', times: 9 }],
-    doubts: { total: 1, rows: [{ player: 'Jo Quill', has: 'Moon City', lacks: 'Lumen League', refused: 1 }] },
+    doubts: { total: 2, rows: [{ player: 'Jo Quill', has: 'Moon City', lacks: 'Lumen League', refused: 1 }, { player: 'Bo Quill', has: 'Moon City', lacks: 'Lumen League', refused: null }] },
     most: null,
   });
   show();
