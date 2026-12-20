@@ -15,8 +15,10 @@ export interface GridOverview {
   typed: { accepted: number; known: number; unknown: number } | null;
   /** The last day of the unbroken run of days players get, from today; null when today has none. */
   readyUntil: string | null;
+  /** False where the game still deals boards that fail the check (an older picker): they are marked, not blocked. */
+  checksEnforced?: boolean;
   /** `reserved`: held by the seed script, not published, so players do not get it. */
-  days: Array<{ day: string; boardId: string | null; reserved: boolean; pointless: boolean; state: GridBoardState | null }>;
+  days: Array<{ day: string; boardId: string | null; reserved: boolean; found?: boolean; pointless: boolean; state: GridBoardState | null }>;
 }
 export interface GridBoard {
   id: string; releaseId: string; theme: string; difficulty: string; state: GridBoardState; inPool: boolean; judged: boolean;

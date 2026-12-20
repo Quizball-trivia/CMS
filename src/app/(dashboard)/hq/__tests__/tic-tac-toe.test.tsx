@@ -371,3 +371,34 @@ it('after a switch the board is read again even while it is closed, and an older
   expect(await screen.findByRole('button', { name: 'Switch board off' })).toBeTruthy();
   expect(h.switchBoard).toHaveBeenCalledTimes(1);
 });
+
+it('says plainly when the game here still deals boards that fail the check', async () => {
+  h.overview.mockResolvedValue(overview({ checksEnforced: false, liveWithPointless: 2 }));
+  h.board.mockResolvedValue({ board: board({ state: 'unanswerable', judged: false }), squares: [] });
+  show();
+  expect(await screen.findByText(/does not use the answer check yet/)).toBeTruthy();
+  expect(screen.getByText(/The game here still gives them to players/)).toBeTruthy();
+  await openBoard();
+  expect(await screen.findByText(/still gives it to players/)).toBeTruthy();
+});
+
+it('a daily board from an older release is still played, not one to replace', async () => {
+  h.overview.mockResolvedValue(overview({ days: [{ day: '2030-01-03', boardId: 'old', reserved: false, found: true, pointless: false, state: null }] }));
+  show();
+  fireEvent.click(await screen.findByRole('button', { name: /^Daily boards/ }));
+  expect(await screen.findByText('From an older release, still played')).toBeTruthy();
+  expect(screen.queryByText('Board not found')).toBeNull();
+  expect(screen.queryByText('1 to replace')).toBeNull();
+});
+
+it('a switch reads that board again, not every board ever opened', async () => {
+  h.board.mockImplementation(async (id: string) => ({ board: board({ id, state: 'off', offReason: 'Wrong label' }), squares: [] }));
+  show();
+  await openBoard();
+  await screen.findByRole('button', { name: 'Let players get this board again' });
+  await client.prefetchQuery({ queryKey: ['tic-tac-toe', 'board', 'other'], queryFn: () => h.board('other') });
+  h.board.mockClear();
+  fireEvent.click(screen.getByRole('button', { name: 'Let players get this board again' }));
+  await waitFor(() => expect(h.board).toHaveBeenCalledWith('b1'));
+  expect(h.board).not.toHaveBeenCalledWith('other');
+});
