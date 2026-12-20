@@ -60,7 +60,7 @@ export interface WriteRequest {
   status: 'waiting' | 'writing' | 'checking' | 'done' | 'failed' | 'cancelled'; written: number; passed: number; note: string | null;
   requestedBy: string; requestedAt: string; finishedAt: string | null; checkOff: boolean;
 }
-export interface RankedRunway { games: RankedGame[]; requests: WriteRequest[]; writer: { on: boolean; perDay: Partial<Record<WriteKind, number>>; checkOn: boolean; checkWhy?: string | null } }
+export interface RankedRunway { games: RankedGame[]; requests: WriteRequest[]; writer: { on: boolean; perDay: Partial<Record<WriteKind, number>>; checkOn: boolean; checkWhy?: string | null; runsHere?: boolean } }
 
 const BASE = '/admin/kick-off';
 

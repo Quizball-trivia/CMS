@@ -192,7 +192,7 @@ function Writer({ data }: { data: Runway }) {
         <Button size="sm" variant={data.writer.on ? 'outline' : 'default'} disabled={daily.isPending} onClick={() => daily.mutate(!data.writer.on)}>{data.writer.on ? 'Switch off' : 'Switch on'}</Button>
       </div>
       {facts !== undefined && <div className="px-4 py-3"><FactLine facts={facts} /></div>}
-      <form
+      {data.writer.runsHere === false ? <p className="px-4 py-3 text-sm text-slate-700">The writer runs on the live site only: ask for questions in the live HQ.</p> : <form
         className="flex flex-wrap items-end gap-3 px-4 py-3 text-sm"
         onSubmit={(e) => { e.preventDefault(); write.mutate({ categoryId: categoryId || null, kind, wanted }); }}
       >
@@ -215,7 +215,7 @@ function Writer({ data }: { data: Runway }) {
         </label>
         <Button type="submit" size="sm" disabled={write.isPending}>Write more</Button>
         {overview.isError && <p className="basis-full text-[12px] text-amber-800">Could not load the categories: the thinnest one is used.</p>}
-      </form>
+      </form>}
       <div>
         <p className="px-4 pt-3 text-sm font-semibold text-slate-900">Requests</p>
         <Requests requests={data.requests} />
