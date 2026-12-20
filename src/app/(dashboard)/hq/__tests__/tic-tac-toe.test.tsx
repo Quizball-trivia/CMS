@@ -84,6 +84,13 @@ it('says when the morning check did not run', async () => {
   expect((await screen.findByRole('alert')).textContent).toContain('The morning check did not run. The last one was 2 Jan 2030.');
 });
 
+it('says the morning check is late even before any night was saved', async () => {
+  h.updates.mockResolvedValue({ late: true, nights: [], versions: [] });
+  show();
+  expect((await screen.findByRole('alert')).textContent).toBe('The morning check did not run.');
+  expect(screen.getByText('The morning check has not run yet.')).toBeTruthy();
+});
+
 it('warns when boards in play have a pointless square', async () => {
   h.overview.mockResolvedValue(overview({ liveWithPointless: 4 }));
   show();
@@ -130,6 +137,11 @@ it('warns about a missing language and lists what lacks it', async () => {
   expect(await screen.findByText('Missing in Georgian, Greek')).toBeTruthy();
   expect(screen.getByText('Russian')).toBeTruthy();
   expect(screen.queryByText('Vesper')).toBeNull();
+  // Cleared by hand, then asked for again: the filter comes back.
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Missing a language' }));
+  expect(await screen.findByText('Vesper')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Show them' }));
+  await waitFor(() => expect(screen.queryByText('Vesper')).toBeNull());
 });
 
 it('marks a daily board a person switched off, which its day still plays', async () => {

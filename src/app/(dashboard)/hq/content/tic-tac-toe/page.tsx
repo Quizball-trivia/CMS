@@ -260,7 +260,7 @@ function Updates() {
   return (
     <div className="space-y-9">
       <Section title="Every morning" description="Of the right names players typed the day before: how many the game accepted when they were typed, and how many the answers accept after this morning's update.">
-        {data.late && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">The morning check did not run. The last one was {dateText(data.nights[0].night)}.</div>}
+        {data.late && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">The morning check did not run.{data.nights[0] && ` The last one was ${dateText(data.nights[0].night)}.`}</div>}
         {data.nights.length === 0 ? <EmptyState>The morning check has not run yet.</EmptyState> : (
           <>
             <Panel className="hidden overflow-x-auto md:block">
@@ -334,6 +334,9 @@ function Boards({ overview, open, onOpen, state, setState }: { overview: GridOve
   const inState = (key: GridBoardState) => overview.packs.reduce((sum, pack) => sum + pack[key], key === 'pointless' ? overview.liveWithPointless : 0);
   const total = query.data?.total ?? 0;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  // A shorter list after a board is switched off: back to its last page, never an empty page with no way back.
+  const settled = query.data && !query.isPlaceholderData;
+  if (settled && page >= pages) setPage(pages - 1);
   const reset = () => { setPage(0); onOpen(null); };
   return (
     <Section title="Boards" count={query.data ? total : undefined} description="The number in a square is how many footballers are right there. Open a board to see their names and to try one.">
@@ -424,11 +427,10 @@ function Refused() {
   );
 }
 
-function Conditions({ onlyGaps }: { onlyGaps: boolean }) {
+function Conditions({ gaps, setGaps }: { gaps: boolean; setGaps: (gaps: boolean) => void }) {
   const query = useQuery({ queryKey: [KEY, 'conditions'], queryFn: ticTacToeApi.conditions });
   const [q, setQ] = useState('');
   const [family, setFamily] = useState('');
-  const [gaps, setGaps] = useState(onlyGaps);
   const unnamed = query.data?.unnamed ?? [];
   const rows = (query.data?.conditions ?? []).filter((row) => (!gaps || row.missing.length > 0) && (!family || row.family === family) && row.label.toLowerCase().includes(q.trim().toLowerCase()));
   return (
@@ -541,7 +543,7 @@ export default function TicTacToePage() {
             {tab === 'updates' && <Updates />}
             {tab === 'boards' && <Boards overview={data} open={open} onOpen={setOpen} state={state} setState={setState} />}
             {tab === 'refused' && <Refused />}
-            {tab === 'conditions' && <Conditions key={String(onlyGaps)} onlyGaps={onlyGaps} />}
+            {tab === 'conditions' && <Conditions gaps={onlyGaps} setGaps={setOnlyGaps} />}
             {tab === 'days' && <Days overview={data} onOpen={(id) => { setTab('boards'); setOpen(id); }} />}
           </>
         )}
