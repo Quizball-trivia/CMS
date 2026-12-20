@@ -35,6 +35,8 @@ export interface GridUpdate {
 export interface GridNight {
   night: string; ranAt: string; status: 'updated' | 'nothing_new' | 'stopped' | 'failed'; note: string | null;
   rightTyped: number; rightInGame: number; rightBefore: number; rightAfter: number; playersAdded: number; factsAdded: number; waiting: number;
+  /** What the night read; null for nights saved before this was recorded. */
+  sources?: { footballDb?: string; typedNights?: number; freshPlayers?: number } | null;
 }
 export interface GridUpdates { versions: GridUpdate[]; nights: GridNight[]; late: boolean }
 

@@ -72,6 +72,22 @@ it('a night that did not finish shows no numbers, and a night that added only fa
   expect(facts.textContent).toContain('was 97.0%');
 });
 
+it('says what each night read, and warns when the football records are old', async () => {
+  h.updates.mockResolvedValue({ late: false, versions: [], nights: [
+    night({ sources: { footballDb: '2029-12-01', typedNights: 14 } }),
+    night({ night: '2030-01-01', sources: { footballDb: '2029-12-28', typedNights: 1 } }),
+    night({ night: '2029-12-31' }),
+  ] });
+  show();
+  const old = (await screen.findAllByText(/football records of 1 Dec 2029 \(32 days old\)/))[0];
+  expect(old.className).toContain('amber');
+  expect(screen.getAllByText(/14 days of typed names/).length).toBeGreaterThan(0);
+  const fresh = screen.getAllByText(/football records of 28 Dec 2029 \(4 days old\)/)[0];
+  expect(fresh.className).not.toContain('amber');
+  expect(screen.getAllByText(/1 day of typed names/).length).toBeGreaterThan(0);
+  expect(screen.getAllByText(/^Read:/).length).toBe(4);
+});
+
 it('says the typed answers were too slow to count instead of showing zeros', async () => {
   h.overview.mockResolvedValue(overview({ typed: null }));
   show();

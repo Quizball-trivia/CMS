@@ -242,12 +242,28 @@ function morning(night: GridNight) {
   };
 }
 
+/** What the night read. The football records are rebuilt by hand, so their age is shown and turns amber after two weeks. */
+function NightSources({ night }: { night: GridNight }) {
+  const read = night.sources;
+  if (!read || (!read.footballDb && read.typedNights === undefined)) return null;
+  const age = read.footballDb ? Math.round((Date.parse(`${night.night.slice(0, 10)}T12:00:00Z`) - Date.parse(`${read.footballDb}T12:00:00Z`)) / 86_400_000) : null;
+  return (
+    <span className="mt-1 block max-w-72 text-[12px] text-slate-600">
+      Read:{' '}
+      {read.footballDb && <span className={cn(age !== null && age > 14 && 'font-medium text-amber-700')}>football records of {dateText(read.footballDb)}{age !== null && age > 0 && ` (${count(age, 'day', 'days')} old)`}</span>}
+      {read.footballDb && read.typedNights !== undefined && ' · '}
+      {read.typedNights !== undefined && count(read.typedNights, 'day of typed names', 'days of typed names')}
+    </span>
+  );
+}
+
 function NightDay({ night }: { night: GridNight }) {
   return (
     <>
       <span className="block font-medium text-slate-950">{dateText(night.night)}</span>
       <span className={cn('mt-1 inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[12px] font-medium', NIGHT[night.status].tone)}>{NIGHT[night.status].label}</span>
       {night.note && <span className="mt-1 block max-w-72 text-[12px] text-slate-600">{night.note}</span>}
+      <NightSources night={night} />
     </>
   );
 }
