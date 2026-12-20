@@ -2,6 +2,7 @@
 
 import { Fragment, useState } from 'react';
 import { Loader2 } from 'lucide-react';
+import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import { useBuildDays, useCreateHarnessIdea, useHarnessContentDay, useHarnessContentMap } from '@/hooks';
@@ -264,6 +265,11 @@ function GamePanel({ map, picked, onOpenTab, create, build }: { map: HarnessCont
       {DAY_BUILDER_GAMES.has(game.key) && (
         <Button size="sm" variant="outline" onClick={() => onOpenTab('runway')}>
           Open the Day Builder
+        </Button>
+      )}
+      {(game.key === 'football-grid' || game.key === 'grid-daily') && (
+        <Button size="sm" variant="outline" asChild>
+          <Link href="/hq/content/tic-tac-toe">Open Tic Tac Toe: boards and answers</Link>
         </Button>
       )}
       <div className="border-t border-slate-100 pt-3 text-[13px] leading-relaxed text-slate-600">
