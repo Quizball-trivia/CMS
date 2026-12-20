@@ -21,6 +21,7 @@ import { agentsNow, flow, plainEvent, stuckCount } from './plain';
 import { JustLive, NeedsYou } from './questions';
 import { DayBuilder } from './day-builder';
 import { GameMap } from './game-map';
+import { RankedRunway } from './ranked-runway';
 import { Runway } from './runway';
 import { Seats } from './seats';
 import { Show, ShowSummary } from './show';
@@ -399,6 +400,7 @@ export default function HqContentPage() {
           )}
           {tab === 'runway' && (
             <>
+              <RankedRunway />
               <Runway rows={data.runway} expanded />
               <DayBuilder allPaused={data.settings.paused} />
               <p className="text-sm text-slate-600">
