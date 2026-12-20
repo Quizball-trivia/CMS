@@ -380,7 +380,8 @@ it('says plainly when the game here still deals boards that fail the check', asy
   expect(await screen.findByText(/does not use the answer check yet/)).toBeTruthy();
   expect(screen.getByText(/The game here still gives them to players/)).toBeTruthy();
   expect(screen.getByText(/still gives failing boards to players/)).toBeTruthy();
-  expect(screen.queryByText(/Players do not get a failing board/)).toBeNull();
+  expect(screen.queryByText(/New games do not get a failing board/)).toBeNull();
+  expect(screen.getByText(/A day that already holds one still plays it/)).toBeTruthy();
   fireEvent.click(await screen.findByRole('button', { name: 'Boards' }));
   expect(await screen.findByRole('button', { name: /Moon City.*still given to players here/ })).toBeTruthy();
   expect(screen.queryByRole('button', { name: /Moon City.*Blocked/ })).toBeNull();
@@ -412,4 +413,26 @@ it('a switch reads that board again, not every board ever opened', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Let players get this board again' }));
   await waitFor(() => expect(h.board).toHaveBeenCalledWith('b1'));
   expect(h.board).not.toHaveBeenCalledWith('other');
+});
+
+it('switching a board back on promises only what this server does', async () => {
+  const { toast } = await import('sonner');
+  for (const checksEnforced of [true, false]) {
+    vi.mocked(toast.success).mockClear();
+    h.overview.mockResolvedValue(overview({ checksEnforced }));
+    h.board.mockResolvedValue({ board: board({ state: 'off', offReason: 'Wrong label' }), squares: [] });
+    show();
+    await openBoard();
+    fireEvent.click(await screen.findByRole('button', { name: 'Let players get this board again' }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(checksEnforced ? 'Board switched back on. New games get it again if its squares pass the checks.' : 'Board switched back on. New games get it again.'));
+    cleanup();
+  }
+});
+
+it('says a failing board stays on a day that already holds it', async () => {
+  h.board.mockResolvedValue({ board: board({ state: 'unanswerable' }), squares: [] });
+  show();
+  expect(await screen.findByText(/New games do not get a failing board/)).toBeTruthy();
+  await openBoard();
+  expect(await screen.findByText('New games do not get this board. A day that already holds it still plays it.')).toBeTruthy();
 });
