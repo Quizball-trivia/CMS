@@ -325,3 +325,31 @@ it('only footballers missing a language: no "Nothing matches" above their list',
   expect(await screen.findByText('Ivo Quill')).toBeTruthy();
   expect(screen.queryByText('Nothing matches.')).toBeNull();
 });
+
+it('a switch on its way keeps the board locked after it is closed and opened again', async () => {
+  h.board.mockResolvedValue({ board: board({ state: 'off', offReason: 'Wrong label' }), squares: [] });
+  h.switchBoard.mockReturnValue(new Promise(() => {}));
+  show();
+  await openBoard();
+  fireEvent.click(await screen.findByRole('button', { name: 'Let players get this board again' }));
+  await waitFor(() => expect(h.switchBoard).toHaveBeenCalledTimes(1));
+  fireEvent.click(screen.getByRole('button', { name: 'Close board' }));
+  fireEvent.click(await screen.findByRole('button', { name: /Moon City/ }));
+  const again = await screen.findByRole('button', { name: 'Let players get this board again' });
+  await waitFor(() => expect(client.isFetching()).toBe(0));
+  expect((again as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(again);
+  expect(h.switchBoard).toHaveBeenCalledTimes(1);
+});
+
+it('the page buttons wait while the next page loads', async () => {
+  h.boards.mockResolvedValue({ total: 60, boards: [board()] });
+  show();
+  fireEvent.click(await screen.findByRole('button', { name: 'Boards' }));
+  await screen.findByRole('button', { name: /Moon City/ });
+  h.boards.mockReturnValue(new Promise(() => {}));
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  await waitFor(() => expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(true));
+  expect((screen.getByRole('button', { name: 'Previous' }) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getByRole('status', { name: '' }).textContent).toBe('Loading boards…');
+});

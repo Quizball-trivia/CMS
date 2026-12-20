@@ -2,7 +2,7 @@
 
 import { useDeferredValue, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -139,6 +139,8 @@ function BoardDetail({ id, onClose }: { id: string; onClose: () => void }) {
   const query = useQuery({ queryKey: [KEY, 'board', id], queryFn: () => ticTacToeApi.board(id) });
   const board = query.data?.board;
   const flip = useMutation({
+    // Keyed by board: a switch still on its way keeps the board locked even after it is closed and opened again.
+    mutationKey: [KEY, 'switch', id],
     mutationFn: (target: GridBoard) => ticTacToeApi.switchBoard(target, target.state === 'off', target.state === 'off' ? 'Switched on again in HQ' : reason.trim()),
     onSuccess: async (_, target) => {
       toast.success(target.state === 'off' ? 'Board switched back on. Players get it again if its squares pass the checks.' : target.state === 'daily' ? 'Switched off. Its day keeps it until the daily boards are filled again.' : 'The board will not be given to players.');
@@ -147,12 +149,13 @@ function BoardDetail({ id, onClose }: { id: string; onClose: () => void }) {
     },
     onError: (error) => toast.error(errorMessage(error, 'Could not change the board.')),
   });
+  const switching = useIsMutating({ mutationKey: [KEY, 'switch', id] }) > 0;
   const frame = (children: React.ReactNode) => <div ref={top} tabIndex={-1} className="scroll-mt-20 outline-none">{children}</div>;
   if (query.isError && !board) return frame(<LoadErrorState error={query.error} fallback="Could not load the board." onRetry={() => void query.refetch()} />);
   if (!board) return frame(<Panel className="p-5 text-sm text-slate-600">Loading the board…</Panel>);
   const names = query.data?.squares[cell] ?? [];
   // Switching waits for the board to load again after a change, so a button never acts on an old state.
-  const locked = flip.isPending || query.isFetching || query.isError;
+  const locked = switching || query.fetchStatus !== 'idle' || query.isError;
   return frame(
     <Panel className="p-4 sm:p-5" as="section" aria-label="Board">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -405,9 +408,10 @@ function Boards({ overview, open, onOpen, state, setState }: { overview: GridOve
       {query.isError && !query.data ? <LoadErrorState error={query.error} fallback="Could not load the boards." onRetry={() => void query.refetch()} />
         : !query.data ? <p className="text-sm text-slate-600">Loading…</p>
         : (
-          <div aria-busy={stale} className="space-y-3">
-            {query.isError && <RefreshErrorBanner />}
+          <div className="space-y-3">
             <p role="status" className="sr-only">{stale ? 'Loading boards…' : ''}</p>
+            <div aria-busy={stale} className="space-y-3">
+            {query.isError && <RefreshErrorBanner />}
             {total === 0 && settled ? <EmptyState>No board matches.</EmptyState> : (
               <div inert={stale || undefined} className={cn('grid gap-3 md:grid-cols-2 2xl:grid-cols-3', stale && 'pointer-events-none opacity-60')}>
                 {query.data.boards.map((board) => <MiniBoard key={board.id} board={board} onOpen={() => onOpen(board.id)} />)}
@@ -415,11 +419,12 @@ function Boards({ overview, open, onOpen, state, setState }: { overview: GridOve
             )}
             {pages > 1 && (
               <div className="flex items-center justify-center gap-3 text-sm text-slate-700">
-                <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</Button>
+                <Button size="sm" variant="outline" disabled={stale || page === 0} onClick={() => setPage(page - 1)}>Previous</Button>
                 <span className="tabular-nums">Page {page + 1} of {pages}</span>
-                <Button size="sm" variant="outline" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>Next</Button>
+                <Button size="sm" variant="outline" disabled={stale || page + 1 >= pages} onClick={() => setPage(page + 1)}>Next</Button>
               </div>
             )}
+            </div>
           </div>
         )}
     </Section>
