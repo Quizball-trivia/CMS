@@ -270,6 +270,27 @@ export interface HarnessRunwayRow {
   endsOn: string | null;
   daysLeft: number;
   limitedBy: 'content' | 'calendar' | 'both';
+  /** A game whose days are built from a question library (Sky Shot): the library and its builder. */
+  library?: {
+    unused: number;
+    daysInLibrary: number;
+    drafts: number;
+    /** usage: the builder's model calls today (UTC) and what they would cost at API prices; it runs on the subscription. */
+    builder: { running: boolean; doing: string; seenAt: string; usage?: Record<string, { calls: number; dollars: number }> } | null;
+    request: { state: string; questions: number; made: number } | null;
+    href: string;
+    /** The live check of answers no list knows: how often the model and the web search ran, what they decided, about what it cost. */
+    liveCheck?: {
+      model: string;
+      on: boolean;
+      limits: { recall: number; search: number };
+      today: { recall: number; search: number };
+      week: { recall: number; search: number };
+      verdicts: { right: number; wrong: number; unsure: number; searched: number };
+      costToday: number;
+      costWeek: number;
+    };
+  };
 }
 
 export type HarnessShowText = { ka: string; en?: string };
