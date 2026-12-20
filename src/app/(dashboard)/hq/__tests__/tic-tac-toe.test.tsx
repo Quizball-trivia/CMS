@@ -244,12 +244,59 @@ it('marks a daily board a person switched off, which its day still plays', async
 it('lists the refused answers that look like our mistake', async () => {
   h.refused.mockResolvedValue({
     days: 3, shortNames: [{ typed: 'bo', player: 'Bo Quill', times: 9 }],
-    doubts: { total: 2, rows: [{ player: 'Jo Quill', has: 'Moon City', lacks: 'Lumen League', refused: 1 }, { player: 'Bo Quill', has: 'Moon City', lacks: 'Lumen League', refused: null }] },
+    doubts: { total: 2, rows: [{ player: 'Jo Quill', has: 'Moon City', lacks: 'Lumen League', refused: 1 }, { player: 'Bo Quill', has: 'Moon City', lacks: 'Lumen League', refused: 0 }] },
     most: null,
   });
   show();
   fireEvent.click(await screen.findByRole('button', { name: 'Refused answers' }));
-  expect(await screen.findByText('refused once')).toBeTruthy();
+  expect(await screen.findByText('refused once in squares that ask for Lumen League')).toBeTruthy();
   expect(screen.getByText('9 times')).toBeTruthy();
   expect(screen.getByText(/took too long/)).toBeTruthy();
+});
+
+it('says when refusals could not be counted, never showing nobody hit it', async () => {
+  h.refused.mockResolvedValue({ days: 3, shortNames: null, most: null, doubts: { total: 1, rows: [{ player: 'Bo Quill', has: 'Moon City', lacks: 'Lumen League', refused: null }] } });
+  show();
+  fireEvent.click(await screen.findByRole('button', { name: 'Refused answers' }));
+  expect(await screen.findByText('refusals not counted')).toBeTruthy();
+});
+
+it('a daily board that failed the answer check says so, whatever the reason', async () => {
+  h.overview.mockResolvedValue(overview({ days: [{ day: '2030-01-03', boardId: 'b1', reserved: false, pointless: false, state: 'unanswerable' }] }));
+  show();
+  fireEvent.click(await screen.findByRole('button', { name: /^Daily boards/ }));
+  expect(await screen.findByText('Failed the answer check')).toBeTruthy();
+});
+
+it('shows a failed refresh even when the last result was empty', async () => {
+  h.boards.mockResolvedValue({ total: 0, boards: [] });
+  show();
+  fireEvent.click(await screen.findByRole('button', { name: 'Boards' }));
+  expect(await screen.findByText('No board matches.')).toBeTruthy();
+  h.boards.mockRejectedValue(new Error('down'));
+  await client.refetchQueries({ queryKey: ['tic-tac-toe', 'boards'] });
+  expect(await screen.findByText(/Couldn't refresh/)).toBeTruthy();
+  expect(screen.getByText('No board matches.')).toBeTruthy();
+});
+
+it('keeps the switch locked until the board has loaded again after a change', async () => {
+  h.board.mockResolvedValue({ board: board({ state: 'off', offReason: 'Wrong label' }), squares: [] });
+  show();
+  await openBoard();
+  const on = await screen.findByRole('button', { name: 'Let players get this board again' });
+  h.board.mockReturnValue(new Promise(() => {}));
+  fireEvent.click(on);
+  await waitFor(() => expect(h.switchBoard).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect((screen.getByRole('button', { name: 'Let players get this board again' }) as HTMLButtonElement).disabled).toBe(true));
+  fireEvent.click(screen.getByRole('button', { name: 'Let players get this board again' }));
+  expect(h.switchBoard).toHaveBeenCalledTimes(1);
+});
+
+it('opens a board from an older server that does not say why it is blocked', async () => {
+  const old: Partial<GridBoard> = board({ state: 'unanswerable' });
+  delete old.blockedWhy;
+  h.board.mockResolvedValue({ board: old, squares: [] });
+  show();
+  await openBoard();
+  expect(await screen.findByText('Blocked: failed the answer check')).toBeTruthy();
 });

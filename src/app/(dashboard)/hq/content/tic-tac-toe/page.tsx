@@ -70,7 +70,7 @@ const HOW = [
   ['Where the content comes from', 'Boards and answers come from public football records: Wikipedia, Wikidata and match-by-match career data. Each board is three rows and three columns, such as a club, a country, a league, a trophy, a manager or a teammate. Nobody makes new boards now.'],
   ['How an answer is checked', 'Every row and column has a list of footballers. A name is right when the footballer is on both lists. If one list misses a footballer, a right answer is refused. A club, country or league needs two records that agree. A trophy needs a game he played on the way to it.'],
   ['When a board is blocked', 'With every update of the answers, each board is checked. Players do not get it when a square has too few answers, or when one side already says the other (La Liga winner and La Liga).'],
-  ['How it gets better', 'Each morning we look at the right names the game refused the day before. What our records prove is added. The rest waits. See Updates below.'],
+  ['How it gets better', 'Each morning we look at the right names the game refused in the last days (Updates says how many days). What our records prove is added. The rest waits. See Updates below.'],
   ['Every language', 'Every row, column and footballer must be written in all 12 languages of the game. Until it is, no update of the answers is switched on.'],
 ] as const;
 
@@ -140,10 +140,10 @@ function BoardDetail({ id, onClose }: { id: string; onClose: () => void }) {
   const board = query.data?.board;
   const flip = useMutation({
     mutationFn: (target: GridBoard) => ticTacToeApi.switchBoard(target, target.state === 'off', target.state === 'off' ? 'Switched on again in HQ' : reason.trim()),
-    onSuccess: (_, target) => {
+    onSuccess: async (_, target) => {
       toast.success(target.state === 'off' ? 'The switch is off. Players get the board again if its squares pass the checks.' : target.state === 'daily' ? 'Switched off. Its day keeps it until the daily boards are filled again.' : 'The board will not be given to players.');
       setReason('');
-      void client.invalidateQueries({ queryKey: [KEY] });
+      await client.invalidateQueries({ queryKey: [KEY] });
     },
     onError: (error) => toast.error(errorMessage(error, 'Could not change the board.')),
   });
@@ -151,6 +151,8 @@ function BoardDetail({ id, onClose }: { id: string; onClose: () => void }) {
   if (query.isError && !board) return frame(<LoadErrorState error={query.error} fallback="Could not load the board." onRetry={() => void query.refetch()} />);
   if (!board) return frame(<Panel className="p-5 text-sm text-slate-600">Loading the board…</Panel>);
   const names = query.data?.squares[cell] ?? [];
+  // Switching waits for the board to load again after a change, so a button never acts on an old state.
+  const locked = flip.isPending || query.isFetching || query.isError;
   return frame(
     <Panel className="p-4 sm:p-5" as="section" aria-label="Board">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -163,8 +165,8 @@ function BoardDetail({ id, onClose }: { id: string; onClose: () => void }) {
         <Button size="sm" variant="outline" onClick={onClose}>Close board</Button>
       </div>
       {query.isError && <RefreshErrorBanner className="mt-3">Could not refresh this board. Its state may be out of date, so it cannot be switched until it loads again.</RefreshErrorBanner>}
-      {board.blockedWhy.length > 0 && (
-        <ul className="mt-3 list-disc space-y-0.5 pl-5 text-sm text-red-700">{board.blockedWhy.map((why) => <li key={why}>{why}</li>)}</ul>
+      {(board.blockedWhy?.length ?? 0) > 0 && (
+        <ul className="mt-3 list-disc space-y-0.5 pl-5 text-sm text-red-700">{board.blockedWhy.map((why, i) => <li key={i}>{why}</li>)}</ul>
       )}
       <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="grid grid-cols-[minmax(0,1.1fr)_repeat(3,minmax(0,1fr))] gap-1.5 self-start text-[13px] leading-tight sm:text-sm">
@@ -200,14 +202,14 @@ function BoardDetail({ id, onClose }: { id: string; onClose: () => void }) {
           {board.judged && <TestAnswer key={cell} boardId={board.id} cell={cell} />}
           <div className="space-y-2 border-t border-slate-100 pt-4">
             {board.state === 'off' ? (
-              <Button size="sm" disabled={flip.isPending || query.isError} onClick={() => flip.mutate(board)}>Let players get this board again</Button>
+              <Button size="sm" disabled={locked} onClick={() => flip.mutate(board)}>Let players get this board again</Button>
             ) : board.state === 'live' || board.state === 'daily' ? (
-              <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); if (!flip.isPending && !query.isError && reason.trim().length >= 3) flip.mutate(board); }}>
+              <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); if (!locked && reason.trim().length >= 3) flip.mutate(board); }}>
                 <label className={HQ_LABEL} htmlFor="ttt-off">Stop giving this board to players</label>
                 {board.state === 'daily' && <p className="text-sm text-slate-600">It belongs to a daily board. That day keeps it until a person fills the daily boards again.</p>}
                 <div className="flex flex-wrap gap-2">
                   <input id="ttt-off" maxLength={500} className={cn(FIELD, 'min-w-0 flex-1')} value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Say what is wrong with it" />
-                  <Button size="sm" variant="outline" type="submit" disabled={flip.isPending || query.isError || reason.trim().length < 3}>Switch board off</Button>
+                  <Button size="sm" variant="outline" type="submit" disabled={locked || reason.trim().length < 3}>Switch board off</Button>
                 </div>
               </form>
             ) : <p className="text-sm text-slate-600">Players do not get this board.</p>}
@@ -376,6 +378,7 @@ function Boards({ overview, open, onOpen, state, setState }: { overview: GridOve
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   // A shorter list after a board is switched off: back to its last page, never an empty page with no way back.
   const settled = query.data && !query.isPlaceholderData;
+  const stale = query.isPlaceholderData || q.trim() !== search.trim();
   if (settled && page >= pages) setPage(pages - 1);
   const reset = () => { setPage(0); onOpen(null); };
   return (
@@ -395,13 +398,15 @@ function Boards({ overview, open, onOpen, state, setState }: { overview: GridOve
       {open && <BoardDetail key={open} id={open} onClose={() => onOpen(null)} />}
       {query.isError && !query.data ? <LoadErrorState error={query.error} fallback="Could not load the boards." onRetry={() => void query.refetch()} />
         : !query.data ? <p className="text-sm text-slate-600">Loading…</p>
-        : total === 0 && settled ? <EmptyState>No board matches.</EmptyState>
         : (
-          <>
+          <div aria-busy={stale} className="space-y-3">
             {query.isError && <RefreshErrorBanner />}
-            <div aria-busy={query.isPlaceholderData} inert={query.isPlaceholderData || undefined} className={cn('grid gap-3 md:grid-cols-2 2xl:grid-cols-3', query.isPlaceholderData && 'pointer-events-none opacity-60')}>
-              {query.data.boards.map((board) => <MiniBoard key={board.id} board={board} onOpen={() => onOpen(board.id)} />)}
-            </div>
+            <p role="status" className="sr-only">{stale ? 'Loading boards…' : ''}</p>
+            {total === 0 && settled ? <EmptyState>No board matches.</EmptyState> : (
+              <div inert={stale || undefined} className={cn('grid gap-3 md:grid-cols-2 2xl:grid-cols-3', stale && 'pointer-events-none opacity-60')}>
+                {query.data.boards.map((board) => <MiniBoard key={board.id} board={board} onOpen={() => onOpen(board.id)} />)}
+              </div>
+            )}
             {pages > 1 && (
               <div className="flex items-center justify-center gap-3 text-sm text-slate-700">
                 <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</Button>
@@ -409,7 +414,7 @@ function Boards({ overview, open, onOpen, state, setState }: { overview: GridOve
                 <Button size="sm" variant="outline" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>Next</Button>
               </div>
             )}
-          </>
+          </div>
         )}
     </Section>
   );
@@ -434,7 +439,7 @@ function Refused() {
             {doubts.map((row, i) => (
               <p key={`${i}-${row.player}`} className="flex flex-wrap items-baseline justify-between gap-x-4 px-4 py-2.5 text-sm text-slate-700">
                 <span><span className="font-semibold text-slate-950">{row.player}</span> is listed at {row.has} but not in {row.lacks}</span>
-                {row.refused !== null && row.refused > 0 && <span className="font-medium text-amber-800">refused {times(row.refused)}</span>}
+                {row.refused === null ? <span className="text-slate-500">refusals not counted</span> : row.refused > 0 && <span className="font-medium text-amber-800">refused {times(row.refused)} in squares that ask for {row.lacks}</span>}
               </p>
             ))}
             {found.length > DOUBTS_SHOWN && (
@@ -527,7 +532,7 @@ function Days({ overview, onOpen }: { overview: GridOverview; onOpen: (id: strin
               <span className="font-medium">{dateText(day.day)}</span>
               {badDay(day) && (
                 <span className="block text-[12px] font-medium text-amber-800">
-                  {day.reserved ? 'Held, not published: players do not get it' : day.state === null ? 'Board not found' : day.state === 'off' ? 'Switched off, still set for this day' : day.state === 'unanswerable' ? 'Not enough answers' : 'Has a pointless square'}
+                  {day.reserved ? 'Held, not published: players do not get it' : day.state === null ? 'Board not found' : day.state === 'off' ? 'Switched off, still set for this day' : day.state === 'unanswerable' ? 'Failed the answer check' : 'Has a pointless square'}
                 </span>
               )}
             </button>
