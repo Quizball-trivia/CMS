@@ -352,4 +352,22 @@ it('the page buttons wait while the next page loads', async () => {
   await waitFor(() => expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(true));
   expect((screen.getByRole('button', { name: 'Previous' }) as HTMLButtonElement).disabled).toBe(true);
   expect(screen.getByRole('status', { name: '' }).textContent).toBe('Loading boards…');
+  expect(screen.getByText('Loading page 2…')).toBeTruthy();
+});
+
+it('after a switch the board is read again even while it is closed, and an older read is dropped', async () => {
+  h.board.mockResolvedValue({ board: board({ state: 'off', offReason: 'Wrong label' }), squares: [] });
+  let finish: (value: unknown) => void = () => {};
+  h.switchBoard.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+  show();
+  await openBoard();
+  fireEvent.click(await screen.findByRole('button', { name: 'Let players get this board again' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Close board' }));
+  const reads = h.board.mock.calls.length;
+  h.board.mockResolvedValue({ board: board({ state: 'live' }), squares: [] });
+  finish({});
+  await waitFor(() => expect(h.board.mock.calls.length).toBeGreaterThan(reads));
+  fireEvent.click(await screen.findByRole('button', { name: /Moon City/ }));
+  expect(await screen.findByRole('button', { name: 'Switch board off' })).toBeTruthy();
+  expect(h.switchBoard).toHaveBeenCalledTimes(1);
 });

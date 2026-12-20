@@ -145,7 +145,10 @@ function BoardDetail({ id, onClose }: { id: string; onClose: () => void }) {
     onSuccess: async (_, target) => {
       toast.success(target.state === 'off' ? 'Board switched back on. Players get it again if its squares pass the checks.' : target.state === 'daily' ? 'Switched off. Its day keeps it until the daily boards are filled again.' : 'The board will not be given to players.');
       setReason('');
-      await client.invalidateQueries({ queryKey: [KEY] });
+      // A read that started before the switch would bring the old state back: it is dropped, and every copy is read
+      // again, open or not, before the board unlocks.
+      await client.cancelQueries({ queryKey: [KEY, 'board', id] });
+      await client.invalidateQueries({ queryKey: [KEY], refetchType: 'all' });
     },
     onError: (error) => toast.error(errorMessage(error, 'Could not change the board.')),
   });
@@ -420,7 +423,7 @@ function Boards({ overview, open, onOpen, state, setState }: { overview: GridOve
             {pages > 1 && (
               <div className="flex items-center justify-center gap-3 text-sm text-slate-700">
                 <Button size="sm" variant="outline" disabled={stale || page === 0} onClick={() => setPage(page - 1)}>Previous</Button>
-                <span className="tabular-nums">Page {page + 1} of {pages}</span>
+                <span className="tabular-nums">{stale ? `Loading page ${page + 1}…` : `Page ${page + 1} of ${pages}`}</span>
                 <Button size="sm" variant="outline" disabled={stale || page + 1 >= pages} onClick={() => setPage(page + 1)}>Next</Button>
               </div>
             )}
