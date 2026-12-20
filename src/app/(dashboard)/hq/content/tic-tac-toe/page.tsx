@@ -42,7 +42,9 @@ const TABS = [['updates', 'Updates'], ['boards', 'Boards'], ['refused', 'Refused
 type Tab = (typeof TABS)[number][0];
 
 const packName = (theme: string) => PACK[theme] ?? theme;
-const badDay = (day: GridOverview['days'][number]) => day.reserved || day.pointless || day.state === null || day.state === 'off' || day.state === 'unanswerable';
+/** A board of a retired release: no state here, but the daily game still plays it. */
+const retiredDay = (day: GridOverview['days'][number]) => day.state === null && day.found === true;
+const badDay = (day: GridOverview['days'][number]) => day.reserved || day.pointless || (day.state === null && !retiredDay(day)) || day.state === 'off' || day.state === 'unanswerable';
 const dateText = (day: string) => new Date(`${day.slice(0, 10)}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`;
 /** A count the data may not have: a dash, never a zero. */
@@ -127,7 +129,7 @@ function TestAnswer({ boardId, cell }: { boardId: string; cell: number }) {
   );
 }
 
-function BoardDetail({ id, onClose }: { id: string; onClose: () => void }) {
+function BoardDetail({ id, onClose, enforced }: { id: string; onClose: () => void; enforced: boolean }) {
   const client = useQueryClient();
   const [cell, setCell] = useState(0);
   const [reason, setReason] = useState('');
@@ -148,7 +150,10 @@ function BoardDetail({ id, onClose }: { id: string; onClose: () => void }) {
       // A read that started before the switch would bring the old state back: it is dropped, and every copy is read
       // again, open or not, before the board unlocks.
       await client.cancelQueries({ queryKey: [KEY, 'board', id] });
-      await client.invalidateQueries({ queryKey: [KEY], refetchType: 'all' });
+      await Promise.all([
+        client.refetchQueries({ queryKey: [KEY, 'board', id], type: 'all' }),
+        client.invalidateQueries({ predicate: (query) => query.queryKey[0] === KEY && !(query.queryKey[1] === 'board' && query.queryKey[2] === id) }),
+      ]);
     },
     onError: (error) => toast.error(errorMessage(error, 'Could not change the board.')),
   });
@@ -223,7 +228,7 @@ function BoardDetail({ id, onClose }: { id: string; onClose: () => void }) {
                   <Button size="sm" variant="outline" type="submit" disabled={locked || reason.trim().length < 3}>Switch board off</Button>
                 </div>
               </form>
-            ) : <p className="text-sm text-slate-600">Players do not get this board.</p>}
+            ) : <p className="text-sm text-slate-600">{enforced ? 'Players do not get this board.' : 'It failed the check, but the game on this server still gives it to players. Switch it off to keep it back.'}</p>}
           </div>
         </div>
       </div>
@@ -407,7 +412,7 @@ function Boards({ overview, open, onOpen, state, setState }: { overview: GridOve
         </select>
         <input aria-label="Search rows and columns" type="search" maxLength={80} className={cn(FIELD, 'min-w-56 flex-1')} value={q} onChange={(event) => { setQ(event.target.value); reset(); }} placeholder="Search rows and columns, like Nigeria Premier League" />
       </div>
-      {open && <BoardDetail key={open} id={open} onClose={() => onOpen(null)} />}
+      {open && <BoardDetail key={open} id={open} enforced={overview.checksEnforced !== false} onClose={() => onOpen(null)} />}
       {query.isError && !query.data ? <LoadErrorState error={query.error} fallback="Could not load the boards." onRetry={() => void query.refetch()} />
         : !query.data ? <p className="text-sm text-slate-600">Loading…</p>
         : (
@@ -544,6 +549,7 @@ function Days({ overview, onOpen }: { overview: GridOverview; onOpen: (id: strin
           {overview.days.map((day) => (
             <button key={day.day} type="button" disabled={day.state === null || !day.boardId} onClick={() => day.boardId && onOpen(day.boardId)} className={cn('hq-card px-3 py-2.5 text-left text-sm text-slate-900 transition enabled:hover:border-slate-400 disabled:cursor-default disabled:opacity-60', FOCUS)}>
               <span className="font-medium">{dateText(day.day)}</span>
+              {retiredDay(day) && <span className="block text-[12px] text-slate-600">From an older release, still played</span>}
               {badDay(day) && (
                 <span className="block text-[12px] font-medium text-amber-800">
                   {day.reserved ? 'Held, not published: players do not get it' : day.state === null ? 'Board not found' : day.state === 'off' ? 'Switched off, still set for this day' : day.state === 'unanswerable' ? 'Failed the answer check' : 'Has a pointless square'}
@@ -578,9 +584,14 @@ export default function TicTacToePage() {
         : (
           <>
             <Numbers data={data} />
+            {data.checksEnforced === false && (
+              <div role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                The game on this server does not use the answer check yet: boards marked as failing it or with a pointless square are still given to players. Only boards switched off are kept back.
+              </div>
+            )}
             {data.liveWithPointless > 0 && (
               <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-                <span className="min-w-0 flex-1">{count(data.liveWithPointless, 'board in play has', 'boards in play have')} a pointless square. The next update of the answers stops them. You can switch one off now.</span>
+                <span className="min-w-0 flex-1">{count(data.liveWithPointless, 'board in play has', 'boards in play have')} a pointless square. {data.checksEnforced === false ? 'The game here still gives them to players.' : 'The next update of the answers stops them.'} You can switch one off now.</span>
                 <Button size="sm" variant="outline" onClick={() => { setTab('boards'); setOpen(null); setState('live-pointless'); setFresh((n) => n + 1); }}>Show them</Button>
               </div>
             )}
