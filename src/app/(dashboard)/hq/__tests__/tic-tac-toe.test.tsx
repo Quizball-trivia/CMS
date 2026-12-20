@@ -424,7 +424,7 @@ it('switching a board back on promises only what this server does', async () => 
     show();
     await openBoard();
     fireEvent.click(await screen.findByRole('button', { name: 'Let players get this board again' }));
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(checksEnforced ? 'Board switched back on. New games get it again if its squares pass the checks.' : 'Board switched back on. New games get it again.'));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(checksEnforced ? 'Board switched back on. New games can get it again if its squares pass the checks and no day holds it.' : 'Board switched back on. New games can get it again unless a day holds it.'));
     cleanup();
   }
 });
