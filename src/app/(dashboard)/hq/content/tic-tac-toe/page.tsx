@@ -149,7 +149,7 @@ function BoardDetail({ id, onClose, enforced }: { id: string; onClose: () => voi
     mutationKey: [KEY, 'switch', id],
     mutationFn: (target: GridBoard) => ticTacToeApi.switchBoard(target, target.state === 'off', target.state === 'off' ? 'Switched on again in HQ' : reason.trim()),
     onSuccess: async (_, target) => {
-      toast.success(target.state === 'off' ? enforced ? 'Board switched back on. Players get it again if its squares pass the checks.' : 'Board switched back on. Players get it again.' : target.state === 'daily' ? 'Switched off. Its day keeps it until the daily boards are filled again.' : 'The board will not be given to players.');
+      toast.success(target.state === 'off' ? enforced ? 'Board switched back on. New games get it again if its squares pass the checks.' : 'Board switched back on. New games get it again.' : target.state === 'daily' ? 'Switched off. Its day keeps it until the daily boards are filled again.' : 'New games will not get this board. A day that already holds it still plays it.');
       setReason('');
       // A read that started before the switch would bring the old state back: it is dropped, and every copy is read
       // again, open or not, before the board unlocks.
@@ -233,7 +233,7 @@ function BoardDetail({ id, onClose, enforced }: { id: string; onClose: () => voi
                   <Button size="sm" variant="outline" type="submit" disabled={locked || reason.trim().length < 3}>Switch board off</Button>
                 </div>
               </form>
-            ) : <p className="text-sm text-slate-600">Players do not get this board.</p>}
+            ) : <p className="text-sm text-slate-600">New games do not get this board. A day that already holds it still plays it.</p>}
           </div>
         </div>
       </div>
@@ -608,7 +608,7 @@ export default function TicTacToePage() {
             )}
             <Panel className="grid gap-5 p-5 md:grid-cols-2 xl:grid-cols-5">
               {HOW.map(([title, text]) => (
-                <div key={title}><h2 className="font-display text-base font-semibold text-slate-950">{title}</h2><p className="mt-1 text-sm leading-relaxed text-slate-700">{text}{title === 'When a board is blocked' && (data.checksEnforced === false ? ' The game here still gives failing boards to players; switch one off to stop it.' : ' Players do not get a failing board.')}</p></div>
+                <div key={title}><h2 className="font-display text-base font-semibold text-slate-950">{title}</h2><p className="mt-1 text-sm leading-relaxed text-slate-700">{text}{title === 'When a board is blocked' && (data.checksEnforced === false ? ' The game here still gives failing boards to players; switch one off to stop it.' : ' New games do not get a failing board.') + ' A day that already holds one still plays it; Daily boards shows which to replace.'}</p></div>
               ))}
             </Panel>
             {query.isError && <RefreshErrorBanner />}
