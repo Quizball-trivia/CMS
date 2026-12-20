@@ -504,7 +504,7 @@ export default function TicTacToePage() {
       <PageHeader
         eyebrow={<Link href="/hq/content" className="inline-flex items-center gap-1 hover:text-white"><ArrowLeft className="size-3.5" /> Content</Link>}
         title="Tic Tac Toe"
-        description={data ? `${data.players.toLocaleString()} footballers on ${data.conditions} lists.${data.answersUpdatedAt ? ` Answers last updated ${dateText(data.answersUpdatedAt)}.` : ''}` : 'Every board, its answers, and what was refused.'}
+        description={data ? `${data.players.toLocaleString()} footballers on ${data.conditions} lists.${data.answersUpdatedAt ? ` Answers last updated ${dateTimeText(data.answersUpdatedAt)}.` : ''}` : 'Every board, its answers, and what was refused.'}
       />
       {query.isError && !query.data ? <LoadErrorState error={query.error} fallback="Could not load Tic Tac Toe." onRetry={() => void query.refetch()} />
         : !data ? <p className="text-sm text-slate-600">Loading…</p>
