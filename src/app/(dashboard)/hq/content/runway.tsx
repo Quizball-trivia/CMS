@@ -1,9 +1,14 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import { harnessKeys } from '@/hooks/use-harness';
+import { skyShotApi } from '@/lib/sky-shot-api';
 import { cn } from '@/lib/utils';
 import type { HarnessRunwayRow } from '@/types';
-import { EmptyState, Panel, Section } from '../hq-ui';
+import { errorMessage, EmptyState, Panel, Section } from '../hq-ui';
 
 // Runway: how many days of content each daily game has left, shortest first.
 // A game stops at its last stored day or at the fixed end in its code,
@@ -20,6 +25,72 @@ function tone(days: number): { bar: string; chip: string; label: string } {
   if (days < URGENT) return { bar: 'bg-red-500', chip: 'bg-red-50 text-red-700', label: 'Running out' };
   if (days < SOON) return { bar: 'bg-amber-500', chip: 'bg-amber-50 text-amber-800', label: 'Getting short' };
   return { bar: 'bg-emerald-500', chip: 'bg-emerald-50 text-emerald-700', label: 'Healthy' };
+}
+
+const ago = (iso: string) => {
+  const min = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60_000));
+  return min < 1 ? 'just now' : min < 60 ? `${min} min ago` : `${Math.round(min / 60)} h ago`;
+};
+
+/** Sky Shot's days come from its question library: what is in it, what the builder is doing, and a button for more. */
+const open = (request: { state: string } | null | undefined): request is { state: string; questions: number; made: number } =>
+  request?.state === 'waiting' || request?.state === 'working';
+
+function Library({ library }: { library: NonNullable<HarnessRunwayRow['library']> }) {
+  const client = useQueryClient();
+  // The runway is cached on the server for a few minutes; the request itself is read live (every minute while open).
+  const live = useQuery({ queryKey: ['sky-shot', 'builder'], queryFn: () => skyShotApi.builder(), refetchInterval: (q) => (open(q.state.data?.request) ? 60_000 : false) });
+  const ask = useMutation({
+    mutationFn: () => skyShotApi.askBuilder(7),
+    onSuccess: () => { toast.success('Asked the builder for 7 more questions'); void client.invalidateQueries({ queryKey: ['sky-shot', 'builder'] }); void client.invalidateQueries({ queryKey: harnessKeys.overview() }); },
+    onError: (error) => toast.error(errorMessage(error, 'The builder could not be asked')),
+  });
+  const b = library.builder;
+  const builder = !b ? 'Builder not set up yet' : b.running ? `Builder: ${b.doing || 'waiting for work'} (${ago(b.seenAt)})` : `Builder stopped (last seen ${ago(b.seenAt)})`;
+  const request = live.data ? (open(live.data.request) ? live.data.request : null) : library.request;
+  const asked = request ? `${request.questions} more asked, ${request.state === 'working' ? `${request.made} done so far` : 'waiting for the builder (it looks every 10 minutes)'}` : null;
+  return (
+    <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 pl-0 text-[12px] text-slate-600 sm:pl-44">
+      <span>
+        Library: <b className="text-slate-900">{library.unused}</b> approved questions not in a day yet ({library.daysInLibrary} more {library.daysInLibrary === 1 ? 'day' : 'days'}) · {library.drafts} waiting for review
+      </span>
+      <span className={cn(b?.running ? 'text-emerald-700' : 'text-amber-800')}>{builder}</span>
+      {asked ? <span className="text-slate-700">{asked}</span> : null}
+      {b?.usage && Object.keys(b.usage).length ? (
+        <span title="Counted from the builder's own log; it runs on the Claude subscription, the dollars are what the same calls would cost on the API">
+          Builder today: {Object.entries(b.usage).map(([model, u]) => `${count(u.calls)} ${model}`).join(', ')} calls (about {dollars(Object.values(b.usage).reduce((sum, u) => sum + u.dollars, 0))} at API prices)
+        </span>
+      ) : null}
+      <button
+        type="button"
+        disabled={ask.isPending || request !== null}
+        onClick={() => ask.mutate()}
+        className="rounded border border-slate-300 bg-white px-2 py-0.5 font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+      >
+        {ask.isPending ? 'Asking…' : 'Make 7 more questions'}
+      </button>
+      <Link href={library.href} className="font-medium text-brand-deep underline-offset-2 hover:underline">Open Sky Shot</Link>
+      {library.liveCheck ? <LiveCheckLine check={library.liveCheck} /> : null}
+    </div>
+  );
+}
+
+const MODEL: Record<string, string> = { 'claude-sonnet-5-5': 'Sonnet 5.5', 'claude-haiku-5-5': 'Haiku 5.5', 'claude-opus-5-5': 'Opus 5.5' };
+const count = (n: number) => n.toLocaleString('en-US');
+const dollars = (n: number) => `$${n.toFixed(2)}`;
+
+function LiveCheckLine({ check }: { check: NonNullable<NonNullable<HarnessRunwayRow['library']>['liveCheck']> }) {
+  const v = check.verdicts;
+  const model = MODEL[check.model] ?? check.model;
+  if (!check.on) return <span className="w-full text-amber-800">Answer check is off: no model key on this server, so unknown answers wait for HQ</span>;
+  return (
+    <span className="w-full">
+      Answer check ({model}, web search when unsure): today <b className="text-slate-900">{count(check.today.recall)}</b> checks, {count(check.today.search)} searches (about {dollars(check.costToday)})
+      {' · '}last 7 days {count(check.week.recall)} checks, {count(check.week.search)} searches (about {dollars(check.costWeek)})
+      {' · '}verdicts: {count(v.right)} right, {count(v.wrong)} wrong, {count(v.unsure)} not sure
+      {' · '}limit {count(check.limits.recall)} checks and {count(check.limits.search)} searches a day
+    </span>
+  );
 }
 
 function needs(r: HarnessRunwayRow): string {
@@ -68,6 +139,7 @@ export function Runway({ rows, expanded = false }: { rows: HarnessRunwayRow[]; e
                   {needs(r)}
                 </div>
                 <span className={cn('rounded px-1.5 py-0.5 text-[12px] font-medium', t.chip)}>{t.label}</span>
+                {r.library ? <Library library={r.library} /> : null}
               </div>
             );
           })
