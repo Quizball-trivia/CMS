@@ -380,6 +380,11 @@ it('says plainly when the game here still deals boards that fail the check', asy
   expect(screen.getByText(/The game here still gives them to players/)).toBeTruthy();
   await openBoard();
   expect(await screen.findByText(/still gives it to players/)).toBeTruthy();
+  expect(screen.getByText('Failed the answer check, still given to players here')).toBeTruthy();
+  // Still dealt here, so it can be switched off.
+  fireEvent.change(screen.getByLabelText('Stop giving this board to players'), { target: { value: 'Bad square' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Switch board off' }));
+  await waitFor(() => expect(h.switchBoard).toHaveBeenCalledWith(expect.objectContaining({ id: 'b1', state: 'unanswerable' }), false, 'Bad square'));
 });
 
 it('a daily board from an older release is still played, not one to replace', async () => {
