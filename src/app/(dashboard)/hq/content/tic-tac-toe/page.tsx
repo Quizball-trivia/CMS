@@ -26,6 +26,9 @@ const STATE: Record<GridBoardState, { label: string; short: string; tone: string
   unanswerable: { label: 'Blocked: failed the answer check', short: 'Failed the answer check', tone: 'bg-red-50 text-red-700' },
   off: { label: 'Switched off by a person', short: 'Switched off', tone: 'bg-slate-100 text-slate-700' },
 };
+/** A board's state in words; where the game does not use the check, a failing board is still dealt, not blocked. */
+const stateLabel = (state: GridBoardState, enforced: boolean) =>
+  !enforced && (state === 'pointless' || state === 'unanswerable') ? `${STATE[state].short}, still given to players here` : STATE[state].label;
 const FAMILY: Record<string, string> = {
   club: 'Club', league: 'League', country: 'Country', trophy_award: 'Trophy', manager: 'Manager', teammate: 'Teammate', wildcard: 'Other',
 };
@@ -57,10 +60,11 @@ function Numbers({ data }: { data: GridOverview }) {
   const typed = data.typed ? data.typed.accepted + data.typed.known + data.typed.unknown : 0;
   const daily = data.packs.reduce((sum, pack) => sum + pack.daily, 0);
   const blocked = all - live - daily;
+  const enforced = data.checksEnforced !== false;
   const poor = data.days.filter(badDay).length;
   return (
     <Panel className="grid divide-y divide-slate-100 sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
-      <Stat label="Boards in play" value={live.toLocaleString()} hint={data.liveWithPointless > 0 ? `${data.liveWithPointless.toLocaleString()} with a pointless square` : blocked === 0 ? 'None blocked' : `${blocked.toLocaleString()} blocked`} tone={data.liveWithPointless > 0 ? 'attention' : 'neutral'} />
+      <Stat label="Boards in play" value={live.toLocaleString()} hint={data.liveWithPointless > 0 ? `${data.liveWithPointless.toLocaleString()} with a pointless square` : blocked === 0 ? 'None blocked' : enforced ? `${blocked.toLocaleString()} blocked` : `${blocked.toLocaleString()} fail the check or are switched off`} tone={data.liveWithPointless > 0 ? 'attention' : 'neutral'} />
       <Stat label="Guesses right, last 24 hours" value={data.typed && typed ? `${Math.round((data.typed.accepted / typed) * 100)}%` : '–'} hint={data.typed ? `Of ${typed.toLocaleString()} names typed (not counting already played or unclear ones)` : 'Too slow to count now'} />
       <Stat label="Names we could not match" value={data.typed ? data.typed.unknown.toLocaleString() : '–'} hint={data.typed ? 'Last 24 hours: typos, made-up names and footballers we lack' : 'Too slow to count now'} />
       <Stat label="Daily boards ready until" value={data.readyUntil ? dateText(data.readyUntil) : 'None for today'} hint={poor ? `${poor} to replace` : `${count(data.days.length, 'day', 'days')} stored`} tone={!data.readyUntil || poor > 0 ? 'attention' : 'neutral'} />
@@ -170,7 +174,7 @@ function BoardDetail({ id, onClose, enforced }: { id: string; onClose: () => voi
         <div className="flex flex-wrap items-center gap-2 text-sm text-slate-700">
           <span className="font-semibold text-slate-950">{packName(board.theme)}</span>
           <span>· {DIFFICULTY[board.difficulty] ?? board.difficulty}</span>
-          <span className={cn('rounded-full px-2 py-0.5 text-[12px] font-medium', STATE[board.state].tone)}>{STATE[board.state].label}</span>
+          <span className={cn('rounded-full px-2 py-0.5 text-[12px] font-medium', STATE[board.state].tone)}>{stateLabel(board.state, enforced)}</span>
           {board.offReason && <span className="text-slate-600">{board.offReason}</span>}
         </div>
         <Button size="sm" variant="outline" onClick={onClose}>Close board</Button>
@@ -219,16 +223,17 @@ function BoardDetail({ id, onClose, enforced }: { id: string; onClose: () => voi
           <div className="space-y-2 border-t border-slate-100 pt-4">
             {board.state === 'off' ? (
               <Button size="sm" disabled={locked} onClick={() => flip.mutate(board)}>Let players get this board again</Button>
-            ) : board.state === 'live' || board.state === 'daily' ? (
+            ) : board.state === 'live' || board.state === 'daily' || !enforced ? (
               <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); if (!locked && reason.trim().length >= 3) flip.mutate(board); }}>
                 <label className={HQ_LABEL} htmlFor="ttt-off">Stop giving this board to players</label>
                 {board.state === 'daily' && <p className="text-sm text-slate-600">It belongs to a daily board. That day keeps it until a person fills the daily boards again.</p>}
+                {(board.state === 'pointless' || board.state === 'unanswerable') && <p className="text-sm text-slate-600">It failed the check, but the game on this server still gives it to players.</p>}
                 <div className="flex flex-wrap gap-2">
                   <input id="ttt-off" maxLength={500} className={cn(FIELD, 'min-w-0 flex-1')} value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Say what is wrong with it" />
                   <Button size="sm" variant="outline" type="submit" disabled={locked || reason.trim().length < 3}>Switch board off</Button>
                 </div>
               </form>
-            ) : <p className="text-sm text-slate-600">{enforced ? 'Players do not get this board.' : 'It failed the check, but the game on this server still gives it to players. Switch it off to keep it back.'}</p>}
+            ) : <p className="text-sm text-slate-600">Players do not get this board.</p>}
           </div>
         </div>
       </div>
@@ -407,7 +412,7 @@ function Boards({ overview, open, onOpen, state, setState }: { overview: GridOve
         </select>
         <select aria-label="State" className={FIELD} value={state} onChange={(event) => { setState(event.target.value as BoardFilter); reset(); }}>
           <option value="">In play and blocked</option>
-          {(Object.keys(STATE) as GridBoardState[]).map((key) => <option key={key} value={key}>{key === 'pointless' ? 'Has a pointless square' : STATE[key].label} ({inState(key)})</option>)}
+          {(Object.keys(STATE) as GridBoardState[]).map((key) => <option key={key} value={key}>{key === 'pointless' ? 'Has a pointless square' : stateLabel(key, overview.checksEnforced !== false)} ({inState(key)})</option>)}
           <option value="live-pointless">In play, with a pointless square ({overview.liveWithPointless})</option>
         </select>
         <input aria-label="Search rows and columns" type="search" maxLength={80} className={cn(FIELD, 'min-w-56 flex-1')} value={q} onChange={(event) => { setQ(event.target.value); reset(); }} placeholder="Search rows and columns, like Nigeria Premier League" />
