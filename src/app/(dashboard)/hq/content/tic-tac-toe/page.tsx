@@ -51,7 +51,7 @@ const times = (n: number) => (n === 1 ? 'once' : `${n.toLocaleString()} times`);
 function Numbers({ data }: { data: GridOverview }) {
   const live = data.packs.reduce((sum, pack) => sum + pack.live, 0);
   const all = data.packs.reduce((sum, pack) => sum + pack.boards, 0);
-  const typed = data.typed.accepted + data.typed.known + data.typed.unknown;
+  const typed = data.typed ? data.typed.accepted + data.typed.known + data.typed.unknown : 0;
   const last = data.days.at(-1);
   const daily = data.packs.reduce((sum, pack) => sum + pack.daily, 0);
   const blocked = all - live - daily;
@@ -59,8 +59,8 @@ function Numbers({ data }: { data: GridOverview }) {
   return (
     <Panel className="grid divide-y divide-slate-100 sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
       <Stat label="Boards in play" value={live.toLocaleString()} hint={data.liveWithPointless > 0 ? `${data.liveWithPointless.toLocaleString()} with a pointless square` : blocked === 0 ? 'None blocked' : `${blocked.toLocaleString()} blocked`} tone={data.liveWithPointless > 0 ? 'attention' : 'neutral'} />
-      <Stat label="Answers right, last 24 hours" value={typed ? `${Math.round((data.typed.accepted / typed) * 100)}%` : '–'} hint={`${typed.toLocaleString()} names typed`} />
-      <Stat label="Names we did not know" value={data.typed.unknown.toLocaleString()} hint="Last 24 hours, count only" />
+      <Stat label="Guesses right, last 24 hours" value={data.typed && typed ? `${Math.round((data.typed.accepted / typed) * 100)}%` : '–'} hint={data.typed ? `Of ${typed.toLocaleString()} names typed, right or wrong` : 'Too slow to count now'} />
+      <Stat label="Names we did not know" value={data.typed ? data.typed.unknown.toLocaleString() : '–'} hint={data.typed ? 'Last 24 hours, count only' : 'Too slow to count now'} />
       <Stat label="Daily boards ready until" value={last ? dateText(last.day) : 'None'} hint={poor ? `${poor} to replace` : `${count(data.days.length, 'day', 'days')} stored`} tone={!last || poor > 0 ? 'attention' : 'neutral'} />
     </Panel>
   );
@@ -71,6 +71,7 @@ const HOW = [
   ['How an answer is checked', 'Every row and column has a list of footballers. A name is right when the footballer is on both lists. If one list misses a footballer, a right answer is refused. A club, country or league needs two records that agree. A trophy needs a game he played on the way to it.'],
   ['When a board is blocked', 'With every update of the answers, each board is checked. Players do not get it when a square has too few answers, or when one side already says the other (La Liga winner and La Liga).'],
   ['How it gets better', 'Each morning we look at the right names the game refused the day before. What our records prove is added. The rest waits. See Updates below.'],
+  ['Every language', 'Every row, column and footballer must be written in all 12 languages of the game. Until it is, no update of the answers is switched on.'],
 ] as const;
 
 function MiniBoard({ board, onOpen }: { board: GridBoard; onOpen: () => void }) {
@@ -223,6 +224,34 @@ const NIGHT: Record<GridNight['status'], { label: string; tone: string }> = {
 const plus = (n: number, one: string, many: string) => `${n > 0 ? '+' : ''}${count(n, one, many)}`;
 const CELL = 'px-4 py-2.5 text-right tabular-nums';
 
+const dateTimeText = (at: string) => new Date(at).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tbilisi' });
+
+/** One morning in plain words. A night that did not finish has no numbers, never zeros. */
+function morning(night: GridNight) {
+  const none = night.status === 'failed';
+  const added = [[night.playersAdded, 'footballer', 'footballers'], [night.factsAdded, 'fact', 'facts']] as const;
+  const shown = added.filter(([n]) => n > 0).map(([n, one, many]) => count(n, one, many));
+  return {
+    typed: none ? '–' : night.rightTyped.toLocaleString(),
+    inGame: none ? '–' : share(night.rightInGame, night.rightTyped),
+    after: none ? '–' : share(night.rightAfter, night.rightTyped),
+    was: !none && night.rightAfter !== night.rightBefore ? `was ${share(night.rightBefore, night.rightTyped)}` : null,
+    better: !none && night.rightAfter > night.rightBefore,
+    added: none ? ['–'] : shown.length ? shown : ['Nothing'],
+    waiting: none ? '–' : night.waiting.toLocaleString(),
+  };
+}
+
+function NightDay({ night }: { night: GridNight }) {
+  return (
+    <>
+      <span className="block font-medium text-slate-950">{dateText(night.night)}</span>
+      <span className={cn('mt-1 inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[12px] font-medium', NIGHT[night.status].tone)}>{NIGHT[night.status].label}</span>
+      {night.note && <span className="mt-1 block max-w-72 text-[12px] text-slate-600">{night.note}</span>}
+    </>
+  );
+}
+
 function Updates() {
   const query = useQuery({ queryKey: [KEY, 'updates'], queryFn: ticTacToeApi.updates });
   const data = query.data;
@@ -230,33 +259,55 @@ function Updates() {
   if (!data) return <p className="text-sm text-slate-600">Loading…</p>;
   return (
     <div className="space-y-9">
-      <Section title="Every morning" description="Of the right names players typed the day before in the live game: how many it accepted then, and how many these answers accept now. “Accepted then” is what players really got, so it should rise once these answers are in the live game.">
+      <Section title="Every morning" description="Of the right names players typed the day before: how many the game accepted when they were typed, and how many the answers accept after this morning's update.">
         {data.late && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">The morning check did not run. The last one was {dateText(data.nights[0].night)}.</div>}
         {data.nights.length === 0 ? <EmptyState>The morning check has not run yet.</EmptyState> : (
-          <Panel className="overflow-x-auto">
-            <table className="w-full min-w-[720px] text-left text-sm">
-              <thead className="border-b border-slate-200"><tr className={HQ_LABEL}><th className="px-4 py-2.5">Day</th><th className={CELL}>Right names typed</th><th className={CELL}>Accepted then</th><th className={CELL}>Accepted now</th><th className={CELL}>Added</th><th className={CELL}>Waiting for proof</th></tr></thead>
-              <tbody className="divide-y divide-slate-100">
-                {data.nights.map((night) => (
-                  <tr key={night.night} className="align-top text-slate-700">
-                    <td className="px-4 py-2.5"><span className="block font-medium text-slate-950">{dateText(night.night)}</span><span className={cn('mt-1 inline-block rounded-full px-2 py-0.5 text-[12px] font-medium', NIGHT[night.status].tone)}>{NIGHT[night.status].label}</span>{night.note && <span className="mt-1 block max-w-72 text-[12px] text-slate-600">{night.note}</span>}</td>
-                    <td className={CELL}>{night.rightTyped.toLocaleString()}</td>
-                    <td className={CELL}>{share(night.rightInGame, night.rightTyped)}</td>
-                    <td className={cn(CELL, 'font-semibold', night.rightAfter > night.rightInGame ? 'text-emerald-700' : 'text-slate-950')}>{share(night.rightAfter, night.rightTyped)}</td>
-                    <td className={CELL}>{night.playersAdded + night.factsAdded === 0 ? 'Nothing' : <><span className="block">{count(night.playersAdded, 'footballer', 'footballers')}</span><span className="block">{count(night.factsAdded, 'fact', 'facts')}</span></>}</td>
-                    <td className={CELL}>{night.waiting.toLocaleString()}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </Panel>
+          <>
+            <Panel className="hidden overflow-x-auto md:block">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-slate-200"><tr className={HQ_LABEL}><th className="px-4 py-2.5">Day</th><th className={CELL}>Right names typed</th><th className={CELL}>Accepted in the game</th><th className={CELL}>After this update</th><th className={CELL}>Added</th><th className={CELL}>Waiting for proof</th></tr></thead>
+                <tbody className="divide-y divide-slate-100">
+                  {data.nights.map((night) => {
+                    const m = morning(night);
+                    return (
+                      <tr key={night.night} className="align-top text-slate-700">
+                        <td className="px-4 py-2.5"><NightDay night={night} /></td>
+                        <td className={CELL}>{m.typed}</td>
+                        <td className={CELL}>{m.inGame}</td>
+                        <td className={cn(CELL, 'font-semibold', m.better ? 'text-emerald-700' : 'text-slate-950')}>{m.after}{m.was && <span className="block text-[12px] font-normal text-slate-600">{m.was}</span>}</td>
+                        <td className={CELL}>{m.added.map((line) => <span key={line} className="block">{line}</span>)}</td>
+                        <td className={CELL}>{m.waiting}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </Panel>
+            <Panel className="divide-y divide-slate-100 md:hidden">
+              {data.nights.map((night) => {
+                const m = morning(night);
+                return (
+                  <div key={night.night} className="space-y-2 px-4 py-3 text-sm text-slate-700">
+                    <NightDay night={night} />
+                    <dl className="grid grid-cols-2 gap-x-4 gap-y-1 tabular-nums">
+                      <dt>Right names typed</dt><dd className="text-right">{m.typed}</dd>
+                      <dt>Accepted in the game</dt><dd className="text-right">{m.inGame}</dd>
+                      <dt>After this update</dt><dd className={cn('text-right font-semibold', m.better ? 'text-emerald-700' : 'text-slate-950')}>{m.after}{m.was && <span className="block text-[12px] font-normal text-slate-600">{m.was}</span>}</dd>
+                      <dt>Added</dt><dd className="text-right">{m.added.join(', ')}</dd>
+                      <dt>Waiting for proof</dt><dd className="text-right">{m.waiting}</dd>
+                    </dl>
+                  </div>
+                );
+              })}
+            </Panel>
+          </>
         )}
       </Section>
-      <Section title="The answers over time" description="Every set of answers players were judged by. Each one adds to the one before it.">
+      <Section title="The answers over time" description="Every set of answers players were judged by, newest first. A morning update only adds; an older full rebuild could also take out.">
         <Panel className="divide-y divide-slate-100">
           {data.versions.map((version) => (
             <div key={version.label} className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-4 py-3 text-sm text-slate-700">
-              <span className="font-medium text-slate-950">{dateText(version.at)} {version.active && <span className="ml-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[12px] font-medium text-emerald-700">In use</span>} {version.nightly && <span className="ml-1 rounded-full bg-sky-50 px-2 py-0.5 text-[12px] font-medium text-sky-800">Morning check</span>}</span>
+              <span className="font-medium text-slate-950">{dateTimeText(version.at)} {version.active && <span className="ml-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[12px] font-medium text-emerald-700">In use</span>} {version.nightly && <span className="ml-1 rounded-full bg-sky-50 px-2 py-0.5 text-[12px] font-medium text-sky-800">Morning check</span>}</span>
               <span className="tabular-nums">{count(version.players, 'footballer', 'footballers')} · {count(version.facts, 'fact', 'facts')} · {count(version.names, 'spelling', 'spellings')}</span>
               {version.added && (
                 <span className="w-full text-[13px] tabular-nums text-slate-600">
@@ -472,7 +523,7 @@ export default function TicTacToePage() {
                 <Button size="sm" variant="outline" onClick={() => { setOnlyGaps(true); setTab('conditions'); setOpen(null); }}>Show them</Button>
               </div>
             )}
-            <Panel className="grid gap-5 p-5 md:grid-cols-2 xl:grid-cols-4">
+            <Panel className="grid gap-5 p-5 md:grid-cols-2 xl:grid-cols-5">
               {HOW.map(([title, text]) => (
                 <div key={title}><h2 className="font-display text-base font-semibold text-slate-950">{title}</h2><p className="mt-1 text-sm leading-relaxed text-slate-700">{text}</p></div>
               ))}

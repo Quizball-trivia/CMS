@@ -9,7 +9,8 @@ export interface GridOverview {
   answersUpdatedAt: string | null; players: number; conditions: number; packs: GridPack[]; liveWithPointless: number;
   /** Rows and columns, and footballers, not written in every language. */
   untranslated: { conditions: number; players: number };
-  typed: { accepted: number; known: number; unknown: number };
+  /** null: too slow to count this time. */
+  typed: { accepted: number; known: number; unknown: number } | null;
   days: Array<{ day: string; boardId: string; pointless: boolean; state: GridBoardState | null }>;
 }
 export interface GridBoard {

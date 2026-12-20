@@ -51,10 +51,31 @@ it('opens on what the morning check added and how many right names are accepted 
     versions: [{ label: 'nightly-x', at: '2030-01-02T04:30:00Z', active: true, nightly: true, players: 503, facts: 9041, names: 800, boards: 11, blocked: 2, added: { players: 3, facts: 41, names: 12 } }],
   });
   show();
-  expect((await screen.findByText('99.4%')).closest('tr')!.textContent).toContain('97.0%');
-  expect(screen.getByText('Right names that would no longer be accepted: 2.')).toBeTruthy();
+  const row = (await screen.findAllByText('99.4%')).map((cell) => cell.closest('tr')).find(Boolean)!;
+  expect(row.textContent).toContain('97.0%');
+  expect(row.textContent).toContain('3 footballers41 facts');
+  expect(screen.getAllByText('Right names that would no longer be accepted: 2.').length).toBeGreaterThan(0);
   expect(screen.getByText('+3 footballers, +41 facts, +12 spellings')).toBeTruthy();
   expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('a night that did not finish shows no numbers, and a night that added only facts does not say 0 footballers', async () => {
+  h.updates.mockResolvedValue({ late: false, versions: [], nights: [
+    night({ night: '2030-01-03', status: 'failed', note: 'boom', rightTyped: 0, rightInGame: 0, rightBefore: 0, rightAfter: 0, playersAdded: 0, factsAdded: 0, waiting: 0 }),
+    night({ playersAdded: 0, factsAdded: 7 }),
+  ] });
+  show();
+  const failed = (await screen.findAllByText('Did not finish')).map((cell) => cell.closest('tr')).find(Boolean)!;
+  expect(failed.textContent).not.toMatch(/\d+(\.\d)?%|Nothing/);
+  const facts = screen.getAllByText('7 facts').map((cell) => cell.closest('tr')).find(Boolean)!;
+  expect(facts.textContent).not.toContain('0 footballers');
+  expect(facts.textContent).toContain('was 97.0%');
+});
+
+it('says the typed answers were too slow to count instead of showing zeros', async () => {
+  h.overview.mockResolvedValue(overview({ typed: null }));
+  show();
+  expect((await screen.findAllByText('Too slow to count now')).length).toBe(2);
 });
 
 it('says when the morning check did not run', async () => {
