@@ -375,9 +375,15 @@ it('after a switch the board is read again even while it is closed, and an older
 it('says plainly when the game here still deals boards that fail the check', async () => {
   h.overview.mockResolvedValue(overview({ checksEnforced: false, liveWithPointless: 2 }));
   h.board.mockResolvedValue({ board: board({ state: 'unanswerable', judged: false }), squares: [] });
+  h.boards.mockResolvedValue({ total: 1, boards: [board({ state: 'unanswerable', judged: false })] });
   show();
   expect(await screen.findByText(/does not use the answer check yet/)).toBeTruthy();
   expect(screen.getByText(/The game here still gives them to players/)).toBeTruthy();
+  expect(screen.getByText(/still gives failing boards to players/)).toBeTruthy();
+  expect(screen.queryByText(/Players do not get a failing board/)).toBeNull();
+  fireEvent.click(await screen.findByRole('button', { name: 'Boards' }));
+  expect(await screen.findByRole('button', { name: /Moon City.*still given to players here/ })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /Moon City.*Blocked/ })).toBeNull();
   await openBoard();
   expect(await screen.findByText(/still gives it to players/)).toBeTruthy();
   expect(screen.getByText('Failed the answer check, still given to players here')).toBeTruthy();
