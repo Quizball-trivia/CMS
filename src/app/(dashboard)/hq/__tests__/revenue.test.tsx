@@ -2,14 +2,14 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { HqMoney, HqPurchase, HqStripeMoney, MoneyTotals } from '@/types';
 
-const h = vi.hoisted(() => ({ sales: undefined as unknown, salesError: null as unknown, purchases: [] as unknown[], total: undefined as number | undefined, stripe: undefined as unknown, asked: [] as unknown[][] }));
+const h = vi.hoisted(() => ({ sales: undefined as unknown, salesError: null as unknown, refreshError: null as unknown, purchases: [] as unknown[], total: undefined as number | undefined, stripe: undefined as unknown, asked: [] as unknown[][] }));
 vi.mock('@/hooks', () => ({
   useHqMoney: (days: number) => { h.asked.push(['money', days]); return { data: h.sales, error: h.salesError, refetch: vi.fn() }; },
   useHqPurchases: (filter: string, page: number) => {
     h.asked.push(['purchases', filter, page]);
-    return { data: { total: h.total ?? h.purchases.length, page, pageSize: 50, items: h.purchases }, error: null, refetch: vi.fn(), isPlaceholderData: false };
+    return { data: { total: h.total ?? h.purchases.length, page, pageSize: 50, items: h.purchases }, error: h.refreshError, refetch: vi.fn(), isPlaceholderData: false };
   },
-  useHqStripeMoney: () => ({ data: h.stripe, error: null, refetch: vi.fn() }),
+  useHqStripeMoney: () => ({ data: h.stripe, error: h.refreshError, refetch: vi.fn() }),
 }));
 vi.mock('recharts', async (original) => ({ ...(await original<typeof import('recharts')>()), ResponsiveContainer: () => <div data-testid="chart" /> }));
 const { default: RevenuePage } = await import('../revenue/page');
@@ -40,7 +40,7 @@ const stripe = (over: Partial<HqStripeMoney> = {}): HqStripeMoney => ({
   ...over,
 });
 
-beforeEach(() => { h.sales = sales(); h.salesError = null; h.purchases = [purchase()]; h.total = undefined; h.stripe = stripe(); h.asked = []; });
+beforeEach(() => { h.sales = sales(); h.salesError = null; h.refreshError = null; h.purchases = [purchase()]; h.total = undefined; h.stripe = stripe(); h.asked = []; });
 afterEach(cleanup);
 const section = (name: string) => screen.getByRole('heading', { name }).closest('section')!;
 
@@ -134,7 +134,16 @@ it('stays readable before the first sale, and says when the sales cannot load', 
   expect(section('Stripe')).toBeTruthy();
 });
 
+it('says a refresh failed and keeps the last figures, also over an empty list', () => {
+  h.refreshError = new Error('offline');
+  h.purchases = [];
+  render(<RevenuePage />);
+  expect(within(section('Who bought what')).getByRole('status').textContent).toContain("Couldn't refresh");
+  expect(within(section('Stripe')).getByRole('status').textContent).toContain("Couldn't refresh");
+  expect(within(section('Stripe')).getAllByText('$1.15')).toHaveLength(2);
+});
+
 it('writes money and contents the way people do', () => {
-  expect([money(149), money(-34), money(0), money(1500, 'JPY'), money(150, 'EUR')]).toEqual(['$1.49', '-$0.34', '$0.00', '¥1,500', '€1.50']);
+  expect([money(149), money(-34), money(0), money(1500, 'JPY'), money(150, 'EUR'), money(500, 'ISK').replace(/\s/, ' ')]).toEqual(['$1.49', '-$0.34', '$0.00', '¥1,500', '€1.50', 'ISK 5']);
   expect(gotLine({ coins: 0, freezes: 3, items: [], packs: ['la-liga', 'world-cup'] })).toBe('3 streak freezes · Auction packs: La Liga, World Cup');
 });

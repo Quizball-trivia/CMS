@@ -4,7 +4,7 @@ import { ArrowUpRight } from 'lucide-react';
 import { useHqStripeMoney } from '@/hooks';
 import { cn } from '@/lib/utils';
 import type { HqStripeMoney, StripeAmount, StripePart } from '@/types';
-import { EmptyState, HQ_LABEL, LoadErrorState, Panel, Section } from '../hq-ui';
+import { EmptyState, HQ_LABEL, LoadErrorState, Panel, RefreshErrorBanner, Section } from '../hq-ui';
 import { at, money, onDate, plural } from './money';
 
 const PAYOUT: Record<string, string> = { paid: 'Paid out', pending: 'On its way', in_transit: 'On its way', canceled: 'Canceled', failed: 'Failed' };
@@ -25,6 +25,7 @@ export function StripeSection({ days }: { days: number }) {
         )
       }
     >
+      {error && data && <RefreshErrorBanner />}
       {error && !data ? (
         <LoadErrorState error={error} fallback="Could not read Stripe" onRetry={() => void refetch()} />
       ) : !data ? (
@@ -99,7 +100,7 @@ function Read<T extends object>({ part, needs, children }: { part: StripePart<T>
     <p className="mt-3 text-sm text-amber-800">
       {part.status === 'no_permission'
         ? `Our Stripe key may not read this. In Stripe, open Developers → API keys, edit the key and set "${needs}" to Read.`
-        : 'Stripe did not answer. Reload the page in 5 minutes.'}
+        : 'Stripe did not answer. Reload the page in a minute.'}
     </p>
   );
 }

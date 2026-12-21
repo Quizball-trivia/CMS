@@ -41,6 +41,7 @@ export function Purchases() {
         </div>
       }
     >
+      {error && data && <RefreshErrorBanner />}
       {error && !data ? (
         <LoadErrorState error={error} fallback="Could not load the purchases" onRetry={() => void refetch()} />
       ) : !data ? (
@@ -49,7 +50,6 @@ export function Purchases() {
         <EmptyState>{filter === 'all' ? 'Nobody has started a checkout yet.' : 'None.'}</EmptyState>
       ) : (
         <>
-          {error && <RefreshErrorBanner />}
           <Panel className={cn('overflow-x-auto transition-opacity', isPlaceholderData && 'opacity-60')}>
             <table className="w-full text-sm sm:min-w-[46rem]">
               <thead>

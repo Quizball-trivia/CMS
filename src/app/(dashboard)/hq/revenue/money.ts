@@ -3,7 +3,8 @@ import type { HqPurchase, PurchaseFilter, PurchaseState } from '@/types';
 /** Minor units in any currency, as people write it: 149 USD → "$1.49". */
 export function money(minor: number, currency = 'USD'): string {
   const format = new Intl.NumberFormat('en-US', { style: 'currency', currency });
-  const digits = format.resolvedOptions().maximumFractionDigits ?? 2;
+  // Stripe counts these two in hundredths although they have no smaller unit.
+  const digits = currency === 'ISK' || currency === 'UGX' ? 2 : (format.resolvedOptions().maximumFractionDigits ?? 2);
   return format.format(minor / 10 ** digits);
 }
 
