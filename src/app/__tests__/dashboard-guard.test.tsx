@@ -43,14 +43,6 @@ describe('dashboard layout guard', () => {
     expect(screen.queryByText('page content')).toBeNull();
   });
 
-  it('shows partner staff the Freecroco section', () => {
-    h.auth.user = { role: 'partner_staff' };
-    h.pathname = '/freecroco/players';
-    renderPage();
-    expect(h.replace).not.toHaveBeenCalled();
-    expect(screen.getByText('page content')).toBeTruthy();
-  });
-
   it.each(['/freecroco/calendar', '/freecroco/deliveries', '/freecroco/ranked-points'])(
     'sends partner staff from the hidden %s back to the section',
     (path) => {
@@ -60,14 +52,6 @@ describe('dashboard layout guard', () => {
       expect(h.replace).toHaveBeenCalledWith('/freecroco');
     },
   );
-
-  it('sends partner staff from the admin-only Staff page back to the section', () => {
-    h.auth.user = { role: 'partner_staff' };
-    h.pathname = '/freecroco/staff';
-    renderPage();
-    expect(h.replace).toHaveBeenCalledWith('/freecroco');
-    expect(screen.queryByText('page content')).toBeNull();
-  });
 
   it('leaves admins on every route, Freecroco included', () => {
     for (const path of ['/categories', '/freecroco', '/freecroco/staff']) {

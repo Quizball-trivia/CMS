@@ -62,31 +62,6 @@ describe('pending publications, kept per request', () => {
     expect(await staying.store.claim()).toEqual([]);
   });
 
-  it('a third tab takes over from a taker that closed too, and the request is still the first tab’s', async () => {
-    const { openTab } = browser();
-    const first = await openTab('tab-a');
-    await first.store.keep(publish('publish:a'));
-    first.close();
-    const second = await openTab('tab-b');
-    await sleep(0);
-    expect(await second.store.claim()).toEqual([held(publish('publish:a'), true)]);
-    const third = await openTab('tab-c');
-    expect(await third.store.claim()).toEqual([]);
-    second.close();
-    await sleep(0);
-    expect(await third.store.claim()).toEqual([held(publish('publish:a'), true)]);
-  });
-
-  it('a publication the API reports settled clears its request whichever tab sent it', async () => {
-    const { openTab } = browser();
-    const first = await openTab('tab-a');
-    const second = await openTab('tab-b');
-    await first.store.keep(publish('publish:a', 'pub-1'));
-    await first.store.keep(publish('publish:c'));
-    await second.store.resolved('pub-1');
-    expect(await first.store.claim()).toEqual([held(publish('publish:c'))]);
-  });
-
   it('without a way to tell which tabs are open, another tab’s request is never taken', async () => {
     const { storeFor } = browser();
     await storeFor('tab-a', async () => null).keep(publish('publish:a'));

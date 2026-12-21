@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Loader2, Pause, Play } from 'lucide-react';
@@ -402,6 +403,10 @@ export default function HqContentPage() {
               <RankedRunway />
               <Runway rows={data.runway} expanded />
               <DayBuilder allPaused={data.settings.paused} />
+              <p className="text-sm text-slate-600">
+                Sky Shot is written and checked on its own page:{' '}
+                <Link href="/hq/content/sky-shot" className="font-medium text-slate-950 underline underline-offset-2">Sky Shot questions</Link>.
+              </p>
             </>
           )}
           {tab === 'show' && (data.show ? <Show show={data.show} paused={data.settings.paused} /> : <p className="text-sm text-slate-600">The Monday show is not available yet.</p>)}

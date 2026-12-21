@@ -5,8 +5,52 @@ on:
   push:
     branches: [staging, main]
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  check:
+  changes:
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      pull-requests: read
+    runs-on: ubuntu-latest
+    outputs:
+      td: ${{ steps.filter.outputs.td }}
+    steps:
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            td:
+              - 'src/app/td/**'
+              - 'src/components/td/**'
+              - 'src/lib/td/**'
+              - 'src/types/**'
+              - 'src/hooks/**'
+              - 'src/providers/**'
+              - 'src/components/ui/**'
+              - 'src/components/layout/**'
+              - 'src/lib/workspace*'
+              - 'src/lib/utils*'
+              - 'src/app/layout.tsx'
+              - 'src/app/page.tsx'
+              - 'src/app/globals.css'
+              - 'src/app/api/**'
+              - 'src/app/no-access/**'
+              - 'src/middleware*'
+              - 'src/proxy*'
+              - 'scripts/td-*'
+              - 'package.json'
+              - 'package-lock.json'
+              - 'next.config.*'
+              - 'tsconfig.json'
+              - 'eslint.config.*'
+              - 'postcss.config.*'
+              - '.github/workflows/ci.yml'
+
+  lint-and-typecheck:
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -18,16 +62,85 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci --no-audit --no-fund
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm test
+      - run: npm ci --prefer-offline --no-audit --no-fund
+      - uses: actions/cache@v4
+        with:
+          path: |
+            .cache/eslint
+            .cache/tsc
+          key: lint-tsc-${{ runner.os }}-${{ hashFiles('package-lock.json', 'tsconfig.json', 'eslint.config.*') }}-${{ github.sha }}
+          restore-keys: |
+            lint-tsc-${{ runner.os }}-${{ hashFiles('package-lock.json', 'tsconfig.json', 'eslint.config.*') }}-
+      - name: lint (cached)
+        run: |
+          mkdir -p .cache/eslint
+          npx eslint --cache --cache-location .cache/eslint/.eslintcache
+      - name: typecheck (incremental)
+        run: |
+          mkdir -p .cache/tsc
+          npx tsc --noEmit --incremental --tsBuildInfoFile .cache/tsc/tsconfig.tsbuildinfo
+
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --prefer-offline --no-audit --no-fund
+      - run: npx vitest run --shard=${{ matrix.shard }}/2
+
+  build-quizball:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --prefer-offline --no-audit --no-fund
+      - uses: actions/cache@v4
+        with:
+          path: .next/cache
+          key: nextjs-quizball-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.*') }}-${{ github.sha }}
+          restore-keys: |
+            nextjs-quizball-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.*') }}-
       - run: npm run build
-      - name: build (Table Derby, local with mock API)
-        run: npm run build
-        env:
-          NEXT_PUBLIC_CMS_WORKSPACE: table-derby
-          NEXT_PUBLIC_TD_API_MOCK: "1"
+
+  build-td:
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name == 'push' || (needs.changes.result == 'success' && needs.changes.outputs.td == 'true')) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --prefer-offline --no-audit --no-fund
+      - uses: actions/cache@v4
+        with:
+          path: .next/cache
+          key: nextjs-td-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.*') }}-${{ github.sha }}
+          restore-keys: |
+            nextjs-td-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.*') }}-
       - name: build (Table Derby, staging shape)
         run: npm run build
         env:
@@ -42,6 +155,8 @@ jobs:
           NEXT_PUBLIC_TD_API_URL: https://td-api.invalid
 
   td-smoke:
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name == 'push' || (needs.changes.result == 'success' && needs.changes.outputs.td == 'true')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -59,11 +174,29 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci --no-audit --no-fund
-      - run: npm run build
+      - run: npm ci --prefer-offline --no-audit --no-fund
+      - uses: actions/cache@v4
+        with:
+          path: .next/cache
+          key: nextjs-td-smoke-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.*') }}-${{ github.sha }}
+          restore-keys: |
+            nextjs-td-smoke-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.*') }}-
+      - name: build (Table Derby, local with mock API)
+        run: npm run build
+      - name: cache playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-1.63.0
       # Installed for this job only, so package.json and the lockfile stay unchanged.
-      - run: npm install --no-save --no-audit --no-fund playwright@1.63.0
-      - run: npx playwright install --with-deps chromium
+      - run: npm install --no-save --prefer-offline --no-audit --no-fund playwright@1.63.0
+      - name: install playwright chromium
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+      - name: install playwright os deps
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
       - name: smoke (login, roles, navigation, isolation)
         run: |
           npx next start -p 3310 &

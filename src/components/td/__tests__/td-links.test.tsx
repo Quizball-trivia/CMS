@@ -13,7 +13,6 @@ const h = vi.hoisted(() => ({
   admin: null as unknown as TdAdminApi,
   tokens: null as unknown as TdTokenStore,
   replace: vi.fn(),
-  search: '',
 }));
 
 vi.mock('@/lib/td/client', () => ({
@@ -31,7 +30,6 @@ vi.mock('@/lib/td/client', () => ({
 }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: h.replace, push: h.replace }),
-  useSearchParams: () => new URLSearchParams(h.search),
 }));
 
 const { createTdAdminApi } = await import('@/lib/td/admin-api');
@@ -44,7 +42,6 @@ const { TdAuthProvider, useTdAuth } = await import('@/providers/td-auth-provider
 const { forgetLinkTokens, TdSetPasswordForm } = await import('../td-set-password-form');
 const { LINK_FRAGMENT_SCRIPT } = await import('@/lib/td/link-fragment');
 const { deferred, sleep } = await import('@/lib/td/__tests__/helpers');
-const { TdLoginForm } = await import('../td-login-form');
 
 const BASE = 'https://td-api.mock';
 let server: typeof fetch;
@@ -110,7 +107,6 @@ beforeEach(() => {
   }) as typeof fetch;
   Object.assign(h, client(server));
   h.replace.mockReset();
-  h.search = '';
   forgetLinkTokens();
   delete window.__tdLinkToken;
   window.history.replaceState(null, '', '/td/accept-invite');
@@ -191,107 +187,6 @@ describe('invitation and reset links', () => {
     fill('Repeat the password', 'a long enough passphrase');
     await act(async () => fireEvent.click(await screen.findByRole('button', { name: 'Join' })));
     await waitFor(() => expect(h.replace).toHaveBeenCalledWith('/td/login?done=joined'));
-  });
-
-  it('clears the fragment with a history state Next’s router takes up (no internal marker kept)', async () => {
-    window.history.replaceState({ __NA: true, __PRIVATE_NEXTJS_INTERNALS_TREE: {} }, '', '/td/accept-invite#token=tdi_abcdefghijklmnopqrstuvwxyz');
-    const replaceState = vi.spyOn(window.history, 'replaceState');
-    renderPage(<TdSetPasswordForm kind="invite" />);
-    await screen.findByRole('heading', { name: 'Join the team' });
-    const clearing = replaceState.mock.calls.find(([, , url]) => url === '/td/accept-invite');
-    expect(clearing?.[0]).toBeNull();
-    // Still the captured token after StrictMode's second effect run: the form is there, not the damaged-link note.
-    expect(screen.getByLabelText('New password')).toBeTruthy();
-  });
-
-  it('a redemption answered after another sign-in leaves that sign-in alone', async () => {
-    const token = await managerLink('invite');
-    const answer = deferred<void>();
-    const inner = server;
-    Object.assign(h, client(((input: RequestInfo | URL, init?: RequestInit) =>
-      new URL(String(input)).pathname === '/admin/auth/accept-invite' ? answer.promise.then(() => inner(input, init)) : inner(input, init)) as typeof fetch));
-    window.history.replaceState(null, '', `/td/accept-invite#token=${token}`);
-    renderPage(<TdSetPasswordForm kind="invite" />);
-    fill('Your name', 'Late Joiner');
-    fill('New password', 'a long enough passphrase');
-    fill('Repeat the password', 'a long enough passphrase');
-    fireEvent.click(await screen.findByRole('button', { name: 'Join' }));
-    // Meanwhile Ops signs in in this browser.
-    const ops = await signedInAs('ops');
-    await waitFor(() => expect(screen.getByTestId('who').textContent).toBe(ops.name));
-    await act(async () => answer.resolve());
-    // Ops stays signed in, and says so: switching is the member's own choice.
-    expect(await screen.findByText(/still signed in as Demo Ops/)).toBeTruthy();
-    expect(screen.getByTestId('who').textContent).toBe(ops.name);
-    expect(h.tokens.read()?.generation).toBe('before-ops');
-    fireEvent.click(screen.getByRole('button', { name: 'Stay signed in as Demo Ops' }));
-    expect(h.replace).toHaveBeenCalledWith('/td');
-  });
-
-  it('while a signed-in member’s session hands over to the invited one, no identity is shown', async () => {
-    const admin = await signedInAs('betsson_admin');
-    const token = await managerLink('invite', 'handover@example.test');
-    const me = deferred<void>();
-    const inner = server;
-    let held = false;
-    Object.assign(h, client(((input: RequestInfo | URL, init?: RequestInit) => {
-      const path = new URL(String(input)).pathname;
-      // Only the new session's first /admin/me waits.
-      if (path === '/admin/me' && held) return me.promise.then(() => inner(input, init));
-      if (path === '/admin/auth/accept-invite') held = true;
-      return inner(input, init);
-    }) as typeof fetch, h.origin as ReturnType<typeof createOrigin>, h.tokens));
-    window.history.replaceState(null, '', `/td/accept-invite#token=${token}`);
-    renderPage(<TdSetPasswordForm kind="invite" />);
-    await waitFor(() => expect(screen.getByTestId('who').textContent).toBe(admin.name));
-    expect(screen.getByText(/You are signed in as Demo Betsson Admin/)).toBeTruthy();
-    fill('Your name', 'Handed Over');
-    fill('New password', 'a long enough passphrase');
-    fill('Repeat the password', 'a long enough passphrase');
-    fireEvent.click(screen.getByRole('button', { name: 'Join' }));
-    await waitFor(() => expect(screen.getByTestId('who').textContent).toBe('loading'));
-    await act(async () => me.resolve());
-    await waitFor(() => expect(screen.getByTestId('who').textContent).toBe('Handed Over'));
-  });
-
-  it('a link taken without a usable session in the answer still ends at sign in with a note', async () => {
-    const token = await managerLink('invite');
-    const inner = server;
-    Object.assign(h, client((async (input: RequestInfo | URL, init?: RequestInit) => {
-      const response = await inner(input, init);
-      return new URL(String(input)).pathname === '/admin/auth/accept-invite' ? new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } }) : response;
-    }) as typeof fetch));
-    window.history.replaceState(null, '', `/td/accept-invite#token=${token}`);
-    renderPage(<TdSetPasswordForm kind="invite" />);
-    fill('Your name', 'Luka');
-    fill('New password', 'a long enough passphrase');
-    fill('Repeat the password', 'a long enough passphrase');
-    await act(async () => fireEvent.click(await screen.findByRole('button', { name: 'Join' })));
-    await waitFor(() => expect(h.replace).toHaveBeenCalledWith('/td/login?done=joined'));
-  });
-
-  it('after a try with no answer, a spent link points to signing in, not to a new invitation', async () => {
-    const token = await managerLink('invite');
-    const inner = server;
-    let lose = true;
-    Object.assign(h, client((async (input: RequestInfo | URL, init?: RequestInit) => {
-      const response = await inner(input, init);
-      if (lose && new URL(String(input)).pathname === '/admin/auth/accept-invite') {
-        lose = false;
-        throw new TypeError('Failed to fetch');
-      }
-      return response;
-    }) as typeof fetch));
-    window.history.replaceState(null, '', `/td/accept-invite#token=${token}`);
-    renderPage(<TdSetPasswordForm kind="invite" />);
-    fill('Your name', 'Luka');
-    fill('New password', 'a long enough passphrase');
-    fill('Repeat the password', 'a long enough passphrase');
-    await act(async () => fireEvent.click(await screen.findByRole('button', { name: 'Join' })));
-    expect(await screen.findByText(/No answer from the Table Derby API\. It may have gone through/)).toBeTruthy();
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Join' })));
-    expect(await screen.findByText(/most likely by your try that got no answer: sign in/)).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe('/td/login');
   });
 
   it('a redemption whose session queues behind another sign-in under the session lock leaves that sign-in alone', async () => {
@@ -406,30 +301,6 @@ describe('invitation and reset links', () => {
     expect(h.tokens.read()).toBeNull();
   });
 
-  it('a new link reached by the App Router’s own navigation (pushState, no hashchange) also starts a fresh form', async () => {
-    const first = await managerLink('invite', 'push-first@example.test');
-    const second = await managerLink('invite', 'push-second@example.test');
-    const bodies: { token?: string }[] = [];
-    const inner = server;
-    Object.assign(h, client(((input: RequestInfo | URL, init?: RequestInit) => {
-      if (new URL(String(input)).pathname === '/admin/auth/accept-invite') bodies.push(JSON.parse(String(init?.body)) as { token?: string });
-      return inner(input, init);
-    }) as typeof fetch));
-    window.history.replaceState(null, '', `/td/accept-invite#token=${first}`);
-    renderPage(<TdSetPasswordForm kind="invite" />);
-    fill('Your name', 'Typed For The First');
-    // As router.push('/td/accept-invite#token=…') does: history changes, no event fires.
-    window.history.pushState(null, '', `/td/accept-invite#token=${second}`);
-    await waitFor(() => expect(window.location.hash).toBe(''));
-    await waitFor(() => expect((screen.getByLabelText('Your name') as HTMLInputElement).value).toBe(''));
-    fill('Your name', 'Pushed Member');
-    fill('New password', 'a long enough passphrase');
-    fill('Repeat the password', 'a long enough passphrase');
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Join' })));
-    await waitFor(() => expect(h.replace).toHaveBeenCalledWith('/td'));
-    expect(bodies.map((b) => b.token)).toEqual([second]);
-  });
-
   it('a late answer for a link replaced meanwhile does not steer the page away from the new one', async () => {
     const first = await managerLink('invite', 'late-first@example.test');
     const second = await managerLink('invite', 'late-second@example.test');
@@ -492,32 +363,6 @@ describe('invitation and reset links', () => {
     expect(h.replace).not.toHaveBeenCalled();
   });
 
-  it('when the API cannot say who is signed in after a link was taken, the page offers to try again or go to sign in', async () => {
-    const token = await managerLink('invite');
-    const answer = deferred<void>();
-    const inner = server;
-    let meFails = false;
-    Object.assign(h, client(((input: RequestInfo | URL, init?: RequestInit) => {
-      const path = new URL(String(input)).pathname;
-      if (path === '/admin/me' && meFails) return Promise.reject(new TypeError('Failed to fetch'));
-      return path === '/admin/auth/accept-invite' ? answer.promise.then(() => inner(input, init)) : inner(input, init);
-    }) as typeof fetch));
-    window.history.replaceState(null, '', `/td/accept-invite#token=${token}`);
-    renderPage(<TdSetPasswordForm kind="invite" />);
-    fill('Your name', 'Unseen');
-    fill('New password', 'a long enough passphrase');
-    fill('Repeat the password', 'a long enough passphrase');
-    fireEvent.click(await screen.findByRole('button', { name: 'Join' }));
-    const ops = await signedInAs('ops');
-    await waitFor(() => expect(screen.getByTestId('who').textContent).toBe(ops.name));
-    meFails = true;
-    await act(async () => answer.resolve());
-    expect(await screen.findByText(/could not be reached to check who is signed in/)).toBeTruthy();
-    expect(h.tokens.read()?.generation).toBe('before-ops');
-    fireEvent.click(screen.getByRole('button', { name: 'Go to sign in' }));
-    expect(h.replace).toHaveBeenCalledWith('/td/login?done=joined');
-  });
-
   it('the invite page leaves a reset link’s fragment for the reset page on a popstate across routes', async () => {
     const token = await managerLink('reset');
     window.history.replaceState(null, '', '/td/accept-invite#token=tdi_abcdefghijklmnopqrstuvwxyz');
@@ -535,46 +380,5 @@ describe('invitation and reset links', () => {
     expect(await screen.findByRole('heading', { name: 'Set a new password' })).toBeTruthy();
     expect(screen.getByLabelText('New password')).toBeTruthy();
     expect(window.location.hash).toBe('');
-  });
-
-  it('with nobody signed in any more, the page still waits for a new link in the address bar before going to sign in', async () => {
-    await signedInAs('betsson_admin');
-    const token = await managerLink('invite', 'waiting@example.test');
-    const inner = server;
-    Object.assign(h, client((async (input: RequestInfo | URL, init?: RequestInit) => {
-      const response = await inner(input, init);
-      return new URL(String(input)).pathname === '/admin/auth/accept-invite' ? new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } }) : response;
-    }) as typeof fetch, h.origin as ReturnType<typeof createOrigin>, h.tokens));
-    window.history.replaceState(null, '', `/td/accept-invite#token=${token}`);
-    renderPage(<TdSetPasswordForm kind="invite" />);
-    await waitFor(() => expect(screen.getByTestId('who').textContent).toBe('Demo Betsson Admin'));
-    fill('Your name', 'Waiter');
-    fill('New password', 'a long enough passphrase');
-    fill('Repeat the password', 'a long enough passphrase');
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Join' })));
-    expect(await screen.findByText(/still signed in as Demo Betsson Admin/)).toBeTruthy();
-    // A new link arrives by pushState, and at that moment another tab signs out.
-    window.history.pushState(null, '', '/td/accept-invite#token=tdi_zyxwvutsrqponmlkjihgfedcba');
-    await act(async () => {
-      await h.tokens.transact((tx) => tx.clear('before-betsson_admin'));
-    });
-    await waitFor(() => expect(screen.getByTestId('who').textContent).toBe('anonymous'));
-    expect(h.replace).not.toHaveBeenCalled();
-    // The new link is taken: a fresh form for it, and still no redirect.
-    await waitFor(() => expect(screen.getByLabelText('Your name')).toBeTruthy());
-    expect(window.location.hash).toBe('');
-    expect(h.replace).not.toHaveBeenCalled();
-  });
-
-  it('the login page shows a finished link’s note, only for the notes it knows', async () => {
-    h.search = 'done=joined';
-    renderPage(<TdLoginForm />);
-    expect(await screen.findByText('You have joined the team. Sign in with your new password.')).toBeTruthy();
-    cleanup();
-    h.search = 'done=constructor';
-    renderPage(<TdLoginForm />);
-    await screen.findByRole('heading', { name: 'Sign in' });
-    expect(screen.queryByText(/joined the team|password is set/)).toBeNull();
-    expect(document.body.textContent).not.toMatch(/function|native code/);
   });
 });

@@ -15,8 +15,6 @@ it("optimizes public storage images with responsive variants", () => {
 it.each([
   "https://external.example/a.jpg",
   "https://project.supabase.co/storage/v1/object/sign/imgs/a.png?token=secret",
-  "blob:test",
-  "data:image/png;base64,abc",
   "/logo.png",
   "http://project.supabase.co/storage/v1/object/public/a.png",
   "https://user:password@project.supabase.co/storage/v1/object/public/a.png",

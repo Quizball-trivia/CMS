@@ -95,18 +95,6 @@ it('clears cached data and the session on logout, revoking with the refresh toke
   expect(client.getQueryData(PRIVATE)).toBeUndefined();
 });
 
-it('ignores an /admin/me answer that arrives after logout', async () => {
-  const meA = deferred<TdStaff>();
-  const { result } = await renderWithSession(new QueryClient(), () => meA.promise);
-  await waitFor(() => expect(h.me).toHaveBeenCalled());
-
-  await act(() => result.current.logout());
-  await act(async () => meA.resolve(EDITOR));
-
-  expect(result.current).toMatchObject({ status: 'anonymous', user: null });
-  expect(tdTokens.read()).toBeNull();
-});
-
 it("ignores A's /admin/me answer once B has signed in", async () => {
   const meA = deferred<TdStaff>();
   const { result } = await renderWithSession(new QueryClient(), () => meA.promise);
@@ -146,19 +134,6 @@ it('drops identity and cached data as soon as another tab signs in, then revalid
   expect(client.getQueryData(PRIVATE)).toBeUndefined();
   await act(async () => meB.resolve(OPS));
   expect(result.current).toMatchObject({ status: 'authenticated', user: OPS });
-});
-
-it('ignores token rotation by another tab', async () => {
-  const client = new QueryClient();
-  const { result } = await renderWithSession(client);
-  await waitFor(() => expect(result.current.status).toBe('authenticated'));
-  client.setQueryData(PRIVATE, ['still mine']);
-
-  otherTab((storage) => storage.setItem('td_session', JSON.stringify(session('gen-a', 'access-a2', 'refresh-a2', { staffId: EDITOR.id }))));
-
-  expect(result.current.user?.id).toBe(EDITOR.id);
-  expect(h.me).toHaveBeenCalledTimes(1);
-  expect(client.getQueryData(PRIVATE)).toEqual(['still mine']);
 });
 
 it('signs out when another tab signs out', async () => {

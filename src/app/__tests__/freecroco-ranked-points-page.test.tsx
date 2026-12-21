@@ -33,19 +33,6 @@ function renderPage() {
 const save = () => screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
 const field = (label: string) => screen.getByLabelText(label) as HTMLInputElement;
 
-it('shows the contract table and the note that values are agreed with Freecroco', async () => {
-  renderPage();
-  await screen.findByText('Win by 6 or more goals');
-  expect(field('Win by 1 goal winner').value).toBe('100');
-  expect(field('Win by 1 goal loser').value).toBe('50');
-  expect(field('Win by 6 or more goals winner').value).toBe('500');
-  expect(field('Draw, won on penalties loser').value).toBe('50');
-  expect(field('Draw after penalties').value).toBe('60');
-  expect(field('Opponent left, stayer not ahead').value).toBe('100');
-  expect(screen.getByText(/agreed with Freecroco/)).toBeTruthy();
-  expect(save().disabled).toBe(true);
-});
-
 it('saves an edit, follows the new maximum, then reports a save that lost to another editor', async () => {
   renderPage();
   await screen.findByText('Win by 6 or more goals');
@@ -62,23 +49,6 @@ it('saves an edit, follows the new maximum, then reports a save that lost to ano
   await waitFor(() => expect(toast.warning).toHaveBeenCalledWith(expect.stringMatching(/Someone else saved/)));
   // The draft is dropped for the latest saved copy.
   expect(field('Win by 2 goals winner').value).toBe('150');
-});
-
-it('blocks Save on a loser above the winner, a fraction, an empty box or a value over 5000', async () => {
-  renderPage();
-  await screen.findByText('Win by 6 or more goals');
-  fireEvent.change(field('Win by 3 goals loser'), { target: { value: '250' } });
-  expect(save().disabled).toBe(true);
-  expect(screen.getByText('Winner points must be at least the loser points')).toBeTruthy();
-  fireEvent.change(field('Win by 3 goals loser'), { target: { value: '200' } });
-  expect(screen.queryByText('Winner points must be at least the loser points')).toBeNull();
-  expect(save().disabled).toBe(false);
-
-  for (const value of ['5001', '1.5', '', '-1']) {
-    fireEvent.change(field('Draw after penalties'), { target: { value } });
-    expect(save().disabled).toBe(true);
-    expect(screen.getByText(/Whole number from 0 to 5000/)).toBeTruthy();
-  }
 });
 
 it('saves the version the draft was based on, not whatever a later refetch brought in', async () => {

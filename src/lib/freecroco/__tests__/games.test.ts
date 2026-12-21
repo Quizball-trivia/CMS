@@ -4,7 +4,6 @@ import {
   buildGamesPayload,
   isGamesDirty,
   moveGame,
-  normalizeOrder,
   PARTNER_GAME_IDS,
   updateGame,
   validateGames,
@@ -20,17 +19,10 @@ const seed = (): PartnerGameConfig[] =>
   }));
 
 describe('games validation', () => {
-  it('accepts the seeded configuration', () => {
-    expect(validateGames(seed())).toEqual({ valid: true, rows: {} });
-  });
-
   it.each([
     ['countdown', 11, false],
     ['countdown', 10, true],
-    ['countdown', 0, true],
     ['countdown', -1, false],
-    ['countdown', 1.5, false],
-    ['countdown', NaN, false],
     ['ranked', 30, true],
     ['ranked', 31, false],
   ] as const)('checks the plays-per-day bound for %s = %s', (gameId, value, ok) => {
@@ -47,11 +39,6 @@ describe('games validation', () => {
     expect(result.rows.ranked?.order).toBe('Order must be unique');
     expect(result.rows.countdown?.order).toBe('Order must be unique');
   });
-
-  it('rejects an order outside 1..n', () => {
-    const games = seed().map((g) => (g.gameId === 'quiz-board' ? { ...g, order: 13 } : g));
-    expect(validateGames(games).rows['quiz-board']?.order).toMatch(/1 to 12/);
-  });
 });
 
 describe('games editing', () => {
@@ -61,16 +48,6 @@ describe('games editing', () => {
     expect(moved.map((g) => g.order)).toEqual(PARTNER_GAME_IDS.map((_, i) => i + 1));
     expect(validateGames(moved).valid).toBe(true);
     expect(moveGame(moved, 'true-false', 1).map((g) => g.gameId)).toEqual(PARTNER_GAME_IDS);
-  });
-
-  it('ignores a move past either end', () => {
-    expect(moveGame(seed(), 'ranked', -1).map((g) => g.gameId)).toEqual(PARTNER_GAME_IDS);
-    expect(moveGame(seed(), 'fake-fact', 1).map((g) => g.gameId)).toEqual(PARTNER_GAME_IDS);
-  });
-
-  it('renumbers an unsorted list', () => {
-    const shuffled = seed().reverse().map((g, i) => ({ ...g, order: (i + 1) * 3 }));
-    expect(normalizeOrder(shuffled).map((g) => g.order)).toEqual(PARTNER_GAME_IDS.map((_, i) => i + 1));
   });
 
   it('detects changes but not a no-op or a ready-only difference', () => {

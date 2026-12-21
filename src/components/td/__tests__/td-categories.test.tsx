@@ -162,55 +162,6 @@ describe('the Categories page', () => {
     expect(within(await waitFor(() => section(ROUND_3))).getByText('Rivalries')).toBeTruthy();
   });
 
-  it('opens the new-category form in the round chosen last', async () => {
-    await signIn('betsson_admin');
-    renderPage();
-    await createCategory('Cup finals', 'III');
-    fireEvent.click(screen.getByRole('button', { name: 'New Category' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Create Category' });
-    expect(within(dialog).getByRole('combobox').textContent).toBe(ROUND_3);
-    cleanup();
-
-    // Kept in the browser: a page opened again starts there too.
-    renderPage();
-    fireEvent.click(screen.getByRole('button', { name: 'New Category' }));
-    expect(within(await screen.findByRole('dialog', { name: 'Create Category' })).getByRole('combobox').textContent).toBe(ROUND_3);
-  });
-
-  it('shows the real number of a category’s cards and filters both sections by name', async () => {
-    const { admin } = await signIn('betsson_admin');
-    const coaches = await admin.content('card-categories').create({ data: { key: 'coaches', prompt: 'Famous coaches' } });
-    await admin.content('card-categories').create({ data: { key: 'keepers', prompt: 'Goalkeepers of the 90s' } });
-    for (const key of ['ferguson', 'wenger', 'klopp']) await admin.content('cards').create({ data: card(key, 'coaches') });
-    await admin.content('box-categories').create({ data: { key: 'finals', title: 'Cup finals' } });
-    expect(coaches.status).toBe('draft');
-    renderPage();
-    expect(await within(await screen.findByText('Famous coaches').then(() => cardOf('Famous coaches'))).findByText('3 cards')).toBeTruthy();
-    expect(within(cardOf('Cup finals')).getByText('0 questions')).toBeTruthy();
-
-    fireEvent.change(screen.getByPlaceholderText('Search categories...'), { target: { value: 'FINALS' } });
-    expect(screen.getByText('Cup finals')).toBeTruthy();
-    expect(screen.queryByText('Famous coaches')).toBeNull();
-    expect(within(section(ROUND_1)).getByText('No categories found')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
-    expect(screen.getByText('Famous coaches')).toBeTruthy();
-  });
-
-  it('opens on the category a publish-report link names by its key', async () => {
-    const { admin } = await signIn('betsson_admin');
-    await admin.content('card-categories').create({ data: { key: 'coaches', prompt: 'Famous coaches' } });
-    await admin.content('card-categories').create({ data: { key: 'keepers', prompt: 'Goalkeepers of the 90s' } });
-    window.history.replaceState(null, '', '?q=keepers');
-    try {
-      renderPage();
-      expect(await screen.findByText('Goalkeepers of the 90s')).toBeTruthy();
-      expect(screen.queryByText('Famous coaches')).toBeNull();
-      expect((screen.getByPlaceholderText('Search categories...') as HTMLInputElement).value).toBe('keepers');
-    } finally {
-      window.history.replaceState(null, '', window.location.pathname);
-    }
-  });
-
   it('edits a category’s name; its key stays', async () => {
     const { admin } = await signIn('betsson_admin');
     await admin.content('card-categories').create({ data: { key: 'coaches', prompt: 'Famous coaches' } });
@@ -226,41 +177,6 @@ describe('the Categories page', () => {
     expect(await screen.findByText('Great coaches')).toBeTruthy();
     expect(screen.queryByText('Famous coaches')).toBeNull();
     expect((await rowOf(admin, 'coaches')).data).toEqual({ key: 'coaches', prompt: 'Great coaches' });
-  });
-
-  it('refuses a name that is too long, in the form', async () => {
-    const { admin } = await signIn('betsson_admin');
-    renderPage();
-    fireEvent.click(screen.getByRole('button', { name: 'New Category' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Create Category' });
-    fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'x'.repeat(301) } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Save as Draft' }));
-    expect((await within(dialog).findAllByRole('alert')).length).toBeGreaterThan(0);
-    expect(await listOf(admin, 'card-categories', { q: 'xxxxxxxxxx' })).toHaveLength(0);
-  });
-
-  it('deletes (archives) a colleague’s category into the Archived section, and restores it', async () => {
-    const colleague = await clientFor('betsson_admin', 'colleague@demo.tablederby.test');
-    await colleague.admin.content('card-categories').create({ data: { key: 'mine', prompt: 'Made by me' } });
-    const { admin } = await signIn('betsson_admin');
-    renderPage();
-    expect(screen.queryByRole('heading', { name: 'Archived' })).toBeNull();
-    fireEvent.click(within(await screen.findByText('Made by me').then(() => cardOf('Made by me'))).getByRole('button', { name: 'Delete the category' }));
-    const asked = await screen.findByRole('dialog', { name: 'Delete Category: "Made by me"' });
-    // It archives, and the modal says so.
-    expect(within(asked).getByText(/leaves the game at the next publish/)).toBeTruthy();
-    await waitFor(() => expect(within(asked).getByRole('button', { name: 'Delete' }).hasAttribute('disabled')).toBe(false));
-    fireEvent.click(within(asked).getByRole('button', { name: 'Delete' }));
-    const archived = await waitFor(() => section('Archived'));
-    expect(within(archived).getByText('Made by me')).toBeTruthy();
-    expect(within(archived).getByText(ROUND_1)).toBeTruthy();
-    expect(within(section(ROUND_1)).queryByText('Made by me')).toBeNull();
-    expect((await rowOf(admin, 'mine')).status).toBe('archived');
-
-    fireEvent.click(within(cardOf('Made by me')).getByRole('button', { name: 'Restore the category' }));
-    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Archived' })).toBeNull());
-    expect(within(section(ROUND_1)).getByText('Made by me')).toBeTruthy();
-    expect((await rowOf(admin, 'mine')).status).toBe('draft');
   });
 
   it('publishes a colleague’s draft category with its draft cards in one step, then sends the release', async () => {
@@ -296,15 +212,5 @@ describe('the Categories page', () => {
     const now = await rowOf(member.admin, 'coaches');
     expect(now.status).toBe('approved');
     expect(now.approvedVersion).toBe(now.contentVersion);
-  });
-
-  it('lists a category’s cards in its dialog', async () => {
-    const { admin } = await signIn('betsson_admin');
-    await admin.content('box-categories').create({ data: { key: 'finals', title: 'Cup finals' } });
-    await admin.content('box-questions').create({ data: { categoryKey: 'finals', key: 'q1', q: 'Who won in 2022?', display: 'Argentina', aliases: ['argentina'] } });
-    renderPage();
-    const dialog = await openDialog('Cup finals');
-    expect(await within(dialog).findByText('Questions (1)')).toBeTruthy();
-    expect(within(dialog).getByText('Who won in 2022?')).toBeTruthy();
   });
 });

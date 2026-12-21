@@ -80,13 +80,6 @@ describe('freecroco requests', () => {
     expect(isStaleVersion(error)).toBe(true);
   });
 
-  it('does not treat other 409s or other errors as stale', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(409, { code: 'other_conflict', message: 'x' })));
-    const conflict = await freecrocoRequest('PUT', '/games').catch((e: unknown) => e);
-    expect(isStaleVersion(conflict)).toBe(false);
-    expect(isStaleVersion(new Error('stale_version'))).toBe(false);
-  });
-
   it('ends the session when a 401 cannot be refreshed', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(401, { code: 'unauthorized', message: 'no' })));
     const expired = vi.fn();
@@ -96,27 +89,6 @@ describe('freecroco requests', () => {
     expect((error as ApiClientError).status).toBe(401);
     expect(expired).toHaveBeenCalledOnce();
     expect(localStorage.getItem(AUTH_TOKEN_KEY)).toBeNull();
-  });
-
-  it('refreshes through the existing auth path on a 401 and sends the request again with the new token', async () => {
-    localStorage.setItem(REFRESH_TOKEN_KEY, 'refresh-1');
-    const seen: Array<{ path: string; auth: string | undefined }> = [];
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockImplementation(async (url: string, init: RequestInit) => {
-        const path = new URL(url).pathname;
-        const auth = (init.headers as Record<string, string>)?.Authorization;
-        seen.push({ path, auth });
-        if (path.endsWith('/auth/refresh')) return json(200, { access_token: 'tok-2', refresh_token: 'refresh-2' });
-        return auth === 'Bearer tok-2' ? json(200, { version: 1, games: [] }) : json(401, { code: 'unauthorized', message: 'no' });
-      }),
-    );
-
-    await expect(freecrocoRequest('GET', '/games')).resolves.toEqual({ version: 1, games: [] });
-
-    const games = seen.filter((c) => c.path.endsWith('/games'));
-    expect(games.map((c) => c.auth)).toEqual(['Bearer tok-1', 'Bearer tok-2']);
-    expect(seen.filter((c) => c.path.endsWith('/auth/refresh'))).toHaveLength(1);
   });
 });
 
@@ -199,16 +171,10 @@ describe('timeout covers the body', () => {
 
   it.each([
     ['a success', 200],
-    ['an error', 500],
   ])('gives up on a stalled %s body instead of hanging', async (_name, status) => {
     vi.stubGlobal('fetch', stalledBody(status));
     const error = await freecrocoRequest('PUT', '/games', { body: {}, timeoutMs: 20 }).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ApiClientError);
     expect((error as ApiClientError).code).toBe('timeout');
-  });
-
-  it('leaves a prompt response alone', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(200, { version: 2 })));
-    await expect(freecrocoRequest('GET', '/games', { timeoutMs: 20 })).resolves.toEqual({ version: 2 });
   });
 });

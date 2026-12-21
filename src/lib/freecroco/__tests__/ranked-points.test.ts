@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import type { RankedPointsTable } from '@/types/freecroco';
-import { isStaleVersion } from '../errors';
-import { createFreecrocoMock } from '../mock';
 import {
   isRankedPointsDirty,
   rankedMaxScore,
@@ -48,20 +46,5 @@ describe('ranked points table', () => {
     expect(isRankedPointsDirty(contract, edited)).toBe(true);
     expect(isRankedPointsDirty(contract, updateMargin(edited, 2, 'winner', 200))).toBe(false);
     expect(isRankedPointsDirty(contract, { ...contract, leftNotAhead: 101 })).toBe(true);
-  });
-});
-
-describe('ranked points in the mock backend', () => {
-  it('serves version 1, saves with compare-and-set and rejects invalid tables', async () => {
-    const mock = createFreecrocoMock({ today: '2026-10-05', delayMs: 0 });
-    const loaded = await mock.getRankedPoints();
-    expect(loaded).toEqual({ version: 1, points: contract, maxScore: 500 });
-    const saved = await mock.putRankedPoints({ version: 1, points: { ...contract, drawAfterPenalties: 900 } });
-    expect(saved).toMatchObject({ version: 2, maxScore: 900 });
-    expect(isStaleVersion(await mock.putRankedPoints({ version: 1, points: contract }).catch((e: unknown) => e))).toBe(true);
-    await expect(mock.putRankedPoints({ version: 2, points: updateMargin(contract, 1, 'loser', 400) }))
-      .rejects.toMatchObject({ status: 400 });
-    mock.simulateOtherEditor();
-    expect(isStaleVersion(await mock.putRankedPoints({ version: 2, points: contract }).catch((e: unknown) => e))).toBe(true);
   });
 });

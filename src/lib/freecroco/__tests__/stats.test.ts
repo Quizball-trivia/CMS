@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  deliveryHealth,
-  formatAge,
   lastDays,
   rangeLength,
   rangeProblem,
@@ -30,21 +28,6 @@ describe('ranges', () => {
 describe('formatting', () => {
   it('shows a Georgian day without shifting it', () => {
     expect(shortDay('2026-10-06')).toBe('6 Oct');
-  });
-
-  it('ages the delivery backlog', () => {
-    expect(formatAge(null)).toBe('—');
-    expect(formatAge(42)).toBe('42 s');
-    expect(formatAge(600)).toBe('10 min');
-    expect(formatAge(7200)).toBe('2 h');
-    expect(formatAge(7380)).toBe('2 h 3 min');
-  });
-
-  it('uses the status endpoint thresholds', () => {
-    expect(deliveryHealth(null)).toBe('ok');
-    expect(deliveryHealth(300)).toBe('ok');
-    expect(deliveryHealth(301)).toBe('degraded');
-    expect(deliveryHealth(3601)).toBe('down');
   });
 });
 

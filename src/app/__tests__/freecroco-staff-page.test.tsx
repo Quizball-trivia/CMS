@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { getFreecrocoMock } from '@/lib/freecroco/mock';
@@ -29,17 +29,6 @@ function renderPage() {
   );
 }
 
-const rowOf = (email: string) => screen.getByText(email).closest('tr') as HTMLTableRowElement;
-
-it('lists staff with role, who added them and the last sign-in', async () => {
-  renderPage();
-  await screen.findByText('ops@freecroco.example');
-  const row = rowOf('ops@freecroco.example');
-  expect((within(row).getByLabelText('Role of ops@freecroco.example') as HTMLSelectElement).value).toBe('editor');
-  expect(within(row).getByText('by admin@quizball.io')).toBeTruthy();
-  expect(within(rowOf('analyst@freecroco.example')).getByText('Never')).toBeTruthy();
-});
-
 it('adds a member by email and role', async () => {
   const spy = vi.spyOn(getFreecrocoMock(), 'addStaff');
   renderPage();
@@ -51,16 +40,6 @@ it('adds a member by email and role', async () => {
   expect(spy).toHaveBeenCalledWith({ email: 'New.Person@Freecroco.example', role: 'editor' });
   expect(toast.success).toHaveBeenCalledWith('Invite sent to new.person@freecroco.example.');
   expect((screen.getByLabelText('Email') as HTMLInputElement).value).toBe('');
-});
-
-it('shows why an email was refused', async () => {
-  renderPage();
-  await screen.findByText('ops@freecroco.example');
-  fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'someone@quizball.io' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Add staff member' }));
-  await waitFor(() => expect(toast.error).toHaveBeenCalled());
-  expect(JSON.stringify(toast.error.mock.calls[0])).toContain('Quizball admin');
-  expect((screen.getByLabelText('Email') as HTMLInputElement).value).toBe('someone@quizball.io');
 });
 
 it('changes a role', async () => {

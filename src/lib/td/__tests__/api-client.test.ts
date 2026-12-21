@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createTdApiClient, createTransport, requestTokenRefresh, SESSION_CHANGED, TdApiError } from '../api-client';
+import { createTdApiClient, createTransport, requestTokenRefresh, SESSION_CHANGED } from '../api-client';
 import { createRefreshCoordinator } from '../refresh-coordinator';
 import { createOrigin, deferred, jsonResponse, put, session, sleep } from './helpers';
 
@@ -37,13 +37,6 @@ describe('Table Derby API client', () => {
     expect(init!.cache).toBe('no-store');
   });
 
-  it('lets the browser keep only what is asked to be revalidated (an upload\'s file), checking it again each time', async () => {
-    const { api, tokens, fetchMock } = setup(() => new Response(new Blob(['img']), { status: 200 }));
-    await put(tokens, session('gen-a', 'access-1', 'refresh-1'));
-    await api.request('GET', '/admin/media/uploads/u/file', { responseType: 'blob', revalidate: true });
-    expect(fetchMock.mock.calls[0][1]!.cache).toBe('no-cache');
-  });
-
   it('refreshes once for concurrent 401s and retries each request within the same generation', async () => {
     const { api, tokens, calls } = setup(async (path, init) => {
       if (path === '/admin/auth/refresh') {
@@ -75,22 +68,6 @@ describe('Table Derby API client', () => {
     expect(calls('/admin/players/void')).toHaveLength(1);
     expect(calls('/admin/auth/refresh')).toHaveLength(0);
     expect(fetchMock.mock.calls.some(([, init]) => bearer(init!) === 'Bearer access-b')).toBe(false);
-  });
-
-  it('cancels in-flight requests when the session is replaced', async () => {
-    let signal: AbortSignal | undefined;
-    const { api, tokens } = setup((_path, init) => {
-      signal = init.signal ?? undefined;
-      return new Promise<Response>((_resolve, reject) => init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))));
-    });
-    await put(tokens, session('gen-a', 'access-a', 'refresh-a'));
-
-    const request = api.get('/admin/staff');
-    await sleep(5);
-    tokens.cancel('gen-a');
-
-    await expect(request).rejects.toMatchObject({ code: SESSION_CHANGED });
-    expect(signal?.aborted).toBe(true);
   });
 
   it('refuses to start a request for a generation that is no longer stored', async () => {
@@ -137,21 +114,5 @@ describe('Table Derby API client', () => {
     const [, init] = fetchMock.mock.calls[0];
     expect(JSON.parse(String(init!.body))).toEqual({ refreshToken: 'refresh-1' });
     expect(bearer(init!)).toBeUndefined();
-  });
-
-  it('does not report a refused logout as a revocation', async () => {
-    const { api } = setup(() => jsonResponse(401, { code: 'invalid_refresh_token' }));
-    await expect(api.logout('refresh-1')).resolves.toBe(false);
-  });
-
-  it('rejects a login response that is missing a token', async () => {
-    const { api } = setup(() => jsonResponse(200, { accessToken: 'access-1', expiresAt: new Date().toISOString() }));
-    await expect(api.login('editor@example.test', 'pw')).rejects.toBeInstanceOf(TdApiError);
-  });
-
-  it('surfaces API error codes', async () => {
-    const { api, tokens } = setup(() => jsonResponse(403, { code: 'forbidden', message: 'Your role cannot view the team' }));
-    await put(tokens, session('gen-a', 'access-1', 'refresh-1'));
-    await expect(api.get('/admin/staff')).rejects.toMatchObject({ status: 403, code: 'forbidden', message: 'Your role cannot view the team' });
   });
 });

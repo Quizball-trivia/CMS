@@ -272,6 +272,11 @@ function GamePanel({ map, picked, onOpenTab, create, build }: { map: HarnessCont
           <Link href="/hq/content/tic-tac-toe">Open Tic Tac Toe: boards and answers</Link>
         </Button>
       )}
+      {game.key === 'sky-shot' && (
+        <Button size="sm" variant="outline" asChild>
+          <Link href="/hq/content/sky-shot">Open Sky Shot: questions, answers and days</Link>
+        </Button>
+      )}
       {game.key === 'zone-match' && (
         <Button size="sm" variant="outline" asChild>
           <Link href="/hq/content/kick-off">Open Kick Off: categories, questions and answers</Link>

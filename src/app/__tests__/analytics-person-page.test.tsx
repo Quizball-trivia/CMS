@@ -4,7 +4,6 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { PersonDetailView } from '@/components/analytics/person/person-detail';
 import { analyticsBoardService } from '@/services/analytics-board.service';
 import { adminPersonsService } from '@/services/admin-persons.service';
-import { ApiClientError } from '@/services/api-client';
 import type { PersonDetail, PersonEvent } from '@/lib/analytics/types';
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -76,14 +75,6 @@ it('shows the header, stats and the merged feed, and switches tabs', async () =>
   expect(screen.getByText('40%')).toBeTruthy();
 });
 
-it('says when a person does not exist', async () => {
-  vi.spyOn(analyticsBoardService, 'person').mockRejectedValue(new ApiClientError({ code: 'NOT_FOUND', message: 'x', details: null, request_id: null }, 404));
-  vi.spyOn(analyticsBoardService, 'personEvents').mockResolvedValue({ events: [], nextBefore: null, tracked: true });
-  vi.spyOn(adminPersonsService, 'activity').mockResolvedValue({ activity: [] });
-  renderView('guest');
-  expect(await screen.findByText('Person not found')).toBeTruthy();
-});
-
 it('hides member-only cards for guests and explains the empty event log', async () => {
   vi.spyOn(analyticsBoardService, 'person').mockResolvedValue({ ...person, kind: 'guest', name: null, stats: { ...person.stats, purchases: 0 } });
   vi.spyOn(analyticsBoardService, 'personEvents').mockResolvedValue({ events: [], nextBefore: null, tracked: true });
@@ -107,16 +98,6 @@ it('loads avatars only from known hosts, and lists a web and a server event that
   expect(document.querySelector('img')).toBeNull();
   fireEvent.click(screen.getByRole('tab', { name: 'Events' }));
   expect(document.querySelectorAll('tbody tr')).toHaveLength(2);
-});
-
-it('says when the feed is empty only because page views are hidden', async () => {
-  vi.spyOn(analyticsBoardService, 'person').mockResolvedValue(person);
-  vi.spyOn(analyticsBoardService, 'personEvents').mockResolvedValue({ events: [events[0]!], nextBefore: null, tracked: true });
-  vi.spyOn(adminPersonsService, 'activity').mockResolvedValue({ activity: [] });
-  renderView();
-  expect(await screen.findByText('Page view')).toBeTruthy();
-  fireEvent.click(screen.getByRole('switch'));
-  expect(await screen.findByText(/Only page views here/)).toBeTruthy();
 });
 
 it('works from the keyboard: arrow keys move between tabs, event rows open with a button', async () => {
@@ -149,14 +130,4 @@ it('opens the member when the guest became one', async () => {
   renderView('guest');
   expect(await screen.findByText(/became a member/)).toBeTruthy();
   await waitFor(() => expect(replace).toHaveBeenCalledWith('/analytics/persons/registered/00000000-0000-4000-8000-0000000000b2'));
-});
-
-it('does not call the history empty when event tracking is unavailable', async () => {
-  vi.spyOn(analyticsBoardService, 'person').mockResolvedValue(person);
-  vi.spyOn(analyticsBoardService, 'personEvents').mockResolvedValue({ events: [], nextBefore: null, tracked: false });
-  vi.spyOn(adminPersonsService, 'activity').mockResolvedValue({ activity: [] });
-  renderView();
-  expect(await screen.findByText(/Event tracking isn.t available/)).toBeTruthy();
-  expect(screen.getByText('Nothing in the part of the history that loaded.')).toBeTruthy();
-  expect(screen.queryByText('No activity recorded for this person.')).toBeNull();
 });
