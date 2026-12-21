@@ -180,5 +180,5 @@ export function useHqPurchases(filter: PurchaseFilter, page: number) {
 
 /** Balance, payouts and fees read from Stripe; the backend asks Stripe at most every 5 minutes. */
 export function useHqStripeMoney(days: number) {
-  return useQuery({ queryKey: hqKeys.stripeMoney(days), queryFn: ({ signal }) => hqApi.stripeMoney(days, signal), staleTime: 5 * 60_000, gcTime: GC_MS });
+  return useQuery({ queryKey: hqKeys.stripeMoney(days), queryFn: ({ signal }) => hqApi.stripeMoney(days, signal), staleTime: 5 * 60_000, gcTime: GC_MS, refetchInterval: 5 * 60_000 });
 }
