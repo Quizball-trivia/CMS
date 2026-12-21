@@ -1,8 +1,8 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { readHqSnapshot, writeHqSnapshot } from '@/lib/analytics/hq-cache';
 import { hqApi } from '@/lib/hq-api';
-import type { HqAnalytics, HqMainNumbers, HqPosthog } from '@/types';
+import type { HqAnalytics, HqMainNumbers, HqPosthog, PurchaseFilter } from '@/types';
 
 // Product analytics for HQ (players, growth, retention, website) with instant
 // Georgia-day browser snapshot hydration + hover/tab prefetching.
@@ -13,6 +13,9 @@ export const hqKeys = {
   mainNumbers: () => [...hqKeys.all, 'main-numbers'] as const,
   posthog: (days: number) => [...hqKeys.all, 'posthog', days] as const,
   tableDerby: () => [...hqKeys.all, 'partners', 'table-derby'] as const,
+  money: (days: number) => [...hqKeys.all, 'money', days] as const,
+  purchases: (filter: PurchaseFilter, page: number) => [...hqKeys.all, 'money', 'purchases', filter, page] as const,
+  stripeMoney: (days: number) => [...hqKeys.all, 'money', 'stripe', days] as const,
 };
 
 const STALE_MS = 20_000;
@@ -157,4 +160,25 @@ export function useHqTableDerby() {
     gcTime: GC_MS,
     refetchInterval: 60_000,
   });
+}
+
+/** Real-money sales (HQ → Money), from our own records. */
+export function useHqMoney(days: number) {
+  return useQuery({ queryKey: hqKeys.money(days), queryFn: ({ signal }) => hqApi.money(days, signal), staleTime: 30_000, gcTime: GC_MS, refetchInterval: 60_000 });
+}
+
+export function useHqPurchases(filter: PurchaseFilter, page: number) {
+  return useQuery({
+    queryKey: hqKeys.purchases(filter, page),
+    queryFn: ({ signal }) => hqApi.purchases(filter, page, signal),
+    staleTime: 30_000,
+    gcTime: GC_MS,
+    refetchInterval: 60_000,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Balance, payouts and fees read from Stripe; the backend asks Stripe at most every 5 minutes. */
+export function useHqStripeMoney(days: number) {
+  return useQuery({ queryKey: hqKeys.stripeMoney(days), queryFn: ({ signal }) => hqApi.stripeMoney(days, signal), staleTime: 5 * 60_000, gcTime: GC_MS, refetchInterval: 5 * 60_000 });
 }
