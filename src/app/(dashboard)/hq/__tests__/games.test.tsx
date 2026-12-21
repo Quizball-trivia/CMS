@@ -15,6 +15,7 @@ vi.mock('@/hooks', () => ({
   useArchiveReport: () => ({ mutate: vi.fn(), isPending: false }),
   useSetHarnessPolicy: () => ({ mutate: vi.fn(), isPending: false }),
   useHqClock: () => new Date('2026-11-27T10:00:00Z'),
+  useSetSeatEmail: () => ({ mutate: vi.fn(), isPending: false }),
   useBuildGameChange: () => ({ mutate: vi.fn(), isPending: false }),
   useMergeGameChange: () => ({ mutate: h.mergeMutate, isPending: false }),
   useDiscardGameChange: () => ({ mutate: vi.fn(), isPending: false }),

@@ -90,6 +90,9 @@ export const harnessApi = {
   updateSettings(body: HarnessUpdateSettingsRequest): Promise<HarnessSettings> {
     return apiClient.patch<HarnessSettings>(`${BASE}/settings`, body);
   },
+  setSeatEmail(id: string, email: string | null): Promise<{ id: string; email: string | null }> {
+    return apiClient.put(`${BASE}/accounts/${encodeURIComponent(id)}/email`, { email });
+  },
   setPolicy(key: string, value: unknown): Promise<{ key: string; value: unknown }> {
     return apiClient.put(`${BASE}/policies/${encodeURIComponent(key)}`, { value });
   },
