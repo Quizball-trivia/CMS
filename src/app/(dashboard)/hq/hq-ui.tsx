@@ -143,13 +143,13 @@ export function CountPill({ n, tone = 'neutral' }: { n: number; tone?: 'neutral'
 }
 
 /** How a count moved against the period before: "▲ 12%", "▼ 13%", "new", or nothing when there is nothing to compare. */
-export function Delta({ now, before, className }: { now: number; before: number; className?: string }) {
+export function Delta({ now, before, className, title }: { now: number; before: number; className?: string; /** On hover, when the period before is not a week of counts. */ title?: string }) {
   if (now === 0 && before === 0) return null;
   const pct = before === 0 ? null : Math.round(((now - before) / before) * 100);
   const tone = pct === null || pct > 0 ? 'bg-emerald-50 text-emerald-700' : pct < 0 ? 'bg-red-50 text-red-700' : 'bg-slate-100 text-slate-600';
   const text = pct === null ? 'new' : pct === 0 ? 'no change' : `${pct > 0 ? '▲' : '▼'} ${Math.abs(pct)}%`;
   return (
-    <span className={cn('inline-flex items-center rounded px-1.5 py-0.5 text-[12px] font-semibold tabular-nums', tone, className)} title={`${before.toLocaleString()} the week before`}>
+    <span className={cn('inline-flex items-center rounded px-1.5 py-0.5 text-[12px] font-semibold tabular-nums', tone, className)} title={title ?? `${before.toLocaleString()} the week before`}>
       {text}
     </span>
   );
