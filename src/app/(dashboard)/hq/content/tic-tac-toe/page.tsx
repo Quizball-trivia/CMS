@@ -7,7 +7,8 @@ import { ArrowLeft, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { ticTacToeApi, type GridBoard, type GridBoardState, type GridNight, type GridOverview, type GridTest } from '@/lib/tic-tac-toe-api';
+import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { ticTacToeApi, type GridBoard, type GridBoardState, type GridInUse, type GridLiveChecks, type GridNight, type GridOverview, type GridRun, type GridTest, type GridUpdate } from '@/lib/tic-tac-toe-api';
 import { CountPill, EmptyState, errorMessage, HQ_LABEL, HQ_PAGE, LoadErrorState, PageHeader, Panel, RefreshErrorBanner, Section, Stat } from '../../hq-ui';
 
 // Tic Tac Toe in HQ: where the boards come from, every board with the answers of each square, and the names players
@@ -42,7 +43,8 @@ const TABS = [['updates', 'Updates'], ['boards', 'Boards'], ['refused', 'Refused
 type Tab = (typeof TABS)[number][0];
 
 const packName = (theme: string) => PACK[theme] ?? theme;
-const badDay = (day: GridOverview['days'][number]) => day.pointless || day.state === null || day.state === 'off' || day.state === 'unanswerable';
+const retired = (day: GridOverview['days'][number]) => day.state === null && day.found === true;
+const badDay = (day: GridOverview['days'][number]) => day.pointless || (day.state === null && !retired(day)) || day.state === 'off' || day.state === 'unanswerable';
 const dateText = (day: string) => new Date(`${day.slice(0, 10)}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`;
 const count = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
@@ -52,7 +54,7 @@ function Numbers({ data }: { data: GridOverview }) {
   const live = data.packs.reduce((sum, pack) => sum + pack.live, 0);
   const all = data.packs.reduce((sum, pack) => sum + pack.boards, 0);
   const typed = data.typed ? data.typed.accepted + data.typed.known + data.typed.unknown : 0;
-  const last = data.days.at(-1);
+  const last = data.readyUntil !== undefined ? (data.readyUntil ? { day: data.readyUntil } : undefined) : data.days.at(-1);
   const daily = data.packs.reduce((sum, pack) => sum + pack.daily, 0);
   const blocked = all - live - daily;
   const poor = data.days.filter(badDay).length;
@@ -68,9 +70,9 @@ function Numbers({ data }: { data: GridOverview }) {
 
 const HOW = [
   ['Where the content comes from', 'Boards and answers come from public football records: Wikipedia, Wikidata and match-by-match career data. Each board is three rows and three columns, such as a club, a country, a league, a trophy, a manager or a teammate. Nobody makes new boards now.'],
-  ['How an answer is checked', 'Every row and column has a list of footballers. A name is right when the footballer is on both lists. If one list misses a footballer, a right answer is refused. A club, country or league needs two records that agree. A trophy needs a game he played on the way to it.'],
+  ['How an answer is checked', 'Every row and column has a list of footballers. A name is right when the footballer is on both lists. If one list misses a footballer, a right answer is refused, unless the AI check finds it in the game. A trophy needs a game he played on the way to it. Updates shows where the facts on the lists come from.'],
   ['When a board is blocked', 'With every update of the answers, each board is checked. Players do not get it when a square has too few answers, or when one side already says the other (La Liga winner and La Liga).'],
-  ['How it gets better', 'Each morning we look at the right names the game refused the day before. What our records prove is added. The rest waits. See Updates below.'],
+  ['How it gets better', 'Each morning we look at the right names the game refused in recent days. What our records prove is added. Before new answers go in, they are tried on the right names players typed: if one that was accepted would be refused, they do not go in. See Updates below.'],
   ['Every language', 'Every row, column and footballer must be written in all 12 languages of the game. Until it is, no update of the answers is switched on.'],
 ] as const;
 
@@ -247,9 +249,178 @@ function NightDay({ night }: { night: GridNight }) {
     <>
       <span className="block font-medium text-slate-950">{dateText(night.night)}</span>
       <span className={cn('mt-1 inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[12px] font-medium', NIGHT[night.status].tone)}>{NIGHT[night.status].label}</span>
-      {night.note && <span className="mt-1 block max-w-72 text-[12px] text-slate-600">{night.note}</span>}
+      {night.note && night.status !== 'failed' && <span className="mt-1 block max-w-72 text-[12px] text-slate-600">{night.note}</span>}
+      {(night.sources?.footballDb || night.sources?.typedNights) && (
+        <span className="mt-1 block text-[12px] text-slate-500">{[night.sources.footballDb && `Football records of ${dateText(night.sources.footballDb)}`, night.sources.typedNights && `${count(night.sources.typedNights, 'night', 'nights')} of typed names`].filter(Boolean).join(', ')}</span>
+      )}
     </>
   );
+}
+
+const maybe = (n: number | null, one: string, many: string) => (n === null ? `– ${many}` : count(n, one, many));
+const percent = (part: number | null, whole: number | null) => (part === null || !whole ? null : Math.round((part / whole) * 1000) / 10);
+const PROOF: Record<keyof NonNullable<GridInUse['makeup']>['proofs'], string> = {
+  records: 'Imported football facts', release: 'Original board lists', twin: 'Merged duplicate player records', other: 'Other',
+};
+
+function Bars({ rows, total }: { rows: Array<[string, number]>; total: number }) {
+  return (
+    <ul className="space-y-1.5">
+      {rows.filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).map(([label, n]) => (
+        <li key={label} className="text-sm text-slate-700">
+          <div className="flex justify-between gap-3"><span>{label}</span><span className="tabular-nums">{n.toLocaleString()} <span className="text-slate-500">({share(n, total)})</span></span></div>
+          <div className="mt-1 h-1.5 rounded-full bg-slate-100"><div className="h-1.5 rounded-full bg-slate-700" style={{ width: `${total > 0 ? (n / total) * 100 : 0}%` }} /></div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The check a set passed before it went in: the same typed right names, judged by the old and by the new answers. */
+function CheckLine({ check }: { check: GridRun | null }) {
+  if (!check || !check.compared || check.rightTyped === null) {
+    return <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">No check recorded for these answers. They were switched on by hand, or before checks were recorded.</p>;
+  }
+  const before = check.rightBefore ?? 0;
+  const lost = check.lost ?? 0;
+  if (check.rightTyped === 0) {
+    return <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">Checked {dateTimeText(check.ranAt)}, but no typed right name could be compared, so the check shows nothing.</p>;
+  }
+  return (
+    <div className={cn('rounded-lg border px-4 py-3 text-sm', lost > 0 ? 'border-red-200 bg-red-50 text-red-800' : 'border-emerald-200 bg-emerald-50 text-emerald-900')}>
+      <p className="font-medium">
+        {lost > 0 ? `${count(lost, 'answer', 'answers')} accepted before failed the check.` : before > 0 ? `All ${count(before, 'answer', 'answers')} accepted before passed the check.` : 'None of these names was accepted before, so none could be lost.'}
+      </p>
+      <p className="mt-1">
+        Before these answers went in ({dateTimeText(check.ranAt)}), {count(check.rightTyped, 'right name', 'right names')} players typed{check.typedNights ? ` over ${count(check.typedNights, 'night', 'nights')}` : ''} were judged again by the old and the new answers.
+        The old ones accepted {before.toLocaleString()}; the new ones accept {(check.rightAfter ?? 0).toLocaleString()}.
+        {check.skipped ? ` Another ${count(check.skipped, 'name', 'names')} could not be compared.` : ''}
+      </p>
+      <p className="mt-1 text-[13px] opacity-80">The check measures whether answers players had right stay accepted. It does not show that every accepted answer is right, or that every right answer is there.</p>
+    </div>
+  );
+}
+
+function InUse({ inUse }: { inUse: GridInUse }) {
+  const rollout = inUse.rollout;
+  const partial = rollout && (rollout.online < 100 || rollout.solo < 100 || rollout.daily < 100);
+  return (
+    <Section title="Answers in use" description="The set of answers new games are judged by, the check it went in with, and what its facts are made of. Games already running keep the set they started with.">
+      <Panel className="space-y-5 p-5">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+          <span className="font-display text-base font-semibold text-slate-950">{inUse.activatedAt ? `Switched on ${dateTimeText(inUse.activatedAt)}` : 'In use'}</span>
+          <span className="text-sm tabular-nums text-slate-700">{maybe(inUse.players, 'footballer', 'footballers')} · {maybe(inUse.facts, 'fact', 'facts')} · {maybe(inUse.names, 'spelling', 'spellings')}</span>
+          <span className="w-full text-[12px] text-slate-500">{inUse.label}</span>
+        </div>
+        {!rollout ? <p className="text-sm text-red-700">No rollout is set: new games do not use these answers.</p>
+          : rollout.online + rollout.solo + rollout.daily === 0 ? <p className="text-sm text-red-700">Rollout is 0% everywhere: new games do not use these answers.</p>
+          : partial && <p className="text-sm text-amber-800">Set for part of new games only: online {rollout.online}%, solo {rollout.solo}%, daily {rollout.daily}%.</p>}
+        <p className="text-[13px] text-slate-600">New games use them on boards these answers passed.</p>
+        <CheckLine check={inUse.check} />
+        {inUse.makeup ? (
+          <div className="grid gap-6 md:grid-cols-2">
+            <div><h3 className={HQ_LABEL}>How each fact got in</h3><div className="mt-2"><Bars total={inUse.makeup.total} rows={Object.entries(inUse.makeup.proofs).map(([key, n]) => [PROOF[key as keyof typeof PROOF], n])} /></div></div>
+            <div><h3 className={HQ_LABEL}>What the facts are about</h3><div className="mt-2"><Bars total={inUse.makeup.total} rows={Object.entries(inUse.makeup.families).map(([key, n]) => [FAMILY[key] ?? key, n])} /></div></div>
+            <p className="text-[13px] text-slate-600 md:col-span-2">Each fact (a footballer on a row or column list) is counted once, under the proof it was stored with.</p>
+          </div>
+        ) : <p className="text-sm text-slate-600">{TOO_SLOW}</p>}
+      </Panel>
+    </Section>
+  );
+}
+
+function LiveChecks({ checks }: { checks: GridLiveChecks | null | undefined }) {
+  const line = (label: string, value: string) => (
+    <div className="flex justify-between gap-4 py-1.5 text-sm text-slate-700"><dt>{label}</dt><dd className="tabular-nums text-slate-950">{value}</dd></div>
+  );
+  return (
+    <Section title={`AI check in games, last ${checks?.days ?? 7} days`} description="When a player types a name the answers do not hold, an AI check can accept it in the game. Ranked games accept only with a web source.">
+      {!checks ? <EmptyState>Not available on this server yet.</EmptyState> : checks.total === 0 ? <EmptyState>No name was checked.</EmptyState> : (
+        <Panel className="grid gap-x-8 px-5 py-3 md:grid-cols-3">
+          <dl className="divide-y divide-slate-100">
+            {line('Names checked', checks.total.toLocaleString())}
+            {line('In ranked games', checks.ranked.toLocaleString())}
+            {line('Said yes', checks.accepted.toLocaleString())}
+            {line('Refused or no clear answer', (checks.refused + checks.unsure).toLocaleString())}
+          </dl>
+          <dl className="divide-y divide-slate-100">
+            {line('Read by the AI', checks.byModel.toLocaleString())}
+            {line('With a web search', checks.searched.toLocaleString())}
+            {line('Decided by a checked career record', checks.byCareer.toLocaleString())}
+            {line('Reused an earlier decision', checks.cached.toLocaleString())}
+          </dl>
+          <dl className="divide-y divide-slate-100">
+            {line('Still running', checks.pending.toLocaleString())}
+            {line('No answer in time', checks.timeout.toLocaleString())}
+            {line('Check not available', checks.unavailable.toLocaleString())}
+            {line('Accepted AI yes, waiting for a person', `${checks.awaitingReview.toLocaleString()} of ${checks.modelYes.toLocaleString()}`)}
+          </dl>
+          {(checks.confirmed > 0 || checks.overturned > 0) && <p className={cn('pt-2 text-sm md:col-span-3', checks.overturned > 0 ? 'text-amber-800' : 'text-slate-700')}>A person confirmed {checks.confirmed.toLocaleString()} AI yes and overturned {checks.overturned.toLocaleString()}.</p>}
+        </Panel>
+      )}
+    </Section>
+  );
+}
+
+const RUN_KIND: Record<GridRun['kind'], string> = { nightly: 'Morning update', sweep: 'Big update' };
+
+/** Only updates that went in, each measured on its own names before and after. Stopped ones stay in the run list. */
+function Trend({ runs }: { runs: GridRun[] }) {
+  const points = runs.filter((run) => run.compared && run.status === 'updated').reverse().map((run) => ({
+    when: `${dateTimeText(run.ranAt)} · ${RUN_KIND[run.kind]}`, names: run.rightTyped,
+    before: percent(run.rightBefore, run.rightTyped), after: percent(run.rightAfter, run.rightTyped), inGame: percent(run.rightInGame, run.rightTyped),
+  }));
+  if (points.length < 2) return null;
+  return (
+    <Section title="Updates that went in" description="Each point is one update. Its check judged the right names players typed again: the share accepted in the game, by the answers before the update, and after it. Each update checks its own set of names.">
+      <Panel className="h-64 p-4">
+        <ResponsiveContainer width="100%" height="100%">
+          <LineChart data={points} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
+            <CartesianGrid stroke="#e2e8f0" vertical={false} />
+            <XAxis dataKey="when" tick={false} />
+            <YAxis domain={['auto', 100]} unit="%" tick={{ fontSize: 12, fill: '#475569' }} width={48} />
+            <Tooltip formatter={(value) => `${value}%`} labelFormatter={(label, items) => `${label} · ${Number(items?.[0]?.payload?.names ?? 0).toLocaleString()} names`} />
+            <Legend wrapperStyle={{ fontSize: 12 }} />
+            <Line type="monotone" dataKey="inGame" name="In the game" stroke="#94a3b8" strokeWidth={2} dot={{ r: 2 }} />
+            <Line type="monotone" dataKey="before" name="Before the update" stroke="#475569" strokeWidth={2} dot={{ r: 2 }} />
+            <Line type="monotone" dataKey="after" name="After the update" stroke="#047857" strokeWidth={2} dot={{ r: 2 }} />
+          </LineChart>
+        </ResponsiveContainer>
+      </Panel>
+    </Section>
+  );
+}
+
+function Runs({ runs }: { runs: GridRun[] }) {
+  return (
+    <Section title="Recent update runs" description="Newest first: morning updates and big ones. A run checks its new answers on the right names players typed; only answers that pass go in. For a stopped run, the numbers are those of answers that never went in.">
+      <Panel className="divide-y divide-slate-100">
+        {runs.map((run) => {
+          const measured = run.compared && run.rightTyped !== null;
+          return (
+            <div key={run.id} className="flex flex-wrap items-baseline gap-x-6 gap-y-1 px-4 py-3 text-sm text-slate-700">
+              <span className="min-w-56 font-medium text-slate-950">{dateTimeText(run.ranAt)}
+                <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[12px] font-medium text-slate-700">{RUN_KIND[run.kind]}</span>
+                <span className={cn('ml-1 rounded-full px-2 py-0.5 text-[12px] font-medium', NIGHT[run.status].tone)}>{NIGHT[run.status].label}</span>
+              </span>
+              <span className="tabular-nums">{measured ? `${run.rightTyped!.toLocaleString()} right names judged again: ${share(run.rightBefore ?? 0, run.rightTyped!)} before, ${share(run.rightAfter ?? 0, run.rightTyped!)} ${run.status === 'updated' ? 'after' : 'with the stopped answers'}` : 'No new answers were compared'}</span>
+              {measured && <span className={cn('tabular-nums font-medium', run.lost ? 'text-red-700' : 'text-emerald-700')}>{run.lost ? `${run.lost.toLocaleString()} lost` : '0 lost'}</span>}
+              {(run.playersAdded > 0 || run.factsAdded > 0) && <span className="tabular-nums">{[[run.playersAdded, 'footballer', 'footballers'], [run.factsAdded, 'fact', 'facts']].filter(([n]) => (n as number) > 0).map(([n, one, many]) => plus(n as number, one as string, many as string)).join(', ')}{run.status === 'updated' ? '' : ' (not in use)'}</span>}
+              {run.note && run.status !== 'failed' && <span className="w-full text-[12px] text-slate-600">{run.note}</span>}
+            </div>
+          );
+        })}
+      </Panel>
+    </Section>
+  );
+}
+
+/** A change is "the same size" only when all three counts were recorded and none moved. */
+function addedText(added: NonNullable<GridUpdate['added']>): string {
+  const parts = [[added.players, 'footballer', 'footballers'], [added.facts, 'fact', 'facts'], [added.names, 'spelling', 'spellings']] as const;
+  const moved = parts.filter(([n]) => n !== null && n !== 0).map(([n, one, many]) => plus(n as number, one, many));
+  if (moved.length > 0) return moved.join(', ');
+  return parts.some(([n]) => n === null) ? 'Change not fully recorded' : 'Same size as before';
 }
 
 function Updates() {
@@ -257,10 +428,17 @@ function Updates() {
   const data = query.data;
   if (query.isError && !data) return <LoadErrorState error={query.error} fallback="Could not load the updates." onRetry={() => void query.refetch()} />;
   if (!data) return <p className="text-sm text-slate-600">Loading…</p>;
+  const runs = data.runs ?? [];
   return (
     <div className="space-y-9">
-      <Section title="Every morning" description="Of the right names players typed the day before: how many the game accepted when they were typed, and how many the answers accept after this morning's update.">
-        {data.late && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">The morning check did not run.{data.nights[0] && ` The last one was ${dateText(data.nights[0].night)}.`}</div>}
+      {query.isError && <RefreshErrorBanner />}
+      {data.inUse ? <InUse inUse={data.inUse} /> : data.inUse === null && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">No set of answers is switched on. Games fall back to each board&apos;s own answer list where they can.</p>}
+      <Trend runs={runs} />
+      {runs.length > 0 && <Runs runs={runs} />}
+      {'liveChecks' in data && <LiveChecks checks={data.liveChecks} />}
+      <Section title="Day by day" description="One row a day, for the answers in use at the end of it: of the right names players typed in recent nights, how many the game accepted when they were typed, and how many the answers accept after that day's update. A stopped update leaves the old answers' numbers.">
+        {data.late && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">The morning check did not run.{data.lastNightlyAt ? ` The last one ran ${dateTimeText(data.lastNightlyAt)}.` : data.lastNightlyAt === undefined && data.nights[0] ? ` The last one was ${dateText(data.nights[0].night)}.` : ''}</div>}
+        {data.nightly === false && data.nights.length > 0 && <p className="text-sm text-slate-600">The morning update does not run on this server yet. Rows here come from big updates.</p>}
         {data.nights.length === 0 ? <EmptyState>The morning check has not run yet.</EmptyState> : (
           <>
             <Panel className="hidden overflow-x-auto md:block">
@@ -303,17 +481,15 @@ function Updates() {
           </>
         )}
       </Section>
-      <Section title="The answers over time" description="Every set of answers players were judged by, newest first. A morning update only adds; an older full rebuild could also take out.">
+      <Section title="Recent answer sets" description="Sets of answers players were judged by, newest first, each at the time it was last switched on. A morning update only adds; an older full rebuild could also take out.">
         <Panel className="divide-y divide-slate-100">
           {data.versions.map((version) => (
             <div key={version.label} className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-4 py-3 text-sm text-slate-700">
               <span className="font-medium text-slate-950">{dateTimeText(version.at)} {version.active && <span className="ml-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[12px] font-medium text-emerald-700">In use</span>} {version.nightly && <span className="ml-1 rounded-full bg-sky-50 px-2 py-0.5 text-[12px] font-medium text-sky-800">Morning check</span>}</span>
-              <span className="tabular-nums">{count(version.players, 'footballer', 'footballers')} · {count(version.facts, 'fact', 'facts')} · {count(version.names, 'spelling', 'spellings')}</span>
+              <span className="tabular-nums">{maybe(version.players, 'footballer', 'footballers')} · {maybe(version.facts, 'fact', 'facts')} · {maybe(version.names, 'spelling', 'spellings')}</span>
               {version.added && (
                 <span className="w-full text-[13px] tabular-nums text-slate-600">
-                  {version.added.players || version.added.facts || version.added.names
-                    ? [[version.added.players, 'footballer', 'footballers'], [version.added.facts, 'fact', 'facts'], [version.added.names, 'spelling', 'spellings']].filter(([n]) => n !== 0).map(([n, one, many]) => plus(n as number, one as string, many as string)).join(', ')
-                    : 'Same size as before'}
+                  {addedText(version.added)}
                 </span>
               )}
             </div>
@@ -454,7 +630,7 @@ function Conditions({ gaps, setGaps }: { gaps: boolean; setGaps: (gaps: boolean)
                 {rows.map((row) => (
                   <tr key={row.key} className="text-slate-700">
                     <td className="px-4 py-2 font-medium text-slate-950">{row.label}{row.missing.length > 0 && <span className="block text-[12px] text-amber-800">Missing in {languages(row.missing)}</span>}</td><td className="px-4 py-2">{FAMILY[row.family] ?? row.family}</td>
-                    <td className="px-4 py-2 text-right tabular-nums">{row.players.toLocaleString()}</td><td className="px-4 py-2 text-right tabular-nums">{row.boards.toLocaleString()}</td>
+                    <td className="px-4 py-2 text-right tabular-nums">{row.players === null ? '–' : row.players.toLocaleString()}</td><td className="px-4 py-2 text-right tabular-nums">{row.boards.toLocaleString()}</td>
                   </tr>
                 ))}
               </tbody>
@@ -479,7 +655,7 @@ function Days({ overview, onOpen }: { overview: GridOverview; onOpen: (id: strin
       {overview.days.length === 0 ? <EmptyState>No daily board is stored from today on.</EmptyState> : (
         <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-5">
           {overview.days.map((day) => (
-            <button key={day.day} type="button" disabled={day.state === null} onClick={() => onOpen(day.boardId)} className={cn('hq-card px-3 py-2.5 text-left text-sm text-slate-900 transition enabled:hover:border-slate-400 disabled:cursor-default disabled:opacity-60', FOCUS)}>
+            <button key={day.day} type="button" disabled={day.state === null} title={retired(day) ? 'A board from an older set, still played on this day' : undefined} onClick={() => onOpen(day.boardId)} className={cn('hq-card px-3 py-2.5 text-left text-sm text-slate-900 transition enabled:hover:border-slate-400 disabled:cursor-default disabled:opacity-60', FOCUS)}>
               <span className="font-medium">{dateText(day.day)}</span>
               {badDay(day) && (
                 <span className="block text-[12px] font-medium text-amber-800">
@@ -508,7 +684,13 @@ export default function TicTacToePage() {
         title="Tic Tac Toe"
         description={data ? `${data.players.toLocaleString()} footballers on ${data.conditions} lists.${data.answersUpdatedAt ? ` Answers last updated ${dateTimeText(data.answersUpdatedAt)}.` : ''}` : 'Every board, its answers, and what was refused.'}
       />
-      {query.isError && !query.data ? <LoadErrorState error={query.error} fallback="Could not load Tic Tac Toe." onRetry={() => void query.refetch()} />
+      {query.isError && !query.data ? (
+          <>
+            <LoadErrorState error={query.error} fallback="Could not load Tic Tac Toe." onRetry={() => void query.refetch()} />
+            {/* The update history does not need answers in use: with none switched on, it is what shows why. */}
+            <Updates />
+          </>
+        )
         : !data ? <p className="text-sm text-slate-600">Loading…</p>
         : (
           <>
