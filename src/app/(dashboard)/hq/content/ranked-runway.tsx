@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { useHqClock } from '@/hooks';
 import { cn } from '@/lib/utils';
 import { kickOffApi, type FactStock, type RankedGame, type RankedRunway as Runway, type WriteKind, type WriteRequest } from '@/lib/kick-off-api';
 import { EmptyState, errorMessage, LoadErrorState, Panel, RefreshErrorBanner, Section } from '../hq-ui';
@@ -120,7 +121,7 @@ function GameRow({ game, onWrite, writing }: { game: RankedGame; onWrite: (categ
 const STALE_MS = 36 * 60 * 60 * 1000;
 
 function FactLine({ facts }: { facts: FactStock | null }) {
-  const [now] = useState(() => Date.now());
+  const now = useHqClock().getTime();
   if (!facts) return <p className="text-[12px] text-slate-600">Number facts: not counted yet. The nightly count on the facts server reports here once it runs.</p>;
   const stale = now - new Date(facts.built).getTime() > STALE_MS;
   return (

@@ -282,7 +282,11 @@ function Category({ id, first, rules, onClose }: { id: string; first: Show; rule
   const change = useMutation({
     mutationFn: ({ item, enabled }: { item: KickOffItem; enabled: boolean }) => kickOffApi.setEnabled(item.id, enabled, item.hash, item.revision),
     onSuccess: (r) => { toast.success(r.enabled ? 'Switched on. New matches can deal it.' : 'Switched off. New matches will not deal it.'); void client.invalidateQueries({ queryKey: KEYS.all }); },
-    onError: (error) => toast.error(errorMessage(error, 'Could not change the question.')),
+    onError: (error) => {
+      toast.error(errorMessage(error, 'Could not change the question.'));
+      // A refused switch (the question changed meanwhile): the row reads its current version before the next click.
+      void client.invalidateQueries({ queryKey: KEYS.category(id) });
+    },
   });
   const items = useMemo(() => query.data?.items ?? [], [query.data]);
   const tabs: Record<Show, { label: string; items: KickOffItem[] }> = useMemo(() => {
