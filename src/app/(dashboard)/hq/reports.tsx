@@ -11,8 +11,8 @@ import { EmptyState, errorMessage, LoadErrorState, Panel, RefreshErrorBanner, Se
 
 // What the desk agents write for a department: the Growth Analyst's weekly
 // read, the Investor Update Writer's draft, the Investor Scout's list. A person
-// reads it here, asks for a fresh one, or puts it away. Agents never send any
-// of it to anyone outside the company.
+// reads it here, asks for a fresh one, or puts it away. A report is never sent
+// outside the company (investor outreach, outreach.tsx, is its own agent).
 
 /** What asking each agent for a report is called on its button. */
 const ASK_LABEL: Record<string, string> = {

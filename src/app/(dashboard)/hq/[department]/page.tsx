@@ -8,6 +8,7 @@ import { useAuth } from '@/providers';
 import { agentsOf, atWork, readyToStart } from '@/lib/hq-agents';
 import { DEPARTMENT_LOOK, departmentByKey, toolsForUser } from '@/lib/hq-departments';
 import { AgentRoster } from '../agents-ui';
+import { Outreach } from '../outreach';
 import { Reports } from '../reports';
 import { Hero, HeroStat, HQ_PAGE, LoadErrorState, RefreshErrorBanner, Section } from '../hq-ui';
 
@@ -44,6 +45,8 @@ export default function DepartmentPage() {
           <HeroStat label="Tools" value={tools.length} note={tools.length ? 'pages in the CMS' : 'none yet'} />
         </div>
       </Hero>
+
+      {d.key === 'investors' && <Outreach />}
 
       <Reports department={d.key} />
 
