@@ -82,7 +82,15 @@ export function georgianTime(iso: string): string {
   return new Intl.DateTimeFormat('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Tbilisi' }).format(new Date(iso)).replace(',', '');
 }
 
-const WINDOW_LABEL: Record<string, string> = { five_hour: '5-hour allowance', seven_day: 'Weekly allowance', seven_day_opus: 'Weekly Opus allowance', seven_day_sonnet: 'Weekly Sonnet allowance' };
+/** "Fri 25 Dec 00:00" in Georgian time: the date too, for times up to a week away. */
+export function georgianDateTime(iso: string): string {
+  return new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Tbilisi' })
+    .format(new Date(iso))
+    .replace(/,/g, '');
+}
+
+// Named as claude.ai's Settings → Usage names them, so a card can be matched to the account it is.
+const WINDOW_LABEL: Record<string, string> = { five_hour: 'Session (5 hours)', seven_day: 'Weekly', seven_day_opus: 'Weekly Opus allowance', seven_day_sonnet: 'Weekly Sonnet allowance' };
 export const windowLabel = (key: string) => WINDOW_LABEL[key] ?? key.replace(/_/g, ' ');
 
 type Seat = HarnessOverview['accounts'][number];
@@ -100,6 +108,12 @@ export interface AllowanceRow {
   note: string | null;
   /** At or over the share where the agents stop using this subscription. */
   high: boolean;
+  /** The limit is hit: until when (the reset), or null when that time is not known. Undefined = not hit. */
+  hitUntil?: string | null;
+  /** Hit because Claude refused, not only the agents' own stop share. */
+  hitHard?: boolean;
+  /** The reset is the worker's 15-minute retry guess, not Claude's own time: no use for telling accounts apart. */
+  resetGuessed?: boolean;
 }
 
 /** The two allowances every Claude subscription has. */
@@ -116,13 +130,19 @@ export function allowanceRows(a: Pick<Seat, 'provider' | 'windows' | 'softPct'>,
   const keys = a.provider === 'claude' ? [...CLAUDE_WINDOWS, ...Object.keys(stored).filter((k) => !CLAUDE_WINDOWS.includes(k) && live(k))] : Object.keys(stored).filter(live);
   return keys.map((key): AllowanceRow => {
     const w = stored[key];
-    const row = (used: number | null, resets: string | null, note: string | null): AllowanceRow => ({ key, label: windowLabel(key), used, left: used === null ? null : 100 - used, resets, note, high: used !== null && used >= a.softPct });
+    const row = (used: number | null, resets: string | null, note: string | null): AllowanceRow => ({ key, label: windowLabel(key), used, left: used === null ? null : 100 - used, resets, note, high: false });
     if (!w) return row(null, null, 'no reading yet');
     // Past its reset with no newer reading: most likely untouched, but that is a guess, so no number is shown.
     if (!live(key)) return row(null, null, 'no run since it reset');
-    if (w.status === 'rejected') return row(100, w.resets_at, null);
-    if (typeof w.utilization !== 'number' || !Number.isFinite(w.utilization)) return row(null, w.resets_at, 'no reading yet');
-    return row(Math.min(100, Math.max(0, Math.round(w.utilization * 100))), w.resets_at, null);
+    // When Claude gives no reset time the worker stores one 15 minutes after the reading, so it reads again then.
+    const guessed = !!w.resets_at && !!w.seen_at && Date.parse(w.resets_at) - Date.parse(w.seen_at) === 15 * 60_000;
+    const extra = guessed ? { resetGuessed: true } : {};
+    if (w.status === 'rejected') return { ...row(100, w.resets_at, null), high: true, hitUntil: w.resets_at, hitHard: true, ...extra };
+    if (typeof w.utilization !== 'number' || !Number.isFinite(w.utilization)) return { ...row(null, w.resets_at, 'no reading yet'), ...extra };
+    const used = Math.min(100, Math.max(0, Math.round(w.utilization * 100)));
+    // Same rule as the router and usedUpUntil: the unrounded share against the stop share.
+    if (w.utilization * 100 >= a.softPct) return { ...row(used, w.resets_at, null), high: true, hitUntil: w.resets_at, hitHard: false, ...extra };
+    return { ...row(used, w.resets_at, null), ...extra };
   });
 }
 export type SeatState = { kind: 'off' | 'login' | 'used-up' | 'working' | 'free'; label: string; until: string | null };
@@ -152,7 +172,7 @@ export function seatState(a: Seat, now: number = Date.now()): SeatState {
   // A rejected login stays a login problem until a run succeeds on the seat again, whether or not its retry pause is over.
   if (a.state === 'auth') return { kind: 'login', label: 'Needs a new login', until: null };
   const until = usedUpUntil(a, now);
-  if (until !== undefined) return { kind: 'used-up', label: until ? `Used up until ${georgianTime(until)}` : 'Used up for now', until };
+  if (until !== undefined) return { kind: 'used-up', label: until ? `Used up until ${georgianDateTime(until)}` : 'Used up for now', until };
   const running = a.running ?? 0;
   if (running > 0) return { kind: 'working', label: `Working: ${running} of ${a.maxParallel ?? running} at once`, until: null };
   return { kind: 'free', label: 'Free', until: null };

@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { allowanceRows } from '../content/plain';
+import { Seats } from '../content/seats';
 import type { HarnessOverview, HarnessShowPack, HarnessShowQuestion } from '@/types';
 
 const h = vi.hoisted(() => ({
@@ -28,6 +29,7 @@ const h = vi.hoisted(() => ({
   showChanging: false,
   showEmail: undefined as unknown,
   sendEmailMutate: vi.fn(),
+  seatEmailMutate: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({ usePathname: () => '/hq/content', useRouter: () => ({ replace: vi.fn() }), useSearchParams: () => new URLSearchParams('tab=today') }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -68,6 +70,7 @@ vi.mock('@/hooks', () => ({
   useAcceptHarnessIdea: () => ({ mutate: vi.fn(), isPending: false }),
   useRefuseHarnessIdea: () => ({ mutate: vi.fn(), isPending: false }),
   useHqClock: () => new Date('2026-11-26T18:00:00Z'),
+  useSetSeatEmail: () => ({ mutate: h.seatEmailMutate, isPending: false }),
 }));
 
 const { default: HqContentPage } = await import('../content/page');
@@ -521,11 +524,11 @@ it('shows each subscription: working, free, or used up and until when', () => {
   open('Agents');
   const subs = screen.getByRole('heading', { name: /^Subscriptions/ }).closest('section')!;
   expect(within(subs).getByText('Working: 2 of 3 at once')).toBeTruthy();
-  expect(within(subs).getByText('Used up until Fri 00:00')).toBeTruthy();
+  expect(within(subs).getByText('Used up until Fri 27 Nov 00:00')).toBeTruthy();
   expect(within(subs).getByText('Free')).toBeTruthy();
   expect(within(subs).getByText('Needs a new login')).toBeTruthy();
-  expect(within(subs).getByText('42% used · 58% left · resets Fri 00:00')).toBeTruthy();
-  expect(within(subs).getByRole('img', { name: '5-hour allowance: 42% used, 58% left' })).toBeTruthy();
+  expect(within(subs).getByText('42% used · 58% left · resets Fri 27 Nov 00:00')).toBeTruthy();
+  expect(within(subs).getByRole('img', { name: 'Session (5 hours): 42% used, 58% left' })).toBeTruthy();
   // A Claude subscription always shows both allowances; Codex says it has no figure.
   expect(within(subs).getAllByText('no reading yet').length).toBeGreaterThan(0);
   expect(within(subs).getByText('Codex does not tell us how much of its allowance is used.')).toBeTruthy();
@@ -537,14 +540,28 @@ describe('a subscription\'s allowances', () => {
   it('says how much is used and left, and when it resets', () => {
     const rows = allowanceRows({ provider: 'claude', softPct: 90, windows: { five_hour: win(0.374, '2026-11-29T14:00:00Z'), seven_day: win(0.93, '2026-12-01T21:00:00Z') } }, at);
     expect(rows).toEqual([
-      { key: 'five_hour', label: '5-hour allowance', used: 37, left: 63, resets: '2026-11-29T14:00:00Z', note: null, high: false },
-      { key: 'seven_day', label: 'Weekly allowance', used: 93, left: 7, resets: '2026-12-01T21:00:00Z', note: null, high: true },
+      { key: 'five_hour', label: 'Session (5 hours)', used: 37, left: 63, resets: '2026-11-29T14:00:00Z', note: null, high: false },
+      { key: 'seven_day', label: 'Weekly', used: 93, left: 7, resets: '2026-12-01T21:00:00Z', note: null, high: true, hitUntil: '2026-12-01T21:00:00Z', hitHard: false },
     ]);
   });
   it('counts a spent allowance as fully used, and gives no number for one past its reset', () => {
     const rows = allowanceRows({ provider: 'claude', softPct: 90, windows: { five_hour: win(0.6, '2026-11-29T11:00:00Z'), seven_day: win(null, '2026-12-01T21:00:00Z', 'rejected') } }, at);
     expect(rows[0]).toMatchObject({ used: null, left: null, resets: null, note: 'no run since it reset' });
-    expect(rows[1]).toMatchObject({ used: 100, left: 0, resets: '2026-12-01T21:00:00Z', high: true });
+    expect(rows[1]).toMatchObject({ used: 100, left: 0, resets: '2026-12-01T21:00:00Z', high: true, hitUntil: '2026-12-01T21:00:00Z', hitHard: true });
+  });
+  it('counts the stop share by the unrounded reading, like the router', () => {
+    const rows = allowanceRows({ provider: 'claude', softPct: 90, windows: { five_hour: win(0.896, '2026-11-29T14:00:00Z'), seven_day: win(0.9, '2026-12-01T21:00:00Z') } }, at);
+    expect(rows[0]).toMatchObject({ used: 90, high: false });
+    expect(rows[0].hitUntil).toBeUndefined();
+    expect(rows[1]).toMatchObject({ high: true, hitUntil: '2026-12-01T21:00:00Z', hitHard: false });
+  });
+  it('a full share Claude has not refused is the agents\' stop, not a refusal', () => {
+    const rows = allowanceRows({ provider: 'claude', softPct: 90, windows: { seven_day: win(1, '2026-12-01T21:00:00Z', 'allowed_warning') } }, at);
+    expect(rows[1]).toMatchObject({ used: 100, hitHard: false });
+  });
+  it('marks the worker\'s 15-minute retry time as a guess', () => {
+    const rows = allowanceRows({ provider: 'claude', softPct: 90, windows: { seven_day: { status: 'rejected', utilization: null, resets_at: '2026-11-29T12:15:00.000Z', seen_at: '2026-11-29T12:00:00.000Z' } } }, at);
+    expect(rows[1]).toMatchObject({ resetGuessed: true, hitHard: true });
   });
   it('says so when there is no reading, and never shows a number it does not have', () => {
     const rows = allowanceRows({ provider: 'claude', softPct: 90, windows: { five_hour: win(null, '2026-11-29T14:00:00Z') } }, at);
@@ -556,6 +573,41 @@ describe('a subscription\'s allowances', () => {
     const rows = allowanceRows({ provider: 'claude', softPct: 90, windows: { seven_day_opus: win(1.4, '2026-12-01T21:00:00Z'), old: win(0.5, '2026-11-01T00:00:00Z') } }, at);
     expect(rows.map((r) => r.key)).toEqual(['five_hour', 'seven_day', 'seven_day_opus']);
     expect(rows[2]).toMatchObject({ label: 'Weekly Opus allowance', used: 100, left: 0 });
+  });
+});
+
+describe('subscription cards', () => {
+  const seat = (over: Partial<HarnessOverview['accounts'][number]>) =>
+    ({ id: 'claude-premium-1', provider: 'claude', label: 'Claude Premium 1', secretRef: 'X', status: 'active', reservedForPeople: false, softPct: 90, state: 'ok', blockedUntil: null, windows: {}, lastError: null, ...over }) as HarnessOverview['accounts'][number];
+  const show = (accounts: HarnessOverview['accounts']) => render(<Seats data={{ accounts } as HarnessOverview} />);
+
+  it('says until when each limit is hit, session and weekly', () => {
+    show([seat({ windows: { five_hour: { status: 'rejected', utilization: null, resets_at: '2026-11-26T20:00:00Z' }, seven_day: { status: 'allowed', utilization: 0.92, resets_at: '2026-11-28T20:00:00Z' } } })]);
+    expect(screen.getByText('Limit hit until Fri 27 Nov 00:00')).toBeTruthy();
+    expect(screen.getByText('Limit hit (agents stop at 90%) until Sun 29 Nov 00:00')).toBeTruthy();
+    expect(screen.getByText('Used up until Sun 29 Nov 00:00')).toBeTruthy();
+  });
+
+  it('shows the login and lets the team set it, with the weekly reset to match the account by', () => {
+    show([seat({ email: 'a@quizball.io' }), seat({ id: 'claude-premium-2', label: 'Claude Premium 2', email: null, windows: { seven_day: { status: 'allowed', utilization: 0.1, resets_at: '2026-11-28T20:00:00Z' } } })]);
+    expect(screen.getByText('a@quizball.io')).toBeTruthy();
+    const second = screen.getByRole('article', { name: 'Claude Premium 2' });
+    fireEvent.click(within(second).getByRole('button', { name: 'Set email' }));
+    expect(within(second).getByText(/If its weekly limit resets Sun 29 Nov 00:00, it is this one/)).toBeTruthy();
+    fireEvent.change(within(second).getByLabelText('Login of Claude Premium 2'), { target: { value: ' b@quizball.io ' } });
+    fireEvent.click(within(second).getByRole('button', { name: 'Save' }));
+    expect(h.seatEmailMutate).toHaveBeenCalledWith({ id: 'claude-premium-2', email: 'b@quizball.io' }, expect.anything());
+  });
+
+  it('does not offer a guessed weekly reset to match the account by', () => {
+    show([seat({ email: null, windows: { seven_day: { status: 'rejected', utilization: null, resets_at: '2026-11-26T18:15:00.000Z', seen_at: '2026-11-26T18:00:00.000Z' } } })]);
+    fireEvent.click(screen.getByRole('button', { name: 'Set email' }));
+    expect(screen.getByText(/no weekly reset time yet/)).toBeTruthy();
+  });
+
+  it('shows no login line when the backend does not send one yet', () => {
+    show([seat({})]);
+    expect(screen.queryByText('Login not set yet')).toBeNull();
   });
 });
 

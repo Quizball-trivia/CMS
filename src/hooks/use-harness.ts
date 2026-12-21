@@ -57,6 +57,10 @@ function useHarnessMutation<V, R>(fn: (v: V) => Promise<R>, opts: { touchesCateg
   });
 }
 
+export function useSetSeatEmail() {
+  return useHarnessMutation((v: { id: string; email: string | null }) => harnessApi.setSeatEmail(v.id, v.email));
+}
+
 export function useSetHarnessSteering() {
   return useHarnessMutation((v: { categoryId: string; priority?: HarnessPriority; direction?: string; market?: HarnessMarket; marketOnly?: boolean }) =>
     harnessApi.setSteering(v.categoryId, { priority: v.priority, direction: v.direction, market: v.market, marketOnly: v.marketOnly })

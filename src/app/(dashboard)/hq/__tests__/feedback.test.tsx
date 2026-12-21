@@ -8,6 +8,7 @@ vi.mock('@/hooks', () => ({
   useReadFeedback: () => ({ mutate: h.read, isPending: false }),
   useImportFeedbackEmails: () => ({ mutate: h.bring, isPending: false }),
   useHqClock: () => new Date('2026-11-28T10:00:00Z'),
+  useSetSeatEmail: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
