@@ -13,12 +13,13 @@ import HqFeedbackPage from '@/app/(dashboard)/hq/feedback/page';
 import HqGamesPage from '@/app/(dashboard)/hq/games/page';
 import HqHomePage from '@/app/(dashboard)/hq/page';
 import HqTableDerbyPage from '@/app/(dashboard)/hq/partners/table-derby/page';
+import HqRevenuePage from '@/app/(dashboard)/hq/revenue/page';
 import { Header, Sidebar } from '@/components/layout';
 import { contentGapsApi } from '@/lib/content-gaps-api';
 import { harnessApi } from '@/lib/harness-api';
 import { hqApi } from '@/lib/hq-api';
 import { AuthContext } from '@/providers/auth-provider';
-import type { HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessEngTask, HarnessFeedback, HarnessGameChange, HarnessGames, HarnessOverview, HarnessReports, HqAnalytics, HqMainNumbers, HqTableDerby } from '@/types';
+import type { HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessEngTask, HarnessFeedback, HarnessGameChange, HarnessGames, HarnessOverview, HarnessReports, HqAnalytics, HqMainNumbers, HqMoney, HqPurchase, HqStripeMoney, HqTableDerby } from '@/types';
 
 export interface HqSnapshot {
   takenAt: string;
@@ -40,6 +41,8 @@ export interface HqSnapshot {
   mainNumbers?: HqMainNumbers;
   /** Optional: GET /admin/hq/partners/table-derby, for /dev/hq/partners/table-derby. */
   tableDerby?: HqTableDerby;
+  /** Optional: GET /admin/hq/money, its purchases and /money/stripe, for /dev/hq/revenue. */
+  money?: { sales: HqMoney; purchases: HqPurchase[]; stripe: HqStripeMoney };
   /** Optional: GET /admin/harness/comedian. Without it the home page shows no comedian. */
   comedian?: HarnessComedian;
 }
@@ -87,6 +90,15 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
       if (!snapshot.tableDerby) throw new Error('No Table Derby figures in the snapshot');
       return structuredClone(snapshot.tableDerby);
     },
+    money: async (days: unknown) => {
+      if (!snapshot.money) throw new Error('No sales in the snapshot');
+      return { ...structuredClone(snapshot.money.sales), days: Number(days) };
+    },
+    purchases: async () => ({ total: snapshot.money?.purchases.length ?? 0, page: 1, pageSize: 50, items: structuredClone(snapshot.money?.purchases ?? []) }),
+    stripeMoney: async () => {
+      if (!snapshot.money) throw new Error('No Stripe figures in the snapshot');
+      return structuredClone(snapshot.money.stripe);
+    },
   });
   patch(contentGapsApi, { list: async () => ({ items: [] }), summary: async () => ({ items: [] }), listFixes: async () => ({ items: [] }) });
   return () => undo.forEach((f) => f());
@@ -111,7 +123,7 @@ function scheduleUninstall(): void {
 }
 
 /** HQ pages the preview can show, by the path they have in the real dashboard. */
-const PREVIEW_PATH = /^\/hq(?:\/(content-gaps|content|games|analytics|agents|feedback|engineering|competitions|marketing|partners\/table-derby|partners|investors))?\/?(\?.*)?$/;
+const PREVIEW_PATH = /^\/hq(?:\/(content-gaps|content|games|analytics|agents|feedback|engineering|revenue|competitions|marketing|partners\/table-derby|partners|investors))?\/?(\?.*)?$/;
 
 /**
  * Every link out of a preview page is a full page load: an HQ page opens as its preview (/hq/games → /dev/hq/games),
@@ -135,6 +147,7 @@ const PAGES = {
   agents: HqAgentsPage,
   feedback: HqFeedbackPage,
   engineering: HqEngineeringPage,
+  revenue: HqRevenuePage,
   competitions: HqDepartmentPage,
   marketing: HqDepartmentPage,
   partners: HqDepartmentPage,
