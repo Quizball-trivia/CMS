@@ -244,15 +244,19 @@ function morning(night: GridNight) {
   };
 }
 
+/** What a night read, in words; empty when nothing was recorded (a zero is not shown as a source). */
+const sourcesText = (sources: GridNight['sources']) => [
+  sources?.footballDb && `Football records of ${dateText(sources.footballDb)}`,
+  sources?.typedNights ? `${count(sources.typedNights, 'night', 'nights')} of typed names` : null,
+].filter(Boolean).join(', ');
+
 function NightDay({ night }: { night: GridNight }) {
   return (
     <>
       <span className="block font-medium text-slate-950">{dateText(night.night)}</span>
       <span className={cn('mt-1 inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[12px] font-medium', NIGHT[night.status].tone)}>{NIGHT[night.status].label}</span>
       {night.note && night.status !== 'failed' && <span className="mt-1 block max-w-72 text-[12px] text-slate-600">{night.note}</span>}
-      {(night.sources?.footballDb || night.sources?.typedNights) && (
-        <span className="mt-1 block text-[12px] text-slate-500">{[night.sources.footballDb && `Football records of ${dateText(night.sources.footballDb)}`, night.sources.typedNights && `${count(night.sources.typedNights, 'night', 'nights')} of typed names`].filter(Boolean).join(', ')}</span>
-      )}
+      {sourcesText(night.sources) && <span className="mt-1 block text-[12px] text-slate-500">{sourcesText(night.sources)}</span>}
     </>
   );
 }

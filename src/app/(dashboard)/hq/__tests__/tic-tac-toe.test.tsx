@@ -80,6 +80,13 @@ it('names the last morning check by the nightly run, not by a later big update',
   expect(await screen.findByText(/The last one ran 2 Jan 2030/)).toBeTruthy();
 });
 
+it('says what a night read, and never shows a zero count as a source', async () => {
+  h.updates.mockResolvedValue({ late: false, versions: [], nights: [night({ sources: { footballDb: '2030-01-01', typedNights: 14 } }), night({ night: '2030-01-01', sources: { typedNights: 0 } })] });
+  show();
+  expect((await screen.findAllByText('Football records of 1 Jan 2030, 14 nights of typed names')).length).toBeGreaterThan(0);
+  expect(screen.queryByText(/^0$/)).toBeNull();
+});
+
 it('says when no new game uses the answers in use', async () => {
   h.updates.mockResolvedValue({ late: false, nights: [], versions: [], runs: [], inUse: inUse({ rollout: { online: 0, solo: 0, daily: 0 } }) });
   show();
