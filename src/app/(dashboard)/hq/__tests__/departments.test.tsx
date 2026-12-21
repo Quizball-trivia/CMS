@@ -8,6 +8,7 @@ vi.mock('@/providers', () => ({ useAuth: () => ({ user: { role: 'admin', email: 
 vi.mock('@/hooks', () => ({
   useHarnessOverview: () => ({ data: h.overview, error: h.error, isLoading: !h.overview && !h.error, refetch: vi.fn() }),
   useHqClock: () => new Date('2026-11-27T10:00:00Z'),
+  useSetSeatEmail: () => ({ mutate: vi.fn(), isPending: false }),
   useHarnessReports: () => ({ data: h.reports, error: h.reportsError, isLoading: !h.reports && !h.reportsError, refetch: vi.fn() }),
   useCreateReport: () => ({ mutate: h.create, isPending: false }),
   useArchiveReport: () => ({ mutate: h.archive, isPending: false }),

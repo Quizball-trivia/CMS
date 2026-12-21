@@ -10,6 +10,7 @@ vi.mock('@/hooks', () => ({
   useHqAnalytics: () => ({ data: h.analytics, error: null }),
   useHqMainNumbers: () => ({ data: h.main, error: h.mainError }),
   useHqClock: () => new Date('2026-11-27T10:00:00Z'),
+  useSetSeatEmail: () => ({ mutate: vi.fn(), isPending: false }),
   useContentFixes: () => ({ data: h.fixes, error: h.fixesError }),
   useHarnessReports: () => ({ data: h.reports, error: null }),
   useHarnessDays: () => ({ data: h.days, error: null }),

@@ -200,8 +200,10 @@ export interface HarnessAccount {
   softPct: number;
   state: 'ok' | 'limit' | 'auth';
   blockedUntil: string | null;
-  windows: Record<string, { status: string; utilization: number | null; resets_at: string | null }>;
+  windows: Record<string, { status: string; utilization: number | null; resets_at: string | null; seen_at?: string }>;
   lastError: string | null;
+  /** The login of the seat (who it is on claude.ai / ChatGPT), set by the team on its card; null = not set. Absent from an older backend. */
+  email?: string | null;
   /** Runs this seat takes at once, how many it is running now, and how many it ran today. */
   maxParallel?: number;
   running?: number;

@@ -54,6 +54,7 @@ vi.mock('@/hooks', () => ({
   useAcceptHarnessIdea: () => idle(h.acceptMutate),
   useRefuseHarnessIdea: () => idle(h.refuseMutate),
   useHqClock: () => new Date('2026-11-27T10:00:00Z'),
+  useSetSeatEmail: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
 const { default: HqContentPage } = await import('../content/page');
