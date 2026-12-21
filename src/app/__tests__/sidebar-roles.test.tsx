@@ -41,7 +41,7 @@ it('shows admins Home, Analytics, Feedback, Engineering and Agents, then one gro
   h.pathname = '/hq';
   render(<Sidebar />);
   const hrefs = links();
-  expect(hrefs.slice(0, 5)).toEqual(['/hq', '/hq/analytics', '/hq/feedback', '/hq/engineering', '/hq/agents']);
+  expect(hrefs.slice(0, 6)).toEqual(['/hq', '/hq/analytics', '/hq/revenue', '/hq/feedback', '/hq/engineering', '/hq/agents']);
   expect(within(nav()).getByText('Departments')).toBeTruthy();
   // Every department opens on its own HQ page.
   for (const [name, href] of [['Content', '/hq/content'], ['Games', '/hq/games'], ['Competitions', '/hq/competitions'], ['Marketing', '/hq/marketing'], ['Partners', '/hq/partners'], ['Investors', '/hq/investors']]) {
