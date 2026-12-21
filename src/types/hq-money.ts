@@ -31,7 +31,7 @@ export interface HqMoney {
   coins: { units: number; buyers: number; coins: number; items: { slug: string; name: string; type: string; units: number; buyers: number; coins: number }[] };
 }
 
-export type PurchaseState = 'paid' | 'part_refunded' | 'refunded' | 'disputed' | 'dispute_lost' | 'refund_owed' | 'open' | 'not_paid' | 'card_country';
+export type PurchaseState = 'paid' | 'part_refunded' | 'refunded' | 'disputed' | 'dispute_lost' | 'refund_owed' | 'refund_sent' | 'open' | 'not_paid' | 'card_country';
 export type PurchaseFilter = 'all' | 'bought' | 'returned' | 'unpaid';
 
 export interface HqPurchase {

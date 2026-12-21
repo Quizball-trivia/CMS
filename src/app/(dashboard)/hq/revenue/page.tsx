@@ -173,7 +173,7 @@ function Breakdown({ data }: { data: HqMoney }) {
       <Section title="What sells" description={last}>
         <Table
           heads={['Product', 'Sales', 'Buyers', 'Revenue']}
-          rows={data.products.map((p) => ({ key: p.slug, name: p.name, values: [count(p.sales), count(p.buyers), money(p.netCents)] }))}
+          rows={data.products.map((p) => ({ key: `${p.slug} ${p.name}`, name: p.name, values: [count(p.sales), count(p.buyers), money(p.netCents)] }))}
         />
       </Section>
       <div className="grid gap-x-4 gap-y-9 lg:grid-cols-2">
