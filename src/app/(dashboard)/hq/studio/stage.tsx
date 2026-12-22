@@ -104,7 +104,7 @@ function Still({ id, shot, src, open, marked, wide, onSee, onSlow, onOpen }: { i
     if (!open) return;
     const slow = setTimeout(() => onSlow(id), 20_000);
     return () => clearTimeout(slow);
-  }, [id, open, onSlow]);
+  }, [id, src, open, onSlow]);
   return (
     <li ref={at}>
       <button type="button" onClick={onOpen} title={shot.flow.note} className="group block w-full text-left">
