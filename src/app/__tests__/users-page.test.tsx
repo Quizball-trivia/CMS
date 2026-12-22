@@ -119,7 +119,9 @@ it('sets the Auction rank alone, leaving the other games and the old ladder out 
   expect(within(dialog).getByText('Tic Tac Toe').closest('div')!.querySelector('input')!.disabled).toBe(false);
   expect(within(dialog).getByText(/1 of 3 placement games/)).toBeTruthy();
 
-  const auctionInput = within(dialog).getByText('Auction').closest('div')!.querySelector('input')!;
+  // Each field is reachable by its own name.
+  const auctionInput = within(dialog).getByLabelText(/^Auction/) as HTMLInputElement;
+  expect(within(dialog).getByLabelText(/^Kickoff/)).not.toBe(auctionInput);
   fireEvent.change(auctionInput, { target: { value: '1400' } });
   fireEvent.change(within(dialog).getByLabelText(/Reason/), { target: { value: 'support grant' } });
   fireEvent.click(within(dialog).getByRole('button', { name: 'Save changes' }));
