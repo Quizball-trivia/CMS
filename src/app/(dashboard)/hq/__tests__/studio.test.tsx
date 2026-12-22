@@ -1,0 +1,165 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { StudioEvent, StudioState } from '@/lib/studio-api';
+
+const client = vi.hoisted(() => ({
+  messages: vi.fn(), send: vi.fn(), stop: vi.fn(), undo: vi.fn(), newGame: vi.fn(), update: vi.fn(), share: vi.fn(), approve: vi.fn(), build: vi.fn(), continueBuild: vi.fn(), stopBuild: vi.fn(), listen: vi.fn(), connectBegin: vi.fn(), connectFinish: vi.fn(), disconnect: vi.fn(),
+}));
+vi.mock('@/lib/studio-api', () => ({ STUDIO_URL: 'http://studio', studioPeople: [], studioClient: () => client }));
+import GameStudioPage from '../studio/page';
+
+const PREVIEW = 'http://games.test';
+const state = (over: Partial<StudioState> = {}): StudioState => ({
+  person: 'Lead', preview: PREVIEW, share: 'vercel', build: true, claude: 'own', busy: null, shares: [], builds: [], you: { email: 'lead@example.com', canChange: true, canApprove: false }, ...over,
+});
+const flow = (id: string, kind: 'play' | 'screen', name: string) => ({ id, kind, name, group: '1v1', path: `/dev/studio/play?game=chess&flow=${id}` });
+const GAMES = [{ key: 'chess', name: 'Chess', flows: [flow('win', 'screen', 'You win'), flow('match', 'play', 'Play a match')] }, { key: 'darts', name: 'Darts', flows: [flow('solo', 'play', 'Play')] }];
+let emit: (e: StudioEvent) => void;
+const post = (data: object, origin = PREVIEW) => act(() => { window.dispatchEvent(new MessageEvent('message', { data: { source: 'qb-studio', ...data }, origin })); });
+const share = { id: 's1', game: 'chess', gameName: 'Chess', note: 'Faster', by: 'lead@example.com', at: '2026-12-22T10:00:00Z', state: 'ready' as const, url: 'https://c.vercel.app', error: null, files: ['src/a.tsx'], approved: null, buildId: null };
+
+async function open(over?: Partial<StudioState>) {
+  render(<GameStudioPage />);
+  act(() => emit({ type: 'state', state: state(over) }));
+  post({ type: 'catalogue', games: GAMES });
+  // "All games" shows each one, once its place on the page is seen.
+  await screen.findByText('Every game, live');
+  fireEvent.click(screen.getAllByRole('button', { name: /^Chess/ })[0]);
+  await waitFor(() => expect(client.messages).toHaveBeenCalledWith('chess'));
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.stubGlobal('ResizeObserver', class { constructor(private readonly f: (e: unknown[]) => void) {} observe() { this.f([{ contentRect: { width: 900, height: 800 } }]); } disconnect() {} });
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} });
+  for (const f of Object.values(client)) f.mockResolvedValue({});
+  client.messages.mockResolvedValue([]);
+  client.listen.mockImplementation((on: typeof emit) => { emit = on; return () => undefined; });
+});
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+describe('Game Studio', () => {
+  it('opens a game to play, and tells Claude which screen is open', async () => {
+    await open();
+    expect((await screen.findByTitle('Play a match')).getAttribute('src')).toBe(`${PREVIEW}/dev/studio/play?game=chess&flow=match&locale=en`);
+    fireEvent.change(screen.getByLabelText('Message to Claude'), { target: { value: ' Five points ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(client.send).toHaveBeenCalledWith({ game: 'chess', flow: 'match', screen: 'Play a match', text: 'Five points' });
+  });
+
+  it('shows a game as on a computer, keeps that for the next game, and tells Claude', async () => {
+    await open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Web' }));
+    fireEvent.click(screen.getAllByRole('button', { name: /^Darts/ })[0]);
+    expect((await screen.findByRole('button', { name: 'Web' })).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.change(screen.getByLabelText('Message to Claude'), { target: { value: 'Bigger' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(client.send).toHaveBeenCalledWith({ game: 'darts', flow: 'solo', screen: 'Play (web)', text: 'Bigger' });
+  });
+
+  it('connects the lead’s own Claude account before the chat opens', async () => {
+    client.connectBegin.mockResolvedValue({ url: 'https://claude.com/signin' });
+    client.connectFinish.mockRejectedValueOnce(new Error('Claude did not accept this code.'));
+    await open({ share: 'hosted', claude: 'none' });
+    fireEvent.change(screen.getByLabelText('Message to Claude'), { target: { value: 'Hello' } });
+    expect((screen.getByRole('button', { name: 'Send' }) as HTMLButtonElement).disabled).toBe(true);
+    for (const code of ['wrong', ' right#1 ']) {
+      fireEvent.click(await screen.findByRole('button', { name: 'Connect' }));
+      expect((await screen.findByRole('link', { name: 'Open Claude' })).getAttribute('href')).toBe('https://claude.com/signin');
+      fireEvent.change(screen.getByLabelText('2. Paste the code here.'), { target: { value: code } });
+      fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
+      await waitFor(() => expect(client.connectFinish).toHaveBeenLastCalledWith(code.trim()));
+    }
+    act(() => emit({ type: 'state', state: state({ share: 'hosted' }) }));
+    expect(screen.queryByText('Connect your Claude account')).toBeNull();
+    expect((screen.getByRole('button', { name: 'Send' }) as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
+    expect(client.disconnect).toHaveBeenCalled();
+  });
+
+  it('shows others that Claude is not connected, and no way to connect their own', async () => {
+    await open({ share: 'hosted', claude: 'none', you: { email: 'owner@example.com', canChange: false, canApprove: true } });
+    expect(screen.getByText('Not connected yet')).toBeTruthy();
+    expect(screen.queryByText('Connect your Claude account')).toBeNull();
+  });
+
+  it('listens to the games’ own address only', async () => {
+    await open();
+    post({ type: 'catalogue', games: [{ key: 'evil', name: 'Evil', flows: [] }] }, 'https://evil.example');
+    expect(screen.queryByText('Evil')).toBeNull();
+  });
+
+  it('shows Claude at work, then the change with an undo, and starts the game over', async () => {
+    await open();
+    const frame = await screen.findByTitle('Play a match');
+    act(() => {
+      emit({ type: 'state', state: state({ busy: { what: 'chat', game: 'chess' } }) });
+      emit({ type: 'message', game: 'chess', message: { id: 'm', role: 'claude', text: '', at: '', state: 'working', steps: [{ kind: 'change', label: 'Changed Board' }] } });
+    });
+    expect(screen.getByText('Changed Board')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    expect(client.stop).toHaveBeenCalled();
+    act(() => {
+      emit({ type: 'state', state: state() });
+      emit({ type: 'message', game: 'chess', message: { id: 'm', role: 'claude', text: 'An exact answer is **5** now.', at: '', state: 'done', change: { files: [{ path: 'a', status: 'changed', added: 1, removed: 1 }] } } });
+    });
+    expect(await screen.findByTitle('Play a match')).not.toBe(frame);
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(client.undo).toHaveBeenCalledWith('chess', 'm');
+  });
+
+  it('keeps what was typed when it could not be sent', async () => {
+    client.send.mockRejectedValue(new Error('Claude is still working.'));
+    await open();
+    const box = screen.getByLabelText('Message to Claude') as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: 'Hello' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(box.value).toBe('Hello'));
+  });
+
+  it('keeps an unsent message while another game is open, and newer words over older ones', async () => {
+    let answer: (m: unknown[]) => void = () => undefined;
+    await open();
+    fireEvent.change(screen.getByLabelText('Message to Claude'), { target: { value: 'Half a tho' } });
+    client.messages.mockImplementation(() => new Promise((r) => { answer = r; }));
+    fireEvent.click(screen.getAllByRole('button', { name: /^Darts/ })[0]);
+    act(() => emit({ type: 'message', game: 'darts', message: { id: 'd', role: 'claude', text: 'new words', at: '', state: 'done' } }));
+    await act(async () => answer([{ id: 'd', role: 'claude', text: 'old words', at: '', state: 'working' }]));
+    expect(screen.getByText('new words')).toBeTruthy();
+    expect((screen.getByLabelText('Message to Claude') as HTMLTextAreaElement).value).toBe('');
+    fireEvent.click(screen.getAllByRole('button', { name: /^Chess/ })[0]);
+    expect(((await screen.findByLabelText('Message to Claude')) as HTMLTextAreaElement).value).toBe('Half a tho');
+  });
+
+  it('builds only after an owner approved', async () => {
+    await open({ shares: [share] });
+    fireEvent.click(screen.getByRole('tab', { name: 'Shared 1' }));
+    expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
+    expect((screen.getByRole('button', { name: 'Build it for real' }) as HTMLButtonElement).disabled).toBe(true);
+    act(() => emit({ type: 'state', state: state({ shares: [{ ...share, approved: { by: 'owner@example.com', at: '' } }] }) }));
+    fireEvent.click(screen.getByRole('button', { name: 'Build it for real' }));
+    expect(client.build).toHaveBeenCalledWith('s1');
+  });
+
+  it('lets an owner read, play and approve, and change nothing', async () => {
+    await open({ shares: [share], you: { email: 'owner@example.com', canChange: false, canApprove: true } });
+    expect(screen.queryByLabelText('Message to Claude')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'New game' })).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Shared 1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    expect(client.approve).toHaveBeenCalledWith('s1');
+  });
+
+  it('opens a new game as soon as it is made', async () => {
+    client.newGame.mockResolvedValue({ key: 'penalty-kings' });
+    await open();
+    fireEvent.click(screen.getAllByRole('button', { name: 'New game' })[0]);
+    const form = within(await screen.findByRole('dialog'));
+    fireEvent.change(form.getByLabelText('Name'), { target: { value: 'Penalty Kings' } });
+    fireEvent.change(form.getByLabelText('The idea'), { target: { value: 'Shoot-out' } });
+    fireEvent.click(form.getByRole('button', { name: 'Make it' }));
+    await waitFor(() => expect(client.newGame).toHaveBeenCalledWith('Penalty Kings', 'Shoot-out'));
+    expect(await screen.findByText('Claude is setting up the new game…')).toBeTruthy();
+  });
+});
