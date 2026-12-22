@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
   Dialog,
@@ -65,13 +65,16 @@ function EditRow({
   /** A field that can be given a first value (a game the player has not played yet). */
   editableWhenEmpty?: boolean;
 }) {
+  // Ties the label to its input, so a screen reader names the field instead of reading only "new value".
+  const id = useId();
   return (
     <div className="space-y-1.5">
-      <Label className="text-sm">
+      <Label htmlFor={id} className="text-sm">
         {label}
         <span className="ml-2 text-xs text-gray-400">current: {current ?? '—'}</span>
       </Label>
       <Input
+        id={id}
         type="number"
         inputMode="numeric"
         placeholder="new value"
