@@ -67,7 +67,11 @@ export function Screens({ origin, shots, locale, wide, onOpen }: { origin: strin
   const giveUp = useCallback((id: string) => setShown((s) => (s.has(id) ? s : new Set(s).add(id))), []);
   const waiting = shots.map(idOf).filter((id) => near.has(id) && !shown.has(id)).slice(0, AT_ONCE);
   const groups = [...new Set(shots.map((s) => s.group))].map((name) => ({ name, shots: shots.filter((s) => s.group === name) }));
-  const see = useCallback((id: string, visible: boolean) => setNear((s) => { if (s.has(id) === visible) return s; const n = new Set(s); if (visible) n.add(id); else n.delete(id); return n; }), []);
+  const see = useCallback((id: string, visible: boolean) => {
+    setNear((s) => { if (s.has(id) === visible) return s; const n = new Set(s); if (visible) n.add(id); else n.delete(id); return n; });
+    // Out of sight it closes, so it waits for its turn again.
+    if (!visible) setShown((s) => { if (!s.has(id)) return s; const n = new Set(s); n.delete(id); return n; });
+  }, []);
   return (
     <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-4">
       {groups.map((g) => (

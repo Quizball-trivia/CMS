@@ -54,7 +54,9 @@ export interface StudioState {
   build: boolean;
   /** Whose Claude answers: the person's own, this computer's, or nobody's until the person connects theirs. */
   claude: 'own' | 'computer' | 'none';
-  busy: { what: string; game: string } | null;
+  busy: { what: string; game: string; id: string } | null;
+  /** The games made here, also one that is not in the copy right now. */
+  made: Array<{ key: string; name: string }>;
   shares: StudioShare[];
   builds: StudioBuild[];
   you: { email: string; canChange: boolean; canApprove: boolean };
@@ -88,7 +90,7 @@ export function studioClient(as: string | null) {
   return {
     messages: (game: string) => call<{ messages: StudioMessage[] }>(`/chat?game=${encodeURIComponent(game)}`).then((r) => r.messages),
     send: (b: { game: string; flow?: string; screen?: string; text: string }) => call('/send', b),
-    stop: () => call('/stop', {}),
+    stop: (id: string) => call('/stop', { id }),
     undo: (game: string, id: string) => call('/undo', { game, id }),
     newGame: (name: string, idea: string) => call<{ key: string }>('/games', { name, idea }),
     update: () => call<{ updated: boolean }>('/update', {}),
@@ -101,15 +103,23 @@ export function studioClient(as: string | null) {
     disconnect: () => call('/claude/leave', {}),
     stopBuild: (id: string) => call('/build/stop', { id }),
     /** Everything that happens in the Studio, as it happens. Comes back by itself after a lost connection. */
-    listen(on: (e: StudioEvent) => void, lost: (why: string | null) => void): () => void {
+    listen(on: (e: StudioEvent) => void, lost: (why: string | null) => void, refused: (why: string) => void): () => void {
       const stop = new AbortController();
       const run = async () => {
+        let unknown = 0;
         while (!stop.signal.aborted) {
           let heard = false;
           try {
             const res = await fetch(`${STUDIO_URL}/events`, { credentials: 'include', headers: { authorization: authorization(as) }, signal: stop.signal });
-            if (res.status === 401 || res.status === 403) { lost(((await res.json().catch(() => ({}))) as { error?: string }).error ?? 'This account cannot open Game Studio.'); return; }
+            if (res.status === 401 || res.status === 403) {
+              const why = ((await res.json().catch(() => ({}))) as { error?: string }).error ?? 'This account cannot open Game Studio.';
+              // HQ renews a login by itself, a minute late after the computer slept.
+              if (stop.signal.aborted) return;
+              if (res.status === 403 || ++unknown > 20) return refused(why);
+              throw new Error();
+            }
             if (!res.ok || !res.body) throw new Error();
+            unknown = 0;
             const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
             let rest = '';
             for (;;) {
@@ -121,8 +131,8 @@ export function studioClient(as: string | null) {
             }
           } catch { /* tried again below */ }
           if (stop.signal.aborted) return;
-          lost('The Studio cannot be reached right now.');
-          await new Promise((r) => setTimeout(r, heard ? 300 : 2_500));
+          lost(unknown ? 'Waiting for your HQ login.' : 'The Studio cannot be reached right now.');
+          await new Promise((r) => setTimeout(r, heard ? 300 : unknown ? 5_000 : 2_500));
         }
       };
       void run();

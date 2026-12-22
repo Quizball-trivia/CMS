@@ -128,7 +128,7 @@ export function Chat({ game, gameName, flow, screen, state, messages, client, te
             <div className="flex items-center justify-between gap-2 px-2 pb-2 pl-3">
               <span className="truncate text-[12px] text-slate-500">{screen ? `Claude knows you are on “${screen}”` : ''}</span>
               {mine ? (
-                <button type="button" onClick={() => void client.stop().catch(complain)} className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-slate-100 px-3 text-[13px] font-medium text-slate-900 hover:bg-slate-200"><Square className="size-3 fill-current" aria-hidden />Stop</button>
+                <button type="button" onClick={() => void client.stop(state.busy!.id).catch(complain)} className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-slate-100 px-3 text-[13px] font-medium text-slate-900 hover:bg-slate-200"><Square className="size-3 fill-current" aria-hidden />Stop</button>
               ) : (
                 <button type="submit" disabled={busy || !text.trim()} aria-label="Send" title={off ? 'Connect your Claude account first' : busy ? 'The Studio is busy with something else' : undefined} className="grid size-8 shrink-0 place-items-center rounded-lg bg-slate-900 text-white transition hover:bg-slate-700 disabled:bg-slate-200 disabled:text-slate-500"><ArrowUp className="size-4" aria-hidden /></button>
               )}

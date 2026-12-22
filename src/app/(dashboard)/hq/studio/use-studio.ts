@@ -10,6 +10,7 @@ export function useStudio(as: string | null, game: string) {
   const client = useMemo(() => studioClient(as), [as]);
   const [state, setState] = useState<StudioState | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
   /** Why the open chat cannot be read. It is still tried every few seconds. */
   const [unread, setUnread] = useState<string | null>(null);
   const [chats, setChats] = useState<Record<string, StudioMessage[]>>({});
@@ -26,7 +27,12 @@ export function useStudio(as: string | null, game: string) {
         const list = c[e.game] ?? [];
         return { ...c, [e.game]: list.some((m) => m.id === e.message.id) ? list.map((m) => (m.id === e.message.id ? e.message : m)) : [...list, e.message] };
       });
-    }, setProblem);
+    }, setProblem, (why) => {
+      // Whoever may no longer come in does not keep what was on the page either.
+      setRefused(why);
+      setState(null);
+      setChats({});
+    });
   }, [client]);
   // Read again after a lost connection too: what was said meanwhile was not heard.
   useEffect(() => {
@@ -51,5 +57,5 @@ export function useStudio(as: string | null, game: string) {
     return () => { gone = true; clearTimeout(again); setUnread(null); };
   }, [connected, client, game]);
 
-  return { client, state, problem, messages: chats[game] ?? NONE, loaded: chats[game] !== undefined, unread };
+  return { client, state, problem, refused, messages: chats[game] ?? NONE, loaded: chats[game] !== undefined, unread };
 }

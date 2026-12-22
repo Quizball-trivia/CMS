@@ -38,26 +38,30 @@ export default function GameStudioPage() {
   const [preview, setPreview] = useState<string | null>(null);
   const games = useCatalogue(preview);
   const game = games?.find((g) => g.key === key);
-  const { client, state, problem, messages, loaded, unread } = useStudio(as, key);
+  const { client, state, problem, refused, messages, loaded, unread } = useStudio(as, key);
   if (state && state.preview !== preview) setPreview(state.preview);
 
   if (!STUDIO_URL) return <EmptyState>Game Studio is not connected to this copy of HQ. Open it in the live HQ.</EmptyState>;
+  if (refused) return <EmptyState>{refused}</EmptyState>;
   if (!state) return problem ? <EmptyState>{problem} This page tries again by itself.</EmptyState> : <Opening>Opening the Studio…</Opening>;
+  // A new game that is not in the copy (its making failed or was undone) keeps its place, and its chat.
+  const missing = games ? state.made.filter((m) => !games.some((g) => g.key === m.key)) : [];
+  const list = games && [...games, ...missing.map((m): FeedGame => ({ ...m, flows: [] }))];
   return (
     <div className="hq-card grid h-[calc(100dvh-6.5rem)] grid-cols-[212px_minmax(0,1fr)_372px] overflow-hidden max-xl:grid-cols-[180px_minmax(0,1fr)_330px] max-lg:grid-cols-1 max-lg:grid-rows-[auto_minmax(0,1fr)] md:h-[calc(100dvh-3rem)] lg:h-[calc(100dvh-4rem)] lg:min-h-[600px]">
       {preview && <iframe src={`${preview}/dev/studio`} title="" aria-hidden tabIndex={-1} inert className="hidden" />}
-      <Rail games={games} open={key} state={state} client={client} onOpen={setKey} onNew={() => setMaking(true)} />
+      <Rail games={list} open={key} state={state} client={client} onOpen={setKey} onNew={() => setMaking(true)} />
       <div className="flex items-center gap-2 border-b border-slate-200 bg-slate-50/70 p-2 lg:hidden">
         <select value={key} onChange={(e) => setKey(e.target.value)} aria-label="Choose a game" className="h-10 min-w-0 flex-1 truncate rounded-lg border border-slate-200 bg-white px-2 text-[16px] font-semibold text-slate-950">
           <option value={ALL}>All games</option>
-          {key !== ALL && !game && <option value={key}>New game</option>}
-          {(games ?? []).map((g) => <option key={g.key} value={g.key}>{g.name}</option>)}
+          {key !== ALL && !list?.some((g) => g.key === key) && <option value={key}>New game</option>}
+          {(list ?? []).map((g) => <option key={g.key} value={g.key}>{g.name}</option>)}
         </select>
         {state.you.canChange && <Button size="icon" className="size-10 shrink-0" aria-label="New game" title="New game" onClick={() => setMaking(true)} disabled={state.busy !== null}><Plus className="size-4" /></Button>}
         <Switch label="Show" value={pane} onChange={setPane} tall options={[['game', 'Game'], ['claude', 'Claude', state.busy?.what === 'chat' && state.busy.game === key ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : undefined]]} />
       </div>
       <NewGame open={making} onClose={() => setMaking(false)} client={client} onMade={(k) => { setKey(k); setPane('claude'); }} />
-      <Centre key={key} gameKey={key} game={game} games={games} pane={pane} wide={wide} onWide={setWide} loading={!games || (!loaded && !unread)} onOpen={setKey} state={state} client={client} lost={problem ?? unread} messages={messages} as={as} onAs={setAs} text={drafts[key] ?? ''} onText={(change) => setDrafts((d) => ({ ...d, [key]: change(d[key] ?? '') }))} />
+      <Centre key={key} gameKey={key} madeName={missing.find((m) => m.key === key)?.name} game={game} games={games} pane={pane} wide={wide} onWide={setWide} loading={!games || (!loaded && !unread)} onOpen={setKey} state={state} client={client} lost={problem ?? unread} messages={messages} as={as} onAs={setAs} text={drafts[key] ?? ''} onText={(change) => setDrafts((d) => ({ ...d, [key]: change(d[key] ?? '') }))} />
     </div>
   );
 }
@@ -99,7 +103,7 @@ function Rail({ games, open, state, client, onOpen, onNew }: { games: FeedGame[]
         {!games && <li className="px-2 py-1.5 text-[13px] text-slate-500">Loading the games…</li>}
         {games && list.length === 0 && <li className="px-2 py-1.5 text-[13px] text-slate-500">No game with that name.</li>}
         {list.map((g) => (
-          <li key={g.key}><RailRow active={g.key === open} onClick={() => onOpen(g.key)} name={g.name} count={g.flows.length} busy={state.busy?.what === 'chat' && state.busy.game === g.key} /></li>
+          <li key={g.key}><RailRow active={g.key === open} onClick={() => onOpen(g.key)} name={g.name} count={g.flows.length || undefined} busy={state.busy?.what === 'chat' && state.busy.game === g.key} /></li>
         ))}
       </ul>
       {state.you.canChange && (
@@ -139,24 +143,24 @@ function NewGame({ open, onClose, client, onMade }: { open: boolean; onClose: ()
     setBusy(false);
   };
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+    <Dialog open={open} onOpenChange={(o) => !o && !busy && onClose()}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>New game</DialogTitle>
           <DialogDescription>Tell the idea the way you would tell a friend. Claude makes a first version you can play against a bot, and you go on from there in the chat.</DialogDescription>
         </DialogHeader>
         <form onSubmit={(e) => void make(e)} className="space-y-3">
-          <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} required aria-label="Name" placeholder="Name of the game" />
-          <Textarea value={idea} onChange={(e) => setIdea(e.target.value)} rows={7} maxLength={12000} required aria-label="The idea" placeholder="What do you do in it, how do you win, how long does it last? Mention a game it should feel like." />
-          <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy || !name.trim() || !idea.trim()}>{busy && <Loader2 className="size-4 animate-spin" />}Make it</Button></div>
+          <Input value={name} onChange={(e) => setName(e.target.value)} disabled={busy} maxLength={60} required aria-label="Name" placeholder="Name of the game" />
+          <Textarea value={idea} onChange={(e) => setIdea(e.target.value)} disabled={busy} rows={7} maxLength={12000} required aria-label="The idea" placeholder="What do you do in it, how do you win, how long does it last? Mention a game it should feel like." />
+          <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button><Button type="submit" disabled={busy || !name.trim() || !idea.trim()}>{busy && <Loader2 className="size-4 animate-spin" />}Make it</Button></div>
         </form>
       </DialogContent>
     </Dialog>
   );
 }
 
-function Centre({ gameKey, game, games, pane, wide, onWide, loading, onOpen, state, client, lost, messages, as, onAs, text, onText }: {
-  gameKey: string; game?: FeedGame; games: FeedGame[] | null; pane: Pane; wide: boolean; onWide: (wide: boolean) => void; loading: boolean; onOpen: (key: string) => void; state: StudioState; client: StudioClient; lost: string | null; messages: Parameters<typeof Chat>[0]['messages']; as: string | null; onAs: (email: string) => void; text: string; onText: Parameters<typeof Chat>[0]['onText'];
+function Centre({ gameKey, madeName, game, games, pane, wide, onWide, loading, onOpen, state, client, lost, messages, as, onAs, text, onText }: {
+  gameKey: string; /** Set for a game made here that is not in the copy. */ madeName?: string; game?: FeedGame; games: FeedGame[] | null; pane: Pane; wide: boolean; onWide: (wide: boolean) => void; loading: boolean; onOpen: (key: string) => void; state: StudioState; client: StudioClient; lost: string | null; messages: Parameters<typeof Chat>[0]['messages']; as: string | null; onAs: (email: string) => void; text: string; onText: Parameters<typeof Chat>[0]['onText'];
 }) {
   const [tab, setTab] = useState<Tab>('play');
   const [flowId, setFlowId] = useState<string | null>(null);
@@ -175,7 +179,7 @@ function Centre({ gameKey, game, games, pane, wide, onWide, loading, onOpen, sta
   const changes = messages.filter((m) => m.change).map((m) => `${m.id}${m.change?.undone ? '-' : ''}`).join();
   const playable = game?.flows.some((f) => f.kind === 'play') ?? false;
   const all = gameKey === ALL;
-  const name = all ? 'All games' : (game?.name ?? 'New game');
+  const name = all ? 'All games' : (game?.name ?? madeName ?? 'New game');
   const shares = state.shares.filter((s) => s.game === gameKey).length;
   const sizes = <Switch label="Screen size" value={wide ? 'web' : 'phone'} onChange={(v) => onWide(v === 'web')} options={[['phone', 'Phone', <Smartphone key="p" className="size-3.5" aria-hidden />], ['web', 'Web', <Monitor key="w" className="size-3.5" aria-hidden />]]} />;
   const screenName = flow && (wide ? `${flow.name} (web)` : flow.name);
@@ -196,11 +200,11 @@ function Centre({ gameKey, game, games, pane, wide, onWide, loading, onOpen, sta
         </header>
         {(all || tab === 'screens') && games && !loading && <div className="flex shrink-0 justify-end px-5 pt-3 max-lg:px-3">{sizes}</div>}
         {all && games && !loading ? (
-          <Screens origin={state.preview} shots={games.map((g): Shot => ({ game: g.key, name: g.name, group: 'Every game, live', flow: g.flows.find((f) => f.kind === 'play') ?? g.flows[0]! }))} locale={locale} wide={wide} onOpen={(s) => onOpen(s.game)} />
-        ) : !game || loading ? (loading ? <Opening>Loading the games…</Opening> : <Opening>Claude is setting up the new game…</Opening>) : tab === 'concepts' ? (
+          <Screens key={locale} origin={state.preview} shots={games.map((g): Shot => ({ game: g.key, name: g.name, group: 'Every game, live', flow: g.flows.find((f) => f.kind === 'play') ?? g.flows[0]! }))} locale={locale} wide={wide} onOpen={(s) => onOpen(s.game)} />
+        ) : !game || loading ? (loading ? <Opening>Loading the games…</Opening> : madeName && !state.busy ? <div className="p-6"><EmptyState>{madeName} is not in this copy: making it was undone or did not finish. “New game” with the same name makes it again, and this chat goes on.</EmptyState></div> : <Opening>Claude is setting up the new game…</Opening>) : tab === 'concepts' ? (
           <Concepts game={gameKey} gameName={name} state={state} client={client} onShare={playable ? () => setSharing(true) : null} />
         ) : tab === 'screens' ? (
-          <Screens origin={state.preview} shots={game.flows.map((f): Shot => ({ game: gameKey, flow: f, name: f.name, group: f.group }))} locale={locale} wide={wide} onOpen={(s) => { setFlowId(s.flow.id); setTab('play'); }} />
+          <Screens key={locale} origin={state.preview} shots={game.flows.map((f): Shot => ({ game: gameKey, flow: f, name: f.name, group: f.group }))} locale={locale} wide={wide} onOpen={(s) => { setFlowId(s.flow.id); setTab('play'); }} />
         ) : flow && (
           <div className="flex min-h-0 flex-1 flex-col bg-slate-100/70">
             <div className="flex shrink-0 items-center gap-1 px-3 py-2">

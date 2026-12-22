@@ -11,11 +11,12 @@ import GameStudioPage from '../studio/page';
 
 const PREVIEW = 'http://games.test';
 const state = (over: Partial<StudioState> = {}): StudioState => ({
-  person: 'Lead', preview: PREVIEW, share: 'vercel', build: true, claude: 'own', busy: null, shares: [], builds: [], you: { email: 'lead@example.com', canChange: true, canApprove: false }, ...over,
+  person: 'Lead', preview: PREVIEW, share: 'vercel', build: true, claude: 'own', busy: null, made: [], shares: [], builds: [], you: { email: 'lead@example.com', canChange: true, canApprove: false }, ...over,
 });
 const flow = (id: string, kind: 'play' | 'screen', name: string) => ({ id, kind, name, group: '1v1', path: `/dev/studio/play?game=chess&flow=${id}` });
 const GAMES = [{ key: 'chess', name: 'Chess', flows: [flow('win', 'screen', 'You win'), flow('match', 'play', 'Play a match')] }, { key: 'darts', name: 'Darts', flows: [flow('solo', 'play', 'Play')] }];
 let emit: (e: StudioEvent) => void;
+let refuse: (why: string) => void;
 const post = (data: object, origin = PREVIEW) => act(() => { window.dispatchEvent(new MessageEvent('message', { data: { source: 'qb-studio', ...data }, origin })); });
 const share = { id: 's1', game: 'chess', gameName: 'Chess', note: 'Faster', by: 'lead@example.com', at: '2026-12-22T10:00:00Z', state: 'ready' as const, url: 'https://c.vercel.app', error: null, files: ['src/a.tsx'], approved: null, buildId: null };
 
@@ -35,7 +36,7 @@ beforeEach(() => {
   vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} });
   for (const f of Object.values(client)) f.mockResolvedValue({});
   client.messages.mockResolvedValue([]);
-  client.listen.mockImplementation((on: typeof emit) => { emit = on; return () => undefined; });
+  client.listen.mockImplementation((on: typeof emit, _lost: unknown, refused: typeof refuse) => { emit = on; refuse = refused; return () => undefined; });
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
@@ -84,6 +85,20 @@ describe('Game Studio', () => {
     expect(screen.queryByText('Connect your Claude account')).toBeNull();
   });
 
+  it('leaves nothing on the page for somebody who may no longer come in', async () => {
+    await open();
+    act(() => refuse('This account cannot open Game Studio.'));
+    expect(screen.getByText('This account cannot open Game Studio.')).toBeTruthy();
+    expect(document.querySelector('iframe')).toBeNull();
+  });
+
+  it('keeps a new game in the list after its making was undone', async () => {
+    await open({ made: [{ key: 'penalty-kings', name: 'Penalty Kings' }] });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Penalty Kings' })[0]);
+    expect(await screen.findByText(/Penalty Kings is not in this copy/)).toBeTruthy();
+    expect(client.messages).toHaveBeenLastCalledWith('penalty-kings');
+  });
+
   it('listens to the games’ own address only', async () => {
     await open();
     post({ type: 'catalogue', games: [{ key: 'evil', name: 'Evil', flows: [] }] }, 'https://evil.example');
@@ -94,12 +109,12 @@ describe('Game Studio', () => {
     await open();
     const frame = await screen.findByTitle('Play a match');
     act(() => {
-      emit({ type: 'state', state: state({ busy: { what: 'chat', game: 'chess' } }) });
+      emit({ type: 'state', state: state({ busy: { what: 'chat', game: 'chess', id: 'm' } }) });
       emit({ type: 'message', game: 'chess', message: { id: 'm', role: 'claude', text: '', at: '', state: 'working', steps: [{ kind: 'change', label: 'Changed Board' }] } });
     });
     expect(screen.getByText('Changed Board')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
-    expect(client.stop).toHaveBeenCalled();
+    expect(client.stop).toHaveBeenCalledWith('m');
     act(() => {
       emit({ type: 'state', state: state() });
       emit({ type: 'message', game: 'chess', message: { id: 'm', role: 'claude', text: 'An exact answer is **5** now.', at: '', state: 'done', change: { files: [{ path: 'a', status: 'changed', added: 1, removed: 1 }] } } });
