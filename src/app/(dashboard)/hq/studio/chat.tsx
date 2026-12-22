@@ -82,12 +82,12 @@ export function Chat({ game, gameName, flow, screen, state, messages, client, te
   useEffect(() => { near.current = true; }, [game]);
   useEffect(() => { if (near.current && list.current) list.current.scrollTop = list.current.scrollHeight; }, [messages, game]);
 
-  const send = async (what: string) => {
-    const said = what.trim();
+  const send = async (suggested?: string) => {
+    const said = (suggested ?? text).trim();
     if (!said || busy) return;
     near.current = true;
-    onText(() => '');
-    await client.send({ game, flow, screen, text: said }).catch((e: unknown) => { onText((now) => now || said); complain(e); });
+    if (!suggested) onText(() => '');
+    await client.send({ game, flow, screen, text: said }).catch((e: unknown) => { if (!suggested) onText((now) => now || said); complain(e); });
   };
 
   return (
@@ -114,12 +114,12 @@ export function Chat({ game, gameName, flow, screen, state, messages, client, te
       </div>
 
       {state.you.canChange ? (
-        <form className="border-t border-slate-200 p-3" onSubmit={(e) => { e.preventDefault(); void send(text); }}>
+        <form className="border-t border-slate-200 p-3" onSubmit={(e) => { e.preventDefault(); void send(); }}>
           <div className="rounded-xl border border-slate-300 bg-white transition focus-within:border-slate-500">
             <textarea
               value={text}
               onChange={(e) => { const typed = e.target.value; onText(() => typed); }}
-              onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(text); } }}
+              onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }}
               rows={2}
               aria-label="Message to Claude"
               placeholder={game === 'all' ? 'Ask about any game' : `Ask or change something in ${gameName}`}

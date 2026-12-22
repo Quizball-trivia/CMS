@@ -108,7 +108,7 @@ export function studioClient(as: string | null) {
           let heard = false;
           try {
             const res = await fetch(`${STUDIO_URL}/events`, { credentials: 'include', headers: { authorization: authorization(as) }, signal: stop.signal });
-            if (res.status === 401 || res.status === 403) { lost(((await res.json()) as { error?: string }).error ?? 'This account cannot open Game Studio.'); return; }
+            if (res.status === 401 || res.status === 403) { lost(((await res.json().catch(() => ({}))) as { error?: string }).error ?? 'This account cannot open Game Studio.'); return; }
             if (!res.ok || !res.body) throw new Error();
             const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
             let rest = '';

@@ -37,7 +37,7 @@ export function ShareDialog({ open, onClose, game, gameName, state, client }: { 
           <DialogTitle>Share {gameName}</DialogTitle>
           <DialogDescription>{state.share === 'local' ? 'Builds this game on its own and opens it on this computer.' : 'Puts this game online on its own.'} Whoever has the link plays it against bots, with no account. Players of QuizBall see nothing.</DialogDescription>
         </DialogHeader>
-        <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={4} maxLength={2000} aria-label="What is new" placeholder="What is new, and what should the team look at?" />
+        <Textarea value={note} onChange={(e) => setNote(e.target.value)} disabled={busy} rows={4} maxLength={2000} aria-label="What is new" placeholder="What is new, and what should the team look at?" />
         <div className="flex items-center justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
           <Button onClick={() => void share()} disabled={busy || state.share === 'off'}>{busy ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}Share</Button>
