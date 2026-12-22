@@ -200,11 +200,11 @@ function Centre({ gameKey, madeName, game, games, pane, wide, onWide, loading, o
         </header>
         {(all || tab === 'screens') && games && !loading && <div className="flex shrink-0 justify-end px-5 pt-3 max-lg:px-3">{sizes}</div>}
         {all && games && !loading ? (
-          <Screens key={locale} origin={state.preview} shots={games.map((g): Shot => ({ game: g.key, name: g.name, group: 'Every game, live', flow: g.flows.find((f) => f.kind === 'play') ?? g.flows[0]! }))} locale={locale} wide={wide} onOpen={(s) => onOpen(s.game)} />
-        ) : !game || loading ? (loading ? <Opening>Loading the games…</Opening> : madeName && !state.busy ? <div className="p-6"><EmptyState>{madeName} is not in this copy: making it was undone or did not finish. “New game” with the same name makes it again, and this chat goes on.</EmptyState></div> : <Opening>Claude is setting up the new game…</Opening>) : tab === 'concepts' ? (
+          <Screens origin={state.preview} shots={games.map((g): Shot => ({ game: g.key, name: g.name, group: 'Every game, live', flow: g.flows.find((f) => f.kind === 'play') ?? g.flows[0]! }))} locale={locale} wide={wide} onOpen={(s) => onOpen(s.game)} />
+        ) : tab === 'concepts' && !loading && (game || madeName) ? (
           <Concepts game={gameKey} gameName={name} state={state} client={client} onShare={playable ? () => setSharing(true) : null} />
-        ) : tab === 'screens' ? (
-          <Screens key={locale} origin={state.preview} shots={game.flows.map((f): Shot => ({ game: gameKey, flow: f, name: f.name, group: f.group }))} locale={locale} wide={wide} onOpen={(s) => { setFlowId(s.flow.id); setTab('play'); }} />
+        ) : !game || loading ? (loading ? <Opening>Loading the games…</Opening> : madeName && !state.busy ? <div className="p-6"><EmptyState>{madeName} is not in this copy: making it was undone or did not finish. “New game” with the same name makes it again, and this chat goes on.</EmptyState></div> : <Opening>Claude is setting up the new game…</Opening>) : tab === 'screens' ? (
+          <Screens origin={state.preview} shots={game.flows.map((f): Shot => ({ game: gameKey, flow: f, name: f.name, group: f.group }))} locale={locale} wide={wide} onOpen={(s) => { setFlowId(s.flow.id); setTab('play'); }} />
         ) : flow && (
           <div className="flex min-h-0 flex-1 flex-col bg-slate-100/70">
             <div className="flex shrink-0 items-center gap-1 px-3 py-2">

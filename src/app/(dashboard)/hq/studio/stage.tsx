@@ -61,6 +61,9 @@ export interface Shot { game: string; flow: FeedFlow; name: string; group: strin
 export function Screens({ origin, shots, locale, wide, onOpen }: { origin: string; shots: Shot[]; locale: string; wide: boolean; onOpen: (shot: Shot) => void }) {
   const [near, setNear] = useState<ReadonlySet<string>>(new Set());
   const [shown, setShown] = useState<ReadonlySet<string>>(new Set());
+  // Another language opens every one of them anew.
+  const [spoken, setSpoken] = useState(locale);
+  if (spoken !== locale) { setSpoken(locale); setShown(new Set()); }
   const hear = useCallback((m: { type: string; game?: string; flow?: string }) => { if (m.type === 'ready') setShown((s) => new Set(s).add(`${m.game}/${m.flow}`)); }, []);
   useGameMessages(origin, hear);
   // A screen that never says it is ready does not hold up the ones behind it.

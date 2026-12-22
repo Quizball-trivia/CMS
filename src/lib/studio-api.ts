@@ -75,11 +75,12 @@ function authorization(as: string | null): string {
 export class StudioError extends Error {}
 
 export function studioClient(as: string | null) {
-  const call = async <T,>(path: string, body?: unknown): Promise<T> => {
+  const call = async <T,>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> => {
     const res = await fetch(STUDIO_URL + path, {
       method: body === undefined ? 'GET' : 'POST',
       // The Studio gives this browser a pass for the games' own address.
       credentials: 'include',
+      signal,
       headers: { authorization: authorization(as), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     }).catch(() => { throw new StudioError('The Studio cannot be reached right now.'); });
@@ -92,7 +93,7 @@ export function studioClient(as: string | null) {
     send: (b: { game: string; flow?: string; screen?: string; text: string }) => call('/send', b),
     stop: (id: string) => call('/stop', { id }),
     undo: (game: string, id: string) => call('/undo', { game, id }),
-    newGame: (name: string, idea: string) => call<{ key: string }>('/games', { name, idea }),
+    newGame: (name: string, idea: string) => call<{ key: string }>('/games', { name, idea }, AbortSignal.timeout(30_000)),
     update: () => call<{ updated: boolean }>('/update', {}),
     share: (b: { game: string; gameName: string; note: string }) => call('/share', b),
     approve: (id: string) => call('/approve', { id }),
