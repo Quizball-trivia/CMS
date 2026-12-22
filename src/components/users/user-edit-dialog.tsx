@@ -17,7 +17,14 @@ import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useAdjustWallet, useBanUser, useSetProgression, useUnbanUser } from '@/hooks';
 import { ApiClientError } from '@/services';
-import type { AdminUserListItem } from '@/types/admin-users';
+import {
+  ADMIN_RANK_GAMES,
+  ADMIN_RANK_MAX,
+  ADMIN_RANK_MIN,
+  type AdminRankGame,
+  type AdminSetProgressionBody,
+  type AdminUserListItem,
+} from '@/types/admin-users';
 
 interface UserEditDialogProps {
   user: AdminUserListItem | null;
@@ -44,6 +51,8 @@ function EditRow({
   onValue,
   disabled,
   note,
+  hint,
+  editableWhenEmpty,
 }: {
   label: string;
   current: number | null;
@@ -51,6 +60,10 @@ function EditRow({
   onValue: (next: string) => void;
   disabled?: boolean;
   note?: string;
+  /** Shown under the field whatever its value (e.g. why a rank is not on the board yet). */
+  hint?: string;
+  /** A field that can be given a first value (a game the player has not played yet). */
+  editableWhenEmpty?: boolean;
 }) {
   return (
     <div className="space-y-1.5">
@@ -63,10 +76,11 @@ function EditRow({
         inputMode="numeric"
         placeholder="new value"
         value={value}
-        disabled={disabled || current === null}
+        disabled={disabled || (current === null && !editableWhenEmpty)}
         onChange={(e) => onValue(e.target.value)}
       />
       {current === null && note && <p className="text-xs text-amber-600">{note}</p>}
+      {hint && <p className="text-xs text-gray-500">{hint}</p>}
     </div>
   );
 }
@@ -75,6 +89,7 @@ export function UserEditDialog({ user, open, onOpenChange }: UserEditDialogProps
   const [xp, setXp] = useState('');
   const [rp, setRp] = useState('');
   const [coins, setCoins] = useState('');
+  const [gameRanks, setGameRanks] = useState<Record<AdminRankGame, string>>({ kickoff: '', tic_tac_toe: '', auction: '' });
   const [reason, setReason] = useState('');
   const [notify, setNotify] = useState(true);
 
@@ -93,11 +108,20 @@ export function UserEditDialog({ user, open, onOpenChange }: UserEditDialogProps
       { v: xp, name: 'XP' },
       { v: rp, name: 'RP' },
       { v: coins, name: 'Coins' },
+      ...ADMIN_RANK_GAMES.map(({ key, label }) => ({ v: gameRanks[key], name: `${label} rank` })),
     ];
     const touched = fields.filter(({ v }) => v.trim() !== '');
     const invalid = touched.find(({ v }) => !Number.isInteger(parseValue(v) ?? NaN));
-    return { hasChange: touched.length > 0, invalidField: invalid?.name ?? null };
-  }, [xp, rp, coins]);
+    const outOfRange = ADMIN_RANK_GAMES.find(({ key }) => {
+      const value = parseValue(gameRanks[key]);
+      return value !== null && Number.isInteger(value) && (value < ADMIN_RANK_MIN || value > ADMIN_RANK_MAX);
+    });
+    return {
+      hasChange: touched.length > 0,
+      invalidField: invalid?.name ?? null,
+      rankOutOfRange: outOfRange ? `${outOfRange.label} rank` : null,
+    };
+  }, [xp, rp, coins, gameRanks]);
 
   if (!user) return null;
 
@@ -108,6 +132,10 @@ export function UserEditDialog({ user, open, onOpenChange }: UserEditDialogProps
     }
     if (validation.invalidField) {
       toast.error(`${validation.invalidField} must be a whole number`);
+      return;
+    }
+    if (validation.rankOutOfRange) {
+      toast.error(`${validation.rankOutOfRange} must be between ${ADMIN_RANK_MIN} and ${ADMIN_RANK_MAX}`);
       return;
     }
     if (reason.trim().length < 3) {
@@ -121,21 +149,23 @@ export function UserEditDialog({ user, open, onOpenChange }: UserEditDialogProps
     // XP/RP → absolute "set" mode.
     const xpValue = parseValue(xp);
     const rpValue = parseValue(rp);
-    const progressionBody: {
-      xp?: { mode: 'set'; value: number };
-      rp?: { mode: 'set'; value: number };
-      reason: string;
-      notify: boolean;
-    } = { reason: reasonText, notify };
+    const progressionBody: AdminSetProgressionBody = { reason: reasonText, notify };
     if (xpValue !== null) progressionBody.xp = { mode: 'set', value: xpValue };
     if (rpValue !== null && user.rp !== null) progressionBody.rp = { mode: 'set', value: rpValue };
+    // Each game's rank is its own number: only the ones typed in are sent.
+    if (user.game_ranks) {
+      for (const { key } of ADMIN_RANK_GAMES) {
+        const value = parseValue(gameRanks[key]);
+        if (value !== null) progressionBody.gameRanks = { ...progressionBody.gameRanks, [key]: { mode: 'set', value } };
+      }
+    }
 
     // Coins → the store endpoint is delta-based, so compute delta = target − current.
     const coinsValue = parseValue(coins);
     const coinsDelta = coinsValue === null ? 0 : coinsValue - user.coins;
 
     try {
-      if (progressionBody.xp || progressionBody.rp) {
+      if (progressionBody.xp || progressionBody.rp || progressionBody.gameRanks) {
         await setProgression.mutateAsync({ userId: user.id, body: progressionBody });
       }
       if (coinsDelta !== 0) {
@@ -192,7 +222,7 @@ export function UserEditDialog({ user, open, onOpenChange }: UserEditDialogProps
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[480px]">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[560px]">
         <DialogHeader>
           <DialogTitle>Edit {user.nickname ?? user.email ?? 'user'}</DialogTitle>
           <DialogDescription>
@@ -203,15 +233,54 @@ export function UserEditDialog({ user, open, onOpenChange }: UserEditDialogProps
         <div className="space-y-5 py-2">
           <div className="grid grid-cols-2 gap-4">
             <EditRow label="XP" current={user.total_xp} value={xp} onValue={setXp} disabled={busy} />
+            <EditRow label="Coins" current={user.coins} value={coins} onValue={setCoins} disabled={busy} />
+          </div>
+
+          <div className="space-y-3">
+            <div>
+              <p className="text-sm font-medium text-slate-900">Rank points by game</p>
+              <p className="text-xs text-gray-500">
+                This season&apos;s rank in each game, set separately. It moves the player&apos;s leaderboard place and
+                who they are matched with.
+              </p>
+            </div>
+            {user.game_ranks ? (
+              <div className="grid grid-cols-3 gap-3">
+                {ADMIN_RANK_GAMES.map(({ key, label }) => {
+                  const rank = user.game_ranks![key];
+                  return (
+                    <EditRow
+                      key={key}
+                      label={label}
+                      current={rank.rp}
+                      value={gameRanks[key]}
+                      onValue={(next) => setGameRanks((prev) => ({ ...prev, [key]: next }))}
+                      disabled={busy}
+                      editableWhenEmpty
+                      hint={
+                        rank.placed
+                          ? undefined
+                          : `Not on the board yet: ${rank.placement_played} of 3 placement games played.`
+                      }
+                    />
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="text-xs text-amber-600">
+                {user.game_ranks === null
+                  ? 'No ranked season is open, so game ranks cannot be edited.'
+                  : 'Game ranks are not available from this server yet.'}
+              </p>
+            )}
             <EditRow
-              label="Rank Points"
+              label="Old ladder RP (mobile app)"
               current={user.rp}
               value={rp}
               onValue={setRp}
               disabled={busy}
-              note="No ranked profile yet — RP can't be edited until they play a ranked match."
+              note="No profile on the old ladder — it can't be edited until they play a ranked match there."
             />
-            <EditRow label="Coins" current={user.coins} value={coins} onValue={setCoins} disabled={busy} />
           </div>
 
           <div className="space-y-1.5">
