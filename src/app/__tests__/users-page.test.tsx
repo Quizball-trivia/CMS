@@ -53,7 +53,7 @@ it('renders a user without a tickets field and shows no tickets column', async (
   expect(within(row).getByText('1,200')).toBeTruthy();
   expect(within(row).getByText('100')).toBeTruthy();
   expect(screen.queryByRole('columnheader', { name: /tickets/i })).toBeNull();
-  expect(screen.getAllByRole('columnheader')).toHaveLength(8);
+  expect(screen.getAllByRole('columnheader')).toHaveLength(9);
 });
 
 it('saves a coin change as a coins-only adjustment with no ticketsDelta', async () => {
@@ -89,4 +89,63 @@ it('leaves the wallet endpoint alone when only XP changes', async () => {
 
   await waitFor(() => expect(apiClient.patch).toHaveBeenCalledTimes(1));
   expect(apiClient.post).not.toHaveBeenCalled();
+});
+
+const ranked = {
+  ...user,
+  game_ranks: {
+    kickoff: { rp: 1210, placement_played: 3, placed: true },
+    tic_tac_toe: { rp: null, placement_played: 0, placed: false },
+    auction: { rp: 990, placement_played: 1, placed: false },
+  },
+};
+
+it('shows each game rank in its own column', async () => {
+  vi.mocked(apiClient.get).mockResolvedValue({ items: [ranked], page: 1, limit: 25, total: 1, totalPages: 1 });
+  renderPage();
+  const row = (await screen.findByText('Ada')).closest('tr') as HTMLElement;
+  expect(within(row).getByText('1210')).toBeTruthy();
+  expect(within(row).getByText('990')).toBeTruthy();
+  for (const name of ['Kickoff', 'Tic Tac Toe', 'Auction']) expect(screen.getByRole('columnheader', { name })).toBeTruthy();
+});
+
+it('sets the Auction rank alone, leaving the other games and the old ladder out of the request', async () => {
+  vi.mocked(apiClient.get).mockResolvedValue({ items: [ranked], page: 1, limit: 25, total: 1, totalPages: 1 });
+  vi.mocked(apiClient.patch).mockResolvedValue({});
+  renderPage();
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+  const dialog = await screen.findByRole('dialog');
+  // A game never played can still be given a first rank; an unplaced one says why it is not on the board.
+  expect(within(dialog).getByText('Tic Tac Toe').closest('div')!.querySelector('input')!.disabled).toBe(false);
+  expect(within(dialog).getByText(/1 of 3 placement games/)).toBeTruthy();
+
+  const auctionInput = within(dialog).getByText('Auction').closest('div')!.querySelector('input')!;
+  fireEvent.change(auctionInput, { target: { value: '1400' } });
+  fireEvent.change(within(dialog).getByLabelText(/Reason/), { target: { value: 'support grant' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+
+  await waitFor(() => expect(apiClient.patch).toHaveBeenCalledTimes(1));
+  const [path, body] = vi.mocked(apiClient.patch).mock.calls[0];
+  expect(path).toBe(`/admin/users/${user.id}/progression`);
+  expect(body).toEqual({ reason: 'support grant', notify: true, gameRanks: { auction: { mode: 'set', value: 1400 } } });
+  expect(apiClient.post).not.toHaveBeenCalled();
+});
+
+it('refuses a game rank outside the allowed range before calling the server', async () => {
+  vi.mocked(apiClient.get).mockResolvedValue({ items: [ranked], page: 1, limit: 25, total: 1, totalPages: 1 });
+  renderPage();
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+  const dialog = await screen.findByRole('dialog');
+  fireEvent.change(within(dialog).getByText('Kickoff').closest('div')!.querySelector('input')!, { target: { value: '50' } });
+  fireEvent.change(within(dialog).getByLabelText(/Reason/), { target: { value: 'support grant' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Kickoff rank must be between 100 and 10000'));
+  expect(apiClient.patch).not.toHaveBeenCalled();
+});
+
+it('says game ranks cannot be edited when the server does not send them', async () => {
+  renderPage();
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+  const dialog = await screen.findByRole('dialog');
+  expect(within(dialog).getByText(/not available from this server yet/)).toBeTruthy();
 });
