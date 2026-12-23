@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Sidebar } from '@/components/layout/sidebar';
 
@@ -20,4 +20,25 @@ it('points partner staff at the Freecroco section', () => {
   h.role = 'partner_staff';
   render(<Sidebar />);
   expect(logoHref()).toBe('/freecroco');
+});
+
+it('becomes narrow, and is still narrow on the next page load', () => {
+  h.role = 'admin';
+  const kept = new Map<string, string>();
+  vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) });
+  const narrow = () => screen.getByRole('complementary').hasAttribute('data-nav-narrow');
+  render(<Sidebar />);
+  expect(narrow()).toBe(false);
+  fireEvent.click(screen.getByLabelText('Collapse the menu'));
+  expect(narrow()).toBe(true);
+  cleanup();
+  render(<Sidebar />);
+  expect(narrow()).toBe(true);
+  fireEvent.click(screen.getByLabelText('Open the menu'));
+  expect(narrow()).toBe(false);
+  cleanup();
+  // The phone's menu has the whole width, whatever was chosen here.
+  render(<Sidebar variant="drawer" />);
+  expect(screen.queryByLabelText('Collapse the menu')).toBeNull();
+  vi.unstubAllGlobals();
 });

@@ -19,7 +19,7 @@ function Steps({ steps, working, doing }: { steps: StudioStep[]; working: boolea
   return (
     <div className="text-[12px] text-slate-500">
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex max-w-full items-center gap-1.5 rounded py-0.5 hover:text-slate-800">
-        <Icon className={cn('size-3.5 shrink-0', working && 'animate-pulse text-brand-deep')} aria-hidden />
+        <Icon className={cn('size-3.5 shrink-0', working && 'animate-pulse text-brand-deep motion-reduce:animate-none')} aria-hidden />
         <span className="truncate">{working ? (doing ? `${doing}…` : last.label) : `${steps.length} ${steps.length === 1 ? 'step' : 'steps'}`}</span>
         <ChevronDown className={cn('size-3 shrink-0 transition', open && 'rotate-180')} aria-hidden />
       </button>
@@ -41,7 +41,7 @@ function Reply({ m, canUndo, onUndo }: { m: StudioMessage; canUndo: boolean; onU
         <div className={cn('studio-text text-[14px] leading-relaxed text-slate-800', m.state === 'failed' && 'text-red-700')}>
           <Markdown remarkPlugins={[remarkGfm]} components={{ a: ({ children, href }) => <a href={href} target="_blank" rel="noreferrer noopener" className="underline">{children}</a>, img: () => null }}>{m.text}</Markdown>
         </div>
-      ) : working && !m.steps?.length ? <p className="animate-pulse text-[13px] text-slate-500">Thinking…</p> : null}
+      ) : working && !m.steps?.length ? <p className="animate-pulse text-[13px] text-slate-500 motion-reduce:animate-none">Thinking…</p> : null}
       {m.state === 'stopped' && <p className="text-[13px] text-slate-500">Stopped.</p>}
       {m.change && (
         <div className="flex items-center gap-2 text-[12.5px]">
@@ -60,7 +60,7 @@ function Reply({ m, canUndo, onUndo }: { m: StudioMessage; canUndo: boolean; onU
 const ASKS_ALL = ['Which games do players leave before the end?', 'How do points compare between our games?', 'Give me an idea for a game we do not have yet.'];
 const ASKS = ['How do the points work in this game?', 'What happens when time runs out?', 'Give me three ideas to make this game better.'];
 
-export function Chat({ game, gameName, flow, screen, state, messages, client, text, onText }: {
+export function Chat({ game, gameName, flow, screen, state, messages, client, text, onText, loading }: {
   game: string;
   gameName: string;
   flow?: string;
@@ -72,6 +72,8 @@ export function Chat({ game, gameName, flow, screen, state, messages, client, te
   /** What is typed and not sent yet: the page keeps it per game. */
   text: string;
   onText: (change: (now: string) => string) => void;
+  /** Its messages are still being read. */
+  loading: boolean;
 }) {
   const list = useRef<HTMLDivElement>(null);
   const near = useRef(true);
@@ -93,10 +95,11 @@ export function Chat({ game, gameName, flow, screen, state, messages, client, te
   return (
     <section aria-label="Chat with Claude" className="flex min-h-0 flex-1 flex-col">
       <div ref={list} onScroll={(e) => { const t = e.currentTarget; near.current = t.scrollHeight - t.scrollTop - t.clientHeight < 80; }} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4" aria-live="polite">
-        {messages.length === 0 && (
+        {loading && !off && messages.length === 0 && <div aria-label="Opening the chat" className="animate-pulse space-y-2.5 pt-2 motion-reduce:animate-none">{['w-4/5', 'w-full', 'w-3/5'].map((w) => <div key={w} className={cn('h-3.5 rounded bg-slate-100', w)} />)}</div>}
+        {!loading && messages.length === 0 && (
           <div className="space-y-3 pt-2">
-            <p className="text-[14px] leading-relaxed text-slate-700">{game === 'all' ? 'Ask anything about our games, their rules or their figures. To change a game, open it and ask there.' : <>Ask how <b>{gameName}</b> works, or say what you want different. Changes show up in the game, and only in your copy.</>}</p>
-            {state.you.canChange && (
+            <p className="text-[14px] leading-relaxed text-slate-700">{!state.you.canChange ? `What ${state.person} asks and changes ${game === 'all' ? '' : 'in this game '}shows up here.` : game === 'all' ? 'Ask anything about our games, their rules or their figures. To change a game, open it and ask there.' : <>Ask how <b>{gameName}</b> works, or say what you want different. Changes show up in the game, and only in your copy.</>}</p>
+            {state.you.canChange && !off && (
               <ul className="space-y-1.5">
                 {(game === 'all' ? ASKS_ALL : ASKS).map((a) => <li key={a}><button type="button" disabled={busy} onClick={() => void send(a)} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-left text-[13px] text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 disabled:opacity-50">{a}</button></li>)}
               </ul>
