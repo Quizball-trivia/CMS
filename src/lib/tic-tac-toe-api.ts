@@ -66,7 +66,7 @@ export interface GridInUse {
  */
 export interface GridLiveChecks {
   days: number; total: number; accepted: number; refused: number; unsure: number; pending: number; timeout: number; unavailable: number;
-  byModel: number; byCareer: number; cached: number; searched: number; ranked: number;
+  byModel: number; byCareer: number; bySheet?: number; cached: number; searched: number; ranked: number;
   modelYes: number; awaitingReview: number; confirmed: number; overturned: number;
 }
 export interface GridNight {

@@ -390,6 +390,7 @@ function LiveChecks({ checks }: { checks: GridLiveChecks | null | undefined }) {
             {line('Read by the AI', checks.byModel.toLocaleString())}
             {line('With a web search', checks.searched.toLocaleString())}
             {line('Decided by a checked career record', checks.byCareer.toLocaleString())}
+            {checks.bySheet !== undefined && line('Decided by AI from a stored career page', checks.bySheet.toLocaleString())}
             {line('Reused an earlier decision', checks.cached.toLocaleString())}
           </dl>
           <dl className="divide-y divide-slate-100">
