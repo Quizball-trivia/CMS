@@ -31,9 +31,9 @@ function useSize() {
 }
 
 const TRIES = 6;
-/** A picture that keeps the one before it until the new one is there. The service takes it first when it has to. */
-function Picture({ src, eager }: { src: string; eager?: boolean }) {
-  const [shown, setShown] = useState<string | null>(null);
+/** A picture that keeps the one before it (at first `before`) until the new one is there. The service takes it first when it has to. */
+function Picture({ src, before = null, eager }: { src: string; before?: string | null; eager?: boolean }) {
+  const [shown, setShown] = useState<string | null>(before);
   const [failed, setFailed] = useState<{ src: string; times: number }>({ src, times: 0 });
   const [tried, setTried] = useState<{ src: string; times: number }>({ src, times: 0 });
   const times = failed.src === src ? failed.times : 0;
@@ -45,64 +45,76 @@ function Picture({ src, eager }: { src: string; eager?: boolean }) {
   const now = tried.src === src && tried.times ? `${src}&again=${tried.times}` : src;
   return (
     <>
-      {shown && shown !== now && <img src={shown} alt="" className="absolute inset-0 size-full object-cover opacity-60" />}
+      {!shown && times < TRIES && <span className="absolute inset-0 animate-pulse bg-slate-200/60 motion-reduce:animate-none" />}
+      {shown && shown !== now && <img src={shown} alt="" className="absolute inset-0 size-full object-cover" />}
       {times >= TRIES ? <span className="absolute inset-0 grid place-items-center bg-slate-100 p-2 text-center text-[12px] text-slate-500">No picture of this one</span> : <img key={src} src={now} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" draggable={false} onLoad={() => setShown(now)} onError={() => setFailed({ src, times: times + 1 })} className={cn('absolute inset-0 size-full object-cover', FADE, shown === now ? 'opacity-100' : 'opacity-0')} />}
     </>
   );
 }
 
-/** One flow, big enough to play: its picture at once, and the running game in its place as soon as that is there. */
-export function Player({ origin, picture, flow, locale, wide }: { origin: string; picture: string; flow: StudioFlow; locale: string; wide: boolean }) {
+/** One flow, big enough to play: its picture at once, and the running game in its place as soon as that is there. `again`: another one starts it over. */
+export function Player({ origin, picture, cover, flow, locale, wide, again }: { origin: string; picture: string; /** Seen until then: the game's picture in the list. */ cover: string; flow: StudioFlow; locale: string; wide: boolean; again: string }) {
   const [box, size] = useSize();
-  const [error, setError] = useState<string | null>(null);
-  // Going through the screens quickly opens only the one it stops at.
-  const [live, setLive] = useState(false);
-  const [ready, setReady] = useState(false);
-  const [slow, setSlow] = useState(false);
+  const src = `${flow.path}&locale=${locale}`;
+  // Every screen gets a page of its own, while the phone around it and its picture stay where they are.
+  const screen = `${src}|${again}`;
+  const [live, setLive] = useState<string | null>(null);
+  const [slow, setSlow] = useState<string | null>(null);
+  const [there, setThere] = useState<{ screen: string; error?: string } | null>(null);
+  const ready = there?.screen === screen;
+  const waiting = slow === screen && !ready;
   const slot = useRef<HTMLDivElement>(null);
   const opened = useRef<ReturnType<typeof openFrame> | null>(null);
+  const first = useRef(true);
   const real = wide ? DESKTOP : PHONE;
-  const scale = size.w ? Math.min(1, size.w / (real.w + 18), size.h / (real.h + 18)) : 0;
+  // On a phone the game has the whole width: a phone drawn inside a phone only makes it smaller.
+  const edge = size.w < 480 ? 0 : 9;
+  const scale = size.w ? Math.min(1, size.w / (real.w + 2 * edge), size.h / (real.h + 2 * edge)) : 0;
   useEffect(() => {
-    const [open, wait] = [setTimeout(() => setLive(true), 120), setTimeout(() => setSlow(true), 450)];
+    // Going through the screens quickly opens only the one it stops at.
+    const [open, wait] = [setTimeout(() => setLive(screen), first.current ? 0 : 150), setTimeout(() => setSlow(screen), 700)];
+    first.current = false;
     return () => { clearTimeout(open); clearTimeout(wait); };
-  }, []);
-  const shown = live && scale > 0;
-  const [src, name] = [`${flow.path}&locale=${locale}`, flow.name];
+  }, [screen]);
+  const shown = live === screen && scale > 0;
   useEffect(() => {
-    if (!shown || !slot.current || opened.current) return;
-    opened.current = openFrame(slot.current, { origin, path: src, title: name });
-  }, [shown, origin, src, name]);
-  useEffect(() => () => { opened.current?.answered(); opened.current?.frame.remove(); opened.current = null; }, []);
+    if (!shown || !slot.current) return;
+    const mine = openFrame(slot.current, { origin, path: src });
+    opened.current = mine;
+    return () => { mine.answered(); mine.frame.remove(); opened.current = null; };
+  }, [shown, origin, src, screen]);
+  useEffect(() => { if (opened.current) opened.current.frame.title = flow.name; }, [shown, screen, flow.name]);
   // The next one, once this one no longer needs the connection.
   useEffect(() => {
     if (!ready) return;
     const next = setTimeout(() => prepareFrame(origin, wide), 400);
     return () => clearTimeout(next);
-  }, [ready, origin, wide]);
+  }, [ready, screen, origin, wide]);
   const hear = useCallback((m: { type: string; message?: string }, from: MessageEventSource | null) => {
     if (!from || from !== opened.current?.frame.contentWindow) return;
     opened.current.answered();
     // Two frames later it is on the screen as well.
-    if (m.type === 'ready') requestAnimationFrame(() => requestAnimationFrame(() => setReady(true)));
-    if (m.type === 'error') { setError(m.message ?? 'Something broke on this screen.'); setReady(true); }
-  }, []);
+    if (m.type === 'ready') requestAnimationFrame(() => requestAnimationFrame(() => setThere((now) => (now?.screen === screen ? now : { screen }))));
+    if (m.type === 'error') setThere({ screen, error: m.message ?? 'Something broke on this screen.' });
+  }, [screen]);
   useGameMessages(origin, hear);
+  const inner = edge ? (wide ? 'rounded-lg' : 'rounded-[37px]') : '';
   return (
     <div ref={box} className="relative grid min-h-0 flex-1 place-items-center overflow-hidden">
       {scale > 0 && (
-        <div style={{ width: (real.w + 18) * scale, height: (real.h + 18) * scale }}>
-          <div className={cn('relative origin-top-left overflow-hidden border-[9px] border-slate-950 bg-slate-950 shadow-[0_24px_48px_-24px_rgb(15_23_42/0.55)]', wide ? 'rounded-2xl' : 'rounded-[46px]')} style={{ width: real.w + 18, height: real.h + 18, transform: `scale(${scale})` }}>
-            <div ref={slot} className={cn('size-full overflow-hidden', wide ? 'rounded-lg' : 'rounded-[37px]')} />
-            <div aria-hidden className={cn('pointer-events-none absolute inset-0 z-10 overflow-hidden', FADE, wide ? 'rounded-lg' : 'rounded-[37px]', ready && 'opacity-0')}>
-              <Picture src={picture} eager />
-              <span className={cn('absolute inset-0 bg-slate-950/20', FADE, slow && !ready ? 'opacity-100' : 'opacity-0')} />
+        <div style={{ width: (real.w + 2 * edge) * scale, height: (real.h + 2 * edge) * scale }}>
+          <div className={cn('relative origin-top-left overflow-hidden border-slate-950 bg-slate-950', edge > 0 && 'shadow-[0_24px_48px_-24px_rgb(15_23_42/0.55)]', edge > 0 && (wide ? 'rounded-2xl' : 'rounded-[46px]'))} style={{ width: real.w + 2 * edge, height: real.h + 2 * edge, borderWidth: edge, transform: `scale(${scale})` }}>
+            <div ref={slot} className={cn('size-full overflow-hidden', inner)} />
+            {/* It goes away softly, and is back at once: behind it the page of the next screen is still empty. */}
+            <div aria-hidden className={cn('pointer-events-none absolute inset-0 z-10 overflow-hidden', inner, ready && [FADE, 'opacity-0'])}>
+              <Picture src={picture} before={cover} eager />
+              <span className={cn('absolute inset-0 bg-slate-950/15', FADE, waiting ? 'opacity-100' : 'opacity-0')} />
             </div>
-            {slow && !ready && <p role="status" className="pointer-events-none absolute inset-x-0 bottom-8 z-10 mx-auto w-fit rounded-full bg-slate-950/85 px-4 py-2 text-[14px] font-medium text-white">{flow.kind === 'play' ? 'Loading the live game…' : 'Loading the live screen…'}</p>}
           </div>
         </div>
       )}
-      {error && <p role="alert" className="absolute inset-x-3 bottom-3 z-20 mx-auto max-w-lg rounded-lg bg-red-600 px-3 py-2 text-[13px] text-white shadow-lg">This screen has a problem: {error.slice(0, 200)}</p>}
+      <p role="status" aria-hidden={!waiting} className={cn('pointer-events-none absolute inset-x-0 bottom-6 z-10 mx-auto w-fit rounded-full bg-slate-950/85 px-4 py-2 text-[13px] font-medium text-white', FADE, waiting ? 'opacity-100' : 'opacity-0')}>{flow.kind === 'play' ? 'Loading the live game…' : 'Loading the live screen…'}</p>
+      {ready && there.error && <p role="alert" className="absolute inset-x-3 bottom-3 z-20 mx-auto max-w-lg rounded-lg bg-red-600 px-3 py-2 text-[13px] text-white shadow-lg">This screen has a problem: {there.error.slice(0, 200)}</p>}
     </div>
   );
 }
@@ -139,7 +151,6 @@ function Still({ shot, wide, eager }: { shot: Shot; wide: boolean; eager: boolea
     <li>
       <button type="button" onClick={shot.onOpen} onPointerEnter={point} onFocus={point} title={shot.note} className="group block w-full text-left outline-none">
         <span className={cn('relative block w-full overflow-hidden rounded-xl bg-slate-100 ring-1 ring-slate-200/80 transition duration-150 group-hover:-translate-y-0.5 group-hover:ring-2 group-hover:ring-slate-900 group-focus-visible:ring-2 group-focus-visible:ring-slate-900 motion-reduce:transform-none', shape(wide))}>
-          {shot.picture && <span className="absolute inset-0 animate-pulse bg-slate-200/60 motion-reduce:animate-none" />}
           {shot.picture && <Picture key={String(wide)} src={shot.picture} eager={eager} />}
           {shot.label && <span className="absolute bottom-1.5 left-1.5 inline-flex items-center gap-1 rounded-md bg-white px-1.5 py-0.5 text-[11px] font-semibold text-slate-950">{shot.label === 'Play' && <Play className="size-2.5 fill-current" aria-hidden />}{shot.label}</span>}
         </span>

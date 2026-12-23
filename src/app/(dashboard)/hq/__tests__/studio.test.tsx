@@ -118,7 +118,8 @@ describe('Game Studio', () => {
     await open();
     const frame = await screen.findByTitle('Play a match') as HTMLIFrameElement;
     const cover = () => document.querySelector('[aria-hidden].pointer-events-none.z-10')!;
-    expect(cover().querySelector('img')!.getAttribute('src')).toBe('http://pictures.test/p?game=chess&flow=match&locale=en&v=1.0');
+    // The game's own picture from the list, and this screen's over it.
+    expect([...cover().querySelectorAll('img')].map((i) => i.getAttribute('src'))).toEqual(['', '&flow=match'].map((f) => `http://pictures.test/p?game=chess${f}&locale=en&v=1.0`));
     expect(await screen.findByText('Loading the live game…')).toBeTruthy();
     const ready = (source: Window | null) => act(() => { window.dispatchEvent(new MessageEvent('message', { data: { source: 'qb-studio', type: 'ready' }, origin: PREVIEW, source })); });
     ready(window);

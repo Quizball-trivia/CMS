@@ -41,7 +41,7 @@ export function dropSpare(): void {
 }
 
 /** Puts a page with this screen into `slot`: the one that is ready, or a new one. Returns what stops waiting for it. */
-export function openFrame(slot: HTMLElement, o: { origin: string; path: string; title: string }): { frame: HTMLIFrameElement; answered: () => void } {
+export function openFrame(slot: HTMLElement, o: { origin: string; path: string }): { frame: HTMLIFrameElement; answered: () => void } {
   const here = o.origin + o.path;
   const taken = spare?.ready && spare.origin === o.origin && spare.frame.isConnected ? spare.frame : null;
   const frame = taken ?? newFrame(here);
@@ -54,6 +54,5 @@ export function openFrame(slot: HTMLElement, o: { origin: string; path: string; 
     taken.contentWindow?.postMessage({ source: 'qb-hq', open: o.path }, o.origin);
     silent = setTimeout(() => { if (taken.isConnected) taken.src = here; }, SILENT_MS);
   } else slot.append(frame);
-  frame.title = o.title;
   return { frame, answered: () => clearTimeout(silent) };
 }

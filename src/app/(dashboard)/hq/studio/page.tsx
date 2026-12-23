@@ -34,6 +34,7 @@ export default function GameStudioPage() {
   const [key, setKey] = useState(ALL);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [wide, setWide] = useState(false);
+  const [locale, setLocale] = useState('en');
   const [pane, setPane] = useState<Pane>('game');
   const [making, setMaking] = useState(false);
   const { client, state, problem, refused, messages, loaded, unread } = useStudio(as, key);
@@ -67,7 +68,7 @@ export default function GameStudioPage() {
         <Switch label="Show" value={pane} onChange={setPane} tall options={[['game', 'Game'], ['claude', 'Claude', state.busy?.what === 'chat' && state.busy.game === key ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : undefined]]} />
       </div>
       <NewGame open={making} onClose={() => setMaking(false)} client={client} onMade={(k) => { setKey(k); setPane('claude'); }} />
-      <Centre key={key} gameKey={key} madeName={missing.find((m) => m.key === key)?.name} game={game} games={list} pane={pane} wide={wide} onWide={setWide} chatLoading={!loaded && !unread} onOpen={setKey} state={state} client={client} lost={problem ?? unread} messages={messages} as={as} onAs={setAs} text={drafts[key] ?? ''} onText={(change) => setDrafts((d) => ({ ...d, [key]: change(d[key] ?? '') }))} />
+      <Centre key={key} gameKey={key} madeName={missing.find((m) => m.key === key)?.name} game={game} games={list} pane={pane} wide={wide} onWide={setWide} locale={locale} onLocale={setLocale} chatLoading={!loaded && !unread} onOpen={setKey} state={state} client={client} lost={problem ?? unread} messages={messages} as={as} onAs={setAs} text={drafts[key] ?? ''} onText={(change) => setDrafts((d) => ({ ...d, [key]: change(d[key] ?? '') }))} />
     </div>
   );
 }
@@ -174,12 +175,11 @@ function NewGame({ open, onClose, client, onMade }: { open: boolean; onClose: ()
   );
 }
 
-function Centre({ gameKey, madeName, game, games, pane, wide, onWide, chatLoading, onOpen, state, client, lost, messages, as, onAs, text, onText }: {
-  gameKey: string; /** Set for a game made here that is not in the copy. */ madeName?: string; game?: StudioGame; games: StudioGame[] | null; pane: Pane; wide: boolean; onWide: (wide: boolean) => void; chatLoading: boolean; onOpen: (key: string) => void; state: StudioState; client: StudioClient; lost: string | null; messages: Parameters<typeof Chat>[0]['messages']; as: string | null; onAs: (email: string) => void; text: string; onText: Parameters<typeof Chat>[0]['onText'];
+function Centre({ gameKey, madeName, game, games, pane, wide, onWide, locale, onLocale, chatLoading, onOpen, state, client, lost, messages, as, onAs, text, onText }: {
+  gameKey: string; /** Set for a game made here that is not in the copy. */ madeName?: string; game?: StudioGame; games: StudioGame[] | null; pane: Pane; wide: boolean; onWide: (wide: boolean) => void; locale: string; onLocale: (locale: string) => void; chatLoading: boolean; onOpen: (key: string) => void; state: StudioState; client: StudioClient; lost: string | null; messages: Parameters<typeof Chat>[0]['messages']; as: string | null; onAs: (email: string) => void; text: string; onText: Parameters<typeof Chat>[0]['onText'];
 }) {
   const [tab, setTab] = useState<Tab>('play');
   const [flowId, setFlowId] = useState<string | null>(null);
-  const [locale, setLocale] = useState('en');
   const [run, setRun] = useState(0);
   const [sharing, setSharing] = useState(false);
   const flow = game?.flows.find((f) => f.id === flowId) ?? game?.flows.find((f) => f.kind === 'play') ?? game?.flows[0];
@@ -219,8 +219,8 @@ function Centre({ gameKey, madeName, game, games, pane, wide, onWide, chatLoadin
           </div>}
           <span className="flex-1" />
           {(all || tab === 'screens') && games && sizes}
-          <select value={locale} onChange={(e) => setLocale(e.target.value)} aria-label="Language" className="h-8 min-w-0 rounded-lg max-sm:w-[76px] border border-slate-200 bg-white px-2 text-[13px] text-slate-800">{LANGUAGES.map(([code, label]) => <option key={code} value={code}>{label}</option>)}</select>
-          {state.you.canChange && !all && <Button size="sm" onClick={() => setSharing(true)} disabled={!playable} title={game && !playable ? 'This game has nothing to play here yet, so there is nothing to share' : undefined}><Send className="size-3.5" />Share</Button>}
+          <select value={locale} onChange={(e) => onLocale(e.target.value)} aria-label="Language" className="h-8 min-w-0 rounded-lg max-sm:w-[88px] border border-slate-200 bg-white px-2 text-[13px] text-slate-800">{LANGUAGES.map(([code, label]) => <option key={code} value={code}>{label}</option>)}</select>
+          {state.you.canChange && !all && <Button size="sm" aria-label="Share" onClick={() => setSharing(true)} disabled={!playable} title={game && !playable ? 'This game has nothing to play here yet, so there is nothing to share' : undefined}><Send className="size-3.5" /><span className="max-sm:hidden">Share</span></Button>}
         </header>
         {!games ? <Placeholders wide={wide} /> : all ? (
           <Screens wide={wide} empty={{ group: `${state.person}’s games`, text: 'Nothing made or changed yet. A new game, or a game with changes in it, shows up here for everybody.' }} shots={games.map((g): Shot => { const start = startOf(g); return { id: g.key, name: g.name, group: isTheirs(state, g.key) ? `${state.person}’s games` : 'As players have them', picture: start ? picture({ game: g.key, version: g.version, wide, locale }) : null, label: state.made.some((m) => m.key === g.key) ? 'New' : state.touched.includes(g.key) ? 'Changed' : undefined, // Only what the service has ready: the rest it would have to take for everybody who moves the mouse across.
@@ -232,18 +232,18 @@ function Centre({ gameKey, madeName, game, games, pane, wide, onWide, chatLoadin
         ) : flow && (
           <div className="flex min-h-0 flex-1 flex-col bg-slate-100/70">
             <div className="flex shrink-0 items-center gap-1 px-3 py-2">
-              <button type="button" className={cn(ICON_BUTTON, 'max-sm:hidden')} aria-label="Previous screen" disabled={at === 0} onClick={() => step(-1)}><ChevronLeft className="size-4" /></button>
+              <button type="button" className={ICON_BUTTON} aria-label="Previous screen" disabled={at === 0} onClick={() => step(-1)}><ChevronLeft className="size-4" /></button>
               <select value={flow.id} onChange={(e) => setFlowId(e.target.value)} aria-label="What to open" className="h-8 min-w-0 max-w-sm flex-1 truncate rounded-lg border border-slate-200 bg-white px-2 text-[13px] font-medium text-slate-900">
                 {groups.map(([label, flows]) => <optgroup key={label} label={label}>{flows.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</optgroup>)}
               </select>
-              <button type="button" className={cn(ICON_BUTTON, 'max-sm:hidden')} aria-label="Next screen" disabled={at === game.flows.length - 1} onClick={() => step(1)}><ChevronRight className="size-4" /></button>
+              <button type="button" className={ICON_BUTTON} aria-label="Next screen" disabled={at === game.flows.length - 1} onClick={() => step(1)}><ChevronRight className="size-4" /></button>
               <span className="ml-1 mr-auto whitespace-nowrap text-[12px] tabular-nums text-slate-500 max-sm:hidden">{at + 1} / {game.flows.length}</span>
-              {sizes}
+              <span className="max-sm:hidden">{sizes}</span>
               <button type="button" className={ICON_BUTTON} aria-label="Start again" title="Start again" onClick={() => setRun((r) => r + 1)}><RotateCcw className="size-4" /></button>
               <a className={ICON_BUTTON} aria-label="Open in its own window" title="Open in its own window" href={`${state.preview}${flow.path}&locale=${locale}`} target="_blank" rel="noreferrer"><ExternalLink className="size-4" /></a>
             </div>
             {flow.hint && <p className="shrink-0 px-4 pb-2 text-center text-[12.5px] leading-snug text-slate-600">{flow.hint}</p>}
-            <div className="flex min-h-0 flex-1 px-3 pb-3"><Player key={`${flow.id}|${locale}|${run}|${changes}`} origin={state.preview} picture={still(flow.id)} flow={flow} locale={locale} wide={wide} /></div>
+            <div className="flex min-h-0 flex-1 px-3 pb-3 max-sm:p-0"><Player again={`${run}|${changes}`} origin={state.preview} picture={still(flow.id)} cover={picture({ game: gameKey, version: game.version, wide, locale })} flow={flow} locale={locale} wide={wide} /></div>
           </div>
         )}
       </section>
