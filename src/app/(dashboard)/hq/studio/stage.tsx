@@ -47,7 +47,7 @@ function Picture({ src, before = null, eager }: { src: string; before?: string |
     <>
       {!shown.length && times < TRIES && <span className="absolute inset-0 animate-pulse bg-slate-200/60 motion-reduce:animate-none" />}
       {/* The same element stays when it becomes the old one: a new one would be empty for a moment. */}
-      {[...new Set([...shown, now])].map((url) => (shown.includes(url) || times < TRIES) && <img key={url} src={url} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" draggable={false} onLoad={url === now ? () => setShown((s) => [...s.filter((u) => u !== now).slice(-1), now]) : undefined} onError={url === now ? () => setFailed({ src, times: times + 1 }) : undefined} className={cn('absolute inset-0 size-full object-cover', FADE, shown.includes(url) ? 'opacity-100' : 'opacity-0')} />)}
+      {[...shown.filter((url) => url !== now), now].map((url) => (shown.includes(url) || times < TRIES) && <img key={url} src={url} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" draggable={false} onLoad={url === now ? () => setShown((s) => [...s.filter((u) => u !== now).slice(-1), now]) : undefined} onError={url === now ? () => setFailed({ src, times: times + 1 }) : undefined} className={cn('absolute inset-0 size-full object-cover', FADE, shown.includes(url) ? 'opacity-100' : 'opacity-0')} />)}
       {times >= TRIES && <span className="absolute inset-0 grid place-items-center bg-slate-100 p-2 text-center text-[12px] text-slate-500">No picture of this one</span>}
     </>
   );
@@ -89,16 +89,17 @@ export function Player({ origin, picture, cover, flow, locale, wide, run, change
     const mine = openFrame(slot.current, { origin, path: src, fresh: played.current !== changed });
     played.current = changed;
     opened.current = mine;
-    return () => { mine.leave(); opened.current = null; };
+    return () => { mine.leave(); opened.current = null; setThere(null); };
   }, [shown, origin, src, screen, changed]);
   useEffect(() => { if (opened.current) opened.current.frame.title = flow.name; }, [shown, screen, flow.name]);
   const hear = useCallback((m: GameMessage, from: MessageEventSource | null) => {
     if (!from || from !== opened.current?.frame.contentWindow) return;
     // It has not heard yet what to open, or still talks about the screen before.
     if (m.type === 'spare' || (m.type === 'ready' && !isOf(src, m))) return;
-    opened.current.answered(m.type === 'ready');
+    const mine = opened.current;
+    mine.answered(m.type === 'ready');
     // Two frames later it is on the screen as well.
-    if (m.type === 'ready') requestAnimationFrame(() => requestAnimationFrame(() => setThere((now) => (now?.screen === screen ? now : { screen }))));
+    if (m.type === 'ready') requestAnimationFrame(() => requestAnimationFrame(() => { if (opened.current === mine) setThere((now) => now ?? { screen }); }));
     if (m.type === 'error') setThere({ screen, error: m.message ?? 'Something broke on this screen.' });
   }, [screen, src]);
   useGameMessages(origin, hear);
