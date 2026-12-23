@@ -85,7 +85,7 @@ function WhereFrom({ data }: { data: KickOffOverview }) {
   const stats = categories.reduce((n, c) => n + total(c.stats), 0);
   const steps: Array<[string, string]> = [
     ['Categories', rules.draftShown >= rules.draftMin
-      ? `The ${categories.length} categories come from the question bank. A match shows ${rules.draftShown}; each player bans one and picks five, and every round is played in one of them.`
+      ? `The ${categories.length} categories come from the question bank. A match shows ${rules.draftShown}; each player bans two, the rest are shuffled and dealt, five each, and every round is played in one of them.`
       : `The ${categories.length} categories come from the question bank. Only ${rules.draftShown} can be drafted now (${rules.draftMin} are needed), so matches deal 12 categories at random, as long as 12 have enough questions, until more are ready.`],
     ['Multiple-choice questions', `${questions.toLocaleString('en-US')} in all: most copied from the published question bank, the rest written for HQ by the Kick Off Writer (each names the page its answer comes from). Four answers, one right, no picture needed, nothing that stops being true by itself. A change in the bank does not reach this copy.`],
     ['Number questions', `${stats.toLocaleString('en-US')} for when both players answer right: the closest guess wins. Always about the category of the round. ${data.statSources.matchData.toLocaleString('en-US')} counted from match, squad, league and transfer data, in the style of Stat Sniper, never written by AI; ${data.statSources.bank.toLocaleString('en-US')} taken from the question bank, where the answer is a number. Each one names its source.`],
@@ -282,7 +282,11 @@ function Category({ id, first, rules, onClose }: { id: string; first: Show; rule
   const change = useMutation({
     mutationFn: ({ item, enabled }: { item: KickOffItem; enabled: boolean }) => kickOffApi.setEnabled(item.id, enabled, item.hash, item.revision),
     onSuccess: (r) => { toast.success(r.enabled ? 'Switched on. New matches can deal it.' : 'Switched off. New matches will not deal it.'); void client.invalidateQueries({ queryKey: KEYS.all }); },
-    onError: (error) => toast.error(errorMessage(error, 'Could not change the question.')),
+    onError: (error) => {
+      toast.error(errorMessage(error, 'Could not change the question.'));
+      // A refused switch (the question changed meanwhile): the row reads its current version before the next click.
+      void client.invalidateQueries({ queryKey: KEYS.category(id) });
+    },
   });
   const items = useMemo(() => query.data?.items ?? [], [query.data]);
   const tabs: Record<Show, { label: string; items: KickOffItem[] }> = useMemo(() => {

@@ -1,9 +1,11 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { useHqClock } from '@/hooks';
 import { cn } from '@/lib/utils';
 import { kickOffApi, type FactStock, type RankedGame, type RankedRunway as Runway, type WriteKind, type WriteRequest } from '@/lib/kick-off-api';
 import { EmptyState, errorMessage, LoadErrorState, Panel, RefreshErrorBanner, Section } from '../hq-ui';
@@ -83,6 +85,11 @@ function GameRow({ game, onWrite, writing }: { game: RankedGame; onWrite: (categ
         </div>
         <span className={cn('rounded px-1.5 py-0.5 text-[12px] font-medium', state.chip)}>{state.label}</span>
         <div className="text-[12px] text-slate-600">{game.detail.join(' · ')}</div>
+        {game.key === 'zone-match' && (
+          <Button size="sm" variant="outline" asChild>
+            <Link href="/hq/content/kick-off">Open Kick Off: categories, questions and answers</Link>
+          </Button>
+        )}
         {game.added7d !== null && (
           <div className="text-[12px] text-slate-600">Last 7 days: <span className="text-emerald-700">+{game.added7d.toLocaleString('en-US')}</span> in, <span className="text-red-700">−{(game.off7d ?? 0).toLocaleString('en-US')}</span> out</div>
         )}
@@ -114,7 +121,7 @@ function GameRow({ game, onWrite, writing }: { game: RankedGame; onWrite: (categ
 const STALE_MS = 36 * 60 * 60 * 1000;
 
 function FactLine({ facts }: { facts: FactStock | null }) {
-  const [now] = useState(() => Date.now());
+  const now = useHqClock().getTime();
   if (!facts) return <p className="text-[12px] text-slate-600">Number facts: not counted yet. The nightly count on the facts server reports here once it runs.</p>;
   const stale = now - new Date(facts.built).getTime() > STALE_MS;
   return (
@@ -192,7 +199,7 @@ function Writer({ data }: { data: Runway }) {
         <Button size="sm" variant={data.writer.on ? 'outline' : 'default'} disabled={daily.isPending} onClick={() => daily.mutate(!data.writer.on)}>{data.writer.on ? 'Switch off' : 'Switch on'}</Button>
       </div>
       {facts !== undefined && <div className="px-4 py-3"><FactLine facts={facts} /></div>}
-      {data.writer.runsHere === false ? <p className="px-4 py-3 text-sm text-slate-700">The writer runs on the live site only: ask for questions in the live HQ.</p> : <form
+      {data.writer.runsHere === false ? <p className="px-4 py-3 text-sm text-slate-700">The writer is not running here: it runs on the live site once Kick Off is on there.</p> : <form
         className="flex flex-wrap items-end gap-3 px-4 py-3 text-sm"
         onSubmit={(e) => { e.preventDefault(); write.mutate({ categoryId: categoryId || null, kind, wanted }); }}
       >
