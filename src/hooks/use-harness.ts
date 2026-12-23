@@ -354,6 +354,10 @@ export function useHarnessAnswerChecks() {
   return useQuery({ queryKey: [...harnessKeys.all, 'answer-checks'] as const, queryFn: () => harnessApi.answerChecks(), staleTime: 5 * 60_000, retry: 1 });
 }
 
+export function useTryAnswer() {
+  return useMutation({ mutationFn: (body: { typed: string; answer?: string }) => harnessApi.tryAnswer(body) });
+}
+
 /** The makers outside HQ's own agents. */
 export function useHarnessMakers() {
   return useQuery({ queryKey: [...harnessKeys.all, 'makers'] as const, queryFn: () => harnessApi.makers(), refetchInterval: HARNESS_REFETCH_MS, retry: 1 });

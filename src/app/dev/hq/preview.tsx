@@ -86,6 +86,7 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
     // Read again on every ask, from its own file: the live map moves when something keeps that file fresh.
     contentFlow: () => saved('flow'),
     answerChecks: () => saved('checks'),
+    tryAnswer: (body: unknown) => saved(`try&body=${encodeURIComponent(JSON.stringify(body))}`),
     football: () => saved('football'),
     refused: async () => {
       const list = (await saved('refused')) as HarnessRefused;

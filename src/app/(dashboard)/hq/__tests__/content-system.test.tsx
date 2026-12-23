@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import type { HarnessRefused, HarnessAgent, HarnessAnswerCheck, HarnessFootball, HarnessFootballClub, HarnessFootballClubDetail, HarnessMaker } from '@/types';
+import type { HarnessRefused, HarnessAgent, HarnessAnswerCheck, HarnessFootball, HarnessFootballClub, HarnessFootballClubDetail, HarnessMaker, HarnessTriedAnswer } from '@/types';
 import { AnswerChecksView, changeOf, foundOf, totalsOf } from '../content/answer-checks';
+import { TryAnswerResult, whyOf } from '../content/try-answer';
 import { ClubList, ClubView, filterClubs, Fixer, FootballView, PeopleList, SafetyCheck, Watch, yearsOf } from '../content/football';
 import { byGame, RefusedView, weeksOf } from '../content/refused';
 import { MakersView, needLook, OffDialog, stateOf } from '../content/makers';
 
 // The search asks through react-query; these tests render without a client.
-vi.mock('@/hooks', async (original) => ({ ...(await original<object>()), useHarnessFootballPeople: () => ({ data: undefined, error: null }) }));
+vi.mock('@/hooks', async (original) => ({ ...(await original<object>()), useHarnessFootballPeople: () => ({ data: undefined, error: null }), useTryAnswer: () => ({ mutate: vi.fn(), isPending: false, error: null, data: undefined }) }));
 
 beforeEach(() => { Element.prototype.scrollIntoView = vi.fn(); });
 afterEach(cleanup);
@@ -195,6 +196,24 @@ describe('answers by alphabet', () => {
     render(<AnswerChecksView data={{ checkedAt: ago(60), causes: [], games: [tested, check({ id: 'moss-run', name: 'Moss Run' })] }} />);
     const table = within(screen.getAllByRole('table')[0]);
     expect(table.getAllByRole('row').map((r) => r.textContent)).toEqual(['GameLatinGeorgian', 'Pebble Toss99.9%94.5%97.4% soon']);
+  });
+});
+
+describe('trying an answer', () => {
+  const tried = (over: Partial<HarnessTriedAnswer>): HarnessTriedAnswer => ({ ready: true, alphabet: 'latin', result: { accepted: true, why: 'typo', answer: 'Zorb Pellin', known: true }, men: [], ...over });
+  it('says in words why a text counts or not', () => {
+    expect(whyOf(tried({}))).toBe('It is close enough to Zorb Pellin: a small slip is forgiven.');
+    const other = tried({ result: { accepted: false, why: 'unknown', answer: 'Zorb Pellin', known: true }, men: [{ name: 'Olo Pellin', fame: 26, why: 'name', slips: 0 }] });
+    expect(whyOf(other)).toBe('It is Olo Pellin, not Zorb Pellin.');
+    render(<TryAnswerResult data={other} />);
+    expect(screen.getByText('Refused.')).toBeTruthy();
+    expect(screen.getByText('Olo Pellin')).toBeTruthy();
+  });
+  it('without a right answer it only says whom the text may mean', () => {
+    render(<TryAnswerResult data={tried({ result: null, ready: false })} />);
+    expect(screen.queryByText('Accepted.')).toBeNull();
+    expect(screen.getByText('No footballer we know fits this text')).toBeTruthy();
+    expect(screen.getByText(/still loading/)).toBeTruthy();
   });
 });
 

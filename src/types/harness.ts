@@ -1159,6 +1159,15 @@ export interface HarnessAnswerChecks {
   causes: Array<{ title: string; where: string; fix: string; state: HarnessFixState }>;
 }
 
+/** A text read as the games would read it. */
+export interface HarnessTriedAnswer {
+  ready: boolean;
+  alphabet: Exclude<HarnessAlphabet, 'russian'> | 'cyrillic';
+  /** Null: no right answer was given. */
+  result: { accepted: boolean; why: 'name' | 'surname' | 'order' | 'first_name' | 'typo' | 'several' | 'other' | 'loading' | 'unknown'; answer: string; known: boolean } | null;
+  men: Array<{ name: string; fame: number; why: 'name' | 'surname' | 'sound' | 'slip'; slips: number }>;
+}
+
 export interface HarnessMakers {
   at: string;
   makers: HarnessMaker[];
