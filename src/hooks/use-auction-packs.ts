@@ -37,8 +37,9 @@ type PackResult = { data: AuctionPackDetail | undefined; isLoading: boolean; isE
 const combinePackDetails = (results: PackResult[]) => ({
   packs: results.map((result) => result.data).filter((pack): pack is AuctionPackDetail => pack !== undefined),
   loading: results.some((result) => result.isLoading),
-  failed: results.filter((result) => result.isError).length,
-  error: results.find((result) => result.isError)?.error ?? null,
+  // A pack that was loaded and then failed to refresh is still shown as it was: only one never loaded counts as failed.
+  failed: results.filter((result) => result.isError && result.data === undefined).length,
+  error: results.find((result) => result.isError && result.data === undefined)?.error ?? null,
 });
 
 /** Several packs with their cards at once (the list across packs). Each is the same cached pack its own page reads. */
