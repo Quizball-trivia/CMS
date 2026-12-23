@@ -35,14 +35,14 @@ const TRIES = 6;
 function Picture({ src, eager }: { src: string; eager?: boolean }) {
   const [shown, setShown] = useState<string | null>(null);
   const [failed, setFailed] = useState<{ src: string; times: number }>({ src, times: 0 });
-  const [tried, setTried] = useState(0);
+  const [tried, setTried] = useState<{ src: string; times: number }>({ src, times: 0 });
   const times = failed.src === src ? failed.times : 0;
   useEffect(() => {
     if (!times || times >= TRIES) return;
-    const again = setTimeout(() => setTried(times), 1_500 * times);
+    const again = setTimeout(() => setTried({ src, times }), 1_500 * times);
     return () => clearTimeout(again);
-  }, [times]);
-  const now = tried && times ? `${src}&again=${tried}` : src;
+  }, [src, times]);
+  const now = tried.src === src && tried.times ? `${src}&again=${tried.times}` : src;
   return (
     <>
       {shown && shown !== now && <img src={shown} alt="" className="absolute inset-0 size-full object-cover opacity-60" />}

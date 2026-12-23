@@ -5,7 +5,7 @@ const ORIGIN = 'https://games.studio.test';
 const PATH = '/dev/studio/play?game=chess&flow=match&locale=en';
 const proto = Element.prototype as unknown as { moveBefore?: (node: Node, before: Node | null) => void };
 const spares = () => document.querySelectorAll<HTMLIFrameElement>('iframe[src$="spare=1"]');
-const says = (frame: HTMLIFrameElement, type: string) => window.dispatchEvent(new MessageEvent('message', { source: frame.contentWindow, data: { source: 'qb-studio', type } }));
+const says = (frame: HTMLIFrameElement, type: string) => window.dispatchEvent(new MessageEvent('message', { origin: ORIGIN, source: frame.contentWindow, data: { source: 'qb-studio', type } }));
 
 describe('the page that is loaded ahead', () => {
   let slot: HTMLElement;

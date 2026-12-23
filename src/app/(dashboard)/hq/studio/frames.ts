@@ -17,7 +17,7 @@ function newFrame(src: string): HTMLIFrameElement {
 }
 
 const heard = (e: MessageEvent) => {
-  if (spare && e.source === spare.frame.contentWindow && (e.data as { source?: string; type?: string } | null)?.source === 'qb-studio' && (e.data as { type?: string }).type === 'spare') spare.ready = true;
+  if (spare && e.source === spare.frame.contentWindow && e.origin === spare.origin && (e.data as { source?: string; type?: string } | null)?.source === 'qb-studio' && (e.data as { type?: string }).type === 'spare') spare.ready = true;
 };
 
 /** Loads the next page ahead. Browsers that cannot move a page without loading it again do without. */
