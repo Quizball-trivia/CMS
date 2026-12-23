@@ -130,8 +130,9 @@ export function openFrame(slot: HTMLElement, o: { origin: string; path: string; 
     host?.remove();
     ask(page, o.path);
   } else {
-    page = newPage(o.origin, o.path);
-    loadAfter(page, LOADING_MS);
+    // Where a page can be moved, it is loaded as one for any screen: whoever clicks on before it is there keeps it.
+    page = newPage(o.origin, movable() ? SPARE : o.path);
+    ask(page, o.path);
     slot.append(page.frame);
   }
   opened = page;

@@ -60,27 +60,42 @@ describe('the page that is loaded ahead', () => {
     expect(page.told).toEqual([OTHER]);
   });
 
+  it('is one page also when somebody clicks on before the first one is there', () => {
+    const first = opening();
+    const page = pageIn(first.frame);
+    first.leave();
+    expect(opening(OTHER).frame).toBe(first.frame);
+    expect(document.querySelectorAll('iframe')).toHaveLength(1);
+    says(first.frame, 'spare');
+    expect(page.told).toEqual([OTHER]);
+  });
+
   it('is not used again when its screen broke or never came, or when the games were changed', () => {
-    const broke = opening();
-    pageIn(broke.frame);
-    says(broke.frame, 'error');
+    /** Opens a screen, and has it say this. */
+    const shown = (word: string) => {
+      const open = opening();
+      const page = pageIn(open.frame);
+      says(open.frame, 'spare');
+      says(open.frame, word, page.turn());
+      return open;
+    };
+    const broke = shown('error');
     broke.leave();
     const never = opening();
+    vi.advanceTimersByTime(30_000);
     never.leave();
     expect([broke.frame.isConnected, never.frame.isConnected]).toEqual([false, false]);
     for (const change of [() => opening(PATH, true), () => { outdate(); return opening(); }]) {
-      const first = opening();
-      pageIn(first.frame);
-      says(first.frame, 'ready');
+      const first = shown('ready');
       first.leave();
+      expect(first.frame.isConnected).toBe(true);
       const next = change();
       expect([next.frame === first.frame, first.frame.isConnected]).toEqual([false, false]);
       next.leave();
+      outdate();
     }
     // Changed while it is open: another one is loaded ahead, and this one is gone when it is left.
-    const open = opening();
-    pageIn(open.frame);
-    says(open.frame, 'ready');
+    const open = shown('ready');
     outdate();
     prepareFrame(ORIGIN);
     open.leave();
