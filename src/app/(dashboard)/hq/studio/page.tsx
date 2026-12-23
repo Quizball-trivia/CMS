@@ -38,7 +38,7 @@ export default function GameStudioPage() {
   const [pane, setPane] = useState<Pane>('game');
   const [making, setMaking] = useState(false);
   const { client, state, problem, refused, messages, loaded, unread } = useStudio(as, key);
-  const games = useCatalogue(client, state);
+  const { games, fresh } = useCatalogue(client, state);
   const game = games?.find((g) => g.key === key);
   // While somebody is still choosing: the page that the first game will open in.
   const origin = games && state ? state.preview : null;
@@ -68,7 +68,7 @@ export default function GameStudioPage() {
         <Switch label="Show" value={pane} onChange={setPane} tall options={[['game', 'Game'], ['claude', 'Claude', state.busy?.what === 'chat' && state.busy.game === key ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : undefined]]} />
       </div>
       <NewGame open={making} onClose={() => setMaking(false)} client={client} onMade={(k) => { setKey(k); setPane('claude'); }} />
-      <Centre key={key} gameKey={key} madeName={missing.find((m) => m.key === key)?.name} game={game} games={list} pane={pane} wide={wide} onWide={setWide} locale={locale} onLocale={setLocale} chatLoading={!loaded && !unread} onOpen={setKey} state={state} client={client} lost={problem ?? unread} messages={messages} as={as} onAs={setAs} text={drafts[key] ?? ''} onText={(change) => setDrafts((d) => ({ ...d, [key]: change(d[key] ?? '') }))} />
+      <Centre key={key} gameKey={key} madeName={missing.find((m) => m.key === key)?.name} game={game} games={list} fresh={fresh} pane={pane} wide={wide} onWide={setWide} locale={locale} onLocale={setLocale} chatRead={loaded} chatLoading={!loaded && !unread} onOpen={setKey} state={state} client={client} lost={problem ?? unread} messages={messages} as={as} onAs={setAs} text={drafts[key] ?? ''} onText={(change) => setDrafts((d) => ({ ...d, [key]: change(d[key] ?? '') }))} />
     </div>
   );
 }
@@ -175,8 +175,8 @@ function NewGame({ open, onClose, client, onMade }: { open: boolean; onClose: ()
   );
 }
 
-function Centre({ gameKey, madeName, game, games, pane, wide, onWide, locale, onLocale, chatLoading, onOpen, state, client, lost, messages, as, onAs, text, onText }: {
-  gameKey: string; /** Set for a game made here that is not in the copy. */ madeName?: string; game?: StudioGame; games: StudioGame[] | null; pane: Pane; wide: boolean; onWide: (wide: boolean) => void; locale: string; onLocale: (locale: string) => void; chatLoading: boolean; onOpen: (key: string) => void; state: StudioState; client: StudioClient; lost: string | null; messages: Parameters<typeof Chat>[0]['messages']; as: string | null; onAs: (email: string) => void; text: string; onText: Parameters<typeof Chat>[0]['onText'];
+function Centre({ gameKey, madeName, game, games, fresh, pane, wide, onWide, locale, onLocale, chatRead, chatLoading, onOpen, state, client, lost, messages, as, onAs, text, onText }: {
+  gameKey: string; /** Set for a game made here that is not in the copy. */ madeName?: string; game?: StudioGame; games: StudioGame[] | null; /** The list is the one of right now, not of the last visit. */ fresh: boolean; pane: Pane; wide: boolean; onWide: (wide: boolean) => void; locale: string; onLocale: (locale: string) => void; chatRead: boolean; chatLoading: boolean; onOpen: (key: string) => void; state: StudioState; client: StudioClient; lost: string | null; messages: Parameters<typeof Chat>[0]['messages']; as: string | null; onAs: (email: string) => void; text: string; onText: Parameters<typeof Chat>[0]['onText'];
 }) {
   const [tab, setTab] = useState<Tab>('play');
   const [flowId, setFlowId] = useState<string | null>(null);
@@ -192,6 +192,10 @@ function Centre({ gameKey, madeName, game, games, pane, wide, onWide, locale, on
   // The page follows each edit by itself but keeps the match it was in; when Claude is done, the match starts over so
   // that a changed rule is played from the beginning.
   const changes = messages.filter((m) => m.change).map((m) => `${m.id}${m.change?.undone ? '-' : ''}`).join();
+  // The changes that were there when the chat had been read are in the game already.
+  const [before, setBefore] = useState<string | null>(null);
+  if (chatRead && before === null) setBefore(changes);
+  const again = `${run}|${before === null || changes === before ? '' : changes}`;
   const playable = game?.flows.some((f) => f.kind === 'play') ?? false;
   const all = gameKey === ALL;
   const name = all ? 'All games' : (game?.name ?? madeName ?? 'New game');
@@ -227,7 +231,7 @@ function Centre({ gameKey, madeName, game, games, pane, wide, onWide, locale, on
             next: start && !wide && locale === 'en' ? picture({ game: g.key, version: g.version, flow: start, wide, locale }) : undefined, onOpen: () => onOpen(g.key) }; })} />
         ) : tab === 'concepts' && (game || madeName) ? (
           <Concepts game={gameKey} gameName={name} state={state} client={client} onShare={playable ? () => setSharing(true) : null} />
-        ) : !game ? (madeName && !state.busy ? <div className="p-6"><EmptyState>{state.made.some((m) => m.key === gameKey) ? `${madeName} is not in this copy: making it was undone or did not finish. “New game” with the same name makes it again, and this chat goes on.` : `Players no longer have ${madeName}, so it cannot be opened. Its chat is still here, and its changes can be undone in it.`}</EmptyState></div> : <Opening>Claude is setting up the new game…</Opening>) : tab === 'screens' ? (
+        ) : !game ? (!fresh ? <Placeholders wide={wide} /> : madeName && state.busy?.game !== gameKey ? <div className="p-6"><EmptyState>{state.made.some((m) => m.key === gameKey) ? `${madeName} is not in this copy: making it was undone or did not finish. “New game” with the same name makes it again, and this chat goes on.` : `Players no longer have ${madeName}, so it cannot be opened. Its chat is still here, and its changes can be undone in it.`}</EmptyState></div> : <Opening>Claude is setting up the new game…</Opening>) : tab === 'screens' ? (
           <Screens wide={wide} shots={game.flows.map((f): Shot => ({ id: f.id, name: f.name, group: f.group, note: f.note, picture: still(f.id), label: f.kind === 'play' && game.flows.some((x) => x.kind === 'screen') ? 'Play' : undefined, onOpen: () => { setFlowId(f.id); setTab('play'); } }))} />
         ) : flow && (
           <div className="flex min-h-0 flex-1 flex-col bg-slate-100/70">
@@ -243,7 +247,7 @@ function Centre({ gameKey, madeName, game, games, pane, wide, onWide, locale, on
               <a className={ICON_BUTTON} aria-label="Open in its own window" title="Open in its own window" href={`${state.preview}${flow.path}&locale=${locale}`} target="_blank" rel="noreferrer"><ExternalLink className="size-4" /></a>
             </div>
             {flow.hint && <p className="shrink-0 px-4 pb-2 text-center text-[12.5px] leading-snug text-slate-600">{flow.hint}</p>}
-            <div className="flex min-h-0 flex-1 px-3 pb-3 max-sm:p-0"><Player again={`${run}|${changes}`} origin={state.preview} picture={still(flow.id)} cover={picture({ game: gameKey, version: game.version, wide, locale })} flow={flow} locale={locale} wide={wide} /></div>
+            <div className="flex min-h-0 flex-1 px-3 pb-3 max-sm:p-0"><Player again={again} origin={state.preview} picture={still(flow.id)} cover={picture({ game: gameKey, version: game.version, wide, locale })} flow={flow} locale={locale} wide={wide} /></div>
           </div>
         )}
       </section>

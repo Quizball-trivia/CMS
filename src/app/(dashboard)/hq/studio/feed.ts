@@ -5,7 +5,7 @@ import type { StudioClient, StudioGame, StudioState } from '@/lib/studio-api';
 
 // What the game pages tell the Studio (website, features/studio/protocol.ts).
 
-type GameMessage = { type: 'ready'; game: string; flow: string } | { type: 'opening' } | { type: 'action'; action: string } | { type: 'error'; message: string };
+type GameMessage = { type: 'ready'; game: string; flow: string } | { type: 'spare' | 'opening' } | { type: 'action'; action: string } | { type: 'error'; message: string };
 
 /** Hears one origin's game pages, and nothing else that posts to this window. */
 export function useGameMessages(origin: string | null, on: (m: GameMessage, from: MessageEventSource | null) => void) {
@@ -30,22 +30,22 @@ function lastList(origin: string | null): StudioGame[] | null {
 }
 
 /** Every game and screen of the copy, read again whenever the service says that they changed. */
-export function useCatalogue(client: StudioClient, state: StudioState | null): StudioGame[] | null {
+export function useCatalogue(client: StudioClient, state: StudioState | null): { games: StudioGame[] | null; fresh: boolean } {
   const origin = state?.preview ?? null;
   const revision = state?.games ?? null;
-  const [read, setRead] = useState<{ origin: string; games: StudioGame[] } | null>(null);
+  const [read, setRead] = useState<{ origin: string; revision: string; games: StudioGame[] } | null>(null);
   useEffect(() => {
     if (!origin || !revision) return;
     let gone = false;
     let again: ReturnType<typeof setTimeout>;
     const get = () => void client.games().then(({ games }) => {
       if (gone || !games) return;
-      setRead({ origin, games });
+      setRead({ origin, revision, games });
       try { localStorage.setItem(LIST, JSON.stringify({ origin, games })); } catch { /* private window: no list next time */ }
     }, () => { if (!gone) again = setTimeout(get, 3_000); });
     get();
     return () => { gone = true; clearTimeout(again); };
   }, [client, origin, revision]);
   const last = useMemo(() => lastList(origin), [origin]);
-  return read && read.origin === origin ? read.games : last;
+  return { games: read && read.origin === origin ? read.games : last, fresh: read?.origin === origin && read.revision === revision };
 }

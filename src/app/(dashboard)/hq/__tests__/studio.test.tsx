@@ -153,9 +153,23 @@ describe('Game Studio', () => {
 
   it('listens to the games’ own address only', async () => {
     await open();
-    await screen.findByTitle('Play a match');
-    post({ type: 'error', message: 'Evil' }, 'https://evil.example');
+    const frame = await screen.findByTitle('Play a match') as HTMLIFrameElement;
+    const says = (message: string, origin: string) => act(() => { window.dispatchEvent(new MessageEvent('message', { data: { source: 'qb-studio', type: 'error', message }, origin, source: frame.contentWindow })); });
+    says('Evil', 'https://evil.example');
     expect(screen.queryByText(/Evil/)).toBeNull();
+    says('Broken', PREVIEW);
+    expect(await screen.findByText(/Broken/)).toBeTruthy();
+  });
+
+  it('opens a game that was changed before only once', async () => {
+    let read: (m: unknown[]) => void = () => undefined;
+    client.messages.mockReturnValueOnce(Promise.resolve([])).mockReturnValueOnce(new Promise((r) => { read = r as typeof read; }));
+    await open();
+    const frame = await screen.findByTitle('Play a match');
+    await act(async () => read([{ id: 'old', role: 'claude', text: 'Done.', at: '', state: 'done', change: { files: [] } }]));
+    expect(await screen.findByText('Game changed')).toBeTruthy();
+    await new Promise((r) => setTimeout(r, 250));
+    expect(screen.getByTitle('Play a match')).toBe(frame);
   });
 
   it('shows Claude at work, then the change with an undo, and starts the game over', async () => {

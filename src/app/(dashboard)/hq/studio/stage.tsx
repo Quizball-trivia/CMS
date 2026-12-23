@@ -93,6 +93,8 @@ export function Player({ origin, picture, cover, flow, locale, wide, again }: { 
   }, [ready, screen, origin, wide]);
   const hear = useCallback((m: { type: string; message?: string }, from: MessageEventSource | null) => {
     if (!from || from !== opened.current?.frame.contentWindow) return;
+    // Still, or again, only a page that waits: it has not heard what to open.
+    if (m.type === 'spare') return;
     opened.current.answered();
     // Two frames later it is on the screen as well.
     if (m.type === 'ready') requestAnimationFrame(() => requestAnimationFrame(() => setThere((now) => (now?.screen === screen ? now : { screen }))));
