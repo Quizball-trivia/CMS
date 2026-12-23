@@ -4,17 +4,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StudioEvent, StudioState } from '@/lib/studio-api';
 
 const client = vi.hoisted(() => ({
-  messages: vi.fn(), send: vi.fn(), stop: vi.fn(), undo: vi.fn(), newGame: vi.fn(), update: vi.fn(), share: vi.fn(), approve: vi.fn(), build: vi.fn(), continueBuild: vi.fn(), stopBuild: vi.fn(), listen: vi.fn(), connectBegin: vi.fn(), connectFinish: vi.fn(), disconnect: vi.fn(),
+  messages: vi.fn(), send: vi.fn(), stop: vi.fn(), undo: vi.fn(), newGame: vi.fn(), update: vi.fn(), share: vi.fn(), approve: vi.fn(), build: vi.fn(), continueBuild: vi.fn(), stopBuild: vi.fn(), listen: vi.fn(), games: vi.fn(), connectBegin: vi.fn(), connectFinish: vi.fn(), disconnect: vi.fn(),
 }));
 vi.mock('@/lib/studio-api', () => ({ STUDIO_URL: 'http://studio', studioPeople: [], studioClient: () => client }));
 import GameStudioPage from '../studio/page';
 
 const PREVIEW = 'http://games.test';
 const state = (over: Partial<StudioState> = {}): StudioState => ({
-  person: 'Lead', preview: PREVIEW, share: 'vercel', build: true, claude: 'own', busy: null, made: [], shares: [], builds: [], you: { email: 'lead@example.com', canChange: true, canApprove: false }, ...over,
+  person: 'Lead', preview: PREVIEW, share: 'vercel', build: true, claude: 'own', busy: null, made: [], touched: [], games: 'r1', pictures: 'http://pictures.test/p', shares: [], builds: [], you: { email: 'lead@example.com', canChange: true, canApprove: false }, ...over,
 });
 const flow = (id: string, kind: 'play' | 'screen', name: string) => ({ id, kind, name, group: '1v1', path: `/dev/studio/play?game=chess&flow=${id}` });
-const GAMES = [{ key: 'chess', name: 'Chess', flows: [flow('win', 'screen', 'You win'), flow('match', 'play', 'Play a match')] }, { key: 'darts', name: 'Darts', flows: [flow('solo', 'play', 'Play')] }];
+const GAMES = [{ key: 'chess', name: 'Chess', version: '1.0', flows: [flow('win', 'screen', 'You win'), flow('match', 'play', 'Play a match')] }, { key: 'darts', name: 'Darts', version: '1.0', flows: [flow('solo', 'play', 'Play')] }];
 let emit: (e: StudioEvent) => void;
 let refuse: (why: string) => void;
 const post = (data: object, origin = PREVIEW) => act(() => { window.dispatchEvent(new MessageEvent('message', { data: { source: 'qb-studio', ...data }, origin })); });
@@ -23,9 +23,7 @@ const share = { id: 's1', game: 'chess', gameName: 'Chess', note: 'Faster', by: 
 async function open(over?: Partial<StudioState>) {
   render(<GameStudioPage />);
   act(() => emit({ type: 'state', state: state(over) }));
-  post({ type: 'catalogue', games: GAMES });
-  // "All games" shows each one, once its place on the page is seen.
-  await screen.findByText('Every game, live');
+  await screen.findByRole('heading', { name: /^As players have them/ });
   fireEvent.click(screen.getAllByRole('button', { name: /^Chess/ })[0]);
   await waitFor(() => expect(client.messages).toHaveBeenCalledWith('chess'));
 }
@@ -35,7 +33,10 @@ beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { constructor(private readonly f: (e: unknown[]) => void) {} observe() { this.f([{ contentRect: { width: 900, height: 800 } }]); } disconnect() {} });
   vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} });
   for (const f of Object.values(client)) f.mockResolvedValue({});
+  const kept = new Map<string, string>();
+  vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) });
   client.messages.mockResolvedValue([]);
+  client.games.mockResolvedValue({ revision: 'r1', games: GAMES });
   client.listen.mockImplementation((on: typeof emit, _lost: unknown, refused: typeof refuse) => { emit = on; refuse = refused; return () => undefined; });
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -79,10 +80,52 @@ describe('Game Studio', () => {
     expect(client.disconnect).toHaveBeenCalled();
   });
 
-  it('shows others that Claude is not connected, and no way to connect their own', async () => {
+  it('shows everybody that Claude is not connected and who connects it, without a way to connect their own', async () => {
     await open({ share: 'hosted', claude: 'none', you: { email: 'owner@example.com', canChange: false, canApprove: true } });
     expect(screen.getByText('Not connected yet')).toBeTruthy();
-    expect(screen.queryByText('Connect your Claude account')).toBeNull();
+    expect(screen.getByText('Claude is not connected yet')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Connect' })).toBeNull();
+  });
+
+  it('opens on pictures, and runs no game before one is opened', async () => {
+    render(<GameStudioPage />);
+    act(() => emit({ type: 'state', state: state() }));
+    await screen.findByRole('heading', { name: /^As players have them/ });
+    expect(document.querySelector('iframe')).toBeNull();
+    const pictures = [...document.querySelectorAll('img')].map((i) => i.getAttribute('src'));
+    expect(pictures).toEqual(['chess', 'darts'].map((g) => `http://pictures.test/p?game=${g}&locale=en&v=1.0`));
+  });
+
+  it('shows everybody the lead’s games first, with the ones they changed', async () => {
+    render(<GameStudioPage />);
+    act(() => emit({ type: 'state', state: state({ you: { email: 'owner@example.com', canChange: false, canApprove: true } }) }));
+    expect(await screen.findByText(/Nothing made or changed yet/)).toBeTruthy();
+    act(() => emit({ type: 'state', state: state({ touched: ['darts'], you: { email: 'owner@example.com', canChange: false, canApprove: true } }) }));
+    const theirs = within(screen.getByRole('heading', { name: 'Lead’s games 1' }).closest('section')!);
+    expect(theirs.getByText('Darts')).toBeTruthy();
+    expect(theirs.getByText('Changed')).toBeTruthy();
+  });
+
+  it('keeps the picture on the game until the game is there', async () => {
+    await open();
+    const frame = await screen.findByTitle('Play a match') as HTMLIFrameElement;
+    const cover = () => document.querySelector('[aria-hidden].pointer-events-none.z-10')!;
+    expect(cover().querySelector('img')!.getAttribute('src')).toBe('http://pictures.test/p?game=chess&flow=match&locale=en&v=1.0');
+    expect(await screen.findByText('Loading the live game…')).toBeTruthy();
+    const ready = (source: Window | null) => act(() => { window.dispatchEvent(new MessageEvent('message', { data: { source: 'qb-studio', type: 'ready' }, origin: PREVIEW, source })); });
+    ready(window);
+    await new Promise((r) => setTimeout(r, 60));
+    expect(cover().className).not.toContain('opacity-0');
+    ready(frame.contentWindow);
+    await waitFor(() => expect(cover().className).toContain('opacity-0'));
+  });
+
+  it('reads the list again when the games changed, and shows the old one until then', async () => {
+    await open();
+    client.games.mockResolvedValue({ revision: 'r2', games: [...GAMES, { key: 'golf', name: 'Golf', version: '1.0', flows: [] }] });
+    act(() => emit({ type: 'state', state: state({ games: 'r2' }) }));
+    expect(screen.getAllByText('Chess').length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('Golf')).length).toBeGreaterThan(0);
   });
 
   it('leaves nothing on the page for somebody who may no longer come in', async () => {
@@ -101,8 +144,9 @@ describe('Game Studio', () => {
 
   it('listens to the games’ own address only', async () => {
     await open();
-    post({ type: 'catalogue', games: [{ key: 'evil', name: 'Evil', flows: [] }] }, 'https://evil.example');
-    expect(screen.queryByText('Evil')).toBeNull();
+    await screen.findByTitle('Play a match');
+    post({ type: 'error', message: 'Evil' }, 'https://evil.example');
+    expect(screen.queryByText(/Evil/)).toBeNull();
   });
 
   it('shows Claude at work, then the change with an undo, and starts the game over', async () => {

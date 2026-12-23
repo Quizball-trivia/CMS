@@ -46,6 +46,9 @@ export interface StudioBuild {
   steps: Array<{ key: StudioBuildStepKey; state: 'waiting' | 'running' | 'done' | 'failed'; detail: string; at: string | null }>;
   prs: Array<{ repo: 'web' | 'backend'; number: number; url: string; merged: boolean }>;
 }
+export interface StudioFlow { id: string; name: string; kind: 'play' | 'screen'; group: string; note?: string; hint?: string; path: string }
+/** `version` names the pictures of the game as it is now: another one after every change. */
+export interface StudioGame { key: string; name: string; version: string; flows: StudioFlow[] }
 export interface StudioState {
   person: string;
   /** Where that copy's games run. */
@@ -57,6 +60,12 @@ export interface StudioState {
   busy: { what: string; game: string; id: string } | null;
   /** The games made here, also one that is not in the copy right now. */
   made: Array<{ key: string; name: string }>;
+  /** The games with changes of the person's in them. */
+  touched: string[];
+  /** Names the list of games as it is now. */
+  games: string | null;
+  /** Where the pictures of the games are. */
+  pictures: string | null;
   shares: StudioShare[];
   builds: StudioBuild[];
   you: { email: string; canChange: boolean; canApprove: boolean };
@@ -89,6 +98,7 @@ export function studioClient(as: string | null) {
     return value;
   };
   return {
+    games: () => call<{ revision: string; games: StudioGame[] | null }>('/games'),
     messages: (game: string) => call<{ messages: StudioMessage[] }>(`/chat?game=${encodeURIComponent(game)}`).then((r) => r.messages),
     send: (b: { game: string; flow?: string; screen?: string; text: string }) => call('/send', b),
     stop: (id: string) => call('/stop', { id }),
