@@ -135,6 +135,25 @@ describe('the page that is loaded ahead', () => {
     expect(load).toHaveBeenCalledTimes(1);
   });
 
+  it('waits longer each time its server is not there, but not when somebody opens a screen', () => {
+    prepareFrame(ORIGIN);
+    const frame = spares()[0]!;
+    pageIn(frame);
+    const load = vi.spyOn(frame, 'src', 'set');
+    const blank = () => frame.dispatchEvent(new Event('load'));
+    blank();
+    vi.advanceTimersByTime(10_000);
+    blank();
+    vi.advanceTimersByTime(19_000);
+    expect(load).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1_000);
+    expect(load).toHaveBeenCalledTimes(2);
+    blank();
+    opening();
+    vi.advanceTimersByTime(10_000);
+    expect(load).toHaveBeenLastCalledWith(ORIGIN + PATH);
+  });
+
   it('is loaded the usual way when it does not answer, or never comes', () => {
     prepareFrame(ORIGIN);
     pageIn(spares()[0]!);

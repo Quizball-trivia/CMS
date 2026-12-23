@@ -18,6 +18,9 @@ interface Page {
   loaded: string;
   want: string;
   hears: boolean;
+  /** Loaded as something else than a game page, and how often in a row: each time it waits longer before it tries again. */
+  blank: boolean;
+  blanks: number;
   /** The number it was last asked with, which it says again with all it tells about that screen. Null: loaded with its screen. */
   turn: number | null;
   /** The games were changed since: not to be used for another screen. */
@@ -43,7 +46,7 @@ function newPage(origin: string, path: string): Page {
     const m = e.data as { source?: string; type?: string; turn?: number } | null;
     if (e.source !== frame.contentWindow || e.origin !== origin || m?.source !== 'qb-studio') return;
     if (!page.hears) {
-      page.hears = true;
+      Object.assign(page, { hears: true, blank: false, blanks: 0 });
       clearTimeout(page.timer);
       if (page.want !== page.loaded) return tell(page);
     }
@@ -53,8 +56,12 @@ function newPage(origin: string, path: string): Page {
     if (m.type === 'error' && !page.shows) page.broken = true;
   };
   window.addEventListener('message', hear);
-  const page: Page = { frame, origin, loaded: path, want: path, hears: false, turn: null, old: false, broken: false, shows: false, drop: () => { clearTimeout(page.timer); window.removeEventListener('message', hear); frame.remove(); } };
-  frame.addEventListener('load', () => { if (!page.hears) loadAfter(page, BLANK_MS); });
+  const page: Page = { frame, origin, loaded: path, want: path, hears: false, blank: false, blanks: 0, turn: null, old: false, broken: false, shows: false, drop: () => { clearTimeout(page.timer); window.removeEventListener('message', hear); frame.remove(); } };
+  frame.addEventListener('load', () => {
+    if (page.hears) return;
+    page.blank = true;
+    loadAfter(page, BLANK_MS * 2 ** Math.min(page.blanks++, 3));
+  });
   return page;
 }
 
@@ -67,8 +74,7 @@ function loadAfter(page: Page, ms: number): void {
   clearTimeout(page.timer);
   page.timer = setTimeout(() => {
     page.loaded = page.want;
-    page.hears = false;
-    page.turn = null;
+    Object.assign(page, { hears: false, blank: false, turn: null });
     page.frame.src = page.origin + page.want;
   }, ms);
 }
@@ -76,6 +82,7 @@ function ask(page: Page, path: string): void {
   clearTimeout(page.timer);
   Object.assign(page, { want: path, shows: false, broken: false });
   if (page.hears) tell(page);
+  else if (page.blank) loadAfter(page, BLANK_MS);
   else if (path !== SPARE) loadAfter(page, LOADING_MS);
 }
 
