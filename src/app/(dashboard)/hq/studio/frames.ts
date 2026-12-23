@@ -5,6 +5,8 @@
 const SPARE = '/dev/studio/play?spare=1';
 /** A page that says nothing for this long after it was told what to open is not there any more: its server restarted, or the pass ran out. */
 const SILENT_MS = 6_000;
+/** The same when it has loaded, but as something else than a game page: its server was just starting. */
+const BLANK_MS = 10_000;
 /** Loading all the code the first time takes a while; longer than this it does not. */
 const LOADING_MS = 30_000;
 type Movable = HTMLElement & { moveBefore?: (node: Node, before: Node | null) => void };
@@ -16,6 +18,10 @@ interface Page {
   loaded: string;
   want: string;
   hears: boolean;
+  /** The number it was last asked with, which it says again with all it tells about that screen. Null: loaded with its screen. */
+  turn: number | null;
+  /** The games were changed since: not to be used for another screen. */
+  old: boolean;
   /** Something went wrong before its screen was there. */
   broken: boolean;
   shows: boolean;
@@ -24,6 +30,9 @@ interface Page {
 }
 let spare: Page | null = null;
 let opened: Page | null = null;
+let turns = 0;
+
+const aboutNow = (page: Page, turn?: number) => (turn ?? null) === page.turn && (page.turn !== null || page.want === page.loaded);
 
 function newPage(origin: string, path: string): Page {
   const frame = document.createElement('iframe');
@@ -31,25 +40,27 @@ function newPage(origin: string, path: string): Page {
   frame.src = origin + path;
   frame.style.cssText = 'width:100%;height:100%;border:0;border-radius:inherit;display:block';
   const hear = (e: MessageEvent) => {
-    const m = e.data as { source?: string; type?: string } | null;
+    const m = e.data as { source?: string; type?: string; turn?: number } | null;
     if (e.source !== frame.contentWindow || e.origin !== origin || m?.source !== 'qb-studio') return;
     if (!page.hears) {
       page.hears = true;
       clearTimeout(page.timer);
       if (page.want !== page.loaded) return tell(page);
     }
-    if (m.type === 'spare') return;
+    if (m.type === 'spare' || !aboutNow(page, m.turn)) return;
     clearTimeout(page.timer);
     if (m.type === 'ready') page.shows = true;
     if (m.type === 'error' && !page.shows) page.broken = true;
   };
   window.addEventListener('message', hear);
-  const page: Page = { frame, origin, loaded: path, want: path, hears: false, broken: false, shows: false, drop: () => { clearTimeout(page.timer); window.removeEventListener('message', hear); frame.remove(); } };
+  const page: Page = { frame, origin, loaded: path, want: path, hears: false, turn: null, old: false, broken: false, shows: false, drop: () => { clearTimeout(page.timer); window.removeEventListener('message', hear); frame.remove(); } };
+  frame.addEventListener('load', () => { if (!page.hears) loadAfter(page, BLANK_MS); });
   return page;
 }
 
 const tell = (page: Page) => {
-  page.frame.contentWindow?.postMessage({ source: 'qb-hq', open: page.want }, page.origin);
+  page.turn = ++turns;
+  page.frame.contentWindow?.postMessage({ source: 'qb-hq', open: page.want, turn: page.turn }, page.origin);
   if (page.want !== SPARE) loadAfter(page, SILENT_MS);
 };
 function loadAfter(page: Page, ms: number): void {
@@ -57,6 +68,7 @@ function loadAfter(page: Page, ms: number): void {
   page.timer = setTimeout(() => {
     page.loaded = page.want;
     page.hears = false;
+    page.turn = null;
     page.frame.src = page.origin + page.want;
   }, ms);
 }
@@ -64,7 +76,7 @@ function ask(page: Page, path: string): void {
   clearTimeout(page.timer);
   Object.assign(page, { want: path, shows: false, broken: false });
   if (page.hears) tell(page);
-  else if (path !== SPARE && path !== page.loaded) loadAfter(page, LOADING_MS);
+  else if (path !== SPARE) loadAfter(page, LOADING_MS);
 }
 
 const movable = () => 'moveBefore' in Element.prototype;
@@ -77,23 +89,31 @@ function outOfSight(): HTMLElement {
   return host;
 }
 
-/** Loads the page ahead, unless there is one already. Browsers that cannot move a page without loading it again do without. */
+/** Loads the page ahead, unless there is one that can be used. Browsers that cannot move a page without loading it again do without. */
 export function prepareFrame(origin: string): void {
-  if (!movable() || [spare, opened].some((p) => p?.origin === origin && p.frame.isConnected)) return;
+  if (!movable() || [spare, opened].some((p) => p?.origin === origin && !p.old && p.frame.isConnected)) return;
   dropSpare();
   spare = newPage(origin, SPARE);
   outOfSight().append(spare.frame);
 }
 
-export function dropSpare(): void {
+function dropSpare(): void {
   const host = spare?.frame.parentElement;
   spare?.drop();
   host?.remove();
   spare = null;
 }
 
+/** The games were changed, or the Studio is closed: what is loaded is not used for another screen. */
+export function outdate(): void {
+  if (opened) opened.old = true;
+  dropSpare();
+}
+
 export interface Opened {
   frame: HTMLIFrameElement;
+  /** Whether something it said is about this screen, and not the one it showed before. */
+  about: (m: { turn?: number }) => boolean;
   /** Takes it out of `slot`, while that is still in the page: to wait for the next screen, or for good. */
   leave: () => void;
 }
@@ -111,14 +131,17 @@ export function openFrame(slot: HTMLElement, o: { origin: string; path: string; 
     ask(page, o.path);
   } else {
     page = newPage(o.origin, o.path);
+    loadAfter(page, LOADING_MS);
     slot.append(page.frame);
   }
   opened = page;
   return {
     frame: page.frame,
+    about: (m) => aboutNow(page, m.turn),
     leave: () => {
       if (opened === page) opened = null;
-      if (page.broken || !movable() || !page.frame.isConnected || spare?.frame.isConnected) return page.drop();
+      // One that was loaded for this screen and has not said a word may be anything.
+      if (page.broken || page.old || (!page.hears && page.loaded !== SPARE) || !movable() || !page.frame.isConnected || spare?.frame.isConnected) return page.drop();
       move(page, outOfSight());
       page.frame.title = '';
       ask(page, SPARE);

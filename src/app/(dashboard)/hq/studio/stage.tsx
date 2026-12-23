@@ -53,11 +53,6 @@ function Picture({ src, before = null, eager }: { src: string; before?: string |
   );
 }
 
-const isOf = (path: string, m: { game: string; flow: string; locale?: string }) => {
-  const q = new URLSearchParams(path.split('?')[1]);
-  return q.get('game') === m.game && q.get('flow') === m.flow && (!m.locale || q.get('locale') === m.locale);
-};
-
 /** One flow, big enough to play: its picture at once, and the running game in its place as soon as that is there. Another `run` starts it over, another `changed` in a new page. */
 export function Player({ origin, picture, cover, flow, locale, wide, run, changed }: { origin: string; picture: string; /** Seen until then: the game's picture in the list. */ cover: string; flow: StudioFlow; locale: string; wide: boolean; run: number; changed: string }) {
   const [box, size] = useSize();
@@ -94,13 +89,12 @@ export function Player({ origin, picture, cover, flow, locale, wide, run, change
   useEffect(() => { if (opened.current) opened.current.frame.title = flow.name; }, [shown, screen, flow.name]);
   const hear = useCallback((m: GameMessage, from: MessageEventSource | null) => {
     if (!from || from !== opened.current?.frame.contentWindow) return;
-    // It has not heard yet what to open, or still talks about the screen before.
-    if (m.type === 'spare' || (m.type === 'ready' && !isOf(src, m))) return;
     const mine = opened.current;
+    if (!mine.about(m)) return;
     // Two frames later it is on the screen as well.
     if (m.type === 'ready') requestAnimationFrame(() => requestAnimationFrame(() => { if (opened.current === mine) setThere((now) => now ?? { screen }); }));
     if (m.type === 'error') setThere({ screen, error: m.message ?? 'Something broke on this screen.' });
-  }, [screen, src]);
+  }, [screen]);
   useGameMessages(origin, hear);
   const inner = edge ? (wide ? 'rounded-lg' : 'rounded-[37px]') : '';
   return (

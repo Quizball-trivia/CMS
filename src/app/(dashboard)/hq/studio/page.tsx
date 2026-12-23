@@ -14,7 +14,7 @@ import { Chat, complain } from './chat';
 import { Concepts, ShareDialog } from './concepts';
 import { ConnectClaude } from './connect';
 import { useCatalogue } from './feed';
-import { dropSpare, prepareFrame } from './frames';
+import { outdate, prepareFrame } from './frames';
 import { fetchPicture, Placeholders, Player, Screens, type PictureOf, type Shot } from './stage';
 import { useStudio } from './use-studio';
 
@@ -42,11 +42,12 @@ export default function GameStudioPage() {
   const game = games?.find((g) => g.key === key);
   // While somebody is still choosing: the page that the first game will open in.
   const origin = games && state ? state.preview : null;
+  const copy = state?.games;
   useEffect(() => {
     if (!origin) return;
     const first = setTimeout(() => prepareFrame(origin), 300);
-    return () => { clearTimeout(first); dropSpare(); };
-  }, [origin]);
+    return () => { clearTimeout(first); outdate(); };
+  }, [origin, copy]);
 
   if (!STUDIO_URL) return <EmptyState>Game Studio is not connected to this copy of HQ. Open it in the live HQ.</EmptyState>;
   if (refused) return <EmptyState>{refused}</EmptyState>;

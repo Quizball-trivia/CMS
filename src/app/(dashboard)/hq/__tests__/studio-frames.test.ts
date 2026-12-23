@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { dropSpare, openFrame, prepareFrame } from '../studio/frames';
+import { outdate, openFrame, prepareFrame } from '../studio/frames';
 
 const ORIGIN = 'https://games.studio.test';
 const PATH = '/dev/studio/play?game=chess&flow=match&locale=en';
@@ -7,7 +7,7 @@ const OTHER = '/dev/studio/play?game=darts&flow=solo&locale=en';
 const SPARE = '/dev/studio/play?spare=1';
 const proto = Element.prototype as unknown as { moveBefore?: (node: Node, before: Node | null) => void };
 const spares = () => document.querySelectorAll<HTMLIFrameElement>('iframe[src$="spare=1"]');
-const says = (frame: HTMLIFrameElement, type: string) => window.dispatchEvent(new MessageEvent('message', { origin: ORIGIN, source: frame.contentWindow, data: { source: 'qb-studio', type } }));
+const says = (frame: HTMLIFrameElement, type: string, turn?: number) => window.dispatchEvent(new MessageEvent('message', { origin: ORIGIN, source: frame.contentWindow, data: { source: 'qb-studio', type, turn } }));
 
 describe('the page that is loaded ahead', () => {
   let slot: HTMLElement;
@@ -16,15 +16,16 @@ describe('the page that is loaded ahead', () => {
     proto.moveBefore = function (this: Element, node, before) { this.insertBefore(node, before); };
     slot = document.body.appendChild(document.createElement('div'));
   });
-  afterEach(() => { dropSpare(); slot.remove(); delete proto.moveBefore; vi.useRealTimers(); });
+  afterEach(() => { outdate(); slot.remove(); delete proto.moveBefore; vi.useRealTimers(); });
 
   const opening = (path = PATH, fresh = false) => openFrame(slot, { origin: ORIGIN, path, fresh });
   /** The page in this frame: what it was told to open. A real browser keeps it in a frame that is moved; jsdom does not. */
   const pageIn = (frame: HTMLIFrameElement) => {
     Object.defineProperty(frame, 'contentWindow', { value: frame.contentWindow, configurable: true });
     const told: string[] = [];
-    vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(((m: { open: string }) => { told.push(m.open); }) as never);
-    return told;
+    let turn = 0;
+    vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(((m: { open: string; turn: number }) => { told.push(m.open); turn = m.turn; }) as never);
+    return { told, turn: () => turn };
   };
 
   it('becomes the screen that is opened, without loading again, and then the next one', () => {
@@ -32,54 +33,91 @@ describe('the page that is loaded ahead', () => {
     prepareFrame(ORIGIN);
     expect(spares()).toHaveLength(1);
     const spare = spares()[0]!;
-    const told = pageIn(spare);
+    const page = pageIn(spare);
     says(spare, 'spare');
-    const { frame, leave } = opening();
+    const { frame, about, leave } = opening();
     expect([frame, frame.parentElement]).toEqual([spare, slot]);
-    says(frame, 'ready');
+    says(frame, 'ready', page.turn());
+    expect([about({ turn: page.turn() }), about({ turn: page.turn() - 1 }), about({})]).toEqual([true, false, false]);
     vi.advanceTimersByTime(60_000);
     expect(frame.src).toBe(ORIGIN + SPARE);
     leave();
     expect([frame.isConnected, slot.childElementCount]).toEqual([true, 0]);
     expect(opening(OTHER).frame).toBe(frame);
-    expect(told).toEqual([PATH, SPARE, OTHER]);
+    expect(page.told).toEqual([PATH, SPARE, OTHER]);
   });
 
   it('is told what to open as soon as it is there, when somebody was faster', () => {
     prepareFrame(ORIGIN);
     const spare = spares()[0]!;
-    const told = pageIn(spare);
+    const page = pageIn(spare);
     opening().leave();
     expect(opening(OTHER).frame).toBe(spare);
     // Nothing else is loaded meanwhile.
     prepareFrame(ORIGIN);
-    expect([told, document.querySelectorAll('iframe').length]).toEqual([[], 1]);
+    expect([page.told, document.querySelectorAll('iframe').length]).toEqual([[], 1]);
     says(spare, 'spare');
-    expect(told).toEqual([OTHER]);
+    expect(page.told).toEqual([OTHER]);
   });
 
-  it('waits again also when it was loaded for a screen that nobody waited for', () => {
-    const { frame, leave } = opening();
-    const told = pageIn(frame);
-    leave();
-    says(frame, 'ready');
-    expect(told).toEqual([SPARE]);
-    expect(opening(OTHER).frame).toBe(frame);
-    expect(told).toEqual([SPARE, OTHER]);
-  });
-
-  it('is not used again when its screen broke, or when its game was changed', () => {
+  it('is not used again when its screen broke or never came, or when the games were changed', () => {
     const broke = opening();
     pageIn(broke.frame);
     says(broke.frame, 'error');
     broke.leave();
-    expect(broke.frame.isConnected).toBe(false);
+    const never = opening();
+    never.leave();
+    expect([broke.frame.isConnected, never.frame.isConnected]).toEqual([false, false]);
+    for (const change of [() => opening(PATH, true), () => { outdate(); return opening(); }]) {
+      const first = opening();
+      pageIn(first.frame);
+      says(first.frame, 'ready');
+      first.leave();
+      const next = change();
+      expect([next.frame === first.frame, first.frame.isConnected]).toEqual([false, false]);
+      next.leave();
+    }
+    // Changed while it is open: another one is loaded ahead, and this one is gone when it is left.
+    const open = opening();
+    pageIn(open.frame);
+    says(open.frame, 'ready');
+    outdate();
+    prepareFrame(ORIGIN);
+    open.leave();
+    expect([open.frame.isConnected, spares().length]).toEqual([false, 1]);
+  });
+
+  it('does not take an error of the screen before for one of the new screen', () => {
+    prepareFrame(ORIGIN);
+    const frame = spares()[0]!;
+    const page = pageIn(frame);
+    says(frame, 'spare');
     const first = opening();
-    pageIn(first.frame);
-    says(first.frame, 'ready');
+    const before = page.turn();
+    says(frame, 'ready', before);
     first.leave();
-    const next = opening(PATH, true);
-    expect([next.frame === first.frame, first.frame.isConnected]).toEqual([false, false]);
+    const second = opening(OTHER);
+    says(frame, 'error', before);
+    says(frame, 'opening', page.turn() - 1);
+    // It never answers about the new one, so it is loaded the usual way.
+    vi.advanceTimersByTime(6_000);
+    expect(frame.src).toBe(ORIGIN + OTHER);
+    says(frame, 'ready');
+    second.leave();
+    expect(opening().frame).toBe(frame);
+  });
+
+  it('is loaded again when its server was only starting', () => {
+    prepareFrame(ORIGIN);
+    const frame = spares()[0]!;
+    pageIn(frame);
+    const load = vi.spyOn(frame, 'src', 'set');
+    frame.dispatchEvent(new Event('load'));
+    vi.advanceTimersByTime(10_000);
+    expect(load).toHaveBeenCalledWith(ORIGIN + SPARE);
+    says(frame, 'spare');
+    vi.advanceTimersByTime(60_000);
+    expect(load).toHaveBeenCalledTimes(1);
   });
 
   it('is loaded the usual way when it does not answer, or never comes', () => {
@@ -90,7 +128,7 @@ describe('the page that is loaded ahead', () => {
     vi.advanceTimersByTime(6_000);
     expect(silent.frame.src).toBe(ORIGIN + PATH);
     silent.leave();
-    dropSpare();
+    outdate();
     prepareFrame(ORIGIN);
     const never = opening();
     vi.advanceTimersByTime(29_000);
@@ -104,7 +142,7 @@ describe('the page that is loaded ahead', () => {
     prepareFrame(ORIGIN);
     openFrame(slot, { origin: 'https://other.test', path: PATH }).leave();
     expect(slot.childElementCount).toBe(0);
-    dropSpare();
+    outdate();
     delete proto.moveBefore;
     prepareFrame(ORIGIN);
     expect(spares()).toHaveLength(0);
