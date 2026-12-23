@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { GridBoard, GridNight, GridOverview } from '@/lib/tic-tac-toe-api';
+import type { GridBoard, GridInUse, GridNight, GridOverview, GridRun } from '@/lib/tic-tac-toe-api';
 
 const h = vi.hoisted(() => ({ overview: vi.fn(), boards: vi.fn(), board: vi.fn(), test: vi.fn(), conditions: vi.fn(), refused: vi.fn(), switchBoard: vi.fn(), updates: vi.fn() }));
 vi.mock('@/lib/tic-tac-toe-api', async (original) => ({ ...(await original<typeof import('@/lib/tic-tac-toe-api')>()), ticTacToeApi: h }));
@@ -41,6 +41,62 @@ const openBoard = async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Boards' }));
   fireEvent.click(await screen.findByRole('button', { name: /Moon City/ }));
 };
+
+const run = (over: Partial<GridRun> = {}): GridRun => ({
+  id: 'r1', night: '2030-01-02', ranAt: '2030-01-02T09:00:00Z', kind: 'sweep', status: 'updated', baseLabel: 'old-set', candidateLabel: 'lumen-set', compared: true,
+  rightTyped: 1000, rightInGame: 960, rightBefore: 970, rightAfter: 990, lost: 0, skipped: 12, playersAdded: 300, factsAdded: 4000, waiting: 5, typedNights: 30, footballDb: '2030-01-01', note: null, ...over,
+});
+const inUse = (over: Partial<GridInUse> = {}): GridInUse => ({
+  id: 'v1', label: 'lumen-set', activatedAt: '2030-01-02T09:30:00Z', players: 800, facts: 12000, names: 30000, boards: { certified: 11, pointless: 1, rejected: 0, unbound: 0 },
+  rollout: { online: 100, solo: 100, daily: 100 }, check: run(), makeup: { total: 12000, families: { club: 9000, country: 3000 }, proofs: { release: 2000, records: 10000, twin: 0, other: 0 } }, ...over,
+});
+
+it('shows the answers in use with the check they passed and where their facts come from', async () => {
+  h.updates.mockResolvedValue({ late: false, nights: [], versions: [], runs: [run(), run({ id: 'r0', kind: 'nightly', status: 'stopped', compared: true, lost: 2, ranAt: '2030-01-01T04:30:00Z' })], inUse: inUse(), liveChecks: null, nightly: true });
+  show();
+  expect(await screen.findByText('Answers in use')).toBeTruthy();
+  expect(screen.getByText('All 970 answers accepted before passed the check.')).toBeTruthy();
+  expect(screen.getByText(/1,000 right names players typed over 30 nights were judged again/)).toBeTruthy();
+  expect(screen.getByText('Imported football facts')).toBeTruthy();
+  expect(screen.getByText('2 lost')).toBeTruthy();
+  expect(screen.getByText('Not available on this server yet.')).toBeTruthy();
+});
+
+it('never shows a passed check for answers switched on without one, and says when only part of the games use them', async () => {
+  h.updates.mockResolvedValue({ late: false, nights: [], versions: [], runs: [], inUse: inUse({ check: null, makeup: null, rollout: { online: 50, solo: 100, daily: 100 } }) });
+  show();
+  expect(await screen.findByText(/No check recorded for these answers/)).toBeTruthy();
+  expect(screen.queryByText(/passed the check/)).toBeNull();
+  expect(screen.getByText(/online 50%/)).toBeTruthy();
+});
+
+it('still shows the update history when no answers are switched on, and says so', async () => {
+  h.overview.mockRejectedValue(new Error('No answers are active for Tic Tac Toe'));
+  h.updates.mockResolvedValue({ late: false, nights: [], versions: [], runs: [run({ status: 'failed', compared: false, lost: null, skipped: null, rightAfter: null, note: 'boom at /home/x' })], inUse: null, liveChecks: null });
+  show();
+  expect(await screen.findByText(/No set of answers is switched on/)).toBeTruthy();
+  expect(screen.queryByText(/boom/)).toBeNull();
+});
+
+it('names the last morning check by the nightly run, not by a later big update', async () => {
+  h.updates.mockResolvedValue({ late: true, nights: [night({ night: '2030-01-05' })], versions: [], runs: [], lastNightlyAt: '2030-01-02T04:30:00Z', nightly: true });
+  show();
+  expect(await screen.findByText(/The last one ran 2 Jan 2030/)).toBeTruthy();
+});
+
+it('says what a night read, and never shows a zero count as a source', async () => {
+  h.updates.mockResolvedValue({ late: false, versions: [], nights: [night({ sources: { footballDb: '2030-01-01', typedNights: 14 } }), night({ night: '2030-01-01', sources: { typedNights: 0 } })] });
+  show();
+  expect((await screen.findAllByText(/football records of 1 Jan 2030/)).length).toBeGreaterThan(0);
+  expect(screen.getAllByText(/14 days of typed names/).length).toBeGreaterThan(0);
+  expect(screen.queryByText(/^0$|\b0 days of typed names/)).toBeNull();
+});
+
+it('says when no new game uses the answers in use', async () => {
+  h.updates.mockResolvedValue({ late: false, nights: [], versions: [], runs: [], inUse: inUse({ rollout: { online: 0, solo: 0, daily: 0 } }) });
+  show();
+  expect(await screen.findByText(/Rollout is 0% everywhere/)).toBeTruthy();
+});
 
 it('counts boards in play and blocked, and the share of right answers', async () => {
   show();

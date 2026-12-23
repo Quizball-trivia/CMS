@@ -38,19 +38,48 @@ export interface GridRefused {
   most: Array<{ player: string; lacks: string; withLabel: string; times: number; people: number }> | null;
 }
 
+/** Counts are null when the version did not record them. */
 export interface GridUpdate {
-  /** A count is null when the version did not record it. */
   label: string; at: string; active: boolean; nightly: boolean; players: number | null; facts: number | null; names: number | null; boards: number | null; blocked: number | null;
-  /** Against the update before it (null when there is none); a change is null unless both recorded the count. */
+  /** Against the update before it; null for the oldest one shown. */
   added: { players: number | null; facts: number | null; names: number | null } | null;
+}
+/** One run of an update. Numbers are null when not measured; after, lost and skipped only when `compared`. */
+export interface GridRun {
+  id: string; night: string; ranAt: string; kind: 'nightly' | 'sweep'; status: 'updated' | 'nothing_new' | 'stopped' | 'failed';
+  baseLabel: string | null; candidateLabel: string | null; compared: boolean;
+  rightTyped: number | null; rightInGame: number | null; rightBefore: number | null; rightAfter: number | null; lost: number | null; skipped: number | null;
+  playersAdded: number; factsAdded: number; waiting: number | null; typedNights: number | null; footballDb: string | null; note: string | null;
+}
+export interface GridInUse {
+  id: string; label: string; activatedAt: string | null; players: number | null; facts: number | null; names: number | null;
+  boards: { certified: number | null; pointless: number | null; rejected: number | null; unbound: number | null };
+  rollout: { online: number; solo: number; daily: number } | null;
+  /** The run that compared these answers with the ones before and switched them on; null when they went in another way. */
+  check: GridRun | null;
+  /** Stored facts by kind of condition and by kind of proof; null when too slow to count. */
+  makeup: { total: number; families: Record<string, number>; proofs: { release: number; records: number; twin: number; other: number } } | null;
+}
+/**
+ * Names checked in games. `byModel`: the AI gave a reading; `byCareer`: a checked career record decided; `cached`: an
+ * earlier decision reused. Pending, timed out and unavailable checks had no decision. Review counts cover AI yes only.
+ */
+export interface GridLiveChecks {
+  days: number; total: number; accepted: number; refused: number; unsure: number; pending: number; timeout: number; unavailable: number;
+  byModel: number; byCareer: number; bySheet?: number; cached: number; searched: number; ranked: number;
+  modelYes: number; awaitingReview: number; confirmed: number; overturned: number;
 }
 export interface GridNight {
   night: string; ranAt: string; status: 'updated' | 'nothing_new' | 'stopped' | 'failed'; note: string | null;
   rightTyped: number; rightInGame: number; rightBefore: number; rightAfter: number; playersAdded: number; factsAdded: number; waiting: number;
-  /** What the night read; null for nights saved before this was recorded. */
+  /** What the night read: the football database's build date, nights of typed names. */
   sources?: { footballDb?: string; typedNights?: number; freshPlayers?: number } | null;
 }
-export interface GridUpdates { versions: GridUpdate[]; nights: GridNight[]; late: boolean }
+export interface GridUpdates {
+  versions: GridUpdate[]; nights: GridNight[]; late: boolean;
+  /** Older servers do not send these. */
+  inUse?: GridInUse | null; runs?: GridRun[]; liveChecks?: GridLiveChecks | null; nightly?: boolean; lastNightlyAt?: string | null;
+}
 
 export type GridBoardsQuery = { theme?: string; state?: GridBoardState; pointless?: boolean; q?: string; limit: number; offset: number };
 
