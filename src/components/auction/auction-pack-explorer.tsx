@@ -24,6 +24,7 @@ import {
   nationalityOptions,
   sortRows,
   toCsv,
+  viewAsPack,
   type Breakdown,
   type Career,
   type ExplorerRow,
@@ -61,7 +62,9 @@ export function usePackExplorer<T extends ExplorerRow>(all: readonly T[], initia
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [sort, setSortState] = useState<Sort>(initialSort);
   const [shown, setShown] = useState(PAGE_SIZE);
-  const rows = useMemo(() => sortRows(filterRows(all, filters), sort), [all, filters, sort]);
+  // With a pack chosen (the list across packs), every footballer of it is seen in the line that pack files him in.
+  const seen = useMemo(() => viewAsPack(all, filters.pack), [all, filters.pack]);
+  const rows = useMemo(() => sortRows(filterRows(seen, filters), sort), [seen, filters, sort]);
   const setSort = (next: Sort) => { setSortState(next); setShown(PAGE_SIZE); };
   return {
     filters,
@@ -78,14 +81,15 @@ export function usePackExplorer<T extends ExplorerRow>(all: readonly T[], initia
 }
 
 /** A table heading that sorts by its column. */
-export function SortHeader<T extends ExplorerRow>({ explorer, sortKey, children, className }: { explorer: Explorer<T>; sortKey: SortKey; children: ReactNode; className?: string }) {
+export function SortHeader<T extends ExplorerRow>({ explorer, sortKey, children, className, disabled = false }: { explorer: Explorer<T>; sortKey: SortKey; children: ReactNode; className?: string; disabled?: boolean }) {
   const active = explorer.sort.key === sortKey;
   const Icon = !active ? ChevronsUpDown : explorer.sort.dir === 'asc' ? ChevronUp : ChevronDown;
   return (
     <th className={cn('px-3 py-2 font-semibold', className)} aria-sort={active ? (explorer.sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
       <button
         type="button"
-        className={cn('inline-flex items-center gap-1 uppercase tracking-wide hover:text-slate-900', active ? 'text-slate-900' : '')}
+        disabled={disabled}
+        className={cn('inline-flex items-center gap-1 uppercase tracking-wide hover:text-slate-900 disabled:opacity-50', active ? 'text-slate-900' : '')}
         title={`Sort by ${SORT_LABEL[sortKey].toLowerCase()}`}
         onClick={() => explorer.toggleSort(sortKey)}
       >
@@ -142,10 +146,12 @@ const SORT_KEYS: SortKey[] = ['default', 'rating', 'prime', 'today', 'name', 'ag
  * Search, every filter, the sort and the download for a list of footballers. `packs` is given only on the list across
  * packs, where it adds the pack filters.
  */
-export function ExplorerToolbar<T extends ExplorerRow>({ explorer, fileName, packs, searchPlaceholder = 'Search name, club or country' }: {
+export function ExplorerToolbar<T extends ExplorerRow>({ explorer, fileName, packs, packsComplete = true, searchPlaceholder = 'Search name, club or country' }: {
   explorer: Explorer<T>;
   fileName: string;
   packs?: readonly PackRef[];
+  /** False while a pack is still loading or could not be loaded: who is in which pack is then not fully known, so the pack filters, the sort by packs and the download wait. */
+  packsComplete?: boolean;
   searchPlaceholder?: string;
 }) {
   const { filters, set, sort } = explorer;
@@ -158,6 +164,7 @@ export function ExplorerToolbar<T extends ExplorerRow>({ explorer, fileName, pac
   const ready = useMemo(() => explorer.all.filter((row) => row.problems.length === 0).length, [explorer.all]);
   const active = activeCount(filters);
   const sortKeys = packs ? [...SORT_KEYS.filter((key) => key !== 'default'), 'packs' as const] : SORT_KEYS;
+  const waiting = 'Available once every pack has loaded';
 
   return (
     <div className="space-y-2">
@@ -167,7 +174,7 @@ export function ExplorerToolbar<T extends ExplorerRow>({ explorer, fileName, pac
           <Input className="pl-8" value={filters.search} onChange={(event) => set({ search: event.target.value })} placeholder={searchPlaceholder} />
         </div>
         <select aria-label="Sort by" className={selectClass} value={sort.key} onChange={(event) => { const key = event.target.value as SortKey; explorer.setSort({ key, dir: firstDir(key) }); }}>
-          {sortKeys.map((key) => <option key={key} value={key}>Sort: {SORT_LABEL[key]}</option>)}
+          {sortKeys.map((key) => <option key={key} value={key} disabled={key === 'packs' && !packsComplete}>Sort: {SORT_LABEL[key]}</option>)}
         </select>
         <Button
           variant="outline"
@@ -180,7 +187,7 @@ export function ExplorerToolbar<T extends ExplorerRow>({ explorer, fileName, pac
           {sort.dir === 'desc' ? <ArrowDown className="h-4 w-4" /> : <ArrowUp className="h-4 w-4" />}
           {sort.key === 'default' ? 'Order' : sort.dir === 'desc' ? 'High to low' : 'Low to high'}
         </Button>
-        <Button variant="outline" size="sm" className="h-9" disabled={explorer.rows.length === 0} title="Download the listed players as a spreadsheet file" onClick={() => download(fileName, toCsv(explorer.rows))}>
+        <Button variant="outline" size="sm" className="h-9" disabled={explorer.rows.length === 0 || !packsComplete} title={packsComplete ? 'Download the listed players as a spreadsheet file' : waiting} onClick={() => download(fileName, toCsv(explorer.rows))}>
           <Download className="h-4 w-4" /> Download ({explorer.rows.length})
         </Button>
       </div>
@@ -188,15 +195,15 @@ export function ExplorerToolbar<T extends ExplorerRow>({ explorer, fileName, pac
       <div className="flex flex-wrap items-center gap-2">
         {packs ? (
           <>
-            <select aria-label="In pack" className={selectClass} value={filters.pack} onChange={(event) => set({ pack: event.target.value })}>
+            <select aria-label="In pack" disabled={!packsComplete} title={packsComplete ? undefined : waiting} className={selectClass} value={filters.pack} onChange={(event) => set({ pack: event.target.value })}>
               <option value="">In any pack</option>
               {packs.map((pack) => <option key={pack.id} value={pack.id}>In {pack.title}</option>)}
             </select>
-            <select aria-label="Missing from pack" className={selectClass} value={filters.notInPack} onChange={(event) => set({ notInPack: event.target.value })}>
+            <select aria-label="Missing from pack" disabled={!packsComplete} title={packsComplete ? undefined : waiting} className={selectClass} value={filters.notInPack} onChange={(event) => set({ notInPack: event.target.value })}>
               <option value="">Missing from…</option>
               {packs.map((pack) => <option key={pack.id} value={pack.id}>Missing from {pack.title}</option>)}
             </select>
-            <select aria-label="Number of packs" className={selectClass} value={filters.packCount} onChange={(event) => set({ packCount: event.target.value as PackCount })}>
+            <select aria-label="Number of packs" disabled={!packsComplete} title={packsComplete ? undefined : waiting} className={selectClass} value={filters.packCount} onChange={(event) => set({ packCount: event.target.value as PackCount })}>
               <option value="">Any number of packs</option>
               <option value="one">In one pack only</option>
               <option value="several">In two or more packs</option>
@@ -207,7 +214,7 @@ export function ExplorerToolbar<T extends ExplorerRow>({ explorer, fileName, pac
           <option value="">All lines</option>
           {AUCTION_PACK_LINES.map((value) => <option key={value} value={value}>{value}</option>)}
         </select>
-        <select aria-label="Position" className={selectClass} value={filters.position} onChange={(event) => set({ position: event.target.value as AuctionPackPosition | '' })}>
+        <select aria-label="Position" className={selectClass} value={filters.position} onChange={(event) => { const position = event.target.value as AuctionPackPosition | ''; set(position === '' ? { position, withAlt: false } : { position }); }}>
           <option value="">All positions</option>
           {AUCTION_PACK_POSITIONS.map((value) => <option key={value} value={value}>{value}</option>)}
         </select>
@@ -342,7 +349,8 @@ export function ExplorerBreakdown<T extends ExplorerRow>({ explorer }: { explore
             <Bars
               title="Position"
               items={data.positions.map((entry) => ({ key: entry.position, label: entry.position, count: entry.count, active: filters.position === entry.position }))}
-              onPick={(key) => set({ position: filters.position === key ? '' : key as AuctionPackPosition })}
+              // A bar counts the footballers whose own position it is, so picking it lists exactly those.
+              onPick={(key) => set({ position: filters.position === key ? '' : key as AuctionPackPosition, withAlt: false })}
             />
             <Bars
               title="Nationality (top 12)"

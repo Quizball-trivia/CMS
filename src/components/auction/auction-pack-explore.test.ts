@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AuctionPackCard, AuctionPackDetail } from '@/types';
-import { NO_FILTERS, activeCount, bandOf, breakdown, filterRows, fold, mergePacks, sortRows, toCsv, topRating, type ExplorerRow } from './auction-pack-explore';
+import { NO_FILTERS, activeCount, bandOf, breakdown, filterRows, fold, mergePacks, sortRows, toCsv, topRating, viewAsPack, type ExplorerRow } from './auction-pack-explore';
 
 const BANDS = [{ band: 'superstar' as const, from: 93 }, { band: 'star' as const, from: 89 }, { band: 'good' as const, from: 84 }, { band: 'squad' as const, from: 0 }];
 
@@ -93,6 +93,13 @@ describe('filtering a player list', () => {
     expect(only({ nationality: 'England' })).toEqual(['Harry Kane']);
   });
 
+  it('does not call a footballer with no rating at all retired', () => {
+    const list = [card('Legend', { prime_rating: 90 }), card('New', { prime_rating: null, today_rating: null })];
+    expect(names(filterRows(list, { ...NO_FILTERS, career: 'retired' }))).toEqual(['Legend']);
+    expect(breakdown(list).retired).toBe(1);
+    expect(breakdown(list).playing).toBe(0);
+  });
+
   it('counts the filters that are set', () => {
     expect(activeCount(NO_FILTERS)).toBe(0);
     expect(activeCount({ ...NO_FILTERS, search: 'x', ratingMin: 90, position: 'ST', withAlt: true })).toBe(3);
@@ -135,6 +142,34 @@ describe('the list across packs', () => {
     expect(names(filterRows(merged, { ...NO_FILTERS, notInPack: 'bl' }))).toEqual(['Zidane']);
     expect(names(filterRows(merged, { ...NO_FILTERS, packCount: 'several' }))).toEqual(['Harry Kane']);
     expect(names(sortRows(merged, { key: 'packs', dir: 'desc' }))).toEqual(['Harry Kane', 'Zidane']);
+  });
+});
+
+describe('a footballer filed in different lines by different packs', () => {
+  const pack = (id: string, cards: AuctionPackCard[]) => ({ id, slug: id, title: { en: id }, cards }) as unknown as AuctionPackDetail;
+  const winger = card('Winger', { position: 'LW', position_group: 'MID' });
+  const asForward = { ...winger, position_group: 'FWD' as const, position_group_override: 'FWD' as const };
+
+  it('takes the line most packs use, whatever order the packs come in', () => {
+    const packs = [pack('a', [asForward]), pack('b', [winger]), pack('c', [winger])];
+    expect(mergePacks(packs, BANDS)[0].position_group).toBe('MID');
+    expect(mergePacks([...packs].reverse(), BANDS)[0].position_group).toBe('MID');
+  });
+
+  it('takes his own line when the packs are split', () => {
+    expect(mergePacks([pack('a', [asForward]), pack('b', [winger])], BANDS)[0].position_group).toBe('MID');
+    expect(mergePacks([pack('b', [winger]), pack('a', [asForward])], BANDS)[0].position_group).toBe('MID');
+  });
+
+  it('uses the chosen pack\'s line for the line filter, the breakdown and the download', () => {
+    const merged = mergePacks([pack('b', [winger]), pack('c', [winger]), pack('a', [asForward])], BANDS);
+    const inA = viewAsPack(merged, 'a');
+    expect(names(filterRows(inA, { ...NO_FILTERS, pack: 'a', line: 'FWD' }))).toEqual(['Winger']);
+    expect(filterRows(inA, { ...NO_FILTERS, pack: 'a', line: 'MID' })).toEqual([]);
+    expect(breakdown(inA).lines.find((entry) => entry.line === 'FWD')?.count).toBe(1);
+    expect(toCsv(inA).split('\r\n')[1].startsWith('Winger,FWD,LW')).toBe(true);
+    expect(viewAsPack(merged, '')).toBe(merged);
+    expect(merged[0].position_group).toBe('MID');
   });
 });
 

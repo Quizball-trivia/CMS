@@ -14,7 +14,11 @@ import {
 export interface PackRef { id: string; slug: string; title: string }
 
 /** One row of a player list: a pack's card, and on the list across packs also the packs he is in. */
-export type ExplorerRow = AuctionPackCard & { packs?: PackRef[] };
+export type ExplorerRow = AuctionPackCard & {
+  packs?: PackRef[];
+  /** Across packs: the line each of his packs files him in, by pack id (a pack may move him to another line). */
+  packLines?: Record<string, AuctionPackLine | null>;
+};
 
 export type SortKey = 'default' | 'rating' | 'prime' | 'today' | 'name' | 'age' | 'position' | 'line' | 'nationality' | 'club' | 'packs';
 export type SortDir = 'asc' | 'desc';
@@ -124,6 +128,9 @@ export function sortRows<T extends ExplorerRow>(rows: readonly T[], sort: Sort):
   return keyed.map((entry) => entry.row);
 }
 
+/** A retired footballer keeps his prime rating and has none for today. One with no rating at all is unrated, not retired. */
+export const isRetired = (row: ExplorerRow): boolean => row.today_rating === null && row.prime_rating !== null;
+
 function matchesReady(row: ExplorerRow, ready: Ready): boolean {
   if (ready === 'all') return true;
   if (ready === 'ready') return row.problems.length === 0;
@@ -142,7 +149,7 @@ export function matches(row: ExplorerRow, filters: Filters): boolean {
   if (filters.band !== '' && !row.cards.some((card) => card.band === filters.band)) return false;
   if (filters.nationality !== '' && (row.nationality ?? '') !== filters.nationality) return false;
   if (filters.career === 'playing' && row.today_rating === null) return false;
-  if (filters.career === 'retired' && row.today_rating !== null) return false;
+  if (filters.career === 'retired' && !isRetired(row)) return false;
   if (filters.versions !== '') {
     const prime = row.cards.some((card) => card.version === 'prime');
     const today = row.cards.some((card) => card.version === 'today');
@@ -236,7 +243,7 @@ export function breakdown(rows: readonly ExplorerRow[]): Breakdown {
     nationalities: [...nationalities].map(([nationality, total]) => ({ nationality, count: total })).sort((a, b) => b.count - a.count || a.nationality.localeCompare(b.nationality)),
     decades: [...decades].map(([decade, total]) => ({ decade, count: total })).sort((a, b) => a.decade - b.decade),
     playing: rows.filter((row) => row.today_rating !== null).length,
-    retired: rows.filter((row) => row.today_rating === null).length,
+    retired: rows.filter(isRetired).length,
     twoCards: rows.filter((row) => row.cards.length > 1).length,
   };
 }
@@ -277,6 +284,18 @@ export function toCsv(rows: readonly ExplorerRow[]): string {
   return [head, ...body].map((line) => line.map(csvCell).join(',')).join('\r\n');
 }
 
+/**
+ * The list as one pack files it: every footballer of that pack in the line that pack gives him, so the line filter, sort,
+ * breakdown and download agree with the pack chosen. Footballers outside the pack are left as they are.
+ */
+export function viewAsPack<T extends ExplorerRow>(rows: readonly T[], packId: string): readonly T[] {
+  if (packId === '') return rows;
+  return rows.map((row) => {
+    const line = row.packLines?.[packId];
+    return line === undefined || line === row.position_group ? row : { ...row, position_group: line };
+  });
+}
+
 /** The tier a rating falls in, from the thresholds the API lists (highest first or not). */
 export function bandOf(rating: number, bands: readonly { band: AuctionPackBand; from: number }[]): AuctionPackBand {
   const sorted = [...bands].sort((a, b) => b.from - a.from);
@@ -285,24 +304,38 @@ export function bandOf(rating: number, bands: readonly { band: AuctionPackBand; 
 
 /**
  * Every footballer of the given packs once, with the packs he is in. His cards are his own ratings (prime, and today when
- * he still plays), not one pack's choice between them; what he still lacks is what any of his packs reports.
+ * he still plays), not one pack's choice between them; what he still lacks is what any of his packs reports. His line is the
+ * one most of his packs file him in (`viewAsPack` gives one pack's own).
  */
 export function mergePacks(packs: readonly AuctionPackDetail[], bands: readonly { band: AuctionPackBand; from: number }[]): ExplorerRow[] {
   const byId = new Map<string, ExplorerRow>();
+  const ownLine = new Map<string, AuctionPackLine | null>();
   for (const pack of packs) {
     const ref: PackRef = { id: pack.id, slug: pack.slug, title: pack.title.en ?? pack.slug };
     for (const card of pack.cards) {
       const seen = byId.get(card.id);
       if (seen) {
         seen.packs!.push(ref);
+        seen.packLines![pack.id] = card.position_group;
+        if (card.position_group_override === null) ownLine.set(card.id, card.position_group);
         for (const problem of card.problems) if (!seen.problems.includes(problem)) seen.problems.push(problem);
         continue;
       }
       const cards: ExplorerRow['cards'] = [];
       if (card.today_rating !== null) cards.push({ version: 'today', rating: card.today_rating, band: bandOf(card.today_rating, bands) });
       if (card.prime_rating !== null && card.prime_rating !== card.today_rating) cards.push({ version: 'prime', rating: card.prime_rating, band: bandOf(card.prime_rating, bands) });
-      byId.set(card.id, { ...card, cards, problems: [...card.problems], packs: [ref] });
+      byId.set(card.id, { ...card, cards, problems: [...card.problems], packs: [ref], packLines: { [pack.id]: card.position_group } });
+      if (card.position_group_override === null) ownLine.set(card.id, card.position_group);
     }
+  }
+  // Seen across packs he is filed in the line most of his packs use; when they are split, in his own line.
+  for (const row of byId.values()) {
+    const counts = new Map<AuctionPackLine | null, number>();
+    for (const line of Object.values(row.packLines!)) counts.set(line, (counts.get(line) ?? 0) + 1);
+    const most = Math.max(...counts.values());
+    const leaders = [...counts].filter(([, total]) => total === most).map(([line]) => line);
+    const own = ownLine.get(row.id);
+    row.position_group = leaders.length === 1 ? leaders[0] : own !== undefined && leaders.includes(own) ? own : leaders.find((line) => line !== null) ?? null;
   }
   return [...byId.values()];
 }

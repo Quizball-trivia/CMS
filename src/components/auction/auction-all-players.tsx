@@ -77,6 +77,8 @@ export function AuctionAllPlayers() {
   const rows = useMemo(() => mergePacks(details.packs, bands ?? []), [details.packs, bands]);
   const refs: PackRef[] = useMemo(() => chosen.map((pack) => ({ id: pack.id, slug: pack.slug, title: pack.title.en ?? pack.slug })), [chosen]);
   const explorer = usePackExplorer(rows, { key: 'rating', dir: 'desc' });
+  // Until every pack is in, a footballer's list of packs may be short: nothing that reads it is offered.
+  const complete = !details.loading && details.failed === 0 && details.packs.length === ids.length;
 
   if (list.isLoading) return <div className="flex items-center gap-2 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading packs</div>;
   if (list.isError || !list.data) {
@@ -94,7 +96,11 @@ export function AuctionAllPlayers() {
             aria-label="Which packs to count"
             className="h-9 rounded-md border border-slate-200 bg-white px-2 text-sm text-slate-800"
             value={scope}
-            onChange={(event) => { setScope(event.target.value as Scope); explorer.set({ pack: '', notInPack: '' }); }}
+            onChange={(event) => {
+              setScope(event.target.value as Scope);
+              explorer.set({ pack: '', notInPack: '', packCount: '' });
+              if (explorer.sort.key === 'packs') explorer.setSort({ key: 'rating', dir: 'desc' });
+            }}
           >
             {(Object.keys(SCOPE_LABEL) as Scope[]).map((value) => <option key={value} value={value}>{SCOPE_LABEL[value]}</option>)}
           </select>
@@ -103,12 +109,13 @@ export function AuctionAllPlayers() {
 
       {details.failed > 0 ? (
         <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-          {details.failed === 1 ? 'One pack' : `${details.failed} packs`} could not be loaded, so the players only in {details.failed === 1 ? 'it' : 'them'} are missing below.
+          {details.failed === 1 ? 'One pack' : `${details.failed} packs`} could not be loaded. Players only in {details.failed === 1 ? 'it' : 'them'} are missing below, and the packs shown for the others may be incomplete,
+          so the pack filters, the sort by packs and the download are off until it loads.
           {' '}{getErrorFeedback(details.error, '').description ?? ''}
         </div>
       ) : null}
 
-      <ExplorerToolbar explorer={explorer} fileName="auction-players-all-packs.csv" packs={refs} />
+      <ExplorerToolbar explorer={explorer} fileName="auction-players-all-packs.csv" packs={refs} packsComplete={complete} />
       <ExplorerBreakdown explorer={explorer} />
 
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
@@ -119,7 +126,7 @@ export function AuctionAllPlayers() {
               <SortHeader explorer={explorer} sortKey="line">Line</SortHeader>
               <SortHeader explorer={explorer} sortKey="position">Position · also plays</SortHeader>
               <SortHeader explorer={explorer} sortKey="rating">Ratings</SortHeader>
-              <SortHeader explorer={explorer} sortKey="packs">Packs</SortHeader>
+              <SortHeader explorer={explorer} sortKey="packs" disabled={!complete}>Packs</SortHeader>
               <th className="px-3 py-2 font-semibold">In matches</th>
             </tr>
           </thead>

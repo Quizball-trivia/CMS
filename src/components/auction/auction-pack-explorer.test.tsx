@@ -78,6 +78,32 @@ describe('the player list tools', () => {
     expect(listed()).toEqual(['Charlie']);
   });
 
+  it('lists exactly the players a position bar counts, also after "or also plays it" was on', () => {
+    render(<List cards={[...CARDS, card('Delta', 80, { position: 'CAM', alt_positions: ['ST'] })]} />);
+    fireEvent.change(screen.getByLabelText('Position'), { target: { value: 'ST' } });
+    fireEvent.click(screen.getByLabelText(/or also plays it/));
+    expect(listed()).toEqual(['Alpha', 'Delta']);
+    fireEvent.change(screen.getByLabelText('Position'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: /^ST\s*1$/ }));
+    expect(listed()).toEqual(['Alpha']);
+  });
+
+  it('holds back the pack filters, the sort by packs and the download until every pack has loaded', () => {
+    function Across({ complete }: { complete: boolean }) {
+      const explorer = usePackExplorer(CARDS);
+      return <ExplorerToolbar explorer={explorer} fileName="x.csv" packs={[{ id: 'a', slug: 'a', title: 'A' }]} packsComplete={complete} />;
+    }
+    const { rerender } = render(<Across complete={false} />);
+    expect((screen.getByLabelText('In pack') as HTMLSelectElement).disabled).toBe(true);
+    expect((screen.getByLabelText('Missing from pack') as HTMLSelectElement).disabled).toBe(true);
+    expect((screen.getByLabelText('Number of packs') as HTMLSelectElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: /Download/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('option', { name: 'Sort: Number of packs' }) as HTMLOptionElement).disabled).toBe(true);
+    rerender(<Across complete />);
+    expect((screen.getByLabelText('In pack') as HTMLSelectElement).disabled).toBe(false);
+    expect((screen.getByRole('button', { name: /Download/ }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it('lists the nationalities of the pack with their counts', () => {
     render(<List cards={CARDS} />);
     const options = within(screen.getByLabelText('Nationality')).getAllByRole('option').map((option) => option.textContent);
