@@ -5,7 +5,7 @@ import type { StudioClient, StudioGame, StudioState } from '@/lib/studio-api';
 
 // What the game pages tell the Studio (website, features/studio/protocol.ts).
 
-type GameMessage = { type: 'ready'; game: string; flow: string } | { type: 'spare' | 'opening' } | { type: 'action'; action: string } | { type: 'error'; message: string };
+export type GameMessage = { type: 'ready'; game: string; flow: string; locale?: string } | { type: 'spare' | 'opening' } | { type: 'action'; action: string } | { type: 'error'; message: string };
 
 /** Hears one origin's game pages, and nothing else that posts to this window. */
 export function useGameMessages(origin: string | null, on: (m: GameMessage, from: MessageEventSource | null) => void) {

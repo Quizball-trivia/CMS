@@ -1,11 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Play } from 'lucide-react';
 import type { StudioFlow } from '@/lib/studio-api';
 import { cn } from '@/lib/utils';
-import { useGameMessages } from './feed';
-import { openFrame, prepareFrame } from './frames';
+import { useGameMessages, type GameMessage } from './feed';
+import { openFrame, type Opened } from './frames';
 
 const PHONE = { w: 390, h: 844 };
 const DESKTOP = { w: 1280, h: 800 };
@@ -53,19 +53,23 @@ function Picture({ src, before = null, eager }: { src: string; before?: string |
   );
 }
 
-/** One flow, big enough to play: its picture at once, and the running game in its place as soon as that is there. `again`: another one starts it over. */
-export function Player({ origin, picture, cover, flow, locale, wide, again }: { origin: string; picture: string; /** Seen until then: the game's picture in the list. */ cover: string; flow: StudioFlow; locale: string; wide: boolean; again: string }) {
+const isOf = (path: string, m: { game: string; flow: string; locale?: string }) => {
+  const q = new URLSearchParams(path.split('?')[1]);
+  return q.get('game') === m.game && q.get('flow') === m.flow && (!m.locale || q.get('locale') === m.locale);
+};
+
+/** One flow, big enough to play: its picture at once, and the running game in its place as soon as that is there. Another `run` starts it over, another `changed` in a new page. */
+export function Player({ origin, picture, cover, flow, locale, wide, run, changed }: { origin: string; picture: string; /** Seen until then: the game's picture in the list. */ cover: string; flow: StudioFlow; locale: string; wide: boolean; run: number; changed: string }) {
   const [box, size] = useSize();
   const src = `${flow.path}&locale=${locale}`;
-  // Every screen gets a page of its own, while the phone around it and its picture stay where they are.
-  const screen = `${src}|${again}`;
+  const screen = `${src}|${run}|${changed}`;
   const [live, setLive] = useState<string | null>(null);
   const [slow, setSlow] = useState<string | null>(null);
   const [there, setThere] = useState<{ screen: string; error?: string } | null>(null);
   const ready = there?.screen === screen;
   const waiting = slow === screen && !ready;
   const slot = useRef<HTMLDivElement>(null);
-  const opened = useRef<ReturnType<typeof openFrame> | null>(null);
+  const opened = useRef<Opened | null>(null);
   const first = useRef(true);
   const real = wide ? DESKTOP : PHONE;
   // On a phone the game has the whole width: a phone drawn inside a phone only makes it smaller.
@@ -78,28 +82,25 @@ export function Player({ origin, picture, cover, flow, locale, wide, again }: { 
     return () => { clearTimeout(open); clearTimeout(wait); };
   }, [screen]);
   const shown = live === screen && scale > 0;
-  useEffect(() => {
+  const played = useRef(changed);
+  // Before the page is painted, and above all before the slot is gone: a page that was taken out loads again.
+  useLayoutEffect(() => {
     if (!shown || !slot.current) return;
-    const mine = openFrame(slot.current, { origin, path: src });
+    const mine = openFrame(slot.current, { origin, path: src, fresh: played.current !== changed });
+    played.current = changed;
     opened.current = mine;
-    return () => { mine.answered(); mine.frame.remove(); opened.current = null; };
-  }, [shown, origin, src, screen]);
+    return () => { mine.leave(); opened.current = null; };
+  }, [shown, origin, src, screen, changed]);
   useEffect(() => { if (opened.current) opened.current.frame.title = flow.name; }, [shown, screen, flow.name]);
-  // The next one, once this one no longer needs the connection.
-  useEffect(() => {
-    if (!ready) return;
-    const next = setTimeout(() => prepareFrame(origin, wide), 400);
-    return () => clearTimeout(next);
-  }, [ready, screen, origin, wide]);
-  const hear = useCallback((m: { type: string; message?: string }, from: MessageEventSource | null) => {
+  const hear = useCallback((m: GameMessage, from: MessageEventSource | null) => {
     if (!from || from !== opened.current?.frame.contentWindow) return;
-    // Still, or again, only a page that waits: it has not heard what to open.
-    if (m.type === 'spare') return;
-    opened.current.answered();
+    // It has not heard yet what to open, or still talks about the screen before.
+    if (m.type === 'spare' || (m.type === 'ready' && !isOf(src, m))) return;
+    opened.current.answered(m.type === 'ready');
     // Two frames later it is on the screen as well.
     if (m.type === 'ready') requestAnimationFrame(() => requestAnimationFrame(() => setThere((now) => (now?.screen === screen ? now : { screen }))));
     if (m.type === 'error') setThere({ screen, error: m.message ?? 'Something broke on this screen.' });
-  }, [screen]);
+  }, [screen, src]);
   useGameMessages(origin, hear);
   const inner = edge ? (wide ? 'rounded-lg' : 'rounded-[37px]') : '';
   return (

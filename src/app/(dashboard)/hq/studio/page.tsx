@@ -44,7 +44,7 @@ export default function GameStudioPage() {
   const origin = games && state ? state.preview : null;
   useEffect(() => {
     if (!origin) return;
-    const first = setTimeout(() => prepareFrame(origin, false), 600);
+    const first = setTimeout(() => prepareFrame(origin), 300);
     return () => { clearTimeout(first); dropSpare(); };
   }, [origin]);
 
@@ -195,7 +195,7 @@ function Centre({ gameKey, madeName, game, games, fresh, pane, wide, onWide, loc
   // The changes that were there when the chat had been read are in the game already.
   const [before, setBefore] = useState<string | null>(null);
   if (chatRead && before === null) setBefore(changes);
-  const again = `${run}|${before === null || changes === before ? '' : changes}`;
+  const changed = before === null || changes === before ? '' : changes;
   const playable = game?.flows.some((f) => f.kind === 'play') ?? false;
   const all = gameKey === ALL;
   const name = all ? 'All games' : (game?.name ?? madeName ?? 'New game');
@@ -247,7 +247,7 @@ function Centre({ gameKey, madeName, game, games, fresh, pane, wide, onWide, loc
               <a className={ICON_BUTTON} aria-label="Open in its own window" title="Open in its own window" href={`${state.preview}${flow.path}&locale=${locale}`} target="_blank" rel="noreferrer"><ExternalLink className="size-4" /></a>
             </div>
             {flow.hint && <p className="shrink-0 px-4 pb-2 text-center text-[12.5px] leading-snug text-slate-600">{flow.hint}</p>}
-            <div className="flex min-h-0 flex-1 px-3 pb-3 max-sm:p-0"><Player again={again} origin={state.preview} picture={still(flow.id)} cover={picture({ game: gameKey, version: game.version, wide, locale })} flow={flow} locale={locale} wide={wide} /></div>
+            <div className="flex min-h-0 flex-1 px-3 pb-3 max-sm:p-0"><Player run={run} changed={changed} origin={state.preview} picture={still(flow.id)} cover={picture({ game: gameKey, version: game.version, wide, locale })} flow={flow} locale={locale} wide={wide} /></div>
           </div>
         )}
       </section>

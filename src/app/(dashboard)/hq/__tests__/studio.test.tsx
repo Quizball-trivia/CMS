@@ -121,7 +121,7 @@ describe('Game Studio', () => {
     // The game's own picture from the list, and this screen's over it.
     expect([...cover().querySelectorAll('img')].map((i) => i.getAttribute('src'))).toEqual(['', '&flow=match'].map((f) => `http://pictures.test/p?game=chess${f}&locale=en&v=1.0`));
     expect(await screen.findByText('Loading the live game…')).toBeTruthy();
-    const ready = (source: Window | null) => act(() => { window.dispatchEvent(new MessageEvent('message', { data: { source: 'qb-studio', type: 'ready' }, origin: PREVIEW, source })); });
+    const ready = (source: Window | null) => act(() => { window.dispatchEvent(new MessageEvent('message', { data: { source: 'qb-studio', type: 'ready', game: 'chess', flow: 'match', locale: 'en' }, origin: PREVIEW, source })); });
     ready(window);
     await new Promise((r) => setTimeout(r, 60));
     expect(cover().className).not.toContain('opacity-0');
