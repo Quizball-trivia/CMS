@@ -192,9 +192,9 @@ export function ExplorerToolbar<T extends ExplorerRow>({ explorer, fileName, pac
               <option value="">In any pack</option>
               {packs.map((pack) => <option key={pack.id} value={pack.id}>In {pack.title}</option>)}
             </select>
-            <select aria-label="Not in pack" className={selectClass} value={filters.notInPack} onChange={(event) => set({ notInPack: event.target.value })}>
-              <option value="">Not left out of any</option>
-              {packs.map((pack) => <option key={pack.id} value={pack.id}>Not in {pack.title}</option>)}
+            <select aria-label="Missing from pack" className={selectClass} value={filters.notInPack} onChange={(event) => set({ notInPack: event.target.value })}>
+              <option value="">Missing from…</option>
+              {packs.map((pack) => <option key={pack.id} value={pack.id}>Missing from {pack.title}</option>)}
             </select>
             <select aria-label="Number of packs" className={selectClass} value={filters.packCount} onChange={(event) => set({ packCount: event.target.value as PackCount })}>
               <option value="">Any number of packs</option>

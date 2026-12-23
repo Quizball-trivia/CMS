@@ -32,6 +32,15 @@ export function useAuctionPack(id: string) {
   });
 }
 
+type PackResult = { data: AuctionPackDetail | undefined; isLoading: boolean; isError: boolean; error: unknown };
+// Outside the hook so it is the same function on every render: the combined result is then only rebuilt when a pack changes.
+const combinePackDetails = (results: PackResult[]) => ({
+  packs: results.map((result) => result.data).filter((pack): pack is AuctionPackDetail => pack !== undefined),
+  loading: results.some((result) => result.isLoading),
+  failed: results.filter((result) => result.isError).length,
+  error: results.find((result) => result.isError)?.error ?? null,
+});
+
 /** Several packs with their cards at once (the list across packs). Each is the same cached pack its own page reads. */
 export function useAuctionPackDetails(ids: readonly string[]) {
   return useQueries({
@@ -39,12 +48,7 @@ export function useAuctionPackDetails(ids: readonly string[]) {
       queryKey: auctionPackKeys.detail(id),
       queryFn: ({ signal }: { signal: AbortSignal }) => auctionPacksService.getPack(id, signal),
     })),
-    combine: (results) => ({
-      packs: results.map((result) => result.data).filter((pack): pack is AuctionPackDetail => pack !== undefined),
-      loading: results.some((result) => result.isLoading),
-      failed: results.filter((result) => result.isError).length,
-      error: results.find((result) => result.isError)?.error ?? null,
-    }),
+    combine: combinePackDetails,
   });
 }
 
