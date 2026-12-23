@@ -9,6 +9,7 @@ import {
   CalendarDays,
   ChartColumn,
   ChartLine,
+  Clapperboard,
   Egg,
   FileQuestion,
   FileSearch,
@@ -82,6 +83,7 @@ export const HQ_DEPARTMENTS: HqDepartmentInfo[] = [
     home: '/hq/games',
     lead: 'Nika E.',
     tools: [
+      { title: 'Game Studio', href: '/hq/studio', icon: Clapperboard, description: 'Play every game, change it with Claude, make new ones and share them.' },
       { title: 'Bot tuning', href: '/bot-tuning', icon: SlidersHorizontal, description: 'How hard the bots play, per mode and level.' },
       { title: 'Daily challenges', href: '/daily-challenges', icon: CalendarDays, description: 'The daily challenge calendar.' },
       { title: 'Auction cards', href: '/auction', icon: Gavel, description: 'Player cards for the auction game.' },

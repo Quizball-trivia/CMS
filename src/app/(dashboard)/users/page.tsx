@@ -6,7 +6,6 @@ import { Loader2, Search, Trophy, Users as UsersIcon } from 'lucide-react';
 import { useAdminUsers } from '@/hooks';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
 import {
   Table,
   TableBody,
@@ -26,9 +25,10 @@ import { UserEditDialog } from '@/components/users/user-edit-dialog';
 import { ResetLeaderboardDialog } from '@/components/users/reset-leaderboard-dialog';
 import { API_BASE_URL } from '@/lib/constants';
 import { cn } from '@/lib/utils';
-import type {
-  AdminUserListItem,
-  AdminUsersListQuery,
+import {
+  ADMIN_RANK_GAMES,
+  type AdminUserListItem,
+  type AdminUsersListQuery,
 } from '@/types/admin-users';
 
 type OrderBy = NonNullable<AdminUsersListQuery>['orderBy'];
@@ -68,10 +68,6 @@ function EnvironmentBadge() {
   );
 }
 
-function formatTier(tier: string | null): string {
-  return tier ?? '—';
-}
-
 export default function UsersPage() {
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
@@ -103,7 +99,8 @@ export default function UsersPage() {
 
   const { data, isLoading, isError, isFetching } = useAdminUsers(query);
 
-  const items = data?.items ?? [];
+  // (Rows carry `game_ranks` once the backend has the per-game rank edit; the generated type does not list it yet.)
+  const items: AdminUserListItem[] = data?.items ?? [];
   const totalPages = data?.totalPages ?? 0;
   const displayTotal = data?.total ?? 0;
 
@@ -160,7 +157,7 @@ export default function UsersPage() {
           <SelectContent>
             <SelectItem value="created_at">Newest</SelectItem>
             <SelectItem value="total_xp">XP</SelectItem>
-            <SelectItem value="rp">Rank Points</SelectItem>
+            <SelectItem value="rp">Old ladder RP</SelectItem>
             <SelectItem value="nickname">Nickname</SelectItem>
           </SelectContent>
         </Select>
@@ -175,8 +172,9 @@ export default function UsersPage() {
               <TableHead>Country</TableHead>
               <TableHead className="text-right">Level</TableHead>
               <TableHead className="text-right">XP</TableHead>
-              <TableHead className="text-right">RP</TableHead>
-              <TableHead>Tier</TableHead>
+              <TableHead className="text-right">Kickoff</TableHead>
+              <TableHead className="text-right">Tic Tac Toe</TableHead>
+              <TableHead className="text-right">Auction</TableHead>
               <TableHead className="text-right">Coins</TableHead>
               <TableHead className="text-right">Actions</TableHead>
             </TableRow>
@@ -184,19 +182,19 @@ export default function UsersPage() {
           <TableBody>
             {isLoading ? (
               <TableRow>
-                <TableCell colSpan={8} className="h-32 text-center text-sm text-gray-400">
+                <TableCell colSpan={9} className="h-32 text-center text-sm text-gray-400">
                   <Loader2 className="mx-auto h-5 w-5 animate-spin" />
                 </TableCell>
               </TableRow>
             ) : isError ? (
               <TableRow>
-                <TableCell colSpan={8} className="h-32 text-center text-sm text-red-500">
+                <TableCell colSpan={9} className="h-32 text-center text-sm text-red-500">
                   Failed to load users. You may not have admin access.
                 </TableCell>
               </TableRow>
             ) : items.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={8} className="h-32 text-center text-sm text-gray-400">
+                <TableCell colSpan={9} className="h-32 text-center text-sm text-gray-400">
                   No users found.
                 </TableCell>
               </TableRow>
@@ -212,12 +210,20 @@ export default function UsersPage() {
                   <TableCell className="text-sm text-gray-600">{user.country ?? '—'}</TableCell>
                   <TableCell className="text-right tabular-nums">{user.level}</TableCell>
                   <TableCell className="text-right tabular-nums">{user.total_xp.toLocaleString()}</TableCell>
-                  <TableCell className="text-right tabular-nums">{user.rp ?? '—'}</TableCell>
-                  <TableCell>
-                    <Badge variant="outline" className="border-slate-300 text-slate-600">
-                      {formatTier(user.tier)}
-                    </Badge>
-                  </TableCell>
+                  {ADMIN_RANK_GAMES.map(({ key }) => {
+                    const rank = user.game_ranks?.[key];
+                    // Grey: placement is not finished, so this number is not on the game's board yet.
+                    const hidden = Boolean(rank && rank.rp !== null && !rank.placed);
+                    return (
+                      <TableCell
+                        key={key}
+                        className={`text-right tabular-nums ${hidden ? 'text-gray-400' : ''}`}
+                        title={hidden ? `Placement ${rank!.placement_played}/3: not on the board yet` : undefined}
+                      >
+                        {rank?.rp ?? '—'}
+                      </TableCell>
+                    );
+                  })}
                   <TableCell className="text-right tabular-nums">{user.coins.toLocaleString()}</TableCell>
                   <TableCell className="text-right">
                     <div className="inline-flex items-center gap-1.5">
