@@ -62,6 +62,8 @@ export interface StudioState {
   made: Array<{ key: string; name: string }>;
   /** The games with changes of the person's in them. */
   touched: string[];
+  /** Why the copy is not on the latest games, when the last try to get them did not work. */
+  behind: string | null;
   /** Names the list of games as it is now. */
   games: string | null;
   /** Where the pictures of the games are. */

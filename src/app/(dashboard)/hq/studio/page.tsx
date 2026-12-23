@@ -50,8 +50,9 @@ export default function GameStudioPage() {
   if (!STUDIO_URL) return <EmptyState>Game Studio is not connected to this copy of HQ. Open it in the live HQ.</EmptyState>;
   if (refused) return <EmptyState>{refused}</EmptyState>;
   if (!state) return problem ? <EmptyState>{problem} This page tries again by itself.</EmptyState> : <Opening>Opening the Studio…</Opening>;
-  // A new game that is not in the copy (its making failed or was undone) keeps its place, and its chat.
-  const missing = games ? state.made.filter((m) => !games.some((g) => g.key === m.key)) : [];
+  // A game that is not in the copy (its making failed or was undone, or players no longer have it) keeps its place, and its chat.
+  const old = state.touched.filter((k) => !state.made.some((m) => m.key === k)).map((k) => ({ key: k, name: nameOf(k) }));
+  const missing = games ? [...state.made, ...old].filter((m) => !games.some((g) => g.key === m.key)) : [];
   const list = games && [...games, ...missing.map((m): StudioGame => ({ ...m, version: '', flows: [] }))];
   return (
     <div className="hq-card grid h-[calc(100dvh-7.25rem)] grid-cols-[212px_minmax(0,1fr)_344px] overflow-hidden max-xl:grid-cols-[180px_minmax(0,1fr)_330px] max-lg:grid-cols-1 max-lg:grid-rows-[auto_minmax(0,1fr)] md:h-[calc(100dvh-4.75rem)] lg:h-[calc(100dvh-5.75rem)] lg:min-h-[600px]">
@@ -84,6 +85,8 @@ function Switch<T extends string>({ label, value, options, onChange, tall }: { l
   );
 }
 
+/** "road-to-goal" → "Road to goal". */
+const nameOf = (key: string) => key.charAt(0).toUpperCase() + key.slice(1).replaceAll('-', ' ');
 /** Made or changed here, so it is not what players have. */
 const isTheirs = (state: StudioState, key: string) => state.touched.includes(key) || state.made.some((m) => m.key === key);
 
@@ -119,6 +122,7 @@ function Rail({ games, open, state, client, onOpen, onNew }: { games: StudioGame
       </ul>
       {state.you.canChange && (
         <div className="border-t border-slate-200 p-2">
+          {state.behind && <p className="px-2 pb-1.5 text-[12px] leading-snug text-amber-800">Not the newest games yet. {state.behind}</p>}
           <button type="button" onClick={() => void update()} disabled={updating || state.busy !== null} className="flex h-8 w-full items-center gap-2 rounded-lg px-2 text-[13px] text-slate-600 transition hover:bg-slate-200/70 hover:text-slate-950 disabled:opacity-50"><RefreshCw className={cn('size-3.5', updating && 'animate-spin')} aria-hidden />Get the latest games</button>
         </div>
       )}
@@ -222,7 +226,7 @@ function Centre({ gameKey, madeName, game, games, pane, wide, onWide, chatLoadin
           <Screens wide={wide} empty={{ group: `${state.person}’s games`, text: 'Nothing made or changed yet. A new game, or a game with changes in it, shows up here for everybody.' }} shots={games.map((g): Shot => { const start = startOf(g); return { id: g.key, name: g.name, group: isTheirs(state, g.key) ? `${state.person}’s games` : 'As players have them', picture: start ? picture({ game: g.key, version: g.version, wide, locale }) : null, label: state.made.some((m) => m.key === g.key) ? 'New' : state.touched.includes(g.key) ? 'Changed' : undefined, next: start && picture({ game: g.key, version: g.version, flow: start, wide, locale }), onOpen: () => onOpen(g.key) }; })} />
         ) : tab === 'concepts' && (game || madeName) ? (
           <Concepts game={gameKey} gameName={name} state={state} client={client} onShare={playable ? () => setSharing(true) : null} />
-        ) : !game ? (madeName && !state.busy ? <div className="p-6"><EmptyState>{madeName} is not in this copy: making it was undone or did not finish. “New game” with the same name makes it again, and this chat goes on.</EmptyState></div> : <Opening>Claude is setting up the new game…</Opening>) : tab === 'screens' ? (
+        ) : !game ? (madeName && !state.busy ? <div className="p-6"><EmptyState>{state.made.some((m) => m.key === gameKey) ? `${madeName} is not in this copy: making it was undone or did not finish. “New game” with the same name makes it again, and this chat goes on.` : `Players no longer have ${madeName}, so it cannot be opened. Its chat is still here, and its changes can be undone in it.`}</EmptyState></div> : <Opening>Claude is setting up the new game…</Opening>) : tab === 'screens' ? (
           <Screens wide={wide} shots={game.flows.map((f): Shot => ({ id: f.id, name: f.name, group: f.group, note: f.note, picture: still(f.id), label: f.kind === 'play' && game.flows.some((x) => x.kind === 'screen') ? 'Play' : undefined, onOpen: () => { setFlowId(f.id); setTab('play'); } }))} />
         ) : flow && (
           <div className="flex min-h-0 flex-1 flex-col bg-slate-100/70">

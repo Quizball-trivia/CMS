@@ -11,7 +11,7 @@ import GameStudioPage from '../studio/page';
 
 const PREVIEW = 'http://games.test';
 const state = (over: Partial<StudioState> = {}): StudioState => ({
-  person: 'Lead', preview: PREVIEW, share: 'vercel', build: true, claude: 'own', busy: null, made: [], touched: [], games: 'r1', pictures: 'http://pictures.test/p', shares: [], builds: [], you: { email: 'lead@example.com', canChange: true, canApprove: false }, ...over,
+  person: 'Lead', preview: PREVIEW, share: 'vercel', build: true, claude: 'own', busy: null, made: [], touched: [], behind: null, games: 'r1', pictures: 'http://pictures.test/p', shares: [], builds: [], you: { email: 'lead@example.com', canChange: true, canApprove: false }, ...over,
 });
 const flow = (id: string, kind: 'play' | 'screen', name: string) => ({ id, kind, name, group: '1v1', path: `/dev/studio/play?game=chess&flow=${id}` });
 const GAMES = [{ key: 'chess', name: 'Chess', version: '1.0', flows: [flow('win', 'screen', 'You win'), flow('match', 'play', 'Play a match')] }, { key: 'darts', name: 'Darts', version: '1.0', flows: [flow('solo', 'play', 'Play')] }];
@@ -104,6 +104,14 @@ describe('Game Studio', () => {
     const theirs = within(screen.getByRole('heading', { name: 'Lead’s games 1' }).closest('section')!);
     expect(theirs.getByText('Darts')).toBeTruthy();
     expect(theirs.getByText('Changed')).toBeTruthy();
+  });
+
+  it('keeps the chat of a changed game that players no longer have, and says why the games are not the latest', async () => {
+    render(<GameStudioPage />);
+    act(() => emit({ type: 'state', state: state({ touched: ['road-to-goal'], behind: 'They changed the same places.' }) }));
+    expect(await screen.findByText(/Not the newest games yet\. They changed/)).toBeTruthy();
+    fireEvent.click((await screen.findAllByRole('button', { name: /Road to goal/ }))[0]);
+    expect(await screen.findByText(/Players no longer have Road to goal/)).toBeTruthy();
   });
 
   it('keeps the picture on the game until the game is there', async () => {
