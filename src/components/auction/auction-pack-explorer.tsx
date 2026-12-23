@@ -80,7 +80,8 @@ export function usePackExplorer<T extends ExplorerRow>(all: readonly T[], initia
     clear: () => { setFilters(NO_FILTERS); setShown(PAGE_SIZE); },
     sort: order,
     setSort,
-    toggleSort: (key) => setSort(sort.key === key ? { key, dir: sort.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: firstDir(key) }),
+    // (From the order in use, which is not the stored one while a sort by packs is held back.)
+    toggleSort: (key) => setSort(order.key === key ? { key, dir: order.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: firstDir(key) }),
     rows,
     all,
     base: seen,

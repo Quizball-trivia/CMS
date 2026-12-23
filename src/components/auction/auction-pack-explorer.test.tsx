@@ -139,7 +139,10 @@ describe('the player list tools', () => {
       return (
         <div>
           <ExplorerToolbar explorer={explorer} fileName="x.csv" packs={[{ id: 'a', slug: 'a', title: 'A' }, { id: 'b', slug: 'b', title: 'B' }]} packsComplete={complete} />
-          <table><tbody>{explorer.rows.map((row) => <tr key={row.id} data-testid="row"><td>{row.name}</td></tr>)}</tbody></table>
+          <table>
+            <thead><tr><SortHeader explorer={explorer} sortKey="rating">Ratings</SortHeader></tr></thead>
+            <tbody>{explorer.rows.map((row) => <tr key={row.id} data-testid="row"><td>{row.name}</td></tr>)}</tbody>
+          </table>
         </div>
       );
     }
@@ -150,6 +153,11 @@ describe('the player list tools', () => {
     expect(listed()).toEqual(['Solo', 'Both']);
     rerender(<Across complete />);
     expect(listed()).toEqual(['Both']);
+    // Held back, the list runs by rating from the top: one click on that heading turns it round.
+    fireEvent.change(screen.getByLabelText('Number of packs'), { target: { value: '' } });
+    rerender(<Across complete={false} />);
+    fireEvent.click(screen.getByTitle('Sort by rating'));
+    expect(listed()).toEqual(['Both', 'Solo']);
   });
 
   it('lists the nationalities of the pack with their counts', () => {
