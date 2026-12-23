@@ -1,8 +1,8 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import Link from 'next/link';
-import { AlertTriangle, ArrowLeft, Check, Globe, ImageOff, Loader2, Pencil, Plus, Search, Trash2, Upload, UserPlus, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Check, Globe, ImageOff, Loader2, Pencil, Plus, Search, Table2, Trash2, Upload, UserPlus, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -28,6 +28,7 @@ import { getErrorFeedback } from '@/lib/error-feedback';
 import { ApiClientError } from '@/services/api-client';
 import { cn } from '@/lib/utils';
 import { PackDealPanel } from './auction-pack-deal';
+import { ExplorerBreakdown, ExplorerMore, ExplorerToolbar, SortHeader, usePackExplorer } from './auction-pack-explorer';
 import { managerStyleName } from './auction-manager-styles';
 import {
   AUCTION_LINE_POSITIONS,
@@ -56,8 +57,8 @@ const PROBLEM_LABEL: Record<AuctionPackCardProblem, string> = {
   no_rating: 'No rating for this pack',
   no_line: 'No line',
 };
-const BAND_LABEL: Record<AuctionPackBand, string> = { superstar: 'Superstar', star: 'Star', good: 'Good', squad: 'Squad' };
-const BAND_STYLE: Record<AuctionPackBand, string> = {
+export const BAND_LABEL: Record<AuctionPackBand, string> = { superstar: 'Superstar', star: 'Star', good: 'Good', squad: 'Squad' };
+export const BAND_STYLE: Record<AuctionPackBand, string> = {
   superstar: 'border-amber-300 bg-amber-50 text-amber-800',
   star: 'border-violet-200 bg-violet-50 text-violet-700',
   good: 'border-blue-200 bg-blue-50 text-blue-700',
@@ -80,7 +81,7 @@ function showError(error: unknown, title: string) {
   toast.error(feedback.title, { description: feedback.description });
 }
 
-function PlayerPhoto({ player, size = 36 }: { player: Pick<AuctionPackPlayer, 'photo' | 'name'>; size?: number }) {
+export function PlayerPhoto({ player, size = 36 }: { player: Pick<AuctionPackPlayer, 'photo' | 'name'>; size?: number }) {
   if (!player.photo) {
     return (
       <span
@@ -224,7 +225,10 @@ export function AuctionPackList() {
           A pack is the list of footballers a match can put up. A footballer is only dealt when he has a photo we are free to show and an exact position;
           the rest stay in the pack but out of every match until they are completed.
         </p>
-        <Button onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> New pack</Button>
+        <div className="flex shrink-0 items-center gap-2">
+          <Button variant="outline" asChild><Link href="/auction/packs/players"><Table2 className="h-4 w-4" /> All players across packs</Link></Button>
+          <Button onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> New pack</Button>
+        </div>
       </div>
       <div className="rounded-xl border border-slate-200 bg-white">
         {packs.isLoading ? (
@@ -939,7 +943,7 @@ function CardRow({ card, pack, onEdit }: { card: AuctionPackCard; pack: AuctionP
   );
 }
 
-const PAGE_SIZE = 50;
+const NO_CARDS: AuctionPackCard[] = [];
 
 type PackManager = NonNullable<AuctionPackDetail['managers']>[number];
 
@@ -1076,24 +1080,11 @@ function PackManagers({ pack }: { pack: AuctionPackDetail }) {
 
 export function AuctionPackEditor({ id }: { id: string }) {
   const pack = useAuctionPack(id);
-  const [search, setSearch] = useState('');
-  const [line, setLine] = useState<AuctionPackLine | ''>('');
-  const [show, setShow] = useState<'all' | 'ready' | AuctionPackCardProblem>('all');
-  const [band, setBand] = useState<AuctionPackBand | ''>('');
-  const [shown, setShown] = useState(PAGE_SIZE);
   const [editing, setEditing] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [creating, setCreating] = useState(false);
-
-  const cards = useMemo(() => {
-    const needle = search.trim().toLowerCase();
-    return (pack.data?.cards ?? []).filter((card) => (
-      (needle === '' || card.name.toLowerCase().includes(needle))
-      && (line === '' || card.position_group === line)
-      && (show === 'all' || (show === 'ready' ? card.problems.length === 0 : card.problems.includes(show)))
-      && (band === '' || card.cards.some((entry) => entry.band === band))
-    ));
-  }, [pack.data, search, line, show, band]);
+  const explorer = usePackExplorer(pack.data?.cards ?? NO_CARDS);
+  const cards = explorer.rows;
 
   if (pack.isLoading) return <div className="flex items-center gap-2 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading the pack</div>;
   if (pack.isError || !pack.data) {
@@ -1101,8 +1092,6 @@ export function AuctionPackEditor({ id }: { id: string }) {
   }
   const data = pack.data;
   const editingCard = editing ? data.cards.find((card) => card.id === editing) ?? null : null;
-  const problems = Object.entries(data.stats.problems) as [AuctionPackCardProblem, number][];
-  const resetShown = () => setShown(PAGE_SIZE);
 
   return (
     <div className="space-y-5">
@@ -1142,50 +1131,28 @@ export function AuctionPackEditor({ id }: { id: string }) {
       <PackManagers pack={data} />
       <PackDealPanel packId={data.id} />
 
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[220px] flex-1">
-          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
-          <Input className="pl-8" value={search} onChange={(event) => { setSearch(event.target.value); resetShown(); }} placeholder="Search this pack" />
-        </div>
-        <select className={selectClass} value={line} onChange={(event) => { setLine(event.target.value as AuctionPackLine | ''); resetShown(); }}>
-          <option value="">All lines</option>
-          {AUCTION_PACK_LINES.map((value) => <option key={value} value={value}>{value}</option>)}
-        </select>
-        <select className={selectClass} value={band} onChange={(event) => { setBand(event.target.value as AuctionPackBand | ''); resetShown(); }}>
-          <option value="">All tiers</option>
-          {AUCTION_PACK_BANDS.map((value) => <option key={value} value={value}>{BAND_LABEL[value]}</option>)}
-        </select>
-        <select className={selectClass} value={show} onChange={(event) => { setShow(event.target.value as typeof show); resetShown(); }}>
-          <option value="all">All {data.stats.total} players</option>
-          <option value="ready">Ready ({data.stats.ready})</option>
-          {problems.map(([problem, count]) => <option key={problem} value={problem}>{PROBLEM_LABEL[problem]} ({count})</option>)}
-        </select>
-      </div>
+      <ExplorerToolbar explorer={explorer} fileName={`auction-pack-${data.slug}.csv`} />
+      <ExplorerBreakdown explorer={explorer} />
 
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500">
-              <th className="px-3 py-2 font-semibold">Player</th>
-              <th className="px-3 py-2 font-semibold">Line</th>
-              <th className="px-3 py-2 font-semibold">Position · also plays</th>
-              <th className="px-3 py-2 font-semibold">Cards</th>
+              <SortHeader explorer={explorer} sortKey="name">Player</SortHeader>
+              <SortHeader explorer={explorer} sortKey="line">Line</SortHeader>
+              <SortHeader explorer={explorer} sortKey="position">Position · also plays</SortHeader>
+              <SortHeader explorer={explorer} sortKey="rating">Cards</SortHeader>
               <th className="px-3 py-2 font-semibold">In matches</th>
               <th className="px-3 py-2" />
             </tr>
           </thead>
           <tbody>
-            {cards.slice(0, shown).map((card) => <CardRow key={card.id} card={card} pack={data} onEdit={() => setEditing(card.id)} />)}
+            {cards.slice(0, explorer.shown).map((card) => <CardRow key={card.id} card={card} pack={data} onEdit={() => setEditing(card.id)} />)}
           </tbody>
         </table>
         {cards.length === 0 ? <div className="px-4 py-8 text-sm text-slate-500">{data.stats.total === 0 ? 'This pack has no players yet.' : 'No player matches these filters.'}</div> : null}
       </div>
-      {cards.length > shown ? (
-        <div className="flex items-center justify-between text-xs text-slate-500">
-          <span>Showing {shown} of {cards.length}</span>
-          <Button variant="outline" size="sm" onClick={() => setShown(shown + PAGE_SIZE)}>Show more</Button>
-        </div>
-      ) : null}
+      <ExplorerMore explorer={explorer} />
 
       {editingCard ? <PlayerEditor key={editingCard.id} player={editingCard} line={editingCard.position_group} onClose={() => setEditing(null)} /> : null}
       {adding ? <AddPlayersDialog pack={data} onClose={() => setAdding(false)} /> : null}
