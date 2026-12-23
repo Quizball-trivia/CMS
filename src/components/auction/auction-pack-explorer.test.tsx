@@ -1,0 +1,96 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import type { AuctionPackCard } from '@/types';
+import { ExplorerBreakdown, ExplorerMore, ExplorerToolbar, SortHeader, usePackExplorer } from './auction-pack-explorer';
+
+afterEach(cleanup);
+
+function card(name: string, rating: number, over: Partial<AuctionPackCard> = {}): AuctionPackCard {
+  return {
+    id: name, name, nationality: 'Germany', current_club: null, birth_year: 1985, position_group: 'MID', position: 'CM', alt_positions: [],
+    prime_rating: rating, today_rating: null, photo: null, position_group_override: null, today_card: true,
+    cards: [{ version: 'prime', rating, band: rating >= 93 ? 'superstar' : rating >= 89 ? 'star' : rating >= 84 ? 'good' : 'squad' }], problems: [], ...over,
+  };
+}
+
+const CARDS = [
+  card('Bravo', 84),
+  card('Alpha', 95, { position_group: 'FWD', position: 'ST', nationality: 'France' }),
+  card('Charlie', 90, { birth_year: 1972 }),
+];
+
+function List({ cards }: { cards: AuctionPackCard[] }) {
+  const explorer = usePackExplorer(cards);
+  return (
+    <div>
+      <ExplorerToolbar explorer={explorer} fileName="x.csv" />
+      <ExplorerBreakdown explorer={explorer} />
+      <table>
+        <thead><tr><SortHeader explorer={explorer} sortKey="name">Player</SortHeader><SortHeader explorer={explorer} sortKey="rating">Cards</SortHeader></tr></thead>
+        <tbody>{explorer.rows.slice(0, explorer.shown).map((row) => <tr key={row.id} data-testid="row"><td>{row.name}</td></tr>)}</tbody>
+      </table>
+      <ExplorerMore explorer={explorer} />
+    </div>
+  );
+}
+const listed = () => screen.queryAllByTestId('row').map((row) => row.textContent);
+
+describe('the player list tools', () => {
+  it('sorts from the highest rating when the Cards heading is clicked, and turns round on the next click', () => {
+    render(<List cards={CARDS} />);
+    expect(listed()).toEqual(['Bravo', 'Alpha', 'Charlie']);
+    fireEvent.click(screen.getByTitle('Sort by rating'));
+    expect(listed()).toEqual(['Alpha', 'Charlie', 'Bravo']);
+    fireEvent.click(screen.getByTitle('Sort by rating'));
+    expect(listed()).toEqual(['Bravo', 'Charlie', 'Alpha']);
+  });
+
+  it('sorts from the sort menu and the direction button', () => {
+    render(<List cards={CARDS} />);
+    fireEvent.change(screen.getByLabelText('Sort by'), { target: { value: 'rating' } });
+    expect(listed()).toEqual(['Alpha', 'Charlie', 'Bravo']);
+    fireEvent.click(screen.getByRole('button', { name: /High to low/ }));
+    expect(listed()).toEqual(['Bravo', 'Charlie', 'Alpha']);
+  });
+
+  it('filters by position and rating, says how many are left, and clears', () => {
+    render(<List cards={CARDS} />);
+    fireEvent.change(screen.getByLabelText('Position'), { target: { value: 'ST' } });
+    expect(listed()).toEqual(['Alpha']);
+    expect(screen.getByText('1 of 3 players')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Clear 1 filter/ }));
+    fireEvent.change(screen.getByLabelText('Lowest rating'), { target: { value: '89' } });
+    expect(listed()).toEqual(['Alpha', 'Charlie']);
+    fireEvent.click(screen.getByRole('button', { name: /Clear 1 filter/ }));
+    expect(listed()).toHaveLength(3);
+    expect(screen.getByRole('button', { name: /All 3 players/ })).toBeTruthy();
+  });
+
+  it('filters when a bar of the breakdown is clicked and drops the filter on the second click', () => {
+    render(<List cards={CARDS} />);
+    const france = screen.getByRole('button', { name: /France\s*1/ });
+    fireEvent.click(france);
+    expect(listed()).toEqual(['Alpha']);
+    fireEvent.click(screen.getByRole('button', { name: /France\s*1/ }));
+    expect(listed()).toHaveLength(3);
+    fireEvent.click(screen.getByRole('button', { name: /1970s\s*1/ }));
+    expect(listed()).toEqual(['Charlie']);
+  });
+
+  it('lists the nationalities of the pack with their counts', () => {
+    render(<List cards={CARDS} />);
+    const options = within(screen.getByLabelText('Nationality')).getAllByRole('option').map((option) => option.textContent);
+    expect(options).toEqual(['All nationalities', 'Germany (2)', 'France (1)']);
+  });
+
+  it('shows fifty at a time and goes back to the first fifty when a filter changes', () => {
+    const many = Array.from({ length: 120 }, (_, index) => card(`Player ${String(index).padStart(3, '0')}`, 70 + (index % 20)));
+    render(<List cards={many} />);
+    expect(listed()).toHaveLength(50);
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    expect(listed()).toHaveLength(100);
+    fireEvent.change(screen.getByLabelText('Sort by'), { target: { value: 'name' } });
+    expect(listed()).toHaveLength(50);
+  });
+});
