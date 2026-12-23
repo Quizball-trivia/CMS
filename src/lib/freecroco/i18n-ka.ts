@@ -14,6 +14,8 @@ export const FC_KA: Record<string, string> = {
   'Partner workspace': 'პარტნიორის სამუშაო სივრცე',
   'Freecroco staff member': 'Freecroco-ს თანამშრომელი',
   'Log out': 'გასვლა',
+  'Collapse the menu': 'მენიუს აკეცვა',
+  'Open the menu': 'მენიუს გაშლა',
 
   // Games
   Ranked: 'რეიტინგული მატჩი',

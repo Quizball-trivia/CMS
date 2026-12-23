@@ -14,6 +14,8 @@ export function useStudio(as: string | null, game: string) {
   /** Why the open chat cannot be read. It is still tried every few seconds. */
   const [unread, setUnread] = useState<string | null>(null);
   const [chats, setChats] = useState<Record<string, StudioMessage[]>>({});
+  /** The chats that were read. Of another one only what was just said may be here. */
+  const [known, setKnown] = useState<Record<string, true>>({});
   // What was heard while a chat was being read is newer than what was read.
   const heard = useRef(new Map<string, StudioMessage>());
 
@@ -32,6 +34,7 @@ export function useStudio(as: string | null, game: string) {
       setRefused(why);
       setState(null);
       setChats({});
+      setKnown({});
     });
   }, [client]);
   // Read again after a lost connection too: what was said meanwhile was not heard.
@@ -45,6 +48,7 @@ export function useStudio(as: string | null, game: string) {
       client.messages(game).then((messages) => {
         if (gone) return;
         setUnread(null);
+        setKnown((k) => ({ ...k, [game]: true }));
         const ids = new Set(messages.map((m) => m.id));
         setChats((c) => ({ ...c, [game]: [...messages.map((m) => heard.current.get(m.id) ?? m), ...(c[game] ?? []).filter((m) => !ids.has(m.id) && heard.current.has(m.id))] }));
       }, (e: Error) => {
@@ -57,5 +61,5 @@ export function useStudio(as: string | null, game: string) {
     return () => { gone = true; clearTimeout(again); setUnread(null); };
   }, [connected, client, game]);
 
-  return { client, state, problem, refused, messages: chats[game] ?? NONE, loaded: chats[game] !== undefined, unread };
+  return { client, state, problem, refused, messages: chats[game] ?? NONE, loaded: known[game] === true, unread };
 }
