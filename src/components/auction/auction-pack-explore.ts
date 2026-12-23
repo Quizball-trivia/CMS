@@ -335,7 +335,8 @@ export function mergePacks(packs: readonly AuctionPackDetail[], bands: readonly 
     const most = Math.max(...counts.values());
     const leaders = [...counts].filter(([, total]) => total === most).map(([line]) => line);
     const own = ownLine.get(row.id);
-    row.position_group = leaders.length === 1 ? leaders[0] : own !== undefined && leaders.includes(own) ? own : leaders.find((line) => line !== null) ?? null;
+    // (No own line among the leaders, as when every pack moved him: the first in pitch order, so the pack order never decides.)
+    row.position_group = leaders.length === 1 ? leaders[0] : own !== undefined && leaders.includes(own) ? own : AUCTION_PACK_LINES.find((line) => leaders.includes(line)) ?? null;
   }
   return [...byId.values()];
 }

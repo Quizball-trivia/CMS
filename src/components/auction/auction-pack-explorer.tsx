@@ -52,6 +52,8 @@ export interface Explorer<T extends ExplorerRow> {
   /** The footballers the filters leave, in the chosen order. */
   rows: T[];
   all: readonly T[];
+  /** Every footballer before the filters, as the chosen pack files him (the same as `all` when no pack is chosen). */
+  base: readonly T[];
   shown: number;
   showMore: () => void;
 }
@@ -75,6 +77,7 @@ export function usePackExplorer<T extends ExplorerRow>(all: readonly T[], initia
     toggleSort: (key) => setSort(sort.key === key ? { key, dir: sort.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: firstDir(key) }),
     rows,
     all,
+    base: seen,
     shown,
     showMore: () => setShown((current) => current + PAGE_SIZE),
   };
@@ -308,6 +311,18 @@ export function ExplorerBreakdown<T extends ExplorerRow>({ explorer }: { explore
   const data: Breakdown = useMemo(() => breakdown(explorer.rows), [explorer.rows]);
   const { filters, set } = explorer;
   const dash = (value: number | null) => (value === null ? '—' : value);
+  // A bar must count what clicking it lists. Clicking replaces that group's own filter and keeps the others, so each
+  // group is counted with its own filter taken off.
+  const bars = useMemo(() => {
+    const without = (patch: Partial<Filters>) => breakdown(filterRows(explorer.base, { ...filters, ...patch }));
+    return {
+      ratings: without({ ratingMin: null, ratingMax: null }).ratings,
+      lines: without({ line: '' }).lines,
+      positions: without({ position: '', withAlt: false }).positions,
+      nationalities: without({ nationality: '' }).nationalities,
+      decades: without({ bornFrom: null, bornTo: null }).decades,
+    };
+  }, [explorer.base, filters]);
 
   return (
     <div className="rounded-xl border border-slate-200 bg-white">
@@ -334,32 +349,32 @@ export function ExplorerBreakdown<T extends ExplorerRow>({ explorer }: { explore
           <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-5">
             <Bars
               title="Rating"
-              items={data.ratings.map((bucket) => ({ key: bucket.label, label: bucket.label, count: bucket.count, active: filters.ratingMin === bucket.min && filters.ratingMax === bucket.max }))}
+              items={bars.ratings.map((bucket) => ({ key: bucket.label, label: bucket.label, count: bucket.count, active: filters.ratingMin === bucket.min && filters.ratingMax === bucket.max }))}
               onPick={(key) => {
-                const bucket = data.ratings.find((entry) => entry.label === key)!;
+                const bucket = bars.ratings.find((entry) => entry.label === key)!;
                 const active = filters.ratingMin === bucket.min && filters.ratingMax === bucket.max;
                 set(active ? { ratingMin: null, ratingMax: null } : { ratingMin: bucket.min, ratingMax: bucket.max });
               }}
             />
             <Bars
               title="Line"
-              items={data.lines.map((entry) => ({ key: entry.line, label: entry.line, count: entry.count, active: filters.line === entry.line }))}
+              items={bars.lines.map((entry) => ({ key: entry.line, label: entry.line, count: entry.count, active: filters.line === entry.line }))}
               onPick={(key) => set({ line: filters.line === key ? '' : key as AuctionPackLine })}
             />
             <Bars
               title="Position"
-              items={data.positions.map((entry) => ({ key: entry.position, label: entry.position, count: entry.count, active: filters.position === entry.position }))}
+              items={bars.positions.map((entry) => ({ key: entry.position, label: entry.position, count: entry.count, active: filters.position === entry.position }))}
               // A bar counts the footballers whose own position it is, so picking it lists exactly those.
               onPick={(key) => set({ position: filters.position === key ? '' : key as AuctionPackPosition, withAlt: false })}
             />
             <Bars
               title="Nationality (top 12)"
-              items={data.nationalities.slice(0, 12).map((entry) => ({ key: entry.nationality, label: entry.nationality, count: entry.count, active: filters.nationality === entry.nationality }))}
+              items={bars.nationalities.slice(0, 12).map((entry) => ({ key: entry.nationality, label: entry.nationality, count: entry.count, active: filters.nationality === entry.nationality }))}
               onPick={(key) => set({ nationality: filters.nationality === key ? '' : key })}
             />
             <Bars
               title="Born"
-              items={data.decades.map((entry) => ({ key: String(entry.decade), label: `${entry.decade}s`, count: entry.count, active: filters.bornFrom === entry.decade && filters.bornTo === entry.decade + 9 }))}
+              items={bars.decades.map((entry) => ({ key: String(entry.decade), label: `${entry.decade}s`, count: entry.count, active: filters.bornFrom === entry.decade && filters.bornTo === entry.decade + 9 }))}
               onPick={(key) => {
                 const decade = Number(key);
                 const active = filters.bornFrom === decade && filters.bornTo === decade + 9;

@@ -161,6 +161,12 @@ describe('a footballer filed in different lines by different packs', () => {
     expect(mergePacks([pack('b', [winger]), pack('a', [asForward])], BANDS)[0].position_group).toBe('MID');
   });
 
+  it('falls back to pitch order, not pack order, when every pack moved him and they are split', () => {
+    const asDefender = { ...winger, position_group: 'DEF' as const, position_group_override: 'DEF' as const };
+    expect(mergePacks([pack('a', [asForward]), pack('b', [asDefender])], BANDS)[0].position_group).toBe('DEF');
+    expect(mergePacks([pack('b', [asDefender]), pack('a', [asForward])], BANDS)[0].position_group).toBe('DEF');
+  });
+
   it('uses the chosen pack\'s line for the line filter, the breakdown and the download', () => {
     const merged = mergePacks([pack('b', [winger]), pack('c', [winger]), pack('a', [asForward])], BANDS);
     const inA = viewAsPack(merged, 'a');

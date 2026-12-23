@@ -88,6 +88,31 @@ describe('the player list tools', () => {
     expect(listed()).toEqual(['Alpha']);
   });
 
+  it('counts on every bar what clicking it would list, whatever is already filtered', () => {
+    const cards = [
+      card('Alpha', 95, { position: 'ST' }),
+      card('Delta', 82, { position: 'CAM', alt_positions: ['ST'], birth_year: 1976 }),
+      card('Echo', 80, { position: 'CAM', birth_year: 1971 }),
+    ];
+    render(<List cards={cards} />);
+    fireEvent.change(screen.getByLabelText('Position'), { target: { value: 'ST' } });
+    fireEvent.click(screen.getByLabelText(/or also plays it/));
+    expect(listed()).toEqual(['Alpha', 'Delta']);
+    fireEvent.click(screen.getByRole('button', { name: /^CAM\s*2$/ }));
+    expect(listed()).toEqual(['Delta', 'Echo']);
+    fireEvent.click(screen.getByRole('button', { name: /Clear 1 filter/ }));
+
+    fireEvent.change(screen.getByLabelText('Lowest rating'), { target: { value: '82' } });
+    expect(listed()).toEqual(['Alpha', 'Delta']);
+    fireEvent.click(screen.getByRole('button', { name: /^80–83\s*2$/ }));
+    expect(listed()).toEqual(['Delta', 'Echo']);
+    fireEvent.click(screen.getByRole('button', { name: /Clear 2 filters/ }));
+
+    fireEvent.change(screen.getByLabelText('Born in or after'), { target: { value: '1975' } });
+    fireEvent.click(screen.getByRole('button', { name: /^1970s\s*2$/ }));
+    expect(listed()).toEqual(['Delta', 'Echo']);
+  });
+
   it('holds back the pack filters, the sort by packs and the download until every pack has loaded', () => {
     function Across({ complete }: { complete: boolean }) {
       const explorer = usePackExplorer(CARDS);
