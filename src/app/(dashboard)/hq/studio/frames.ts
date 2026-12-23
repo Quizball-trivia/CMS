@@ -46,6 +46,8 @@ function newPage(origin: string, path: string): Page {
     const m = e.data as { source?: string; type?: string; turn?: number } | null;
     if (e.source !== frame.contentWindow || e.origin !== origin || m?.source !== 'qb-studio') return;
     if (!page.hears) {
+      // One that was just loaded has not been given a number: this is the page it takes the place of.
+      if (m.turn !== undefined) return;
       Object.assign(page, { hears: true, blank: false, blanks: 0 });
       clearTimeout(page.timer);
       if (page.want !== page.loaded) return tell(page);
