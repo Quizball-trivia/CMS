@@ -10,7 +10,7 @@ import { cmsRole, FREECROCO_ROOT, navGroupsForRole, navItemsForRole } from '@/li
 import { fcLangForRole, fcText } from '@/lib/freecroco/i18n';
 import { DEPARTMENT_LOOK, HQ_ANALYTICS_TOOLS, HQ_DEPARTMENTS, canSeeTool, toolsForUser } from '@/lib/hq-departments';
 import type { HqDepartmentKey } from '@/types';
-import { BarChart3, Bot, ChevronRight, LayoutDashboard, LogOut, MessagesSquare, Wallet, Wrench, type LucideIcon } from 'lucide-react';
+import { BarChart3, Bot, ChevronRight, LayoutDashboard, LogOut, MessagesSquare, PanelLeftClose, PanelLeftOpen, Wallet, Wrench, type LucideIcon } from 'lucide-react';
 
 type NavItem = {
   title: string;
@@ -83,6 +83,11 @@ const ROW_IDLE = 'text-slate-400 hover:bg-white/5 hover:text-white';
 const ROW_ACTIVE = 'bg-white/10 text-white';
 const GROUP_LABEL = 'hidden px-3 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500 navwide:block';
 
+const NARROW = 'quizball-hq-menu-narrow';
+function wasNarrow(): boolean {
+  try { return typeof window !== 'undefined' && localStorage.getItem(NARROW) === '1'; } catch { return false; }
+}
+
 /** `rail`: the persistent sidebar (md and up). `drawer`: the same navigation, full width, inside the phone menu. */
 export function Sidebar({ variant = 'rail' }: { variant?: 'rail' | 'drawer' }) {
   const pathname = usePathname();
@@ -91,6 +96,14 @@ export function Sidebar({ variant = 'rail' }: { variant?: 'rail' | 'drawer' }) {
   // Freecroco staff read Georgian; everyone else sees the menu in English.
   const { t } = fcText(fcLangForRole(user?.role));
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
+
+  const [narrow, setNarrow] = useState(wasNarrow);
+  const toggle = () => {
+    setNarrow(!narrow);
+    try { localStorage.setItem(NARROW, narrow ? '0' : '1'); } catch { /* private window: only until the page is loaded again */ }
+  };
+  const toggleLabel = t(narrow ? 'Open the menu' : 'Collapse the menu');
+  const ToggleIcon = narrow ? PanelLeftOpen : PanelLeftClose;
 
   const top = navItemsForRole(hqItems, user?.role);
   const analyticsTools = navItemsForRole(
@@ -114,19 +127,28 @@ export function Sidebar({ variant = 'rail' }: { variant?: 'rail' | 'drawer' }) {
   return (
     <aside
       data-nav-wide={variant === 'drawer' ? '' : undefined}
+      data-nav-narrow={variant === 'rail' && narrow ? '' : undefined}
       className={cn('flex flex-col bg-ink text-slate-300', variant === 'drawer' ? 'h-full w-full' : 'sticky top-0 z-40 hidden h-screen w-20 shrink-0 md:flex navwide:w-64')}
     >
-      <Link
-        href={cmsRole(user?.role) === 'partner_staff' ? FREECROCO_ROOT : '/hq'}
-        aria-label="QuizBall HQ home"
-        className="flex h-16 shrink-0 items-center justify-center gap-3 px-3 navwide:justify-start navwide:px-5"
-      >
-        <Image src="/assets/brand/quizball-logo.webp" alt="QuizBall" width={181} height={148} priority className="h-9 w-auto object-contain" />
-        <span className="hidden leading-tight navwide:block">
-          <span className="block font-display text-[15px] font-semibold tracking-tight text-white">QuizBall HQ</span>
-          <span className="block text-[11px] font-medium text-slate-500">{isAdmin ? 'Run by agents, steered by us' : t('Partner workspace')}</span>
-        </span>
-      </Link>
+      <div className="flex shrink-0 flex-col items-center navwide:flex-row">
+        <Link
+          href={cmsRole(user?.role) === 'partner_staff' ? FREECROCO_ROOT : '/hq'}
+          aria-label="QuizBall HQ home"
+          className="flex h-16 min-w-0 items-center justify-center gap-3 px-3 navwide:flex-1 navwide:justify-start navwide:gap-2 navwide:pl-4 navwide:pr-0"
+        >
+          <Image src="/assets/brand/quizball-logo.webp" alt="QuizBall" width={181} height={148} priority className="h-9 w-auto object-contain navwide:h-8" />
+          <span className="hidden leading-tight navwide:block">
+            <span className="block font-display text-[15px] font-semibold tracking-tight text-white">QuizBall HQ</span>
+            <span className="block whitespace-nowrap text-[11px] font-medium text-slate-500">{isAdmin ? 'Run by agents, steered by us' : t('Partner workspace')}</span>
+          </span>
+        </Link>
+        {/* On smaller screens the menu is narrow anyway. */}
+        {variant === 'rail' && (
+          <button type="button" onClick={toggle} title={toggleLabel} aria-label={toggleLabel} aria-expanded={!narrow} className="hidden size-8 shrink-0 place-items-center rounded-md text-slate-500 transition hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-brand lg:grid navwide:mr-2 navwide:size-7">
+            <ToggleIcon className="size-4" aria-hidden />
+          </button>
+        )}
+      </div>
 
       <nav className="scrollbar-hide flex-1 overflow-y-auto px-3 pb-4" aria-label="CMS navigation">
         {top.length > 0 && (
@@ -212,7 +234,7 @@ export function Sidebar({ variant = 'rail' }: { variant?: 'rail' | 'drawer' }) {
                     </div>
                   )}
 
-                  {/* Collapsed rail (< lg): the active group's pages as icons. */}
+                  {/* Narrow menu: the active group's pages as icons. */}
                   {containsActive && group.children.length > 1 && (
                     <div className="space-y-1 pb-2 pt-1 navwide:hidden">
                       {group.children.map((item) => (

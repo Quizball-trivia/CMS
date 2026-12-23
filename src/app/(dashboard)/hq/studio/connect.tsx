@@ -8,7 +8,7 @@ import type { StudioClient } from '@/lib/studio-api';
 import { complain } from './chat';
 
 /** Once: the games lead signs in at Claude and brings back a code, so that the Studio works on their account. */
-export function ConnectClaude({ client }: { client: StudioClient }) {
+export function ConnectClaude({ client, person, mine }: { client: StudioClient; person: string; /** Everybody sees where the chat gets its Claude from; only the person can connect their own. */ mine: boolean }) {
   const [url, setUrl] = useState<string | null>(null);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
@@ -25,8 +25,10 @@ export function ConnectClaude({ client }: { client: StudioClient }) {
   };
   return (
     <section aria-label="Connect Claude" className="m-4 space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-[14px] leading-relaxed text-slate-700">
-      <h3 className="text-[15px] font-semibold text-slate-950">Connect your Claude account</h3>
-      {!url ? (
+      <h3 className="text-[15px] font-semibold text-slate-950">{mine ? 'Connect your Claude account' : 'Claude is not connected yet'}</h3>
+      {!mine ? (
+        <p>{person} connects their own Claude account here, with their HQ login. After that the chat works on their subscription, and everybody can read along.</p>
+      ) : !url ? (
         <>
           <p>The Studio works with your own Claude subscription. You sign in at Claude once; your password never comes here.</p>
           <Button size="sm" onClick={() => void begin()} disabled={busy}>{busy && <Loader2 className="size-4 animate-spin" aria-hidden />}{busy ? 'One moment…' : 'Connect'}</Button>
