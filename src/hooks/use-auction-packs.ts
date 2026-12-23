@@ -40,6 +40,8 @@ const combinePackDetails = (results: PackResult[]) => ({
   // A pack that was loaded and then failed to refresh is still shown as it was: only one never loaded counts as failed.
   failed: results.filter((result) => result.isError && result.data === undefined).length,
   error: results.find((result) => result.isError && result.data === undefined)?.error ?? null,
+  /** Packs shown as last loaded because their refresh failed: what is listed for them may be out of date. */
+  stale: results.filter((result) => result.isError && result.data !== undefined).length,
 });
 
 /** Several packs with their cards at once (the list across packs). Each is the same cached pack its own page reads. */

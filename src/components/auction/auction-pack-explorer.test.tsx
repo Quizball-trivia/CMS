@@ -129,6 +129,29 @@ describe('the player list tools', () => {
     expect((screen.getByRole('button', { name: /Download/ }) as HTMLButtonElement).disabled).toBe(false);
   });
 
+  it('leaves a pack filter and a sort by packs out while the packs are not all loaded, and applies them again after', () => {
+    const rows = [
+      { ...card('Solo', 90), packs: [{ id: 'a', slug: 'a', title: 'A' }] },
+      { ...card('Both', 80), packs: [{ id: 'a', slug: 'a', title: 'A' }, { id: 'b', slug: 'b', title: 'B' }] },
+    ];
+    function Across({ complete }: { complete: boolean }) {
+      const explorer = usePackExplorer(rows, { key: 'packs', dir: 'desc' }, complete);
+      return (
+        <div>
+          <ExplorerToolbar explorer={explorer} fileName="x.csv" packs={[{ id: 'a', slug: 'a', title: 'A' }, { id: 'b', slug: 'b', title: 'B' }]} packsComplete={complete} />
+          <table><tbody>{explorer.rows.map((row) => <tr key={row.id} data-testid="row"><td>{row.name}</td></tr>)}</tbody></table>
+        </div>
+      );
+    }
+    const { rerender } = render(<Across complete />);
+    fireEvent.change(screen.getByLabelText('Number of packs'), { target: { value: 'several' } });
+    expect(listed()).toEqual(['Both']);
+    rerender(<Across complete={false} />);
+    expect(listed()).toEqual(['Solo', 'Both']);
+    rerender(<Across complete />);
+    expect(listed()).toEqual(['Both']);
+  });
+
   it('lists the nationalities of the pack with their counts', () => {
     render(<List cards={CARDS} />);
     const options = within(screen.getByLabelText('Nationality')).getAllByRole('option').map((option) => option.textContent);

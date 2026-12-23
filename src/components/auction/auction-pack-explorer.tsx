@@ -60,19 +60,25 @@ export interface Explorer<T extends ExplorerRow> {
 
 const PAGE_SIZE = 50;
 
-export function usePackExplorer<T extends ExplorerRow>(all: readonly T[], initialSort: Sort = { key: 'default', dir: 'asc' }): Explorer<T> {
+/**
+ * `packsComplete` is false on the list across packs while a pack is still loading or could not be loaded. Who is in which
+ * pack is then not fully known, so a pack filter or a sort by packs that is already set is left out until it is.
+ */
+export function usePackExplorer<T extends ExplorerRow>(all: readonly T[], initialSort: Sort = { key: 'default', dir: 'asc' }, packsComplete = true): Explorer<T> {
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [sort, setSortState] = useState<Sort>(initialSort);
   const [shown, setShown] = useState(PAGE_SIZE);
   // With a pack chosen (the list across packs), every footballer of it is seen in the line that pack files him in.
-  const seen = useMemo(() => viewAsPack(all, filters.pack), [all, filters.pack]);
-  const rows = useMemo(() => sortRows(filterRows(seen, filters), sort), [seen, filters, sort]);
+  const applied = useMemo(() => (packsComplete ? filters : { ...filters, pack: '', notInPack: '', packCount: '' as const }), [filters, packsComplete]);
+  const order = useMemo((): Sort => (!packsComplete && sort.key === 'packs' ? { key: 'rating', dir: 'desc' } : sort), [sort, packsComplete]);
+  const seen = useMemo(() => viewAsPack(all, applied.pack), [all, applied.pack]);
+  const rows = useMemo(() => sortRows(filterRows(seen, applied), order), [seen, applied, order]);
   const setSort = (next: Sort) => { setSortState(next); setShown(PAGE_SIZE); };
   return {
-    filters,
+    filters: applied,
     set: (patch) => { setFilters((current) => ({ ...current, ...patch })); setShown(PAGE_SIZE); },
     clear: () => { setFilters(NO_FILTERS); setShown(PAGE_SIZE); },
-    sort,
+    sort: order,
     setSort,
     toggleSort: (key) => setSort(sort.key === key ? { key, dir: sort.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: firstDir(key) }),
     rows,

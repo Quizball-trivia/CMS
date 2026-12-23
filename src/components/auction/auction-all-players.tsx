@@ -76,9 +76,9 @@ export function AuctionAllPlayers() {
   const bands = list.data?.bands;
   const rows = useMemo(() => mergePacks(details.packs, bands ?? []), [details.packs, bands]);
   const refs: PackRef[] = useMemo(() => chosen.map((pack) => ({ id: pack.id, slug: pack.slug, title: pack.title.en ?? pack.slug })), [chosen]);
-  const explorer = usePackExplorer(rows, { key: 'rating', dir: 'desc' });
-  // Until every pack is in, a footballer's list of packs may be short: nothing that reads it is offered.
+  // Until every pack is in, a footballer's list of packs may be short: nothing that reads it is offered or applied.
   const complete = !details.loading && details.failed === 0 && details.packs.length === ids.length;
+  const explorer = usePackExplorer(rows, { key: 'rating', dir: 'desc' }, complete);
 
   if (list.isLoading) return <div className="flex items-center gap-2 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading packs</div>;
   if (list.isError || !list.data) {
@@ -112,6 +112,12 @@ export function AuctionAllPlayers() {
           {details.failed === 1 ? 'One pack' : `${details.failed} packs`} could not be loaded. Players only in {details.failed === 1 ? 'it' : 'them'} are missing below, and the packs shown for the others may be incomplete,
           so the pack filters, the sort by packs and the download are off until it loads.
           {' '}{getErrorFeedback(details.error, '').description ?? ''}
+        </div>
+      ) : null}
+
+      {details.stale > 0 ? (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          {details.stale === 1 ? 'One pack' : `${details.stale} packs`} could not be refreshed and {details.stale === 1 ? 'is' : 'are'} shown as last loaded, so this list and its download may be out of date. Reload the page to try again.
         </div>
       ) : null}
 
