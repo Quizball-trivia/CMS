@@ -1,6 +1,6 @@
 // Data layer for the HQ Content tab (`/admin/harness`), through the shared apiClient like hq-api.ts.
 import { apiClient } from '@/services';
-import type { HarnessShowEmail, HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessComedianReaction, HarnessEngTask, HarnessEngTaskStatus, HarnessEngTasks, HarnessDayRound, HarnessDays, HarnessFeedback, HarnessFeedbackPastEmails, HarnessFeedbackRead, HarnessIdeaKind, HarnessMarket, HarnessGameChange, HarnessGameChanges, HarnessGames, HarnessReport, HarnessReports, HarnessCreateEvent, HarnessCreateRequest, HarnessItemAction, HarnessOverview, HarnessPriority, HarnessSettings, HarnessUpdateSettingsRequest, HarnessOutreach, HarnessOutreachMessage, HarnessOutreachSettings, HarnessOutreachUpdate, HarnessInvestorStatus, HarnessReplyDecision } from '@/types';
+import type { HarnessAnswerChecks, HarnessFlow, HarnessFootball, HarnessFootballClubDetail, HarnessFootballPeople, HarnessMakers, HarnessRefused, HarnessRefusedAnswer, HarnessShowEmail, HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessComedianReaction, HarnessEngTask, HarnessEngTaskStatus, HarnessEngTasks, HarnessDayRound, HarnessDays, HarnessFeedback, HarnessFeedbackPastEmails, HarnessFeedbackRead, HarnessIdeaKind, HarnessMarket, HarnessGameChange, HarnessGameChanges, HarnessGames, HarnessReport, HarnessReports, HarnessCreateEvent, HarnessCreateRequest, HarnessItemAction, HarnessOverview, HarnessPriority, HarnessSettings, HarnessUpdateSettingsRequest, HarnessOutreach, HarnessOutreachMessage, HarnessOutreachSettings, HarnessOutreachUpdate, HarnessInvestorStatus, HarnessReplyDecision } from '@/types';
 
 const BASE = '/admin/harness';
 
@@ -23,6 +23,45 @@ export const harnessApi = {
   /** Every game with what it runs on and its next days. */
   contentMap(days: number): Promise<HarnessContentMap> {
     return apiClient.get<HarnessContentMap>(`${BASE}/content/map?days=${days}`);
+  },
+  /** The live map: who makes each game's content, from what, and what is running now. */
+  contentFlow(): Promise<HarnessFlow> {
+    return apiClient.get<HarnessFlow>(`${BASE}/content/flow`);
+  },
+  /** Our football database: every club with its counts, and what is missing or wrong. */
+  football(): Promise<HarnessFootball> {
+    return apiClient.get<HarnessFootball>(`${BASE}/football`);
+  },
+  /** Answers players typed and a game refused, read again every day. */
+  refused(): Promise<HarnessRefused> {
+    return apiClient.get<HarnessRefused>(`${BASE}/refused`);
+  },
+  decideRefused(id: string, state: 'ready' | 'held'): Promise<HarnessRefusedAnswer> {
+    return apiClient.put<HarnessRefusedAnswer>(`${BASE}/refused/${encodeURIComponent(id)}/state`, { state });
+  },
+  footballPeople(q: string): Promise<HarnessFootballPeople> {
+    return apiClient.get<HarnessFootballPeople>(`${BASE}/football/people?q=${encodeURIComponent(q)}`);
+  },
+  footballClub(id: string): Promise<HarnessFootballClubDetail> {
+    return apiClient.get<HarnessFootballClubDetail>(`${BASE}/football/clubs/${encodeURIComponent(id)}`);
+  },
+  /** How each game judges answers, and what the last check of real answers found. */
+  answerChecks(): Promise<HarnessAnswerChecks> {
+    return apiClient.get<HarnessAnswerChecks>(`${BASE}/answer-checks`);
+  },
+  /** Everything that makes content outside HQ's own agents, with its switch and its last runs. */
+  makers(): Promise<HarnessMakers> {
+    return apiClient.get<HarnessMakers>(`${BASE}/makers`);
+  },
+  switchMaker(id: string, on: boolean) {
+    return apiClient.put<{ id: string; on: boolean }>(`${BASE}/makers/${encodeURIComponent(id)}/on`, { on });
+  },
+  runMaker(id: string) {
+    return apiClient.post<{ id: string; asked: boolean }>(`${BASE}/makers/${encodeURIComponent(id)}/run`, {});
+  },
+  /** One of HQ's own agents: a paused one takes no new job. */
+  switchAgent(slug: string, on: boolean) {
+    return apiClient.put<{ slug: string; on: boolean }>(`${BASE}/agents/${encodeURIComponent(slug)}/on`, { on });
   },
   /** What players get from one game on one day. */
   contentDay(game: string, day: string): Promise<HarnessContentDay> {

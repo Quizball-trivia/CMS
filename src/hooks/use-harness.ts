@@ -325,6 +325,49 @@ export function useHarnessContentMap(days: number) {
   return useQuery({ queryKey: [...harnessKeys.all, 'content-map', days] as const, queryFn: () => harnessApi.contentMap(days), refetchInterval: 120_000, staleTime: 30_000, placeholderData: (prev) => prev });
 }
 
+/** The live map. Read every few seconds while it is on screen (react-query stops when the browser tab is hidden). */
+export function useHarnessFlow() {
+  return useQuery({ queryKey: [...harnessKeys.all, 'flow'] as const, queryFn: () => harnessApi.contentFlow(), refetchInterval: 5_000, retry: 1 });
+}
+
+/** Our football database. It changes once a night. */
+export function useHarnessFootball() {
+  return useQuery({ queryKey: [...harnessKeys.all, 'football'] as const, queryFn: () => harnessApi.football(), staleTime: 5 * 60_000, retry: 1 });
+}
+/** Refused answers, read again. A new day comes every morning. */
+export function useHarnessRefused() {
+  return useQuery({ queryKey: [...harnessKeys.all, 'refused'] as const, queryFn: () => harnessApi.refused(), staleTime: 60_000, retry: 1 });
+}
+export function useDecideRefused() {
+  return useHarnessMutation((v: { id: string; state: 'ready' | 'held' }) => harnessApi.decideRefused(v.id, v.state), { onError: (e) => toast.error(e.message || 'Could not save it') });
+}
+/** Footballers by name; asked from three letters on. */
+export function useHarnessFootballPeople(q: string) {
+  return useQuery({ queryKey: [...harnessKeys.all, 'football-people', q] as const, queryFn: () => harnessApi.footballPeople(q), enabled: q.length >= 3, staleTime: 5 * 60_000, retry: 1, placeholderData: (prev) => prev });
+}
+export function useHarnessFootballClub(id: string) {
+  return useQuery({ queryKey: [...harnessKeys.all, 'football', id] as const, queryFn: () => harnessApi.footballClub(id), staleTime: 5 * 60_000, retry: 1 });
+}
+
+/** How each game judges answers. */
+export function useHarnessAnswerChecks() {
+  return useQuery({ queryKey: [...harnessKeys.all, 'answer-checks'] as const, queryFn: () => harnessApi.answerChecks(), staleTime: 5 * 60_000, retry: 1 });
+}
+
+/** The makers outside HQ's own agents. */
+export function useHarnessMakers() {
+  return useQuery({ queryKey: [...harnessKeys.all, 'makers'] as const, queryFn: () => harnessApi.makers(), refetchInterval: HARNESS_REFETCH_MS, retry: 1 });
+}
+export function useSwitchMaker() {
+  return useHarnessMutation((v: { id: string; on: boolean }) => harnessApi.switchMaker(v.id, v.on));
+}
+export function useRunMaker() {
+  return useHarnessMutation((id: string) => harnessApi.runMaker(id));
+}
+export function useSwitchAgent() {
+  return useHarnessMutation((v: { slug: string; on: boolean }) => harnessApi.switchAgent(v.slug, v.on));
+}
+
 /** One day of one game, fetched once a person opens it, and again when the map says the day has changed (`state`). */
 export function useHarnessContentDay(game: string | null, day: string | null, state: string | null = null) {
   return useQuery({

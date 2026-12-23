@@ -20,7 +20,7 @@ import { contentGapsApi } from '@/lib/content-gaps-api';
 import { harnessApi } from '@/lib/harness-api';
 import { hqApi } from '@/lib/hq-api';
 import { AuthContext } from '@/providers/auth-provider';
-import type { HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessEngTask, HarnessFeedback, HarnessGameChange, HarnessGames, HarnessOverview, HarnessReports, HqAnalytics, HqMainNumbers, HqMoney, HqPurchase, HqStripeMoney, HqTableDerby } from '@/types';
+import type { HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessEngTask, HarnessFeedback, HarnessGameChange, HarnessGames, HarnessMaker, HarnessMakers, HarnessOverview, HarnessRefused, HarnessRefusedAnswer, HarnessReports, HqAnalytics, HqMainNumbers, HqMoney, HqPurchase, HqStripeMoney, HqTableDerby } from '@/types';
 
 export interface HqSnapshot {
   takenAt: string;
@@ -50,6 +50,13 @@ export interface HqSnapshot {
 
 type Api = Record<string, (...args: unknown[]) => Promise<unknown>>;
 const offline = () => Promise.reject(new Error('Not in the preview snapshot'));
+const moved = new Map<string, Partial<HarnessMaker>>();
+const decided = new Map<string, Partial<HarnessRefusedAnswer>>();
+async function saved(name: string): Promise<unknown> {
+  const res = await fetch(`/dev/hq-flow?name=${name}`);
+  if (!res.ok) throw new Error(`Nothing saved for ${name}`);
+  return res.json();
+}
 
 /** Points every HQ API call at the snapshot, so the real pages render it and nothing reaches a backend. Returns the undo. */
 function installSnapshot(snapshot: HqSnapshot): () => void {
@@ -75,6 +82,37 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
       const map = structuredClone(snapshot.contentMap);
       const n = Math.min(map.days.length, Number(days) || map.days.length);
       return { ...map, days: map.days.slice(0, n), games: map.games.map((g) => (g.calendar ? { ...g, calendar: { ...g.calendar, cells: g.calendar.cells.slice(0, n) } } : g)) };
+    },
+    // Read again on every ask, from its own file: the live map moves when something keeps that file fresh.
+    contentFlow: () => saved('flow'),
+    answerChecks: () => saved('checks'),
+    football: () => saved('football'),
+    refused: async () => {
+      const list = (await saved('refused')) as HarnessRefused;
+      return { ...list, answers: list.answers.map((a) => ({ ...a, ...decided.get(a.id) })) };
+    },
+    decideRefused: async (id: unknown, state: unknown) => {
+      decided.set(String(id), { state: state as 'ready' | 'held', stateBy: 'You, in the preview', stateAt: new Date().toISOString() });
+      return { id, state };
+    },
+    footballPeople: (q: unknown) => saved(`football-people&q=${encodeURIComponent(String(q))}`),
+    footballClub: (id: unknown) => saved(`football&club=${encodeURIComponent(String(id))}`),
+    // Switches move here and nowhere else: a reload puts them back.
+    makers: async () => {
+      const list = (await saved('makers')) as HarnessMakers;
+      return { ...list, makers: list.makers.map((m) => ({ ...m, ...moved.get(m.id) })) };
+    },
+    switchMaker: async (id: unknown, on: unknown) => {
+      moved.set(String(id), { isOn: Boolean(on), ...(on ? {} : { state: 'off' as const }), switchedBy: 'You, in the preview', switchedAt: new Date().toISOString() });
+      return { id, on };
+    },
+    runMaker: async (id: unknown) => {
+      moved.set(String(id), { state: 'asked' });
+      return { id, asked: true };
+    },
+    switchAgent: async (slug: unknown, on: unknown) => {
+      snapshot.overview.agents = snapshot.overview.agents.map((a) => (a.slug === slug ? { ...a, status: on ? 'active' : 'paused' } : a));
+      return { slug, on };
     },
     contentDay: async (game: unknown, day: unknown) =>
       structuredClone(snapshot.contentDays?.[`${String(game)}|${String(day)}`] ?? { game: String(game), name: String(game), day: String(day), stored: false, number: null, sections: [], languages: [], storedAt: null }),

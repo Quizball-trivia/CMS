@@ -180,6 +180,24 @@
     border-color: rgb(15 23 42 / 0.16);
     box-shadow: 0 2px 4px rgb(15 23 42 / 0.05), 0 16px 32px -18px rgb(15 23 42 / 0.22);
   }
+  /* The live map (HQ → Content): wires on ink. A spark is a short dash that travels along its wire. */
+  .hq-flow {
+    border-radius: 1.25rem;
+    color: #fff;
+    background:
+      radial-gradient(50rem 30rem at 45% 0%, rgb(70 194 26 / 0.1), transparent 65%),
+      linear-gradient(180deg, #0d1218, #0a0d12);
+  }
+  .hq-wire { fill: none; stroke-width: 1.5; stroke: #2b3644; transition: opacity 0.2s ease; }
+  .hq-wire[data-on='today'] { stroke: #35662a; }
+  .hq-wire[data-on='working'] { stroke: #3a8f1b; }
+  .hq-wire[data-kind='hand'] { stroke-dasharray: 3 4; }
+  .hq-spark { fill: none; stroke-linecap: round; transition: opacity 0.2s ease; animation: hq-spark 4s linear infinite; }
+  .hq-spark[data-on='today'] { stroke: #a5f07f; stroke-width: 2; stroke-dasharray: 5 75; }
+  .hq-spark[data-on='working'] { stroke: #d6ffc6; stroke-width: 2.5; stroke-dasharray: 14 66; animation-duration: 0.8s; }
+  /* The glow is a wide faint stroke under the wire: a filter here would be painted again on every frame. */
+  .hq-glow { fill: none; stroke: rgb(70 194 26 / 0.22); stroke-width: 8; stroke-linecap: round; }
+  .hq-node-live { animation: hq-node-live 1.6s ease-in-out infinite; }
   .hq-live-dot {
     position: relative;
     display: inline-block;
@@ -378,12 +396,21 @@
     from { opacity: 0; transform: translateY(6px); }
     to { opacity: 1; transform: none; }
   }
+  @keyframes hq-spark {
+    to { stroke-dashoffset: -80; }
+  }
+  @keyframes hq-node-live {
+    0%, 100% { box-shadow: 0 0 0 1px #46c21a, 0 0 14px -2px rgb(70 194 26 / 0.45); }
+    50% { box-shadow: 0 0 0 1px #6fe04a, 0 0 26px 0 rgb(70 194 26 / 0.7); }
+  }
   @keyframes hq-ping {
     0% { transform: scale(0.5); opacity: 0.7; }
     100% { transform: scale(1.4); opacity: 0; }
   }
   @media (prefers-reduced-motion: reduce) {
     .hq-live-dot::after { animation: none; }
+    .hq-spark, .hq-node-live { animation: none; }
+    .hq-node-live { box-shadow: 0 0 0 1px #46c21a; }
     .hq-bit { opacity: 1; animation: none; }
     .hq-avto > div, .hq-avto-breathe, .hq-avto-land, .hq-caption, .hq-say, .hq-punch, .hq-play, .hq-crowd-laugh, .hq-neon { animation: none; }
     .hq-ha { display: none; }
