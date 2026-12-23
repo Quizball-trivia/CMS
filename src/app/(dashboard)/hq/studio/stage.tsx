@@ -97,7 +97,6 @@ export function Player({ origin, picture, cover, flow, locale, wide, run, change
     // It has not heard yet what to open, or still talks about the screen before.
     if (m.type === 'spare' || (m.type === 'ready' && !isOf(src, m))) return;
     const mine = opened.current;
-    mine.answered(m.type === 'ready');
     // Two frames later it is on the screen as well.
     if (m.type === 'ready') requestAnimationFrame(() => requestAnimationFrame(() => { if (opened.current === mine) setThere((now) => now ?? { screen }); }));
     if (m.type === 'error') setThere({ screen, error: m.message ?? 'Something broke on this screen.' });
