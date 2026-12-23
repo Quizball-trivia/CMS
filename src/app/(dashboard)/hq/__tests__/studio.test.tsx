@@ -8,6 +8,7 @@ const client = vi.hoisted(() => ({
 }));
 vi.mock('@/lib/studio-api', () => ({ STUDIO_URL: 'http://studio', studioPeople: [], studioClient: () => client }));
 import GameStudioPage from '../studio/page';
+import { Picture } from '../studio/stage';
 
 const PREVIEW = 'http://games.test';
 const state = (over: Partial<StudioState> = {}): StudioState => ({
@@ -112,6 +113,17 @@ describe('Game Studio', () => {
     expect(await screen.findByText(/Not the newest games yet\. They changed/)).toBeTruthy();
     fireEvent.click((await screen.findAllByRole('button', { name: /Road to goal/ }))[0]);
     expect(await screen.findByText(/Players no longer have Road to goal/)).toBeTruthy();
+  });
+
+  it('keeps the last picture under the next one, also when somebody went back to it', () => {
+    const { container, rerender } = render(<Picture src="a" />);
+    const pictures = () => [...container.querySelectorAll('img')];
+    const show = (src: string) => { rerender(<Picture src={src} />); return pictures().map((i) => i.getAttribute('src')); };
+    fireEvent.load(pictures().at(-1)!);
+    show('b');
+    fireEvent.load(pictures().at(-1)!);
+    show('a');
+    expect(show('c')).toEqual(['b', 'a', 'c']);
   });
 
   it('keeps the picture on the game until the game is there', async () => {

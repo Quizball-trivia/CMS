@@ -32,7 +32,7 @@ function useSize() {
 
 const TRIES = 6;
 /** A picture that keeps the one before it (at first `before`) under it, so that a new one fades in over the old one. The service takes it first when it has to. */
-function Picture({ src, before = null, eager }: { src: string; before?: string | null; eager?: boolean }) {
+export function Picture({ src, before = null, eager }: { src: string; before?: string | null; eager?: boolean }) {
   const [shown, setShown] = useState(before ? [before] : []);
   const [failed, setFailed] = useState<{ src: string; times: number }>({ src, times: 0 });
   const [tried, setTried] = useState<{ src: string; times: number }>({ src, times: 0 });
@@ -43,6 +43,8 @@ function Picture({ src, before = null, eager }: { src: string; before?: string |
     return () => clearTimeout(again);
   }, [src, times]);
   const now = tried.src === src && tried.times ? `${src}&again=${tried.times}` : src;
+  // One that is there already does not load again, and has to stay under the next one all the same.
+  if (shown.includes(now) && shown.at(-1) !== now) setShown([...shown.filter((url) => url !== now), now]);
   return (
     <>
       {!shown.length && times < TRIES && <span className="absolute inset-0 animate-pulse bg-slate-200/60 motion-reduce:animate-none" />}
