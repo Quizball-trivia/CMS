@@ -31,9 +31,9 @@ function useSize() {
 }
 
 const TRIES = 6;
-/** A picture that keeps the one before it (at first `before`) until the new one is there. The service takes it first when it has to. */
+/** A picture that keeps the one before it (at first `before`) under it, so that a new one fades in over the old one. The service takes it first when it has to. */
 function Picture({ src, before = null, eager }: { src: string; before?: string | null; eager?: boolean }) {
-  const [shown, setShown] = useState<string | null>(before);
+  const [shown, setShown] = useState(before ? [before] : []);
   const [failed, setFailed] = useState<{ src: string; times: number }>({ src, times: 0 });
   const [tried, setTried] = useState<{ src: string; times: number }>({ src, times: 0 });
   const times = failed.src === src ? failed.times : 0;
@@ -45,9 +45,10 @@ function Picture({ src, before = null, eager }: { src: string; before?: string |
   const now = tried.src === src && tried.times ? `${src}&again=${tried.times}` : src;
   return (
     <>
-      {!shown && times < TRIES && <span className="absolute inset-0 animate-pulse bg-slate-200/60 motion-reduce:animate-none" />}
-      {shown && shown !== now && <img src={shown} alt="" className="absolute inset-0 size-full object-cover" />}
-      {times >= TRIES ? <span className="absolute inset-0 grid place-items-center bg-slate-100 p-2 text-center text-[12px] text-slate-500">No picture of this one</span> : <img key={src} src={now} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" draggable={false} onLoad={() => setShown(now)} onError={() => setFailed({ src, times: times + 1 })} className={cn('absolute inset-0 size-full object-cover', FADE, shown === now ? 'opacity-100' : 'opacity-0')} />}
+      {!shown.length && times < TRIES && <span className="absolute inset-0 animate-pulse bg-slate-200/60 motion-reduce:animate-none" />}
+      {/* The same element stays when it becomes the old one: a new one would be empty for a moment. */}
+      {[...new Set([...shown, now])].map((url) => (shown.includes(url) || times < TRIES) && <img key={url} src={url} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" draggable={false} onLoad={url === now ? () => setShown((s) => [...s.filter((u) => u !== now).slice(-1), now]) : undefined} onError={url === now ? () => setFailed({ src, times: times + 1 }) : undefined} className={cn('absolute inset-0 size-full object-cover', FADE, shown.includes(url) ? 'opacity-100' : 'opacity-0')} />)}
+      {times >= TRIES && <span className="absolute inset-0 grid place-items-center bg-slate-100 p-2 text-center text-[12px] text-slate-500">No picture of this one</span>}
     </>
   );
 }
