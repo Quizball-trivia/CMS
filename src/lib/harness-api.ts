@@ -1,6 +1,6 @@
 // Data layer for the HQ Content tab (`/admin/harness`), through the shared apiClient like hq-api.ts.
 import { apiClient } from '@/services';
-import type { HarnessGameLines, HarnessGameLineDetail, HarnessShelfPage, HarnessAnswerChecks, HarnessTriedAnswer, HarnessFlow, HarnessFootball, HarnessFootballClubDetail, HarnessFootballPeople, HarnessMakers, HarnessRefused, HarnessRefusedAnswer, HarnessShowEmail, HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessComedianReaction, HarnessEngTask, HarnessEngTaskStatus, HarnessEngTasks, HarnessDayRound, HarnessDays, HarnessFeedback, HarnessFeedbackPastEmails, HarnessFeedbackRead, HarnessIdeaKind, HarnessMarket, HarnessGameChange, HarnessGameChanges, HarnessGames, HarnessReport, HarnessReports, HarnessCreateEvent, HarnessCreateRequest, HarnessItemAction, HarnessOverview, HarnessPriority, HarnessSettings, HarnessUpdateSettingsRequest, HarnessOutreach, HarnessOutreachMessage, HarnessOutreachSettings, HarnessOutreachUpdate, HarnessInvestorStatus, HarnessReplyDecision } from '@/types';
+import type { HarnessGameLines, HarnessGameLineDetail, HarnessShelfPage, HarnessAnswerChecks, HarnessTriedAnswer, HarnessFlow, HarnessFootball, HarnessFootballClubDetail, HarnessFootballPeople, HarnessMakers, HarnessRefused, HarnessRefusedAnswer, HarnessShowEmail, HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessComedianReaction, HarnessEngTask, HarnessEngTaskStatus, HarnessEngTasks, HarnessDayRound, HarnessDays, HarnessFeedback, HarnessFeedbackPastEmails, HarnessFeedbackRead, HarnessIdeaKind, HarnessMarket, HarnessGameChange, HarnessGameChanges, HarnessGames, HarnessReport, HarnessReports, HarnessCreateEvent, HarnessCreateRequest, HarnessItemAction, HarnessOverview, HarnessPriority, HarnessSettings, HarnessUpdateSettingsRequest, HarnessOutreach, HarnessOutreachMessage, HarnessOutreachSettings, HarnessOutreachUpdate, HarnessInvestorStatus, HarnessReplyDecision, MarketMix, MarketMixLevel } from '@/types';
 
 const BASE = '/admin/harness';
 
@@ -68,6 +68,13 @@ export const harnessApi = {
   /** A text as a player types it, read by the games' shared rules. Nothing is stored. */
   tryAnswer(body: { typed: string; answer?: string }): Promise<HarnessTriedAnswer> {
     return apiClient.post<HarnessTriedAnswer>(`${BASE}/answer-checks/try`, body);
+  },
+  /** What each country is shown more or less of in Kick Off. */
+  marketMix(): Promise<MarketMix> {
+    return apiClient.get<MarketMix>(`${BASE}/market-mix`);
+  },
+  setMarketMix(body: { market: string; categoryIds: string[]; level: MarketMixLevel }): Promise<MarketMix> {
+    return apiClient.put<MarketMix>(`${BASE}/market-mix`, body);
   },
   /** Everything that makes content outside HQ's own agents, with its switch and its last runs. */
   makers(): Promise<HarnessMakers> {

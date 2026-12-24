@@ -1310,3 +1310,18 @@ export interface HarnessRefused {
   causes?: HarnessRefusedCause[];
   totals: { refused: number; judged: number; right: number; unsure: number; spentCents: number; states: Partial<Record<HarnessRefusedAnswer['state'], number>> };
 }
+
+/** GET /admin/harness/market-mix: what each country is shown more or less of in Kick Off. */
+export type MarketMixLevel = 'never' | 'less' | 'normal' | 'more' | 'most';
+export interface MarketMix {
+  at: string;
+  /** `players`: people who played Kick Off in the last seven days. The last one is everywhere else. */
+  markets: Array<{ code: string; name: string; countries: string[]; players: number }>;
+  /** `worldCup`: 'card' is the one World Cup card, 'part' a category whose questions it can bring. */
+  categories: Array<{ id: string; name: string; home: string | null; questions: number; worldCup: 'card' | 'part' | null }>;
+  set: Array<{ market: string; categoryId: string; level: Exclude<MarketMixLevel, 'normal'>; by: string | null; at: string }>;
+  /** Per market and category, how often (0-1) a match between two of its players offers it. */
+  chance: Record<string, Record<string, number>>;
+  /** Categories on one ban screen. */
+  offered: number;
+}
