@@ -1089,6 +1089,18 @@ export interface HarnessShelfItem {
   live: boolean;
   sources: string[];
   note: string;
+  /** What the team said about it. Missing: this server cannot keep marks, or could not read them. */
+  marks?: HarnessItemMark[];
+}
+export interface HarnessItemMark { mark: 'good' | 'bad'; reasons: string[]; note: string; by: string; at: string; /** The reader's own. */ mine: boolean }
+/** GET /admin/harness/content/marks. */
+export interface HarnessMarks {
+  /** Every reason there is, with its words. */
+  reasons: Record<'good' | 'bad', Record<string, string>>;
+  marks: Array<HarnessItemMark & { id: string; game: string; shelf: string; itemId: string; title: string; lines: HarnessShelfItem['lines']; madeBy: string; settledBy: string | null }>;
+  makers: Array<{ game: string; madeBy: string; good: number; bad: number; why: Array<{ reason: string; n: number }> }>;
+  /** Bad ones nobody has dealt with, per game. */
+  open: Record<string, number>;
 }
 export interface HarnessShelfPage { total: number; items: HarnessShelfItem[] }
 

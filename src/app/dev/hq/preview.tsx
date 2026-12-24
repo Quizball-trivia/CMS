@@ -109,6 +109,9 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
       const { market, level, categoryIds } = body as { market: string; level: string; categoryIds: string[] };
       return saved(`games&path=${encodeURIComponent(`market-mix/set?market=${market}&level=${level}&ids=${categoryIds.join(',')}`)}`);
     },
+    marks: async (query: unknown) => saved(`games&path=${encodeURIComponent(`marks?game=${(query as { game?: string }).game ?? ''}`)}`),
+    setMark: async (game: unknown, shelf: unknown, body: unknown) => saved(`games&path=${encodeURIComponent(`marks/set?game=${game}&shelf=${shelf}&body=${encodeURIComponent(JSON.stringify(body))}`)}`),
+    settleMark: async (id: unknown) => saved(`games&path=${encodeURIComponent(`marks/settle?id=${id}`)}`),
     // Switches move here and nowhere else: a reload puts them back.
     makers: async () => {
       const list = (await saved('makers')) as HarnessMakers;
