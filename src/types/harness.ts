@@ -1341,36 +1341,57 @@ export interface MarketMix {
 }
 
 /** GET /admin/question-checker: the question bank, answered blind by two agents every night. */
-export interface QuestionCheckerRound {
-  number: number;
-  status: 'checking' | 'done' | 'held' | 'failed';
-  size: number;
-  result: { confirmed?: number; switchedOff?: number; secondLook?: number; repaired?: number; stayOff?: number; tests?: { planted?: number; codex?: number; claude?: number } } | null;
+export interface QuestionCheckerNight {
+  /** The date the night began on, in Tbilisi. */
+  day: string;
+  asked: number;
+  off: number;
+  back: number;
+  planted: number;
+  codex: number;
+  claude: number;
+  /** Why it switched itself off that night. */
+  stopped: string | null;
+  /** Rounds that came to nothing, and why the newest of them did. */
+  failed: number;
   error: string | null;
-  at: string;
 }
 export interface QuestionCheckerItem {
   id: string;
-  prompt: string;
+  /** Null when it has no English text. */
+  prompt: string | null;
   category: string | null;
   reason: string | null;
   at: string;
 }
+/** A wording in English, with its options and the place of the right one. */
+export interface QuestionCheckerText {
+  prompt: string | null;
+  options: string[];
+  right: number;
+}
 export interface QuestionChecker {
   on: boolean;
+  /** `stopped`: it switched itself off; `waiting`: on, but no round can start; `failing`: on, but its last round came to nothing. */
+  state: 'off' | 'stopped' | 'waiting' | 'failing' | 'running';
+  why: string | null;
+  /** Whether the agent that repairs is active. */
+  repairer: boolean;
   perNight: number;
-  /** True where the checker never runs by itself (every server but production). */
-  productionOnly: boolean;
-  languages: number;
+  offPerNight: number;
   total: number;
-  /** How many of them had their turn at least once. */
+  /** How many of them had their turn at least once (one with a picture is skipped and counts). */
   asked: number;
   /** Questions known to be wrong, mixed into every round. */
   tests: number;
-  rounds: QuestionCheckerRound[];
-  /** Taken off and not back. `repair`: writing, proposed (waits for both checkers), failed (waits for a person), null (not begun). */
-  off: Array<QuestionCheckerItem & { repair: 'writing' | 'proposed' | 'failed' | null; note: string | null }>;
+  /** All of them; the lists below hold the newest. `person`: off and waiting for a person. */
+  counts: { off: number; person: number; doubts: number; repaired: number };
+  /** Of the planted questions of the last rounds, how many each checker noticed; below the share `least` it stops. */
+  noticed: { planted: number; codex: number; claude: number; least: number };
+  nights: QuestionCheckerNight[];
+  /** Taken off and not back. `repair`: writing, proposed (waits for both checkers), failed or person (waits for a person), null (not begun). */
+  off: Array<QuestionCheckerItem & { repair: 'writing' | 'proposed' | 'failed' | 'person' | null; note: string | null }>;
   /** Only one checker objects, again and again: still played. */
   doubts: QuestionCheckerItem[];
-  repaired: Array<{ id: string; before: string; after: string; category: string | null; objections: string | null; note: string | null; source: string | null; at: string }>;
+  repaired: Array<{ id: string; before: QuestionCheckerText; after: QuestionCheckerText; category: string | null; note: string | null; source: string | null; at: string }>;
 }
