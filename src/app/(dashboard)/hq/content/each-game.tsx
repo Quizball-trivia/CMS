@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, Check, Loader2, Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -9,6 +9,7 @@ import { formatRelative, formatTbilisi } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
 import type { HarnessGameLine, HarnessGameLineDetail, HarnessGameLines, HarnessGameRecipe, HarnessLineMaker, HarnessLineStep, HarnessLineTone, HarnessShelf, HarnessShelfGroup, HarnessShelfItem, HarnessShelfPage } from '@/types';
 import { EmptyState, LoadErrorState, Panel, RefreshErrorBanner, Section } from '../hq-ui';
+import { MarkedBad, MarkItem, TeamMarks } from './marks';
 
 // HQ → Content → Live map → Each game: who makes what a game asks, whether that is running or stuck, how much it made,
 // and every question by category, kind or day, with the right answer.
@@ -247,7 +248,7 @@ function MadeChart({ game }: { game: HarnessGameLine }) {
 }
 
 const host = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; } };
-export function ItemCard({ item }: { item: HarnessShelfItem }) {
+export function ItemCard({ item, children }: { item: HarnessShelfItem; children?: ReactNode }) {
   const choices = item.lines.some((l) => l.mark === 'wrong');
   return (
     <li className="border-b border-slate-100 px-4 py-3.5 last:border-b-0">
@@ -268,6 +269,7 @@ export function ItemCard({ item }: { item: HarnessShelfItem }) {
         {item.missing.length > 0 && <span className="text-amber-800">Not written in {item.missing.join(', ')}</span>}
         {item.sources.map((u) => <a key={u} href={u} target="_blank" rel="noreferrer" className="text-sky-700 underline decoration-sky-300 underline-offset-2 hover:decoration-sky-700">{host(u)}</a>)}
       </p>
+      {children}
     </li>
   );
 }
@@ -286,7 +288,7 @@ const groupNote = (g: HarnessShelfGroup) => [g.note, g.split.map((s) => `${n(s.n
 /** Pure: what is opened first: today for a calendar, else everything, the newest first. */
 export const firstGroup = (shelf: HarnessShelf): string => (shelf.key === 'days' || shelf.key === 'show' ? (shelf.groups.find((g) => g.note === 'Today') ?? shelf.groups[0])?.key ?? '' : '');
 
-function Shelf({ game, shelf, first }: { game: string; shelf: HarnessShelf; first?: { group: string; page: HarnessShelfPage; at: string } }) {
+function Shelf({ game, maker, shelf, first }: { game: string; /** Who makes it, for an item that does not say. */ maker: string; shelf: HarnessShelf; first?: { group: string; page: HarnessShelfPage; at: string } }) {
   const warm = useWarmHarnessGames();
   const [group, setGroup] = useState(() => firstGroup(shelf));
   const [find, setFind] = useState('');
@@ -337,7 +339,7 @@ function Shelf({ game, shelf, first }: { game: string; shelf: HarnessShelf; firs
         ) : list.length === 0 ? (
           <EmptyState>{q ? `Nothing with “${q}”.` : 'Nothing here.'}</EmptyState>
         ) : (
-          <Panel><ul>{list.map((i) => <ItemCard key={i.id} item={i} />)}</ul></Panel>
+          <Panel><ul>{list.map((i) => <ItemCard key={i.id} item={i}><MarkItem game={game} shelf={shelf.key} item={i} maker={maker} /></ItemCard>)}</ul></Panel>
         )}
         {items.isError && list.length > 0 && <RefreshErrorBanner />}
         {items.hasNextPage && <Button variant="outline" size="sm" disabled={items.isFetchingNextPage} onClick={() => void items.fetchNextPage()}>{items.isFetchingNextPage && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Show more ({n(total - list.length)} left)</Button>}
@@ -457,6 +459,7 @@ export function GameLineView({ game, now, onBack, waiting = false }: { game: Har
       </div>
 
       <HowMade makers={game.makers} recipe={game.recipe} />
+      {!waiting && <TeamMarks game={game.key} />}
 
       {waiting && !shown && <p className="flex items-center gap-2 text-sm text-slate-600"><Loader2 className="h-4 w-4 animate-spin" /> Loading what has been made…</p>}
       {shown && (
@@ -470,7 +473,7 @@ export function GameLineView({ game, now, onBack, waiting = false }: { game: Har
               ))}
             </div>
           )}
-          <Shelf key={shown.key} game={game.key} shelf={shown} first={game.first?.shelf === shown.key ? { ...game.first, at: game.at } : undefined} />
+          <Shelf key={shown.key} game={game.key} maker={game.makers.map((m) => m.name).join(', ')} shelf={shown} first={game.first?.shelf === shown.key ? { ...game.first, at: game.at } : undefined} />
         </Section>
       )}
     </div>
@@ -490,7 +493,7 @@ function AllGames({ onOpen }: { onOpen: (game: string) => void }) {
   const { data, error, refetch } = useHarnessGameLines();
   const warm = useWarmHarnessGames();
   if (!data) return error ? <LoadErrorState error={error} fallback="The games could not be loaded" onRetry={() => void refetch()} /> : <Loading />;
-  return <>{error && <RefreshErrorBanner className="mb-4" />}<GameListView data={data} onOpen={onOpen} onPoint={warm.game} /></>;
+  return <>{error && <RefreshErrorBanner className="mb-4" />}<MarkedBad names={new Map(data.games.map((g) => [g.key, g.name]))} onOpen={onOpen} /><GameListView data={data} onOpen={onOpen} onPoint={warm.game} /></>;
 }
 
 export function EachGame({ game, onGame }: { game: string | null; onGame: (game: string | null) => void }) {
