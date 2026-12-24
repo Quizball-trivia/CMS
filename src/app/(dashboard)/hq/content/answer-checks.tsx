@@ -6,6 +6,7 @@ import { useHarnessAnswerChecks } from '@/hooks';
 import { formatTbilisi } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
 import type { HarnessAlphabet, HarnessAnswerCheck, HarnessAnswerChecks, HarnessFixState } from '@/types';
+import { TryAnswer } from './try-answer';
 import { EmptyState, LoadErrorState, Panel, RefreshErrorBanner, Section, Stat } from '../hq-ui';
 
 // HQ → Content → Live map → Answer checks: how every game decides that an answer is right, how often it is wrong about
@@ -202,6 +203,7 @@ export function AnswerChecksView({ data, game }: { data: HarnessAnswerChecks; ga
           </Panel>
         </Section>
       )}
+      <TryAnswer />
       <Alphabets games={data.games} />
       {KINDS.map(([kind, title, description]) => {
         const mine = data.games.filter((g) => g.kind === kind).sort((a, b) => ORDER.indexOf(a.health) - ORDER.indexOf(b.health) || a.name.localeCompare(b.name));

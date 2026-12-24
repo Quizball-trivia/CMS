@@ -74,7 +74,7 @@ function matches(pathname: string, route: string): boolean {
 
 function isItemActive(pathname: string, item: NavItem): boolean {
   if (item.alsoActive?.some((r) => matches(pathname, r))) return true;
-  if (item.href === '/analytics' && matches(pathname, '/analytics/persons')) return false;
+  if (item.href === '/analytics' && ['/analytics/persons', '/analytics/app-health'].some((r) => matches(pathname, r))) return false;
   return item.exact ? pathname === item.href : matches(pathname, item.href);
 }
 
