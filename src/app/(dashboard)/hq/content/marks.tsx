@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { hashKey } from '@tanstack/react-query';
 import { ThumbsDown, ThumbsUp } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -29,14 +30,18 @@ const CHIP = 'h-7 rounded-full border px-2.5 text-[12px] font-medium focus-visib
 export function MarkItem({ game, shelf, item, maker }: { game: string; shelf: string; item: HarnessShelfItem; /** Who makes this list, when the item does not say. */ maker: string }) {
   const save = useSetHarnessMark(game, shelf);
   const [note, setNote] = useState<string | null>(null);
+  // The answer to a save counts until the list shows it; from then on the list does, whatever another tab changes.
+  const [shown, setShown] = useState<HarnessItemMark[] | null>(null);
+  const saved = save.data?.marks;
+  // By what they say, in any order of the fields: the store of loaded pages keeps its own copies.
+  if (saved && saved !== shown && hashKey([item.marks]) === hashKey([saved])) setShown(saved);
   if (!item.marks) return null;
-  // A list that was loading while this was saved still shows the old word: the answer to the save is newer.
-  const mine = (save.data?.marks ?? item.marks).find((m) => m.mine);
+  const mine = (saved && saved !== shown ? saved : item.marks).find((m) => m.mine);
   const others = item.marks.filter((m) => !m.mine);
   const put = (mark: 'good' | 'bad' | null, reasons: string[] = [], text?: string) =>
     save.mutate(
       { itemId: item.id, mark, reasons, note: (text ?? mine?.note ?? '').trim(), title: item.title.slice(0, 600), lines: item.lines.slice(0, 60), tags: item.tags.slice(0, 20), madeBy: (item.madeBy || maker).slice(0, 160) },
-      { onSuccess: () => { if (text !== undefined) setNote(null); }, onError: (e) => toast.error(errorMessage(e, 'Could not save your mark')) }
+      { onSuccess: () => { if (text !== undefined) setNote((now) => (now === note ? null : now)); }, onError: (e) => toast.error(errorMessage(e, 'Could not save your mark')) }
     );
   const press = (mark: 'good' | 'bad') => put(mine?.mark === mark ? null : mark, [], '');
   const pressReason = (key: string, on: boolean) => {

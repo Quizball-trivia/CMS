@@ -54,7 +54,7 @@ export const FLOW_STEPS: readonly FlowStep[] = [
     key: 'build', title: 'Build each game’s content', short: 'Build rounds', by: 'both', when: 'Every day, two weeks ahead', state: 'partly',
     does: 'Every game has one recipe: what a round looks like, which facts it needs, how hard it is. Code picks the facts. AI only writes words.',
     gap: 'Some games are filled this way. The rest still wait for a person to run a script; the table below shows which.',
-    makers: ['sky-shot-builder', 'sky-shot-days', 'squad-spin-lists-prod', 'squad-spin-lists-staging', 'ttt-morning', 'ttt-difficulty', 'old-question-line', 'hand-days', 'hand-pools', 'hand-goals', 'hand-ttt', 'hand-auction', 'hand-show'],
+    makers: ['sky-shot-builder', 'sky-shot-days', 'squad-spin-lists-prod', 'squad-spin-lists-staging', 'ttt-morning', 'ttt-morning-live', 'ttt-difficulty', 'old-question-line', 'hand-days', 'hand-pools', 'hand-goals', 'hand-ttt', 'hand-auction', 'hand-show'],
   },
   {
     key: 'check', title: 'Check it and write all 12 languages', short: 'Check, 12 languages', by: 'ai', when: 'Before anything goes out', state: 'partly',

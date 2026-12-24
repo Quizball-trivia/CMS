@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { auctionPacksService } from '@/services';
 import type {
   AuctionPackDetail,
@@ -29,6 +29,29 @@ export function useAuctionPack(id: string) {
     queryKey: auctionPackKeys.detail(id),
     queryFn: ({ signal }) => auctionPacksService.getPack(id, signal),
     enabled: Boolean(id),
+  });
+}
+
+type PackResult = { data: AuctionPackDetail | undefined; isLoading: boolean; isError: boolean; error: unknown };
+// Outside the hook so it is the same function on every render: the combined result is then only rebuilt when a pack changes.
+const combinePackDetails = (results: PackResult[]) => ({
+  packs: results.map((result) => result.data).filter((pack): pack is AuctionPackDetail => pack !== undefined),
+  loading: results.some((result) => result.isLoading),
+  // A pack that was loaded and then failed to refresh is still shown as it was: only one never loaded counts as failed.
+  failed: results.filter((result) => result.isError && result.data === undefined).length,
+  error: results.find((result) => result.isError && result.data === undefined)?.error ?? null,
+  /** Packs shown as last loaded because their refresh failed: what is listed for them may be out of date. */
+  stale: results.filter((result) => result.isError && result.data !== undefined).length,
+});
+
+/** Several packs with their cards at once (the list across packs). Each is the same cached pack its own page reads. */
+export function useAuctionPackDetails(ids: readonly string[]) {
+  return useQueries({
+    queries: ids.map((id) => ({
+      queryKey: auctionPackKeys.detail(id),
+      queryFn: ({ signal }: { signal: AbortSignal }) => auctionPacksService.getPack(id, signal),
+    })),
+    combine: combinePackDetails,
   });
 }
 
