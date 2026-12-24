@@ -1036,6 +1036,8 @@ export interface HarnessGameLine {
   sameAs: string | null;
   /** What an AI editor said of the part of it that was read. Null: nothing read yet; missing: this server does not know. */
   quality?: HarnessGameQuality | null;
+  /** The Quality Reader reads this game. */
+  qualityRead?: boolean;
 }
 export type HarnessReadVerdict = 'good' | 'medium' | 'bad';
 export interface HarnessGameQuality {

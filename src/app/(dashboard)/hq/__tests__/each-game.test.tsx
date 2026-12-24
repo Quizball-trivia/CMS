@@ -85,7 +85,7 @@ describe('how good the questions are', () => {
   const shelf = (key: string, groups: string[]) => ({ key, title: key, group: ['answer', 'answers'] as [string, string], item: ['question', 'questions'] as [string, string], href: null, search: true, groups: groups.map((g) => ({ key: g, name: g, live: 3, off: 0, fresh: 0, lastAt: null, split: [], note: '' })) });
 
   it('says so when nobody has read the game, and nothing with a server that does not know', () => {
-    const { rerender } = render(<GameLineView now={Date.parse(AT)} onBack={() => undefined} game={detail({ quality: null })} />);
+    const { rerender } = render(<GameLineView now={Date.parse(AT)} onBack={() => undefined} game={detail({ quality: null, qualityRead: true })} />);
     expect(screen.getByText(/has not read any of these yet/)).toBeTruthy();
     rerender(<GameLineView now={Date.parse(AT)} onBack={() => undefined} game={detail()} />);
     expect(screen.queryByText('How good they are')).toBeNull();
@@ -98,10 +98,20 @@ describe('how good the questions are', () => {
     expect(screen.getByRole('button', { name: /^judged/ }).textContent).toBe('judged 6');
     fireEvent.click(screen.getByRole('button', { name: 'See 3' }));
     expect(items.mock.calls.at(-1)!.slice(0, 3)).toEqual(['a', 'judged', { group: 'bad', q: undefined }]);
+    // Another group picked by hand, and the same button again.
+    fireEvent.click(screen.getByRole('button', { name: /^Good/ }));
+    expect(items.mock.calls.at(-1)![2]).toEqual({ group: 'good', q: undefined });
+    fireEvent.click(screen.getByRole('button', { name: 'See 3' }));
+    expect(items.mock.calls.at(-1)![2]).toEqual({ group: 'bad', q: undefined });
     fireEvent.click(screen.getByRole('button', { name: 'Check it' }));
     expect(items.mock.calls.at(-1)![2]).toEqual({ group: 'doubt', q: undefined });
     fireEvent.click(screen.getByRole('button', { name: /^room/ }));
     expect(items.mock.calls.at(-1)!.slice(0, 3)).toEqual(['a', 'room', { group: undefined, q: undefined }]);
+  });
+
+  it('has no such panel for a game nobody reads', () => {
+    render(<GameLineView now={Date.parse(AT)} onBack={() => undefined} game={detail({ quality: null, qualityRead: false })} />);
+    expect(screen.queryByText('How good they are')).toBeNull();
   });
 
   it('says at a question what the editor said of it', () => {

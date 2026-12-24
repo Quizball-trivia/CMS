@@ -423,10 +423,11 @@ export function HowMade({ makers, recipe }: { makers: readonly HarnessLineMaker[
 
 export function GameLineView({ game, now, onBack, waiting = false }: { game: HarnessGameLineDetail; now: number; onBack: () => void; /** Its questions are still on their way. */ waiting?: boolean }) {
   const [shelf, setShelf] = useState(game.shelves[0]?.key);
-  const [group, setGroup] = useState<string>();
+  /** Opened from above the list; `asked` counts, so the same button works again after another group was picked. */
+  const [group, setGroup] = useState<{ key: string; asked: number }>();
   const made = useRef<HTMLDivElement>(null);
   const judged = game.shelves.find(isJudged);
-  const openSaid = (key: string) => { setShelf(judged!.key); setGroup(key); made.current?.scrollIntoView({ block: 'start' }); };
+  const openSaid = (key: string) => { setShelf(judged!.key); setGroup((g) => ({ key, asked: (g?.asked ?? 0) + 1 })); made.current?.scrollIntoView({ block: 'start' }); };
   const shown = game.shelves.find((s) => s.key === shelf) ?? game.shelves[0];
   const stuck = game.makers.flatMap((m) => m.steps.filter((s) => s.stuck).map((s) => ({ step: s.name, why: s.stuck })));
   return (
@@ -468,7 +469,7 @@ export function GameLineView({ game, now, onBack, waiting = false }: { game: Har
         </Section>
       </div>
 
-      {game.quality !== undefined && <QualityPanel quality={game.quality} unit={game.unit} now={now} onOpen={judged && openSaid} />}
+      {game.quality !== undefined && (game.quality || game.qualityRead) && <QualityPanel quality={game.quality} unit={game.unit} now={now} onOpen={judged && openSaid} />}
       <HowMade makers={game.makers} recipe={game.recipe} />
       {!waiting && <TeamMarks game={game.key} />}
 
@@ -485,7 +486,7 @@ export function GameLineView({ game, now, onBack, waiting = false }: { game: Har
               ))}
             </div>
           )}
-          <Shelf key={`${shown.key}:${group ?? ''}`} open={group} game={game.key} maker={game.makers.map((m) => m.name).join(', ')} shelf={shown} first={game.first?.shelf === shown.key ? { ...game.first, at: game.at } : undefined} />
+          <Shelf key={`${shown.key}:${group?.asked ?? ''}`} open={group?.key} game={game.key} maker={game.makers.map((m) => m.name).join(', ')} shelf={shown} first={game.first?.shelf === shown.key ? { ...game.first, at: game.at } : undefined} />
         </Section>
         </div>
       )}
