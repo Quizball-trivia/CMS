@@ -116,12 +116,12 @@ export function QuestionCheckerView({ data, busy, onSwitch, onBack }: { data: Qu
           <Meter pct={data.total ? (100 * data.asked) / data.total : 0} className="mx-4 mb-1.5" />
           <p className="mx-4 mb-3 text-[12px] text-slate-500">Counts picture questions, which are skipped.</p>
         </div>
-        <Stat label="Out of the games" value={n(counts.off)} hint={counts.person ? `${n(counts.person)} wait for a person` : 'None waits for a person'} tone={counts.person ? 'attention' : 'neutral'} />
+        <Stat label="Out of the games" value={n(counts.off)} hint={counts.person ? `${n(counts.person)} ${counts.person === 1 ? 'waits' : 'wait'} for a person` : 'None waits for a person'} tone={counts.person ? 'attention' : 'neutral'} />
         <Stat label="Repaired and back" value={n(counts.repaired)} hint="Both checkers agreed" />
         <Stat
           label="Planted mistakes noticed"
           value={noticed.planted ? <span className="text-xl">Codex {Math.round(100 * share('codex'))}%, Claude {Math.round(100 * share('claude'))}%</span> : 'Not yet'}
-          hint={noticed.planted ? `Of the last ${n(noticed.planted)}. It stops when one is below ${Math.round(100 * noticed.least)}%` : 'Wrong questions we mix in on purpose'}
+          hint={noticed.planted ? `Of the last ${n(noticed.planted)}. Stops below ${Math.round(100 * noticed.least)}%` : 'Wrong questions we mix in on purpose'}
           tone={Math.min(share('codex'), share('claude')) < 0.5 ? 'attention' : 'neutral'}
         />
       </Panel>
