@@ -35,6 +35,8 @@ export async function GET(request: Request) {
   const club = params.get('club');
   // The backend's own reader, on this computer: ops script try-server.mts of the private content store.
   if (name === 'try') return fetch('http://127.0.0.1:3118', { method: 'POST', body: params.get('body') ?? '{}' }).catch(() => new Response(null, { status: 503 }));
+  // The games as they are now, from a small server on this computer (ops script games-server.mts of the private content store).
+  if (name === 'games') return fetch(`http://127.0.0.1:3119/${(params.get('path') ?? '').replace(/^\/+/, '')}`, { cache: 'no-store' }).catch(() => new Response(null, { status: 503 }));
   if (name === 'football-people') return Response.json(await people(params.get('q') ?? ''));
   if (!NAMES.has(name) || (club && !/^\w{1,40}$/.test(club))) return new Response(null, { status: 404 });
   const file = club ? join('hq-football-clubs', `${club}.json`) : `hq-${name}.json`;

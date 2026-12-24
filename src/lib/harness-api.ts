@@ -1,6 +1,6 @@
 // Data layer for the HQ Content tab (`/admin/harness`), through the shared apiClient like hq-api.ts.
 import { apiClient } from '@/services';
-import type { HarnessAnswerChecks, HarnessTriedAnswer, HarnessFlow, HarnessFootball, HarnessFootballClubDetail, HarnessFootballPeople, HarnessMakers, HarnessRefused, HarnessRefusedAnswer, HarnessShowEmail, HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessComedianReaction, HarnessEngTask, HarnessEngTaskStatus, HarnessEngTasks, HarnessDayRound, HarnessDays, HarnessFeedback, HarnessFeedbackPastEmails, HarnessFeedbackRead, HarnessIdeaKind, HarnessMarket, HarnessGameChange, HarnessGameChanges, HarnessGames, HarnessReport, HarnessReports, HarnessCreateEvent, HarnessCreateRequest, HarnessItemAction, HarnessOverview, HarnessPriority, HarnessSettings, HarnessUpdateSettingsRequest, HarnessOutreach, HarnessOutreachMessage, HarnessOutreachSettings, HarnessOutreachUpdate, HarnessInvestorStatus, HarnessReplyDecision } from '@/types';
+import type { HarnessGameLines, HarnessGameLineDetail, HarnessShelfPage, HarnessAnswerChecks, HarnessTriedAnswer, HarnessFlow, HarnessFootball, HarnessFootballClubDetail, HarnessFootballPeople, HarnessMakers, HarnessRefused, HarnessRefusedAnswer, HarnessShowEmail, HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessComedianReaction, HarnessEngTask, HarnessEngTaskStatus, HarnessEngTasks, HarnessDayRound, HarnessDays, HarnessFeedback, HarnessFeedbackPastEmails, HarnessFeedbackRead, HarnessIdeaKind, HarnessMarket, HarnessGameChange, HarnessGameChanges, HarnessGames, HarnessReport, HarnessReports, HarnessCreateEvent, HarnessCreateRequest, HarnessItemAction, HarnessOverview, HarnessPriority, HarnessSettings, HarnessUpdateSettingsRequest, HarnessOutreach, HarnessOutreachMessage, HarnessOutreachSettings, HarnessOutreachUpdate, HarnessInvestorStatus, HarnessReplyDecision } from '@/types';
 
 const BASE = '/admin/harness';
 
@@ -27,6 +27,18 @@ export const harnessApi = {
   /** The live map: who makes each game's content, from what, and what is running now. */
   contentFlow(): Promise<HarnessFlow> {
     return apiClient.get<HarnessFlow>(`${BASE}/content/flow`);
+  },
+  /** Every game: who makes what it asks, whether that works, and how much was made lately. */
+  gameLines(): Promise<HarnessGameLines> {
+    return apiClient.get<HarnessGameLines>(`${BASE}/content/games`);
+  },
+  gameLine(game: string): Promise<HarnessGameLineDetail> {
+    return apiClient.get<HarnessGameLineDetail>(`${BASE}/content/games/${encodeURIComponent(game)}`);
+  },
+  /** What a game has in one category, kind or day, thirty at a time. */
+  gameItems(game: string, shelf: string, query: { group?: string; q?: string; page: number }): Promise<HarnessShelfPage> {
+    const params = new URLSearchParams({ page: String(query.page), ...(query.group ? { group: query.group } : {}), ...(query.q ? { q: query.q } : {}) });
+    return apiClient.get<HarnessShelfPage>(`${BASE}/content/games/${encodeURIComponent(game)}/${encodeURIComponent(shelf)}?${params}`);
   },
   /** Our football database: every club with its counts, and what is missing or wrong. */
   football(): Promise<HarnessFootball> {

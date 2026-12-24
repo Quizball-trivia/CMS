@@ -85,6 +85,10 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
     },
     // Read again on every ask, from its own file: the live map moves when something keeps that file fresh.
     contentFlow: () => saved('flow'),
+    gameLines: () => saved('games'),
+    gameLine: (game: unknown) => saved(`games&path=${encodeURIComponent(String(game))}`),
+    gameItems: (game: unknown, shelf: unknown, query: unknown) =>
+      saved(`games&path=${encodeURIComponent(`${String(game)}/${String(shelf)}?${new URLSearchParams(Object.entries(query as Record<string, unknown>).filter(([, v]) => v !== undefined).map(([k, v]) => [k, String(v)]))}`)}`),
     answerChecks: () => saved('checks'),
     tryAnswer: (body: unknown) => saved(`try&body=${encodeURIComponent(JSON.stringify(body))}`),
     football: () => saved('football'),

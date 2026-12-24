@@ -994,6 +994,101 @@ export interface HarnessFlow {
   recent: HarnessFlowJob[];
 }
 
+// ── Each game (HQ → Content → Live map → Each game) ─────────────────────────
+
+/** working: at this minute. ok: by itself. quiet: nothing new lately. hand: only a person makes it. short: runs out soon. stuck: work waits and cannot go on. off: switched off. waste: made for a game nobody can play. */
+export type HarnessLineTone = 'working' | 'ok' | 'quiet' | 'hand' | 'short' | 'stuck' | 'off' | 'waste';
+export interface HarnessLineStep extends HarnessFlowStep {
+  /** Why work waits here and cannot go on; empty when it moves. */
+  stuck: string;
+  /** What it is told to do, in plain words. */
+  does: string;
+}
+export interface HarnessLineMaker extends Omit<HarnessFlowMaker, 'steps' | 'stores'> {
+  steps: HarnessLineStep[];
+  /** What it reads, by name. */
+  reads: string[];
+}
+export interface HarnessGameLine {
+  key: string;
+  name: string;
+  group: HarnessGameGroup;
+  state: HarnessGameState;
+  content: string;
+  how: string;
+  status: { tone: HarnessLineTone; label: string; says: string };
+  makers: HarnessLineMaker[];
+  /** What is counted, one and many: question, day, board. */
+  unit: [string, string];
+  /** Added on each of the last 14 days in Georgia, oldest first. */
+  made: Array<{ day: string; n: number }>;
+  /** Of those, how many the agents made; null when it cannot be told apart. */
+  byAgents: number | null;
+  stock: number;
+  groups: number;
+  groupWord: [string, string];
+  lastMadeAt: string | null;
+  daysLeft: number | null;
+  storedThrough: string | null;
+  /** It plays the same questions as this game. */
+  sameAs: string | null;
+}
+export interface HarnessGameLines { at: string; paused: boolean; games: HarnessGameLine[] }
+
+/** A category, a kind or a day, with what it holds. */
+export interface HarnessShelfGroup {
+  key: string;
+  name: string;
+  live: number;
+  /** Stored without being played. */
+  off: number;
+  /** Added in the last 14 days. */
+  fresh: number;
+  lastAt: string | null;
+  split: Array<{ name: string; n: number }>;
+  note: string;
+}
+export interface HarnessShelf {
+  key: string;
+  title: string;
+  group: [string, string];
+  item: [string, string];
+  /** A page of its own, where more can be done with it. */
+  href: string | null;
+  search: boolean;
+  groups: HarnessShelfGroup[];
+}
+export interface HarnessGameRecipe {
+  /** What the editors want and never want; null where no rules are written yet. */
+  rules: { good: string[]; never: string[] } | null;
+  /** False: written and tested, but what is made today does not follow them yet. */
+  rulesOn: boolean;
+  mix: { title: string; rows: Array<{ name: string; n: number; wish: 'more' | 'same' | 'less' | 'never' | null }> } | null;
+}
+export interface HarnessGameLineDetail extends HarnessGameLine {
+  at: string;
+  shelves: HarnessShelf[];
+  /** What failed in the last 24 hours, in plain words. */
+  problems: Array<{ step: string; agentName: string; n: number; why: string }>;
+  recipe: HarnessGameRecipe | null;
+  /** The first page of what is shown first, so it needs no request of its own. */
+  first: { shelf: string; group: string; page: HarnessShelfPage } | null;
+}
+export interface HarnessShelfItem {
+  id: string;
+  title: string;
+  lines: Array<{ text: string; mark: 'right' | 'wrong' | null }>;
+  tags: string[];
+  /** Languages it is not written in. */
+  missing: string[];
+  madeBy: string;
+  madeAt: string | null;
+  live: boolean;
+  sources: string[];
+  note: string;
+}
+export interface HarnessShelfPage { total: number; items: HarnessShelfItem[] }
+
 // ── Makers (HQ → Content → Live map → Makers) ───────────────────────────────
 
 /**

@@ -6,6 +6,7 @@ import { departmentOfAgent } from '@/lib/hq-agents';
 import { cn } from '@/lib/utils';
 import type { HarnessOverview } from '@/types';
 import { AnswerChecks } from './answer-checks';
+import { EachGame } from './each-game';
 import { Football } from './football';
 import { FullFlow } from './full-flow';
 import { LiveMap } from './live-map';
@@ -17,6 +18,7 @@ import { Refused } from './refused';
 
 const VIEWS = [
   { key: 'flow', label: 'Overview' },
+  { key: 'games', label: 'Each game' },
   { key: 'map', label: 'Map' },
   { key: 'makers', label: 'Makers' },
   { key: 'football', label: 'Football database' },
@@ -53,12 +55,12 @@ export function ContentSystem({ data }: { data: HarnessOverview }) {
     q.set('game', game);
     router.push(`${pathname}?${q}`, { scroll: false });
   };
-  // A club is a page of its own: the browser's back button returns to the list.
-  const openClub = (id: string | null) => {
+  // A club and a game are pages of their own: the browser's back button returns to the list.
+  const openPage = (name: 'club' | 'game') => (id: string | null) => {
     const q = new URLSearchParams(params);
-    if (id) q.set('club', id);
-    else q.delete('club');
-    // Back in the list, the club that was open is in view again.
+    if (id) q.set(name, id);
+    else q.delete(name);
+    // Back in the list, the one that was open is in view again.
     router.push(`${pathname}?${q}`, { scroll: Boolean(id) });
   };
   return (
@@ -77,11 +79,12 @@ export function ContentSystem({ data }: { data: HarnessOverview }) {
           </button>
         ))}
       </div>
+      {view === 'games' && <EachGame game={params.get('game')} onGame={openPage('game')} />}
       {view === 'map' && <LiveMap onCheck={openCheck} />}
       {view === 'flow' && <FullFlow onMakers={() => open('makers')} onCheck={openCheck} onFaults={open} />}
       {view === 'checks' && <AnswerChecks game={params.get('game')} />}
       {view === 'refused' && <Refused />}
-      {view === 'football' && <Football club={params.get('club')} onClub={openClub} />}
+      {view === 'football' && <Football club={params.get('club')} onClub={openPage('club')} />}
       {view === 'makers' && <Makers agents={data.agents.filter((a) => departmentOfAgent(a.slug) === 'content')} allPaused={data.settings.paused} />}
     </div>
   );
