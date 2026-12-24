@@ -59,7 +59,7 @@ export function KickOffAgents() {
               </div>
               {on && (
                 <div className="mt-3 border-t border-slate-100 pt-3">
-                  <p className="font-medium text-slate-900">{short.length ? 'What they fill first' : 'Every category is full, or on hold'}</p>
+                  <p className="font-medium text-slate-900">{short.length ? 'Shortest categories' : 'Every category is full, or on hold'}</p>
                   {short.length > 0 && (
                     <ul className="mt-1.5 grid gap-x-6 gap-y-1 text-slate-700 sm:grid-cols-2">
                       {short.slice(0, SHOWN).map((c) => (
