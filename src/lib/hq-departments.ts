@@ -27,6 +27,7 @@ import {
   Presentation,
   Send,
   SlidersHorizontal,
+  Smartphone,
   Trophy,
   Upload,
   UserCog,
@@ -142,6 +143,7 @@ export const HQ_ANALYTICS_TOOLS: HqDepartmentTool[] = [
   { title: 'Overview', href: '/hq/analytics', icon: BarChart3, description: 'Unified players, retention, and website overview.', exact: true },
   { title: 'Dashboards', href: '/analytics', icon: ChartColumn, description: 'Curated topic dashboards from our own data.' },
   { title: 'Persons', href: '/analytics/persons', icon: Users, description: 'Unified player & guest journey explorer (members, guests, Freecroco).' },
+  { title: 'App health', href: '/analytics/app-health', icon: Smartphone, description: 'What players do in the mobile app, and what goes wrong there.' },
   // The page itself redirects anyone but ACTIVITY_ALLOWED_EMAIL, so only list it for them.
   { title: 'Editor activity', href: '/activity', icon: Activity, description: 'CMS staff content authoring and edits.', allowedEmails: [ACTIVITY_ALLOWED_EMAIL] },
 ];
