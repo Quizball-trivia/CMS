@@ -1,14 +1,15 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { AlertTriangle, Heart, Inbox, Loader2, Mail, Paperclip, RefreshCw, Search, Sparkles, Star } from 'lucide-react';
+import Link from 'next/link';
+import { AlertTriangle, Footprints, Heart, Inbox, Loader2, Mail, Paperclip, RefreshCw, Search, Sparkles, Star } from 'lucide-react';
 import { toast } from 'sonner';
 import { useHarnessFeedback, useHqClock, useImportFeedbackEmails, useReadFeedback } from '@/hooks';
 import { formatRelative, formatTbilisi } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
 import type { HarnessFeedback, HarnessFeedbackItem } from '@/types';
 import { EmptyState, errorMessage, Hero, HeroStat, HQ_LABEL, HQ_PAGE, LoadErrorState, ON_HERO, Panel, RefreshErrorBanner, Section } from '../hq-ui';
-import { countByKind, filterFeedback, KIND_LOOK, KINDS, languageName, safeAttachment, safeEmail, SOURCE_LABEL, type KindFilter, type LanguageFilter } from './feedback';
+import { countByKind, filterFeedback, KIND_LOOK, KINDS, languageName, PLATFORM_LOOK, platformOf, safeAttachment, safeEmail, sentFrom, SOURCE_LABEL, type KindFilter, type LanguageFilter, type PlatformFilter } from './feedback';
 
 // Everything players write to us, in one place: the contact form, the Season 3
 // idea survey and the comment left after a game. On top, the Feedback Reader's
@@ -133,6 +134,8 @@ function Stars({ n }: { n: number }) {
 
 function FeedbackCard({ f, now, highlighted }: { f: HarnessFeedbackItem; now: number; highlighted: boolean }) {
   const kind = KIND_LOOK[f.category];
+  const platform = platformOf(f);
+  const from = sentFrom(f.context);
   const email = safeEmail(f.email);
   const attachments = f.attachments.map(safeAttachment).filter((u): u is string => u !== null);
   const who = [f.nickname, f.hasAccount ? 'has an account' : null].filter(Boolean).join(' · ');
@@ -142,6 +145,7 @@ function FeedbackCard({ f, now, highlighted }: { f: HarnessFeedbackItem; now: nu
       <div id={`feedback-${f.number}`} tabIndex={-1} className="flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded text-[12px] text-slate-500 outline-none focus-visible:ring-2 focus-visible:ring-orange-400">
         <span className="font-medium tabular-nums text-slate-700">#{f.number}</span>
         <span className={cn('rounded-full px-2 py-0.5 font-medium', kind.tone)}>{kind.label}</span>
+        {platform && <span className={cn('rounded-full px-2 py-0.5 font-medium', PLATFORM_LOOK[platform].tone)}>{PLATFORM_LOOK[platform].label}</span>}
         <span>{SOURCE_LABEL[f.source]}</span>
         {f.game && <span>· {f.game}</span>}
         {f.rating !== null && <Stars n={f.rating} />}
@@ -183,7 +187,12 @@ function FeedbackCard({ f, now, highlighted }: { f: HarnessFeedbackItem; now: nu
               <Mail className="size-3.5" aria-hidden /> {email}
             </a>
           )}
-          {f.context && <span className="min-w-0 truncate text-slate-500" title={f.context}>Sent from: {f.context}</span>}
+          {from.text && <span className="min-w-0 break-words text-slate-500">Sent from: {from.text}</span>}
+          {from.session && (
+            <Link href={`/analytics/app-health/sessions/${from.session}`} className="inline-flex items-center gap-1 font-medium text-slate-900 underline-offset-2 hover:underline">
+              <Footprints className="size-3.5" aria-hidden /> What they did before writing
+            </Link>
+          )}
           {attachments.map((u, i) => (
             <a key={u} href={u} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-1 font-medium text-slate-900 underline-offset-2 hover:underline">
               <Paperclip className="size-3.5" aria-hidden /> Attachment {i + 1}
@@ -241,13 +250,14 @@ export default function FeedbackPage() {
   const now = useHqClock().getTime();
   const [kind, setKind] = useState<KindFilter>('all');
   const [language, setLanguage] = useState<LanguageFilter>('all');
+  const [platform, setPlatform] = useState<PlatformFilter>('all');
   const [search, setSearch] = useState('');
   const [shown, setShown] = useState(PAGE_SIZE);
   const [highlight, setHighlight] = useState<number | null>(null);
 
   const items = useMemo(() => data?.items ?? [], [data?.items]);
   const counts = useMemo(() => countByKind(items), [items]);
-  const filtered = useMemo(() => filterFeedback(items, { kind, language, search }), [items, kind, language, search]);
+  const filtered = useMemo(() => filterFeedback(items, { kind, language, platform, search }), [items, kind, language, platform, search]);
   const visible = filtered.slice(0, shown);
 
   /** From a theme in the recap to the message itself: clear the filters, show enough of the list, scroll to it. */
@@ -256,6 +266,7 @@ export default function FeedbackPage() {
     if (index < 0) return;
     setKind('all');
     setLanguage('all');
+    setPlatform('all');
     setSearch('');
     setShown((s) => Math.max(s, index + 1));
     setHighlight(n);
@@ -352,6 +363,24 @@ export default function FeedbackPage() {
                 <option value="all">Every language</option>
                 <option value="ka">Georgian only</option>
                 <option value="translated">Translated only</option>
+              </select>
+              <label className="sr-only" htmlFor="feedback-platform">
+                Sent from
+              </label>
+              <select
+                id="feedback-platform"
+                value={platform}
+                onChange={(e) => {
+                  setPlatform(e.target.value as PlatformFilter);
+                  setShown(PAGE_SIZE);
+                }}
+                className="h-8 rounded-full border border-slate-200 bg-white px-3 text-[13px] font-medium text-slate-700"
+              >
+                <option value="all">Website and apps</option>
+                <option value="apps">Both phone apps</option>
+                <option value="android">Android app</option>
+                <option value="ios">iPhone app</option>
+                <option value="web">Website</option>
               </select>
               <div className="relative ml-auto min-w-[12rem] flex-1 sm:max-w-xs">
                 <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-slate-400" aria-hidden />

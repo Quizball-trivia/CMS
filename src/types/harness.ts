@@ -573,8 +573,10 @@ export interface HarnessFeedbackItem {
   nickname: string | null;
   email: string | null;
   hasAccount: boolean;
-  /** Where in the game it was sent from, when the form said. */
+  /** Where in the game it was sent from, when the form said. The phone app adds its version, the phone and the visit. */
   context: string | null;
+  /** What it was sent from; null = before this was kept, or not said. Missing from an older server. */
+  platform?: 'web' | 'android' | 'ios' | null;
   attachments: string[];
   game: string | null;
   rating: number | null;

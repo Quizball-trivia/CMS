@@ -13,7 +13,7 @@ vi.mock('@/hooks', () => ({
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const { default: FeedbackPage } = await import('../feedback/page');
-const { safeAttachment, safeEmail } = await import('../feedback/feedback');
+const { safeAttachment, safeEmail, sentFrom } = await import('../feedback/feedback');
 
 const item = (number: number, over: Partial<HarnessFeedbackItem> = {}): HarnessFeedbackItem => ({
   id: `f${number}`, number, source: 'form', category: 'feedback', message: `Message ${number}`, language: 'en', english: null, nickname: null, email: null, hasAccount: false,
@@ -57,6 +57,29 @@ it('filters by kind, language and words', () => {
   expect(screen.getAllByRole('article').map((a) => a.getAttribute('aria-label'))).toEqual(['Feedback 2']);
   fireEvent.change(screen.getByLabelText('Search the feedback'), { target: { value: 'zzz' } });
   expect(screen.getByText(/Nothing matches/)).toBeTruthy();
+});
+
+it('says which app a message came from, and leads to the visit it was sent in', () => {
+  const visit = '3f0c2a52-1111-4222-8333-444455556666';
+  h.data = feedback([
+    item(5, { platform: 'android', category: 'bug', context: `mobile:/feedback · app 1.1.0 (12) · android 12 · Samsung Galaxy A31 · session ${visit}` }),
+    item(4, { platform: 'ios' }), item(3, { platform: 'web', context: '/play' }), item(2, { context: 'mobile:/feedback' }), item(1),
+  ]);
+  render(<FeedbackPage />);
+  const card = within(screen.getByRole('article', { name: 'Feedback 5' }));
+  expect(card.getByText('Android app')).toBeTruthy();
+  expect(card.getByText('Sent from: mobile:/feedback · app 1.1.0 (12) · android 12 · Samsung Galaxy A31')).toBeTruthy();
+  expect(card.getByRole('link', { name: 'What they did before writing' }).getAttribute('href')).toBe(`/analytics/app-health/sessions/${visit}`);
+  expect(within(screen.getByRole('article', { name: 'Feedback 2' })).getByText('Phone app')).toBeTruthy();
+  const listed = (value: string) => {
+    fireEvent.change(screen.getByLabelText('Sent from'), { target: { value } });
+    return screen.getAllByRole('article').map((a) => a.getAttribute('aria-label')!.slice(9));
+  };
+  expect(listed('apps')).toEqual(['5', '4', '2']);
+  expect(listed('android')).toEqual(['5']);
+  expect(listed('web')).toEqual(['3']);
+  // Something else after "session" is text, not a link.
+  expect(sentFrom('mobile:/feedback · session ../../users')).toEqual({ text: 'mobile:/feedback · session ../../users', session: null });
 });
 
 it('never turns what a player typed into a link it should not be', () => {
