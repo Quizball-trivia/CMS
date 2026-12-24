@@ -100,7 +100,7 @@ export function MakerRow({ m, now, busy, onSwitch, onRun, startOpen = false }: {
   const [open, setOpen] = useState(startOpen);
   const s = stateOf(m, now);
   const runs = m.runs.slice(0, 10).reverse();
-  const canStart = m.canRun && m.isOn && m.connected && !['running', 'asked', 'silent'].includes(m.state);
+  const canStart = m.canRun && m.isOn && m.connected && !['running', 'asked'].includes(m.state);
   return (
     <div className="border-b border-slate-100 last:border-b-0">
       <div className="flex items-center gap-3 px-4 py-2.5">

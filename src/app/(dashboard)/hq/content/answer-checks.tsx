@@ -30,7 +30,8 @@ const KINDS: Array<[HarnessAnswerCheck['kind'], string, string]> = [
   ['none', 'No right answer', 'Bids and ratings decide.'],
 ];
 const ORDER = ['bad', 'weak', 'blind', 'good'];
-const pct = (part: number, of: number) => (of === 0 ? '0' : ((100 * part) / of).toFixed(part && (100 * part) / of < 1 ? 1 : 0));
+/** Pure: a share of the hand-read answers. None read is not the same as none wrong. */
+export const shareOf = ({ wrong, judged }: { wrong: number; judged: number }) => (judged === 0 ? 'Not checked' : `${((100 * wrong) / judged).toFixed(wrong && (100 * wrong) / judged < 1 ? 1 : 0)}%`);
 
 /** Pure: what the check found for one game, in a sentence. */
 export function foundOf(c: HarnessAnswerCheck): string {
@@ -177,9 +178,9 @@ export function AnswerChecksView({ data, game }: { data: HarnessAnswerChecks; ga
   return (
     <div className="space-y-8">
       <Panel className="grid grid-cols-2 divide-x divide-slate-100 sm:grid-cols-4">
-        <Stat label="Right, but refused" value={`${pct(t.refused.wrong, t.refused.judged)}%`} tone="attention" hint={`${t.refused.wrong} of ${t.refused.judged.toLocaleString('en-US')} refused answers`} />
-        <Stat label="Wrong, but accepted" value={`${pct(t.accepted.wrong, t.accepted.judged)}%`} hint={`${t.accepted.wrong} of ${t.accepted.judged.toLocaleString('en-US')} accepted answers`} />
-        <Stat label="Stored answer wrong" value={`${pct(t.keys.wrong, t.keys.judged)}%`} hint={`${t.keys.wrong} of ${t.keys.judged.toLocaleString('en-US')} questions`} />
+        <Stat label="Right, but refused" value={shareOf(t.refused)} tone="attention" hint={`${t.refused.wrong} of ${t.refused.judged.toLocaleString('en-US')} refused answers`} />
+        <Stat label="Wrong, but accepted" value={shareOf(t.accepted)} hint={`${t.accepted.wrong} of ${t.accepted.judged.toLocaleString('en-US')} accepted answers`} />
+        <Stat label="Stored answer wrong" value={shareOf(t.keys)} hint={`${t.keys.wrong} of ${t.keys.judged.toLocaleString('en-US')} questions`} />
         <Stat label="Games that work" value={data.games.filter((g) => g.health === 'good').length} hint={`of ${data.games.length}`} />
       </Panel>
       {data.causes.length > 0 && (

@@ -131,11 +131,13 @@ export function layoutMap(flow: HarnessFlow, given: number): MapLayout {
   };
   const makers = flow.makers.filter((m) => flow.games.some((g) => g.routes.some((r) => r.maker === m.key)));
   const makerItems = makers.map((m) => ({ key: m.key, h: 46 + (m.steps.length ? m.steps.length * STEP_ROW + 6 : 0) }));
-  const height = Math.max(y, TOP + makerItems.reduce((t, i) => t + i.h + 10, 0));
-  stack('maker', makerItems, height);
   const inputs = flow.inputs.filter((i) => flow.games.some((g) => g.routes.some((r) => r.reads.includes(i.key))));
-  stack('input', inputs.map((i) => ({ key: i.key, h: 48 })), height - 60);
-  stack('source', flow.sources.filter((s) => inputs.some((i) => i.from.includes(s.key))).map((s) => ({ key: s.key, h: 48 })), height - 60);
+  const inputItems = inputs.map((i) => ({ key: i.key, h: 48 }));
+  const sourceItems = flow.sources.filter((s) => inputs.some((i) => i.from.includes(s.key))).map((s) => ({ key: s.key, h: 48 }));
+  const height = Math.max(y, ...[makerItems, inputItems, sourceItems].map((items) => TOP + items.reduce((t, i) => t + i.h + 10, 0)));
+  stack('maker', makerItems, height);
+  stack('input', inputItems, height - 60);
+  stack('source', sourceItems, height - 60);
   // A store sits beside the middle of its games.
   for (const s of stores) {
     const mine = boxes.filter((b) => b.col === 'game' && flow.games.find((g) => g.key === b.key)?.store === s.key);

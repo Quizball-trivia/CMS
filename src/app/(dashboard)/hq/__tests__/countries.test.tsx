@@ -64,6 +64,30 @@ it('puts a change that was not saved back, and says so', async () => {
   await waitFor(() => expect(within(row('Moon League')).getByRole('button', { name: 'Normal' }).getAttribute('aria-pressed')).toBe('true'));
 });
 
+it('puts it back even when the server cannot be asked again, and keeps a later click', async () => {
+  let refuse: (e: Error) => void = () => undefined;
+  let answer: (m: MarketMix) => void = () => undefined;
+  h.setMarketMix
+    .mockReturnValueOnce(new Promise((_ok, no) => { refuse = no; }))
+    .mockReturnValueOnce(new Promise((ok) => { answer = ok; }));
+  show();
+  await screen.findByText('Moon League');
+  h.marketMix.mockRejectedValue(new Error('No connection'));
+  const pressed = (name: string, level: string) => within(row(name)).getByRole('button', { name: level }).getAttribute('aria-pressed');
+  fireEvent.click(within(row('Moon League')).getByRole('button', { name: 'Less' }));
+  await waitFor(() => expect(pressed('Moon League', 'Less')).toBe('true'));
+  fireEvent.click(within(row('Star League')).getByRole('button', { name: 'More' }));
+  await waitFor(() => expect(pressed('Star League', 'More')).toBe('true'));
+  refuse(new Error('No connection'));
+  await waitFor(() => expect(pressed('Moon League', 'Normal')).toBe('true'));
+  expect(pressed('Star League', 'More')).toBe('true');
+  await waitFor(() => expect(h.setMarketMix).toHaveBeenCalledTimes(2));
+  answer(withLevel(mix(), 'aa', ['star'], 'more'));
+  await waitFor(() => expect(within(row('Star League')).getByText(/questions/)).toBeTruthy());
+  expect(pressed('Star League', 'More')).toBe('true');
+  expect(pressed('Moon League', 'Normal')).toBe('true');
+});
+
 it('turns up everything of its own that nobody has set, and puts a country back to normal', async () => {
   show();
   fireEvent.click(await screen.findByRole('button', { name: 'Show more of its own (2)' }));

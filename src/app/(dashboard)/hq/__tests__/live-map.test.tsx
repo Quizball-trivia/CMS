@@ -62,6 +62,14 @@ describe('the drawing', () => {
     expect(new Set(layoutMap(f, 1200).wires.map((w) => w.on))).toEqual(new Set(['still']));
   });
 
+  it('is as high as its longest column', () => {
+    const one = flow({ makers: [maker('line', { steps: [] })], games: [game('a', { store: 'bank' })] });
+    for (const f of [one, flow()]) {
+      const map = layoutMap(f, 1200);
+      expect(Math.max(...map.boxes.map((b) => b.y + b.h))).toBeLessThanOrEqual(map.height);
+    }
+  });
+
   it('is walked by the keyboard column by column', () => {
     expect([...new Set(layoutMap(flow(), 1200).boxes.map((b) => b.col))]).toEqual([...COLUMNS]);
   });
