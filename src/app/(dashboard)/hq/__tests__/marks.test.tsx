@@ -3,11 +3,12 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { HarnessItemMark, HarnessMarks, HarnessShelfItem } from '@/types';
 
-const h = vi.hoisted(() => ({ marks: vi.fn(), setMark: vi.fn(), settleMark: vi.fn() }));
+const h = vi.hoisted(() => ({ marks: vi.fn(), setMark: vi.fn(), settleMark: vi.fn(), gameItems: vi.fn() }));
 vi.mock('@/lib/harness-api', () => ({ harnessApi: h }));
 vi.mock('@/services', () => ({ apiClient: {}, ApiClientError: class extends Error {} }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 const { MarkedBad, MarkItem, said, TeamMarks } = await import('../content/marks');
+const { useHarnessGameItems } = await import('@/hooks/use-harness');
 
 // Invented questions only.
 const mark = (over: Partial<HarnessItemMark> = {}): HarnessItemMark => ({ mark: 'bad', reasons: ['easy'], note: '', by: 'Tester', at: '2026-12-24T10:00:00Z', mine: true, ...over });
@@ -45,6 +46,65 @@ it('adds and removes reasons, keeps the note, and takes a mark back', async () =
   await waitFor(() => expect(screen.getByRole('button', { name: 'Bad' }).hasAttribute('disabled')).toBe(false));
   fireEvent.click(screen.getByRole('button', { name: 'Bad' }));
   await waitFor(() => expect(h.setMark).toHaveBeenLastCalledWith('moon', 'days', expect.objectContaining({ mark: null })));
+});
+
+it('goes by the saved word until the list shows it, then by the list, also when the mark is gone there', async () => {
+  const page = (marks: HarnessItemMark[]) => ({ items: [item({ marks })], total: 1, groups: [] });
+  // A colleague's mark, which the answer to a save writes with its fields in another order.
+  const theirs = mark({ mark: 'good', reasons: [], by: 'Colleague', mine: false });
+  h.gameItems.mockReset().mockResolvedValue(page([theirs]));
+  h.setMark.mockResolvedValue({ itemId: 'q1', marks: [Object.fromEntries(Object.entries(theirs).reverse()), mark({ reasons: [] })] });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  function List() {
+    const { data } = useHarnessGameItems('moon', 'days', {});
+    return <>{data?.pages.flatMap((p) => p.items).map((i) => <MarkItem key={i.id} game="moon" shelf="days" item={i} maker="" />)}</>;
+  }
+  render(<QueryClientProvider client={client}><List /></QueryClientProvider>);
+  const bad = () => screen.getByRole('button', { name: 'Bad' }).getAttribute('aria-pressed');
+  await screen.findByRole('button', { name: 'Bad' });
+  // A read that began before the save, and answers after it, does not bring the old word back.
+  let late: () => void = () => undefined;
+  h.gameItems.mockReturnValueOnce(new Promise((ok) => { late = () => ok(page([theirs])); }));
+  void client.refetchQueries();
+  await waitFor(() => expect(h.gameItems).toHaveBeenCalledTimes(2));
+  fireEvent.click(screen.getByRole('button', { name: 'Bad' }));
+  await waitFor(() => expect(bad()).toBe('true'));
+  late();
+  await new Promise((r) => setTimeout(r, 20));
+  expect(bad()).toBe('true');
+  // Taken back in another tab.
+  await client.refetchQueries();
+  await waitFor(() => expect(bad()).toBe('false'));
+});
+
+it('keeps a note begun while an empty one is being saved', async () => {
+  let answer: () => void = () => undefined;
+  h.setMark.mockReturnValue(new Promise((ok) => { answer = () => ok({ itemId: 'q1', marks: [mark()] }); }));
+  show(<MarkItem game="moon" shelf="days" item={item({ marks: [mark({ note: 'Old' })] })} maker="" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Change your note' }));
+  const box = () => screen.getByRole('textbox', { name: 'Your note' }) as HTMLInputElement;
+  fireEvent.change(box(), { target: { value: '' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(h.setMark).toHaveBeenCalled());
+  fireEvent.change(box(), { target: { value: 'New' } });
+  answer();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Save' }).hasAttribute('disabled')).toBe(false));
+  expect(box().value).toBe('New');
+});
+
+it('keeps what is typed while a note is being saved', async () => {
+  let answer: () => void = () => undefined;
+  h.setMark.mockReturnValue(new Promise((ok) => { answer = () => ok({ itemId: 'q1', marks: [mark({ note: 'Greek' })] }); }));
+  show(<MarkItem game="moon" shelf="days" item={item({ marks: [mark()] })} maker="" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Add a note' }));
+  const box = () => screen.getByRole('textbox', { name: 'Your note' }) as HTMLInputElement;
+  fireEvent.change(box(), { target: { value: 'Greek' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(h.setMark).toHaveBeenCalled());
+  fireEvent.change(box(), { target: { value: 'Greek is wrong' } });
+  answer();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Save' }).hasAttribute('disabled')).toBe(false));
+  expect(box().value).toBe('Greek is wrong');
 });
 
 it('takes a note', async () => {

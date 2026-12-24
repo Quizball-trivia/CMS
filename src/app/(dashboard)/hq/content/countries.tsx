@@ -33,24 +33,33 @@ export function withLevel(mix: MarketMix, market: string, ids: string[], level: 
 function useMarketMix() {
   const client = useQueryClient();
   const query = useQuery({ queryKey: KEY, queryFn: () => harnessApi.marketMix(), staleTime: 60_000 });
-  const latest = useRef(0);
+  // What the server last said, and the clicks it has not answered yet, oldest first.
+  const confirmed = useRef<MarketMix | undefined>(undefined);
+  const waiting = useRef<Array<{ market: string; ids: string[]; level: MarketMixLevel }>>([]);
   const change = useMutation({
     mutationFn: ({ market, ids, level }: { market: string; ids: string[]; level: MarketMixLevel }) => harnessApi.setMarketMix({ market, categoryIds: ids, level }),
     // One after another, in the order they were clicked: the last answer holds them all.
     scope: { id: 'market-mix' },
-    onMutate: async ({ market, ids, level }) => {
-      latest.current += 1;
-      const turn = latest.current;
+    onMutate: async (edit) => {
+      if (!waiting.current.length) confirmed.current = client.getQueryData<MarketMix>(KEY);
+      waiting.current.push(edit);
       await client.cancelQueries({ queryKey: KEY });
-      client.setQueryData<MarketMix>(KEY, (old) => old && withLevel(old, market, ids, level));
-      return turn;
+      client.setQueryData<MarketMix>(KEY, (old) => old && withLevel(old, edit.market, edit.ids, edit.level));
+      return edit;
     },
-    onSuccess: (mix, _v, turn) => {
-      if (turn === latest.current) client.setQueryData(KEY, mix);
+    onSuccess: async (mix, _v, edit) => {
+      waiting.current = waiting.current.filter((w) => w !== edit);
+      confirmed.current = mix;
+      // A read that began before this save must not write the old levels over it.
+      await client.cancelQueries({ queryKey: KEY });
+      if (!waiting.current.length) client.setQueryData(KEY, mix);
     },
-    onError: (e) => {
+    onError: (e, _v, edit) => {
       toast.error(errorMessage(e, 'Could not save it. Nothing changed for players.'));
-      void client.invalidateQueries({ queryKey: KEY });
+      waiting.current = waiting.current.filter((w) => w !== edit);
+      const back = confirmed.current && waiting.current.reduce((m, w) => withLevel(m, w.market, w.ids, w.level), confirmed.current);
+      if (back) client.setQueryData(KEY, back);
+      if (!waiting.current.length) void client.invalidateQueries({ queryKey: KEY });
     },
   });
   return { query, change };

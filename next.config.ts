@@ -23,6 +23,17 @@ const nextConfig: NextConfig = {
   images: {
     remotePatterns: [{ protocol: 'https', hostname: '*.supabase.co', port: '', pathname: '/storage/v1/object/public/**' }],
   },
+  // Game Studio works at cms.quizball.io only: its sign-in cookie does not travel to a vercel.app page.
+  ...(!isTableDerby && {
+    async redirects() {
+      return [{
+        source: '/:path((?!api/|_next/).*)',
+        has: [{ type: 'host' as const, value: 'quizball-cms\\.vercel\\.app' }],
+        destination: 'https://cms.quizball.io/:path',
+        permanent: false,
+      }];
+    },
+  }),
   ...(isTableDerby && {
     async headers() {
       return [{ source: "/:path*", headers: [{ key: "Content-Security-Policy", value: tdContentSecurityPolicy(tdConfig) }] }];

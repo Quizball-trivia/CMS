@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { type InfiniteData, useInfiniteQuery, useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { infiniteQueryOptions, type InfiniteData, useInfiniteQuery, useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { harnessApi } from '@/lib/harness-api';
 import { ApiClientError } from '@/services';
@@ -336,7 +336,15 @@ export function useHarnessFlow() {
 const soonIfOld = (ageMs: number | undefined): number => ((ageMs ?? 0) > 45_000 ? 2_500 : 15_000);
 const gameLinesKey = [...harnessKeys.all, 'game-lines'] as const;
 const gameLineQuery = (game: string) => ({ queryKey: [...gameLinesKey, game] as const, queryFn: () => harnessApi.gameLine(game) });
-const gameItemsKey = (game: string, shelf: string, query: { group?: string; q?: string }) => [...harnessKeys.all, 'game-items', game, shelf, query.group ?? '', query.q ?? ''] as const;
+/** One list, page by page. Warming it up asks the same way: a list with several pages in memory is read again whole. */
+const gameItemsQuery = (game: string, shelf: string, query: { group?: string; q?: string }) =>
+  infiniteQueryOptions({
+    queryKey: [...harnessKeys.all, 'game-items', game, shelf, query.group ?? '', query.q ?? ''] as const,
+    queryFn: ({ pageParam }) => harnessApi.gameItems(game, shelf, { ...query, page: pageParam }),
+    initialPageParam: 0,
+    getNextPageParam: (last: HarnessShelfPage, pages: HarnessShelfPage[]) => (last.items.length > 0 && pages.reduce((n, p) => n + p.items.length, 0) < last.total ? pages.length : undefined),
+    staleTime: 60_000,
+  });
 
 export function useHarnessGameLines() {
   return useQuery({ queryKey: gameLinesKey, queryFn: () => harnessApi.gameLines(), refetchInterval: (q) => soonIfOld(q.state.data?.ageMs), retry: 1 });
@@ -364,17 +372,13 @@ export function useWarmHarnessGames() {
   return {
     game: (game: string) => soon(() => void queryClient.prefetchQuery({ ...gameLineQuery(game), staleTime: 30_000 })),
     items: (game: string, shelf: string, group: string) =>
-      soon(() => void queryClient.prefetchInfiniteQuery({ queryKey: gameItemsKey(game, shelf, { group: group || undefined }), queryFn: () => harnessApi.gameItems(game, shelf, { group: group || undefined, page: 0 }), initialPageParam: 0, staleTime: 60_000 })),
+      soon(() => void queryClient.prefetchInfiniteQuery(gameItemsQuery(game, shelf, { group: group || undefined }))),
   };
 }
 export function useHarnessGameItems(game: string, shelf: string, query: { group?: string; q?: string }, first?: { page: HarnessShelfPage; at: string }) {
   return useInfiniteQuery({
-    queryKey: gameItemsKey(game, shelf, query),
-    queryFn: ({ pageParam }) => harnessApi.gameItems(game, shelf, { ...query, page: pageParam }),
-    initialPageParam: 0,
-    getNextPageParam: (last, pages) => (last.items.length > 0 && pages.reduce((n, p) => n + p.items.length, 0) < last.total ? pages.length : undefined),
+    ...gameItemsQuery(game, shelf, query),
     ...(first && { initialData: { pages: [first.page], pageParams: [0] }, initialDataUpdatedAt: Date.parse(first.at) }),
-    staleTime: 60_000,
     retry: 1,
   });
 }
@@ -389,9 +393,12 @@ export function useSetHarnessMark(game: string, shelf: string) {
   return useMutation({
     mutationFn: (body: Parameters<typeof harnessApi.setMark>[2]) => harnessApi.setMark(game, shelf, body),
     // Written into every page that shows the item: reading them all again would move the list under the reader.
-    onSuccess: ({ itemId, marks }) => {
+    onSuccess: async ({ itemId, marks }) => {
+      // A list that began to load before the save would bring the old word back.
+      const lists = [...harnessKeys.all, 'game-items', game, shelf];
+      await queryClient.cancelQueries({ queryKey: lists, predicate: (q) => q.state.data !== undefined });
       const marked = (page: HarnessShelfPage): HarnessShelfPage => ({ ...page, items: page.items.map((i) => (i.id === itemId ? { ...i, marks } : i)) });
-      queryClient.setQueriesData<InfiniteData<HarnessShelfPage>>({ queryKey: [...harnessKeys.all, 'game-items', game, shelf] }, (old) => old && { ...old, pages: old.pages.map(marked) });
+      queryClient.setQueriesData<InfiniteData<HarnessShelfPage>>({ queryKey: lists }, (old) => old && { ...old, pages: old.pages.map(marked) });
       queryClient.setQueryData<HarnessGameLineDetail>(gameLineQuery(game).queryKey, (old) => (old?.first?.shelf === shelf ? { ...old, first: { ...old.first, page: marked(old.first.page) } } : old));
       void queryClient.invalidateQueries({ queryKey: marksKey });
     },
