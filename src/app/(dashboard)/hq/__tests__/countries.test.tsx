@@ -88,6 +88,19 @@ it('puts it back even when the server cannot be asked again, and keeps a later c
   expect(pressed('Moon League', 'Normal')).toBe('true');
 });
 
+it('puts a refused level back when nothing else waits and the server cannot be asked again', async () => {
+  h.setMarketMix.mockRejectedValueOnce(new Error('No connection'));
+  show();
+  await screen.findByText('Moon League');
+  const asked = h.marketMix.mock.calls.length;
+  h.marketMix.mockRejectedValue(new Error('No connection'));
+  const pressed = (level: string) => within(row('Moon League')).getByRole('button', { name: level }).getAttribute('aria-pressed');
+  fireEvent.click(within(row('Moon League')).getByRole('button', { name: 'Less' }));
+  await waitFor(() => expect(h.marketMix.mock.calls.length).toBeGreaterThan(asked));
+  await waitFor(() => expect(pressed('Normal')).toBe('true'));
+  expect(pressed('Less')).toBe('false');
+});
+
 it('turns up everything of its own that nobody has set, and puts a country back to normal', async () => {
   show();
   fireEvent.click(await screen.findByRole('button', { name: 'Show more of its own (2)' }));

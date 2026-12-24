@@ -24,29 +24,22 @@ const word = (mark: 'good' | 'bad', reason: string) => (REASONS[mark] as Record<
 export const said = (m: Pick<HarnessItemMark, 'mark' | 'reasons' | 'note' | 'by'>) =>
   `${m.by}: ${[m.mark, ...m.reasons.map((r) => word(m.mark, r).toLowerCase())].join(', ')}.${m.note ? ` “${m.note}”` : ''}`;
 
-/**
- * Pure: the reader's own word. A list that was loading while it was saved still shows the old one, so the answer to the
- * save counts until the list brings a word given later (in another tab).
- */
-export function newestMine(listed: readonly HarnessItemMark[], saved: readonly HarnessItemMark[] | undefined, savedAt: number): HarnessItemMark | undefined {
-  const inList = listed.find((m) => m.mine);
-  if (!saved) return inList;
-  const answer = saved.find((m) => m.mine);
-  return inList && Date.parse(inList.at) > (answer ? Date.parse(answer.at) : savedAt) ? inList : answer;
-}
-
 const CHIP = 'h-7 rounded-full border px-2.5 text-[12px] font-medium focus-visible:outline-2 focus-visible:outline-brand';
 
 export function MarkItem({ game, shelf, item, maker }: { game: string; shelf: string; item: HarnessShelfItem; /** Who makes this list, when the item does not say. */ maker: string }) {
   const save = useSetHarnessMark(game, shelf);
   const [note, setNote] = useState<string | null>(null);
+  // The answer to a save counts until the list shows it; from then on the list does, whatever another tab changes.
+  const [shown, setShown] = useState<HarnessItemMark[] | null>(null);
+  const saved = save.data?.marks;
+  if (saved && saved !== shown && item.marks === saved) setShown(saved);
   if (!item.marks) return null;
-  const mine = newestMine(item.marks, save.data?.marks, save.submittedAt);
+  const mine = (saved && saved !== shown ? saved : item.marks).find((m) => m.mine);
   const others = item.marks.filter((m) => !m.mine);
   const put = (mark: 'good' | 'bad' | null, reasons: string[] = [], text?: string) =>
     save.mutate(
       { itemId: item.id, mark, reasons, note: (text ?? mine?.note ?? '').trim(), title: item.title.slice(0, 600), lines: item.lines.slice(0, 60), tags: item.tags.slice(0, 20), madeBy: (item.madeBy || maker).slice(0, 160) },
-      { onSuccess: () => { if (text !== undefined) setNote((now) => (now === null || now === text || text === '' ? null : now)); }, onError: (e) => toast.error(errorMessage(e, 'Could not save your mark')) }
+      { onSuccess: () => { if (text !== undefined) setNote((now) => (now === note ? null : now)); }, onError: (e) => toast.error(errorMessage(e, 'Could not save your mark')) }
     );
   const press = (mark: 'good' | 'bad') => put(mine?.mark === mark ? null : mark, [], '');
   const pressReason = (key: string, on: boolean) => {

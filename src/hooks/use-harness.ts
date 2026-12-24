@@ -393,9 +393,12 @@ export function useSetHarnessMark(game: string, shelf: string) {
   return useMutation({
     mutationFn: (body: Parameters<typeof harnessApi.setMark>[2]) => harnessApi.setMark(game, shelf, body),
     // Written into every page that shows the item: reading them all again would move the list under the reader.
-    onSuccess: ({ itemId, marks }) => {
+    onSuccess: async ({ itemId, marks }) => {
+      // A list that began to load before the save would bring the old word back.
+      const lists = [...harnessKeys.all, 'game-items', game, shelf];
+      await queryClient.cancelQueries({ queryKey: lists, predicate: (q) => q.state.data !== undefined });
       const marked = (page: HarnessShelfPage): HarnessShelfPage => ({ ...page, items: page.items.map((i) => (i.id === itemId ? { ...i, marks } : i)) });
-      queryClient.setQueriesData<InfiniteData<HarnessShelfPage>>({ queryKey: [...harnessKeys.all, 'game-items', game, shelf] }, (old) => old && { ...old, pages: old.pages.map(marked) });
+      queryClient.setQueriesData<InfiniteData<HarnessShelfPage>>({ queryKey: lists }, (old) => old && { ...old, pages: old.pages.map(marked) });
       queryClient.setQueryData<HarnessGameLineDetail>(gameLineQuery(game).queryKey, (old) => (old?.first?.shelf === shelf ? { ...old, first: { ...old.first, page: marked(old.first.page) } } : old));
       void queryClient.invalidateQueries({ queryKey: marksKey });
     },

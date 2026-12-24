@@ -7,7 +7,7 @@ const h = vi.hoisted(() => ({ marks: vi.fn(), setMark: vi.fn(), settleMark: vi.f
 vi.mock('@/lib/harness-api', () => ({ harnessApi: h }));
 vi.mock('@/services', () => ({ apiClient: {}, ApiClientError: class extends Error {} }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
-const { MarkedBad, MarkItem, newestMine, said, TeamMarks } = await import('../content/marks');
+const { MarkedBad, MarkItem, said, TeamMarks } = await import('../content/marks');
 
 // Invented questions only.
 const mark = (over: Partial<HarnessItemMark> = {}): HarnessItemMark => ({ mark: 'bad', reasons: ['easy'], note: '', by: 'Tester', at: '2026-12-24T10:00:00Z', mine: true, ...over });
@@ -47,14 +47,34 @@ it('adds and removes reasons, keeps the note, and takes a mark back', async () =
   await waitFor(() => expect(h.setMark).toHaveBeenLastCalledWith('moon', 'days', expect.objectContaining({ mark: null })));
 });
 
-it('goes by the newer word: the saved one over an old list, a later list over the saved one', () => {
-  const saved = mark({ at: '2026-12-24T10:05:00Z' });
-  const now = Date.parse('2026-12-24T10:05:00Z');
-  expect(newestMine([mark({ mark: 'good' })], undefined, 0)?.mark).toBe('good');
-  expect(newestMine([mark({ mark: 'good' })], [saved], now)?.mark).toBe('bad');
-  expect(newestMine([mark({ mark: 'good', at: '2026-12-24T10:09:00Z' })], [saved], now)?.mark).toBe('good');
-  expect(newestMine([mark()], [], now)).toBeUndefined();
-  expect(newestMine([mark({ at: '2026-12-24T10:09:00Z' })], [], now)?.mark).toBe('bad');
+it('goes by the saved word until the list shows it, then by the list, also when the mark is gone there', async () => {
+  const saved = [mark()];
+  h.setMark.mockResolvedValue({ itemId: 'q1', marks: saved });
+  const client = new QueryClient();
+  const at = (i: HarnessShelfItem) => <QueryClientProvider client={client}><MarkItem game="moon" shelf="days" item={i} maker="" /></QueryClientProvider>;
+  const view = render(at(item()));
+  const bad = () => screen.getByRole('button', { name: 'Bad' }).getAttribute('aria-pressed');
+  fireEvent.click(screen.getByRole('button', { name: 'Bad' }));
+  await waitFor(() => expect(bad()).toBe('true'));
+  view.rerender(at(item({ marks: saved })));
+  expect(bad()).toBe('true');
+  view.rerender(at(item({ marks: [] })));
+  expect(bad()).toBe('false');
+});
+
+it('keeps a note begun while an empty one is being saved', async () => {
+  let answer: () => void = () => undefined;
+  h.setMark.mockReturnValue(new Promise((ok) => { answer = () => ok({ itemId: 'q1', marks: [mark()] }); }));
+  show(<MarkItem game="moon" shelf="days" item={item({ marks: [mark({ note: 'Old' })] })} maker="" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Change your note' }));
+  const box = () => screen.getByRole('textbox', { name: 'Your note' }) as HTMLInputElement;
+  fireEvent.change(box(), { target: { value: '' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(h.setMark).toHaveBeenCalled());
+  fireEvent.change(box(), { target: { value: 'New' } });
+  answer();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Save' }).hasAttribute('disabled')).toBe(false));
+  expect(box().value).toBe('New');
 });
 
 it('keeps what is typed while a note is being saved', async () => {
