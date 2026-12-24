@@ -64,7 +64,7 @@ export function headline(flow: HarnessFlow, now: number, stale = false): string 
   const last = flow.recent[0];
   const outside = flow.makers.filter((m) => m.state === 'working');
   if (outside.length) return `${outside.map((m) => m.name).join(', ')} working now, outside HQ`;
-  return last ? `Nothing is running this minute. Last job ${formatRelative(last.at, now)}` : 'Nothing has run in the last day';
+  return last ? `Nothing is running this minute. Last job ${formatRelative(last.at, now)}` : 'No HQ agent job in the last day';
 }
 
 function Node({ box, dim, lit, live, label, onPick, children, className }: { box: Box; dim: boolean; lit: boolean; live?: boolean; label: string; onPick: (p: Pick) => void; children: ReactNode; className?: string }) {
@@ -244,7 +244,7 @@ function Behind({ makers, now, actions }: { makers: HarnessMaker[]; now: number;
         const s = stateOf(m, now);
         return (
           <li key={m.id} className="flex min-w-0 items-center gap-2.5" title={m.what}>
-            {m.control === 'none' ? <span className="w-9 shrink-0" aria-hidden /> : <Toggle on={m.isOn} busy={actions.busy === m.id} disabled={switchDead(m)} label={`${m.name}: ${m.isOn ? 'on' : 'off'}`} onChange={(on) => actions.onSwitch(m, on)} />}
+            {m.control === 'none' ? <span className="w-9 shrink-0" aria-hidden /> : <Toggle on={m.isOn} busy={actions.busy.has(m.id)} disabled={switchDead(m)} label={`${m.name}: ${m.isOn ? 'on' : 'off'}`} onChange={(on) => actions.onSwitch(m, on)} />}
             <span className="min-w-0 truncate text-white/90">{m.name}</span>
             <span className={cn('ml-auto shrink-0', ON_INK[s.tone])}>{s.text}</span>
           </li>
@@ -290,7 +290,7 @@ const LEGEND = [
   { on: 'still', text: 'Started by a person', hand: true },
 ] as const;
 
-const NO_ACTIONS: MakerActions = { busy: null, onSwitch: () => undefined, onRun: () => undefined };
+const NO_ACTIONS: MakerActions = { busy: new Set(), onSwitch: () => undefined, onRun: () => undefined };
 
 export function MapView({ flow: read, now, stale = false, makers = [], actions = NO_ACTIONS, checks = [], onCheck = () => undefined }: { checks?: HarnessAnswerCheck[]; onCheck?: (id: string) => void; flow: HarnessFlow; now: number; stale?: boolean; makers?: HarnessMaker[]; actions?: MakerActions }) {
   const flow = useMemo(() => (stale ? asOf(read) : read), [read, stale]);
@@ -303,11 +303,6 @@ export function MapView({ flow: read, now, stale = false, makers = [], actions =
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  useEffect(() => {
-    const close = (e: KeyboardEvent) => e.key === 'Escape' && setPick(null);
-    window.addEventListener('keydown', close);
-    return () => window.removeEventListener('keydown', close);
-  }, []);
   const map = useMemo(() => layoutMap(flow, width), [flow, width]);
   const path = useMemo(() => (pick ? pathOf(flow, pick) : null), [flow, pick]);
   const same = (p: Pick) => pick?.col === p.col && pick.key === p.key;
@@ -317,6 +312,16 @@ export function MapView({ flow: read, now, stale = false, makers = [], actions =
     root.current?.querySelector<HTMLElement>('[data-map] [aria-pressed="true"]')?.focus({ preventScroll: true });
     setPick(null);
   };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      // Only when the keyboard is in the map: Escape elsewhere must not pull it here.
+      if (root.current?.contains(document.activeElement)) root.current.querySelector<HTMLElement>('[data-map] [aria-pressed="true"]')?.focus({ preventScroll: true });
+      setPick(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   const props = (b: Box, name: string, state = '') => ({ box: b, label: state ? `${name}, ${state}` : name, dim: Boolean(path && !path.boxes.has(`${b.col}:${b.key}`)), lit: same(b), onPick: toggle });
 
   return (

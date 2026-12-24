@@ -63,6 +63,9 @@ export function TryAnswer() {
   const [typed, setTyped] = useState('');
   const [answer, setAnswer] = useState('');
   const ask = useTryAnswer();
+  const body = { typed: typed.trim(), ...(answer.trim() ? { answer: answer.trim() } : {}) };
+  // A verdict stands only beside the words it was given for.
+  const own = ask.variables?.typed === body.typed && ask.variables?.answer === body.answer;
   return (
     <Section title="Try an answer" description="Type a name as a player would, in any language. It is read by the rules the games share. Tic Tac Toe, Tenable, Darts, the Monday show and Sky Shot have their own.">
       <Panel>
@@ -70,7 +73,7 @@ export function TryAnswer() {
           className="grid items-end gap-3 px-4 py-3 sm:grid-cols-[1fr_1fr_auto]"
           onSubmit={(e) => {
             e.preventDefault();
-            if (typed.trim()) ask.mutate({ typed: typed.trim(), ...(answer.trim() ? { answer: answer.trim() } : {}) });
+            if (body.typed) ask.mutate(body);
           }}
         >
           <label className="text-[13px] font-medium text-slate-800">
@@ -85,8 +88,8 @@ export function TryAnswer() {
             {ask.isPending && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}Try
           </Button>
         </form>
-        {ask.error && <p className="border-t border-slate-100 px-4 py-3 text-sm text-red-700">{ask.error.message || 'It could not be tried'}</p>}
-        {ask.data && !ask.error && <TryAnswerResult data={ask.data} />}
+        {own && ask.error && <p className="border-t border-slate-100 px-4 py-3 text-sm text-red-700">{ask.error.message || 'It could not be tried'}</p>}
+        {own && ask.data && !ask.error && <TryAnswerResult data={ask.data} />}
       </Panel>
     </Section>
   );

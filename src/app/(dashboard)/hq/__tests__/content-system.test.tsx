@@ -37,7 +37,7 @@ describe('makers', () => {
   it('shows a built job that nobody has started without a switch', () => {
     const waiting = maker({ state: 'silent', connected: false, waits: true });
     expect(stateOf(waiting, NOW)).toEqual({ text: 'Built, not started yet', tone: 'quiet' });
-    render(<MakersView makers={[waiting]} agents={[]} allPaused={false} now={NOW} actions={{ busy: null, onSwitch: vi.fn(), onRun: vi.fn() }} agentBusy={null} onAgent={vi.fn()} />);
+    render(<MakersView makers={[waiting]} agents={[]} allPaused={false} now={NOW} actions={{ busy: new Set(), onSwitch: vi.fn(), onRun: vi.fn() }} agentBusy={new Set()} onAgent={vi.fn()} />);
     expect(screen.queryByRole('switch', { name: /Pebble loader/ })).toBeNull();
     expect(screen.getAllByText('Built, not started yet').length).toBeGreaterThan(0);
   });
@@ -45,7 +45,7 @@ describe('makers', () => {
   it('switches a maker and an agent, and starts a maker', () => {
     const onSwitch = vi.fn(); const onRun = vi.fn(); const onAgent = vi.fn();
     const agent = { slug: 'pebble-writer', name: 'Pebble writer', description: 'Writes', model: 'claude-x', status: 'active', runsToday: 1, lastRunAt: null } as unknown as HarnessAgent;
-    render(<MakersView makers={[maker()]} agents={[agent]} allPaused={false} now={NOW} actions={{ busy: null, onSwitch, onRun }} agentBusy={null} onAgent={onAgent} />);
+    render(<MakersView makers={[maker()]} agents={[agent]} allPaused={false} now={NOW} actions={{ busy: new Set(), onSwitch, onRun }} agentBusy={new Set()} onAgent={onAgent} />);
     fireEvent.click(screen.getByRole('switch', { name: 'Pebble loader: on' }));
     expect(onSwitch).toHaveBeenCalledWith(expect.objectContaining({ id: 'pebble-loader' }), false);
     fireEvent.click(screen.getByRole('switch', { name: 'Pebble writer: on' }));
@@ -57,7 +57,7 @@ describe('makers', () => {
 
   it('has no working switch for a maker its machine does not ask about', () => {
     const onSwitch = vi.fn();
-    render(<MakersView makers={[maker({ state: 'silent', connected: false })]} agents={[]} allPaused={false} now={NOW} actions={{ busy: null, onSwitch, onRun: vi.fn() }} agentBusy={null} onAgent={vi.fn()} />);
+    render(<MakersView makers={[maker({ state: 'silent', connected: false })]} agents={[]} allPaused={false} now={NOW} actions={{ busy: new Set(), onSwitch, onRun: vi.fn() }} agentBusy={new Set()} onAgent={vi.fn()} />);
     fireEvent.click(screen.getByRole('switch', { name: 'Pebble loader: on' }));
     expect(onSwitch).not.toHaveBeenCalled();
   });

@@ -62,6 +62,11 @@ export function pathOf(flow: HarnessFlow, pick: Pick): { boxes: Set<string>; wir
     if (pick.col === 'store' && g.store !== pick.key) continue;
     for (const r of g.routes) {
       if (pick.col === 'maker' && r.maker !== pick.key) continue;
+      // A maker that reads nothing we list still has its way to the game.
+      if (r.reads.length === 0 && pick.col !== 'input' && pick.col !== 'source') {
+        add({ col: 'maker', key: r.maker }, { col: 'store', key: g.store });
+        add({ col: 'store', key: g.store }, { col: 'game', key: g.key });
+      }
       for (const i of r.reads) {
         const from = flow.inputs.find((x) => x.key === i)?.from ?? [];
         if (pick.col === 'input' && i !== pick.key) continue;

@@ -339,6 +339,7 @@ function Shelf({ game, shelf, first }: { game: string; shelf: HarnessShelf; firs
         ) : (
           <Panel><ul>{list.map((i) => <ItemCard key={i.id} item={i} />)}</ul></Panel>
         )}
+        {items.isError && list.length > 0 && <RefreshErrorBanner />}
         {items.hasNextPage && <Button variant="outline" size="sm" disabled={items.isFetchingNextPage} onClick={() => void items.fetchNextPage()}>{items.isFetchingNextPage && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Show more ({n(total - list.length)} left)</Button>}
       </div>
     </div>
@@ -441,7 +442,7 @@ export function GameLineView({ game, now, onBack, waiting = false }: { game: Har
         <Section title="Made each day"><Panel className="p-4"><MadeChart game={game} /></Panel></Section>
         <Section title="Failed in the last 24 hours" count={game.problems.reduce((t, p) => t + p.n, 0)} countTone="attention">
           <Panel>
-            {game.problems.length === 0 ? <p className="px-4 py-4 text-sm text-slate-600">{waiting ? 'Loading…' : game.makers.some((m) => m.steps.length) ? 'Nothing failed.' : 'Nothing here runs by itself, so nothing can fail.'}</p> : (
+            {game.problems.length === 0 ? <p className="px-4 py-4 text-sm text-slate-600">{waiting ? 'Loading…' : game.makers.some((m) => m.steps.length) ? 'Nothing failed.' : game.makers.every((m) => m.run === 'person') ? 'Nothing here runs by itself, so nothing can fail.' : 'No failure was reported.'}</p> : (
               <ul className="divide-y divide-slate-100">
                 {game.problems.map((p) => (
                   <li key={`${p.step}${p.agentName}${p.why}`} className="flex gap-3 px-4 py-2.5 text-[13px]">

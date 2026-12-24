@@ -218,6 +218,7 @@ export function PeopleList({ data, error, onOpen }: { data: HarnessFootballPeopl
   if (data.people.length === 0) return <EmptyState>We do not know a footballer with this name.</EmptyState>;
   return (
     <>
+      {error && <RefreshErrorBanner />}
       <Panel className="overflow-hidden">{data.people.map((p, i) => <Person key={`${p.name}-${i}`} p={p} onOpen={onOpen} />)}</Panel>
       {data.more && <p className="text-[13px] text-slate-600">There are more. Type more of the name.</p>}
     </>
@@ -233,7 +234,9 @@ function FindFootballer({ onOpen }: { onOpen: (id: string) => void }) {
     const timer = setTimeout(() => setAsked(q), 250);
     return () => clearTimeout(timer);
   }, [q]);
-  const { data, error } = useHarnessFootballPeople(asked);
+  const { data, error, isPlaceholderData } = useHarnessFootballPeople(asked);
+  // Another name's result never stands under the one being typed.
+  const own = asked === q && !isPlaceholderData;
   return (
     <Section title="Find a footballer" description="Where he played, who says so, and whether Tic Tac Toe takes his name.">
       <label className="relative block max-w-md">
@@ -241,7 +244,7 @@ function FindFootballer({ onOpen }: { onOpen: (id: string) => void }) {
         <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" aria-hidden />
         <input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Type at least three letters" autoComplete="off" spellCheck={false} className={cn(FIELD, 'w-full pl-9')} />
       </label>
-      {text.trim().length >= 3 && asked.length >= 3 && <PeopleList data={data} error={error} onOpen={onOpen} />}
+      {q.length >= 3 && <PeopleList data={own ? data : undefined} error={own ? error : null} onOpen={onOpen} />}
     </Section>
   );
 }
@@ -569,7 +572,7 @@ const Loading = () => (
 
 function Club({ id, onBack }: { id: string; onBack: () => void }) {
   const { data, error, refetch } = useHarnessFootballClub(id);
-  if (data) return <ClubView club={data} onBack={onBack} />;
+  if (data) return <>{error && <RefreshErrorBanner className="mb-4" />}<ClubView club={data} onBack={onBack} /></>;
   return error ? (
     <div className="space-y-4">
       <Button variant="outline" size="sm" onClick={onBack}>All clubs</Button>
@@ -592,7 +595,7 @@ export function Football({ club, onClub }: { club: string | null; onClub: (id: s
   return (
     <>
       {club && <Club key={club} id={club} onBack={() => onClub(null)} />}
-      <div hidden={club !== null}>
+      <div hidden={Boolean(club)}>
         <ClubList data={data} error={error} now={clock} onRetry={() => void refetch()} onClub={onClub} />
       </div>
     </>

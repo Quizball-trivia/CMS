@@ -27,9 +27,9 @@ const nothing = { onMakers: vi.fn(), onCheck: vi.fn(), onFaults: vi.fn() };
 
 describe('overview', () => {
   it('says who makes a game, and that a script needs a person', () => {
-    expect(madeToday(flow, flow.games[0])).toEqual({ text: 'Scripts a person runs', byHand: true });
-    expect(madeToday(flow, flow.games[1])).toEqual({ text: 'HQ daily draw', byHand: false });
-    expect(madeToday(flow, flow.games[2])).toEqual({ text: 'Not known', byHand: false });
+    expect(madeToday(flow, flow.games[0])).toEqual({ text: 'Scripts a person runs', byHand: true, known: true });
+    expect(madeToday(flow, flow.games[1])).toEqual({ text: 'HQ daily draw', byHand: false, known: true });
+    expect(madeToday(flow, flow.games[2])).toEqual({ text: 'Not known', byHand: false, known: false });
   });
 
   it('puts ten boxes in a circle that never overlap, and breaks the wire at a step that does not run', () => {
@@ -50,7 +50,7 @@ describe('overview', () => {
   it('leaves out a number that has not come instead of showing zero', () => {
     expect(loopNumbers(flow, null, null).map((x) => x.label)).toEqual(['Steps that run', 'Games that fill themselves']);
     const all = loopNumbers(flow, checks, football);
-    expect(all.map((x) => x.value).slice(1)).toEqual(['2 of 3', '4.5%', '75%']);
+    expect(all.map((x) => x.value).slice(1)).toEqual(['1 of 3', '4.5%', '75%']);
   });
 
   it('gathers the faults of both sources, worst first, without the ones we live with', () => {

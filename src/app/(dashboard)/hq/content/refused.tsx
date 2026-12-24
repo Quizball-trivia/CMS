@@ -49,7 +49,9 @@ const dayLabel = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateStrin
 function DayChart({ rows }: { rows: ReturnType<typeof byDay> }) {
   const [at, setAt] = useState<number | null>(null);
   const top = Math.max(5, Math.ceil(Math.max(...rows.map((r) => pct(r.right, r.judged))) / 5) * 5);
-  const shown = rows[at ?? rows.length - 1];
+  // Another game can have fewer days than the bar the pointer was on.
+  const on = Math.min(at ?? rows.length - 1, rows.length - 1);
+  const shown = rows[on];
   return (
     <div>
       <p className="text-[13px] tabular-nums text-slate-600" aria-live="polite">
@@ -64,7 +66,7 @@ function DayChart({ rows }: { rows: ReturnType<typeof byDay> }) {
             {rows.map((r, i) => (
               <li key={r.day} className="flex min-w-0 flex-1 items-end justify-center" onMouseEnter={() => setAt(i)}>
                 <button type="button" onFocus={() => setAt(i)} onBlur={() => setAt(null)} onClick={() => setAt(i)} aria-label={`${dayLabel(r.day)}: ${share(r.right, r.judged)}`} className="flex h-full w-full items-end justify-center focus-visible:outline-2 focus-visible:outline-brand">
-                  <span className={cn('w-full max-w-7 rounded-t', (at ?? rows.length - 1) === i ? 'bg-sky-800' : 'bg-sky-600')} style={{ height: r.judged ? `${Math.max(1.5, (pct(r.right, r.judged) / top) * 100)}%` : 0 }} />
+                  <span className={cn('w-full max-w-7 rounded-t', on === i ? 'bg-sky-800' : 'bg-sky-600')} style={{ height: r.judged ? `${Math.max(1.5, (pct(r.right, r.judged) / top) * 100)}%` : 0 }} />
                 </button>
               </li>
             ))}

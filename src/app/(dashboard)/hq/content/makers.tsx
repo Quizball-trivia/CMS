@@ -90,7 +90,8 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
 }
 
 export interface MakerActions {
-  busy: string | null;
+  /** The ones whose change is on its way: there can be several. */
+  busy: ReadonlySet<string>;
   onSwitch: (m: HarnessMaker, on: boolean) => void;
   onRun: (m: HarnessMaker) => void;
 }
@@ -106,7 +107,7 @@ export function MakerRow({ m, now, busy, onSwitch, onRun, startOpen = false }: {
         {m.control === 'none' || isWaiting(m) ? (
           <span className="w-9 shrink-0" aria-hidden />
         ) : (
-          <Toggle on={m.isOn} busy={busy === m.id} disabled={switchDead(m)} label={`${m.name}: ${m.isOn ? 'on' : 'off'}`} onChange={(on) => onSwitch(m, on)} />
+          <Toggle on={m.isOn} busy={busy.has(m.id)} disabled={switchDead(m)} label={`${m.name}: ${m.isOn ? 'on' : 'off'}`} onChange={(on) => onSwitch(m, on)} />
         )}
         <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-3 rounded text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
           <span className="min-w-0 flex-1">
@@ -146,8 +147,8 @@ export function MakerRow({ m, now, busy, onSwitch, onRun, startOpen = false }: {
           {m.control === 'switch' && !m.connected && !isWaiting(m) && <p className="text-slate-600">{m.host === 'game' ? 'A setting of the game server keeps it off, so the switch does nothing.' : 'Its machine does not ask HQ yet, so the switch cannot stop it.'}</p>}
           {m.control === 'own' && <p className="text-slate-600">It has a switch of its own, outside this page.</p>}
           {m.canRun && !isWaiting(m) && (
-            <Button size="sm" variant="outline" disabled={!canStart || busy === m.id} onClick={() => onRun(m)}>
-              {busy === m.id || m.state === 'asked' ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Play className="mr-1.5 h-3.5 w-3.5" />}
+            <Button size="sm" variant="outline" disabled={!canStart || busy.has(m.id)} onClick={() => onRun(m)}>
+              {busy.has(m.id) || m.state === 'asked' ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Play className="mr-1.5 h-3.5 w-3.5" />}
               {m.state === 'running' ? 'Running' : m.state === 'asked' ? 'Starting' : 'Run now'}
             </Button>
           )}
@@ -204,25 +205,32 @@ export function OffDialog({ m, onClose, onOff }: { m: HarnessMaker | null; onClo
   );
 }
 
+/** Several changes can be on their way at once: each keeps its own row busy and says how it ended. */
+function useEach() {
+  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
+  const go = (id: string, work: Promise<unknown>, done: string, failed: string) => {
+    setBusy((b) => new Set(b).add(id));
+    work.then(() => toast.success(done), (e: unknown) => toast.error(errorMessage(e, failed))).finally(() => setBusy((b) => new Set([...b].filter((x) => x !== id))));
+  };
+  return { busy, go };
+}
+
 /** The buttons, wherever makers are shown: the list and the map's panel. */
 export function useMakerActions(): MakerActions & { dialog: React.ReactNode } {
   const change = useSwitchMaker();
   const run = useRunMaker();
   const [asking, setAsking] = useState<HarnessMaker | null>(null);
-  const set = (m: HarnessMaker, on: boolean) =>
-    change.mutate(
-      { id: m.id, on },
-      { onSuccess: () => toast.success(`${m.name} is ${on ? 'on' : 'off'}`), onError: (e) => toast.error(errorMessage(e, 'Could not change the switch')) }
-    );
+  const { busy, go } = useEach();
+  const set = (m: HarnessMaker, on: boolean) => go(m.id, change.mutateAsync({ id: m.id, on }), `${m.name} is ${on ? 'on' : 'off'}`, 'Could not change the switch');
   return {
-    busy: change.isPending ? change.variables.id : run.isPending ? run.variables : null,
+    busy,
     onSwitch: (m, on) => (!on && m.live ? setAsking(m) : set(m, on)),
-    onRun: (m) => run.mutate(m.id, { onSuccess: () => toast.success(`${m.name} starts within a minute`), onError: (e) => toast.error(errorMessage(e, 'Could not start it')) }),
+    onRun: (m) => go(m.id, run.mutateAsync(m.id), `${m.name} starts within a minute`, 'Could not start it'),
     dialog: <OffDialog m={asking} onClose={() => setAsking(null)} onOff={(m) => set(m, false)} />,
   };
 }
 
-export function MakersView({ makers, agents, allPaused, now, actions, agentBusy, onAgent }: { makers: HarnessMaker[]; agents: HarnessAgent[]; allPaused: boolean; now: number; actions: MakerActions; agentBusy: string | null; onAgent: (a: HarnessAgent, on: boolean) => void }) {
+export function MakersView({ makers, agents, allPaused, now, actions, agentBusy, onAgent }: { makers: HarnessMaker[]; agents: HarnessAgent[]; allPaused: boolean; now: number; actions: MakerActions; agentBusy: ReadonlySet<string>; onAgent: (a: HarnessAgent, on: boolean) => void }) {
   const look = needLook(makers);
   const waiting = makers.filter(isWaiting);
   const looked = new Set([...look, ...waiting].map((m) => m.id));
@@ -242,7 +250,7 @@ export function MakersView({ makers, agents, allPaused, now, actions, agentBusy,
       <Section title="HQ agents" count={agents.length} description="Off means no new job. The job it is on is finished first.">
         <Panel className="overflow-hidden">
           {agents.map((a) => (
-            <AgentRow key={a.slug} a={a} now={now} allPaused={allPaused} busy={agentBusy === a.slug} onSwitch={onAgent} />
+            <AgentRow key={a.slug} a={a} now={now} allPaused={allPaused} busy={agentBusy.has(a.slug)} onSwitch={onAgent} />
           ))}
         </Panel>
       </Section>
@@ -263,6 +271,7 @@ export function Makers({ agents, allPaused }: { agents: HarnessAgent[]; allPause
   const clock = useHqClock(10_000).getTime();
   const { dialog, ...actions } = useMakerActions();
   const agent = useSwitchAgent();
+  const agentChanges = useEach();
   const watch = useHarnessFootballSummary().data?.check;
   if (!data) {
     return error ? (
@@ -283,8 +292,8 @@ export function Makers({ agents, allPaused }: { agents: HarnessAgent[]; allPause
         allPaused={allPaused}
         now={clock}
         actions={actions}
-        agentBusy={agent.isPending ? agent.variables.slug : null}
-        onAgent={(a, on) => agent.mutate({ slug: a.slug, on }, { onSuccess: () => toast.success(`${a.name} is ${on ? 'on' : 'off'}`), onError: (e) => toast.error(errorMessage(e, 'Could not change the switch')) })}
+        agentBusy={agentChanges.busy}
+        onAgent={(a, on) => agentChanges.go(a.slug, agent.mutateAsync({ slug: a.slug, on }), `${a.name} is ${on ? 'on' : 'off'}`, 'Could not change the switch')}
       />
       {dialog}
     </div>

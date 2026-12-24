@@ -93,7 +93,7 @@ describe('the words', () => {
     expect(headline(flow({ now: [job] }), NOW)).toBe('1 job running now');
     expect(headline(flow({ recent: [{ ...job, status: 'done', at: '2026-12-23T11:00:00Z' }] }), NOW)).toBe('Nothing is running this minute. Last job 1h ago');
     expect(headline(flow({ paused: true }), NOW)).toBe('Agents are paused');
-    expect(headline(flow(), NOW)).toBe('Nothing has run in the last day');
+    expect(headline(flow(), NOW)).toBe('No HQ agent job in the last day');
     expect(headline(flow({ makers: [maker('line', { name: 'Builder', run: 'outside', state: 'working', steps: [], doing: 'Building' })] }), NOW)).toBe('Builder working now, outside HQ');
   });
 
@@ -121,6 +121,8 @@ it('opens what was clicked, walks along its path, and closes', () => {
   fireEvent.click(within(map).getByRole('button', { name: 'Close' }));
   expect(document.activeElement?.getAttribute('aria-label')).toMatch(/^Maker hand/);
   fireEvent.click(document.activeElement!);
+  within(map).getByRole('button', { name: 'Close' }).focus();
   fireEvent.keyDown(window, { key: 'Escape' });
+  expect(document.activeElement?.getAttribute('aria-label')).toMatch(/^Maker hand/);
   expect(within(map).getByRole('heading', { name: 'Last jobs' })).toBeTruthy();
 });

@@ -19,9 +19,9 @@ import { sumOf, weeksOf } from './refused';
 const TONE = { good: 'bg-emerald-500', bad: 'bg-red-500', warn: 'bg-amber-500', quiet: 'bg-slate-300', live: 'bg-emerald-500 animate-pulse' } as const;
 
 /** Pure: what makes a game today, in a few words, and whether it needs a person. */
-export function madeToday(flow: HarnessFlow, game: HarnessFlow['games'][number]): { text: string; byHand: boolean } {
+export function madeToday(flow: HarnessFlow, game: HarnessFlow['games'][number]): { text: string; byHand: boolean; known: boolean } {
   const makers = game.routes.flatMap((r) => flow.makers.filter((m) => m.key === r.maker));
-  return { text: makers.map((m) => m.name).join(', ') || 'Not known', byHand: makers.length > 0 && makers.every((m) => m.run === 'person') };
+  return { text: makers.map((m) => m.name).join(', ') || 'Not known', byHand: makers.length > 0 && makers.every((m) => m.run === 'person'), known: makers.length > 0 };
 }
 
 const WORST: HarnessAnswerCheck['health'][] = ['bad', 'weak', 'blind', 'good'];
@@ -35,7 +35,7 @@ type Checks = Pick<HarnessAnswerChecks, 'games' | 'causes'>;
 /** Pure: the four numbers in the middle of the loop. A number that has not come yet is left out, never shown as zero. */
 export function loopNumbers(flow: HarnessFlow, checks: Checks | null, football: Football | null, daily: readonly HarnessRefused['days'][number][] = []): LoopNumber[] {
   const running = FLOW_STEPS.filter((s) => s.state !== 'building').length;
-  const alone = flow.games.filter((g) => !madeToday(flow, g).byHand).length;
+  const alone = flow.games.map((g) => madeToday(flow, g)).filter((m) => m.known && !m.byHand).length;
   const refused = checks ? totalsOf(checks.games).refused : null;
   const { known, people } = football?.totals ?? {};
   const out: LoopNumber[] = [
@@ -47,7 +47,7 @@ export function loopNumbers(flow: HarnessFlow, checks: Checks | null, football: 
   const typed = sumOf(week.now);
   if (typed.judged) out.push({ label: 'Refused answers that were right', value: `${((100 * typed.right) / typed.judged).toFixed(1)}%`, note: `${typed.right.toLocaleString('en-US')} of ${typed.judged.toLocaleString('en-US')} in ${week.days} days` });
   else if (refused?.judged) out.push({ label: 'Refused answers that were right', value: `${((100 * refused.wrong) / refused.judged).toFixed(1)}%`, note: `${refused.wrong} of ${refused.judged.toLocaleString('en-US')} read by hand` });
-  if (known && people) out.push({ label: 'Footballers the games know', value: `${Math.round((100 * known) / people)}%`, note: `${known.toLocaleString('en-US')} of ${people.toLocaleString('en-US')}` });
+  if (known !== undefined && people) out.push({ label: 'Footballers the games know', value: `${Math.round((100 * known) / people)}%`, note: `${known.toLocaleString('en-US')} of ${people.toLocaleString('en-US')}` });
   return out;
 }
 
@@ -357,7 +357,7 @@ export function FullFlow({ onMakers, onCheck, onFaults }: Pick<FullFlowProps, 'o
   }
   return (
     <>
-      {(flow.isError || makers.isError || checks.isError || football.isError) && <RefreshErrorBanner className="mb-4" />}
+      {(flow.isError || makers.isError || checks.isError || football.isError || refused.isError) && <RefreshErrorBanner className="mb-4" />}
       <FullFlowView flow={flow.data} makers={makers.data?.makers ?? []} checks={checks.data ?? null} football={football.data ?? null} refused={refused.data ?? null} now={now.getTime()} onMakers={onMakers} onCheck={onCheck} onFaults={onFaults} />
     </>
   );

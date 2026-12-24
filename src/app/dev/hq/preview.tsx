@@ -106,14 +106,14 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
     // Switches move here and nowhere else: a reload puts them back.
     makers: async () => {
       const list = (await saved('makers')) as HarnessMakers;
-      return { ...list, makers: list.makers.map((m) => ({ ...m, ...moved.get(m.id) })) };
+      return { ...list, makers: list.makers.map((m) => { const now = { ...m, ...moved.get(m.id) }; return { ...now, state: moved.get(m.id)?.state ?? (now.isOn && m.state === 'off' ? 'silent' : m.state) }; }) };
     },
     switchMaker: async (id: unknown, on: unknown) => {
-      moved.set(String(id), { isOn: Boolean(on), ...(on ? {} : { state: 'off' as const }), switchedBy: 'You, in the preview', switchedAt: new Date().toISOString() });
+      moved.set(String(id), { isOn: Boolean(on), state: on ? undefined : 'off', switchedBy: 'You, in the preview', switchedAt: new Date().toISOString() });
       return { id, on };
     },
     runMaker: async (id: unknown) => {
-      moved.set(String(id), { state: 'asked' });
+      moved.set(String(id), { ...moved.get(String(id)), state: 'asked' });
       return { id, asked: true };
     },
     switchAgent: async (slug: unknown, on: unknown) => {
