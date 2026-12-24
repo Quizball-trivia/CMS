@@ -32,7 +32,8 @@ export function MarkItem({ game, shelf, item, maker }: { game: string; shelf: st
   // The answer to a save counts until the list shows it; from then on the list does, whatever another tab changes.
   const [shown, setShown] = useState<HarnessItemMark[] | null>(null);
   const saved = save.data?.marks;
-  if (saved && saved !== shown && item.marks === saved) setShown(saved);
+  // By what they say: the store of loaded pages keeps its own copies.
+  if (saved && saved !== shown && JSON.stringify(item.marks) === JSON.stringify(saved)) setShown(saved);
   if (!item.marks) return null;
   const mine = (saved && saved !== shown ? saved : item.marks).find((m) => m.mine);
   const others = item.marks.filter((m) => !m.mine);
