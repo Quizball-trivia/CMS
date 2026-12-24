@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 import type { HarnessGameLine, HarnessGameLineDetail, HarnessGameLines, HarnessGameRecipe, HarnessLineMaker, HarnessLineStep, HarnessLineTone, HarnessShelf, HarnessShelfGroup, HarnessShelfItem, HarnessShelfPage } from '@/types';
 import { EmptyState, LoadErrorState, Panel, RefreshErrorBanner, Section } from '../hq-ui';
 import { MarkedBad, MarkItem, TeamMarks } from './marks';
+import { GameSwitches } from './game-switches';
 import { ItemQuality, QualityPanel } from './quality';
 
 // HQ → Content → Live map → Each game: who makes what a game asks, whether that is running or stuck, how much it made,
@@ -470,6 +471,7 @@ export function GameLineView({ game, now, onBack, waiting = false }: { game: Har
       </div>
 
       {game.quality !== undefined && (game.quality || game.qualityRead) && <QualityPanel quality={game.quality} unit={game.unit} now={now} onOpen={judged && openSaid} />}
+      {!waiting && <GameSwitches game={game.key} />}
       <HowMade makers={game.makers} recipe={game.recipe} />
       {!waiting && <TeamMarks game={game.key} />}
 
