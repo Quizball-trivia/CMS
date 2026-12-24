@@ -5,7 +5,7 @@ import { ChevronDown, Loader2, Play } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { useHarnessFootball, useHarnessMakers, useHqClock, useRunMaker, useSwitchAgent, useSwitchMaker } from '@/hooks';
+import { useHarnessFootballSummary, useHarnessMakers, useHqClock, useRunMaker, useSwitchAgent, useSwitchMaker } from '@/hooks';
 import { formatRelative, formatTbilisi } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
 import type { HarnessAgent, HarnessMaker, HarnessMakerState } from '@/types';
@@ -45,7 +45,7 @@ export function stateOf(m: HarnessMaker, now: number): { text: string; tone: 'go
     silent: [isWaiting(m) ? 'Built, not started yet' : m.connected ? 'Has not run yet' : m.host === 'game' ? 'Off in the server settings' : 'Not connected to HQ yet', 'quiet'],
     hand: ['By hand', 'quiet'],
   };
-  const [text, tone] = words[m.state];
+  const [text, tone] = words[m.state] ?? [m.state, 'quiet'];
   return { text, tone };
 }
 
@@ -263,7 +263,7 @@ export function Makers({ agents, allPaused }: { agents: HarnessAgent[]; allPause
   const clock = useHqClock(10_000).getTime();
   const { dialog, ...actions } = useMakerActions();
   const agent = useSwitchAgent();
-  const watch = useHarnessFootball().data?.check;
+  const watch = useHarnessFootballSummary().data?.check;
   if (!data) {
     return error ? (
       <LoadErrorState error={error} fallback="Could not load the makers" onRetry={() => void refetch()} />

@@ -1035,7 +1035,7 @@ export interface HarnessGameLine {
   /** It plays the same questions as this game. */
   sameAs: string | null;
 }
-export interface HarnessGameLines { at: string; paused: boolean; games: HarnessGameLine[] }
+export interface HarnessGameLines { at: string; /** How old it was when the server sent it. */ ageMs?: number; paused: boolean; games: HarnessGameLine[] }
 
 /** A category, a kind or a day, with what it holds. */
 export interface HarnessShelfGroup {
@@ -1069,6 +1069,7 @@ export interface HarnessGameRecipe {
 }
 export interface HarnessGameLineDetail extends HarnessGameLine {
   at: string;
+  ageMs?: number;
   shelves: HarnessShelf[];
   /** What failed in the last 24 hours, in plain words. */
   problems: Array<{ step: string; agentName: string; n: number; why: string }>;

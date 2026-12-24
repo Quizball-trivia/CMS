@@ -333,20 +333,20 @@ export function useHarnessFlow() {
 
 /** Every game's line. What runs changes by the minute, the counts every ten. */
 /** The server answers at once with the last known state and renews it behind; an old one is asked for again right away. */
-const soonIfOld = (at: string | undefined): number => (at && Date.now() - Date.parse(at) > 45_000 ? 2_500 : 15_000);
+const soonIfOld = (ageMs: number | undefined): number => ((ageMs ?? 0) > 45_000 ? 2_500 : 15_000);
 const gameLinesKey = [...harnessKeys.all, 'game-lines'] as const;
 const gameLineQuery = (game: string) => ({ queryKey: [...gameLinesKey, game] as const, queryFn: () => harnessApi.gameLine(game) });
 const gameItemsKey = (game: string, shelf: string, query: { group?: string; q?: string }) => [...harnessKeys.all, 'game-items', game, shelf, query.group ?? '', query.q ?? ''] as const;
 
 export function useHarnessGameLines() {
-  return useQuery({ queryKey: gameLinesKey, queryFn: () => harnessApi.gameLines(), refetchInterval: (q) => soonIfOld(q.state.data?.at), retry: 1 });
+  return useQuery({ queryKey: gameLinesKey, queryFn: () => harnessApi.gameLines(), refetchInterval: (q) => soonIfOld(q.state.data?.ageMs), retry: 1 });
 }
 /** One game. What the list already knows is shown while its questions are on their way (`isPlaceholderData`). */
 export function useHarnessGameLine(game: string) {
   const queryClient = useQueryClient();
   return useQuery({
     ...gameLineQuery(game),
-    refetchInterval: (q) => soonIfOld(q.state.data?.at),
+    refetchInterval: (q) => soonIfOld(q.state.data?.ageMs),
     retry: 1,
     placeholderData: () => {
       const list = queryClient.getQueryData<HarnessGameLines>(gameLinesKey);
@@ -382,6 +382,10 @@ export function useHarnessGameItems(game: string, shelf: string, query: { group?
 /** Our football database. It changes once a night. */
 export function useHarnessFootball() {
   return useQuery({ queryKey: [...harnessKeys.all, 'football'] as const, queryFn: () => harnessApi.football(), staleTime: 5 * 60_000, retry: 1 });
+}
+/** The same without the clubs, for the pages that only show totals. */
+export function useHarnessFootballSummary() {
+  return useQuery({ queryKey: [...harnessKeys.all, 'football-summary'] as const, queryFn: () => harnessApi.footballSummary(), staleTime: 5 * 60_000, retry: 1 });
 }
 /** Refused answers, read again. A new day comes every morning. */
 export function useHarnessRefused() {

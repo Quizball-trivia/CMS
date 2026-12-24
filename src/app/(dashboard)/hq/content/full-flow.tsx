@@ -2,7 +2,7 @@
 
 import { Fragment, useState } from 'react';
 import { ArrowRight, ChevronDown, Loader2 } from 'lucide-react';
-import { useHarnessAnswerChecks, useHarnessFlow, useHarnessFootball, useHarnessMakers, useHarnessRefused, useHqClock } from '@/hooks';
+import { useHarnessAnswerChecks, useHarnessFlow, useHarnessFootballSummary, useHarnessMakers, useHarnessRefused, useHqClock } from '@/hooks';
 import { cn } from '@/lib/utils';
 import type { HarnessAnswerCheck, HarnessAnswerChecks, HarnessFixState, HarnessFlow, HarnessFlowGame, HarnessFootball, HarnessMaker, HarnessRefused } from '@/types';
 import { LoadErrorState, Panel, RefreshErrorBanner, Section } from '../hq-ui';
@@ -348,7 +348,7 @@ export function FullFlow({ onMakers, onCheck, onFaults }: Pick<FullFlowProps, 'o
   const flow = useHarnessFlow();
   const makers = useHarnessMakers();
   const checks = useHarnessAnswerChecks();
-  const football = useHarnessFootball();
+  const football = useHarnessFootballSummary();
   const refused = useHarnessRefused();
   const now = useHqClock();
   if (!flow.data) {

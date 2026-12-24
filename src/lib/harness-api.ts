@@ -44,6 +44,10 @@ export const harnessApi = {
   football(): Promise<HarnessFootball> {
     return apiClient.get<HarnessFootball>(`${BASE}/football`);
   },
+  /** The same without the clubs. */
+  footballSummary(): Promise<Omit<HarnessFootball, 'clubs'>> {
+    return apiClient.get<Omit<HarnessFootball, 'clubs'>>(`${BASE}/football/summary`);
+  },
   /** Answers players typed and a game refused, read again every day. */
   refused(): Promise<HarnessRefused> {
     return apiClient.get<HarnessRefused>(`${BASE}/refused`);

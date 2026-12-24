@@ -34,6 +34,8 @@ const TONE: Record<HarnessLineTone, { dot: string; ink: string }> = {
   waste: { dot: 'bg-amber-500', ink: 'text-amber-800' },
 };
 const LOOK: readonly HarnessLineTone[] = ['stuck', 'short', 'waste', 'off'];
+/** The server may know a state before this page does. */
+const toneOf = (tone: HarnessLineTone) => TONE[tone] ?? TONE.quiet;
 
 /** Pure: the games in the order a person should read them, and the ones that only play another game's questions named under it. */
 export function gameGroups(games: readonly HarnessGameLine[]): Array<{ key: string; title: string; note: string; games: Array<HarnessGameLine & { also: HarnessGameLine[] }> }> {
@@ -41,7 +43,7 @@ export function gameGroups(games: readonly HarnessGameLine[]): Array<{ key: stri
   const by = (tones: readonly HarnessLineTone[]) => own.filter((g) => tones.includes(g.status.tone)).sort((a, b) => tones.indexOf(a.status.tone) - tones.indexOf(b.status.tone));
   return [
     { key: 'look', title: 'Needs a look', note: 'Stuck, switched off, running out, or made for nothing', games: by(LOOK) },
-    { key: 'runs', title: 'Runs by itself', note: 'Agents or code add to it without anyone starting them', games: by(['working', 'ok', 'quiet']) },
+    { key: 'runs', title: 'Runs by itself', note: 'Agents or code add to it without anyone starting them', games: [...by(['working', 'ok', 'quiet']), ...own.filter((g) => !TONE[g.status.tone])] },
     { key: 'hand', title: 'Made by hand', note: 'Nothing is added until a person runs a script', games: by(['hand']) },
   ].filter((g) => g.games.length > 0);
 }
@@ -118,7 +120,7 @@ export function GameListView({ data, onOpen, onPoint }: { data: HarnessGameLines
                       {g.also.length > 0 && <p className="text-[12px] leading-snug text-slate-500">Also plays in {g.also.map((x) => x.name).join(', ')}</p>}
                     </div>
                     <div className="min-w-0 text-[13px]">
-                      <p className={cn('flex items-center gap-2 font-semibold', TONE[g.status.tone].ink)}><span className={cn('h-2 w-2 shrink-0 rounded-full', TONE[g.status.tone].dot)} aria-hidden />{g.status.label}</p>
+                      <p className={cn('flex items-center gap-2 font-semibold', toneOf(g.status.tone).ink)}><span className={cn('h-2 w-2 shrink-0 rounded-full', toneOf(g.status.tone).dot)} aria-hidden />{g.status.label}</p>
                       <p className="mt-0.5 leading-snug text-slate-600">{g.status.says}</p>
                     </div>
                     <div className="space-y-2">{g.makers.filter((m, _i, all) => m.run !== 'person' || all.length === 1).map((m) => <Chain key={m.key} maker={m} />)}</div>
@@ -420,8 +422,8 @@ export function GameLineView({ game, now, onBack, waiting = false }: { game: Har
         <button type="button" onClick={onBack} className="flex items-center gap-1.5 rounded text-[13px] font-medium text-slate-600 hover:text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"><ArrowLeft className="h-4 w-4" aria-hidden /> All games</button>
         <h2 className="mt-2 font-display text-2xl font-semibold tracking-tight text-slate-950">{game.name}</h2>
         <p className="mt-1 flex flex-wrap items-center gap-x-2 text-sm">
-          <span className={cn('h-2.5 w-2.5 shrink-0 rounded-full', TONE[game.status.tone].dot)} aria-hidden />
-          <span className={cn('font-semibold', TONE[game.status.tone].ink)}>{game.status.label}</span>
+          <span className={cn('h-2.5 w-2.5 shrink-0 rounded-full', toneOf(game.status.tone).dot)} aria-hidden />
+          <span className={cn('font-semibold', toneOf(game.status.tone).ink)}>{game.status.label}</span>
           <span className="text-slate-700">{game.status.says}</span>
         </p>
       </div>

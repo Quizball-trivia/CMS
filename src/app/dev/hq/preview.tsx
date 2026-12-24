@@ -92,6 +92,7 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
     answerChecks: () => saved('checks'),
     tryAnswer: (body: unknown) => saved(`try&body=${encodeURIComponent(JSON.stringify(body))}`),
     football: () => saved('football'),
+    footballSummary: () => saved('football'),
     refused: async () => {
       const list = (await saved('refused')) as HarnessRefused;
       return { ...list, answers: list.answers.map((a) => ({ ...a, ...decided.get(a.id) })) };

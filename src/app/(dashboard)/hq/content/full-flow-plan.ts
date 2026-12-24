@@ -27,7 +27,7 @@ export const FLOW_STEPS: readonly FlowStep[] = [
   {
     key: 'read', title: 'Read new facts', short: 'Read facts', by: 'code', when: 'Every night', state: 'partly',
     does: 'Readers collect results, line-ups, careers and leagues from sources that allow it.',
-    gap: "This season's squads and market values are missing: the site they came from refuses our computers. We now have permission from Transfermarkt and Sportmonks; the access itself still has to be set up.",
+    gap: "This season's squads and market values are missing: their source still has to be connected.",
     makers: ['squad-reader', 'world-careers', 'old-careers', 'world-leagues', 'league-pages', 'georgian-sheets', 'regional-archives', 'german-goals', 'match-archives'],
   },
   {
@@ -69,7 +69,7 @@ export const FLOW_STEPS: readonly FlowStep[] = [
   {
     key: 'judge', title: 'Judge what players answer', short: 'Judge answers', by: 'both', when: 'On every answer', state: 'partly',
     does: 'On the list: right. Clearly somebody else: wrong. Not known: Tic Tac Toe, Sky Shot and the Monday show can look it up at once.',
-    gap: 'On the live site every game still reads names in its own way, so some right answers are refused. One shared name reader replaces them; it is on staging. The look-up of unknown answers was switched off on 24 December, so what our lists miss is refused.', makers: ['live-answer-check', 'judge-test'],
+    gap: 'On the live site every game still reads names in its own way, so some right answers are refused. One shared name reader replaces them; it is on staging. The look-up of unknown answers is off, so what our lists miss is refused.', makers: ['live-answer-check', 'judge-test'],
   },
   {
     key: 'learn', title: 'Learn from refused answers', short: 'Learn from refusals', by: 'both', when: 'Every morning', state: 'partly',
