@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { KICK_OFF_DIFFICULTIES, kickOffApi, type KickOffCare, type KickOffCategory, type KickOffCheck, type KickOffChecked, type KickOffDifficulty, type KickOffItem, type KickOffOverview, type KickOffRound, type KickOffText } from '@/lib/kick-off-api';
 import { RANKED_KEYS, RankedRunway } from '../ranked-runway';
+import { KickOffAgents } from './agents';
 import { CountPill, EmptyState, errorMessage, HQ_LABEL, HQ_PAGE, LoadErrorState, PageHeader, Panel, RefreshErrorBanner, Section } from '../../hq-ui';
 
 // Kick Off in HQ: which categories players can draft, what each one holds, and every question with its answer and
@@ -388,6 +389,7 @@ export default function KickOffPage() {
               </Section>
             )}
             <WhereFrom data={data} />
+            <KickOffAgents />
             <DailyCheck />
             <RankedRunway writerOnly />
             <Categories categories={data.categories} rules={data.rules} onOpen={(id) => setOpen({ id, first: 'stat' })} />

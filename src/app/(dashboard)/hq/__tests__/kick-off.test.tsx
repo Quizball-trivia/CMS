@@ -5,6 +5,8 @@ import type { KickOffCare, KickOffItem, KickOffOverview, RankedRunway, WriteRequ
 
 const h = vi.hoisted(() => ({ overview: vi.fn(), category: vi.fn(), setEnabled: vi.fn(), care: vi.fn(), setCare: vi.fn(), runway: vi.fn(), write: vi.fn(), cancelWrite: vi.fn(), setDailyWriter: vi.fn() }));
 vi.mock('@/lib/kick-off-api', async (original) => ({ ...(await original<typeof import('@/lib/kick-off-api')>()), kickOffApi: h }));
+const harness = vi.hoisted(() => ({ overview: vi.fn(), setPolicy: vi.fn() }));
+vi.mock('@/lib/harness-api', () => ({ harnessApi: harness }));
 vi.mock('@/services', () => ({ apiClient: {} }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 const { default: KickOffPage } = await import('../content/kick-off/page');
@@ -39,6 +41,9 @@ beforeEach(() => {
   h.write.mockReset().mockResolvedValue(request());
   h.cancelWrite.mockReset().mockResolvedValue(request({ status: 'cancelled' }));
   h.setDailyWriter.mockReset().mockResolvedValue({ on: true });
+  // A server without the agents' switch: that part of the page stays away.
+  harness.overview.mockReset().mockResolvedValue({ policies: [], classic: { categories: [] } });
+  harness.setPolicy.mockReset().mockResolvedValue({ key: 'classic.kick_off.on', value: true });
   sessionStorage.clear();
 });
 afterEach(cleanup);
@@ -203,4 +208,22 @@ it('says a written request waits when the daily check is off, not that it is bei
   expect(await screen.findByText('Waiting for the daily check')).toBeTruthy();
   expect(screen.getByText('The daily check cannot run now, so nobody checks these yet')).toBeTruthy();
   expect(screen.queryByText('Being checked')).toBeNull();
+});
+
+it('switches the question agents to Kick Off, and says what they write next', async () => {
+  const agents = (on: boolean) => ({
+    policies: [{ key: 'classic.kick_off.on', value: on }, { key: 'classic.kick_off.per_day', value: 40 }, { key: 'classic.kick_off.target', value: 100 }],
+    classic: { categories: [{ categoryId: 'a', name: 'Moon League', pool: 42, needed: 100, shortage: 50, inPipeline: 8 }, { categoryId: 'b', name: 'Star Cup', pool: 100, needed: 100, shortage: 0, inPipeline: 0 }] },
+  });
+  harness.overview.mockResolvedValue(agents(false));
+  show();
+  const panel = (await screen.findByText(/Off: they write for the old quiz/)).closest('section')!;
+  expect(within(panel).queryByText('Moon League')).toBeNull();
+  harness.overview.mockResolvedValue(agents(true));
+  fireEvent.click(within(panel).getByRole('button', { name: 'Switch on' }));
+  await waitFor(() => expect(harness.setPolicy).toHaveBeenCalledWith('classic.kick_off.on', true));
+  expect(await screen.findByText('On: up to 40 new questions a day, until every category has 100')).toBeTruthy();
+  expect(within(panel).getByText('42 of 100, 8 being made')).toBeTruthy();
+  expect(within(panel).queryByText('Star Cup')).toBeNull();
+  expect(within(panel).getByText(/daily check below is off/)).toBeTruthy();
 });
