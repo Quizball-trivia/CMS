@@ -1,10 +1,10 @@
 import { useEffect, useRef } from 'react';
-import { useInfiniteQuery, useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type InfiniteData, useInfiniteQuery, useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { harnessApi } from '@/lib/harness-api';
 import { ApiClientError } from '@/services';
 import { categoryKeys } from './use-categories';
-import type { HarnessComedianReaction, HarnessCreateEvent, HarnessCreateRequest, HarnessEngTaskStatus, HarnessIdeaKind, HarnessItemAction, HarnessMarket, HarnessPriority, HarnessUpdateSettingsRequest, HarnessOutreachUpdate, HarnessReplyDecision, HarnessGameLines, HarnessShelfPage } from '@/types';
+import type { HarnessComedianReaction, HarnessCreateEvent, HarnessCreateRequest, HarnessEngTaskStatus, HarnessIdeaKind, HarnessItemAction, HarnessMarket, HarnessPriority, HarnessUpdateSettingsRequest, HarnessOutreachUpdate, HarnessReplyDecision, HarnessGameLineDetail, HarnessGameLines, HarnessShelfPage } from '@/types';
 
 // The Content tab polls: agents work in the background.
 export const HARNESS_REFETCH_MS = 10_000;
@@ -377,6 +377,29 @@ export function useHarnessGameItems(game: string, shelf: string, query: { group?
     staleTime: 60_000,
     retry: 1,
   });
+}
+
+/** What the team said about one game, or about all of them. */
+const marksKey = [...harnessKeys.all, 'marks'] as const;
+export function useHarnessMarks(game?: string) {
+  return useQuery({ queryKey: [...marksKey, game ?? ''] as const, queryFn: () => harnessApi.marks({ game }), staleTime: 60_000, retry: false });
+}
+export function useSetHarnessMark(game: string, shelf: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Parameters<typeof harnessApi.setMark>[2]) => harnessApi.setMark(game, shelf, body),
+    // Written into every page that shows the item: reading them all again would move the list under the reader.
+    onSuccess: ({ itemId, marks }) => {
+      const marked = (page: HarnessShelfPage): HarnessShelfPage => ({ ...page, items: page.items.map((i) => (i.id === itemId ? { ...i, marks } : i)) });
+      queryClient.setQueriesData<InfiniteData<HarnessShelfPage>>({ queryKey: [...harnessKeys.all, 'game-items', game, shelf] }, (old) => old && { ...old, pages: old.pages.map(marked) });
+      queryClient.setQueryData<HarnessGameLineDetail>(gameLineQuery(game).queryKey, (old) => (old?.first?.shelf === shelf ? { ...old, first: { ...old.first, page: marked(old.first.page) } } : old));
+      void queryClient.invalidateQueries({ queryKey: marksKey });
+    },
+  });
+}
+export function useSettleHarnessMark() {
+  const queryClient = useQueryClient();
+  return useMutation({ mutationFn: (id: string) => harnessApi.settleMark(id, true), onSettled: () => queryClient.invalidateQueries({ queryKey: marksKey }) });
 }
 
 /** Our football database. It changes once a night. */

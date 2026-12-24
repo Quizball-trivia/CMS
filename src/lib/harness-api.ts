@@ -1,6 +1,6 @@
 // Data layer for the HQ Content tab (`/admin/harness`), through the shared apiClient like hq-api.ts.
 import { apiClient } from '@/services';
-import type { HarnessGameLines, HarnessGameLineDetail, HarnessShelfPage, HarnessAnswerChecks, HarnessTriedAnswer, HarnessFlow, HarnessFootball, HarnessFootballClubDetail, HarnessFootballPeople, HarnessMakers, HarnessRefused, HarnessRefusedAnswer, HarnessShowEmail, HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessComedianReaction, HarnessEngTask, HarnessEngTaskStatus, HarnessEngTasks, HarnessDayRound, HarnessDays, HarnessFeedback, HarnessFeedbackPastEmails, HarnessFeedbackRead, HarnessIdeaKind, HarnessMarket, HarnessGameChange, HarnessGameChanges, HarnessGames, HarnessReport, HarnessReports, HarnessCreateEvent, HarnessCreateRequest, HarnessItemAction, HarnessOverview, HarnessPriority, HarnessSettings, HarnessUpdateSettingsRequest, HarnessOutreach, HarnessOutreachMessage, HarnessOutreachSettings, HarnessOutreachUpdate, HarnessInvestorStatus, HarnessReplyDecision, MarketMix, MarketMixLevel } from '@/types';
+import type { HarnessGameLines, HarnessGameLineDetail, HarnessShelfPage, HarnessAnswerChecks, HarnessTriedAnswer, HarnessFlow, HarnessFootball, HarnessFootballClubDetail, HarnessFootballPeople, HarnessMakers, HarnessRefused, HarnessRefusedAnswer, HarnessShowEmail, HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessComedianReaction, HarnessEngTask, HarnessEngTaskStatus, HarnessEngTasks, HarnessDayRound, HarnessDays, HarnessFeedback, HarnessFeedbackPastEmails, HarnessFeedbackRead, HarnessIdeaKind, HarnessMarket, HarnessGameChange, HarnessGameChanges, HarnessGames, HarnessReport, HarnessReports, HarnessCreateEvent, HarnessCreateRequest, HarnessItemAction, HarnessOverview, HarnessPriority, HarnessSettings, HarnessUpdateSettingsRequest, HarnessOutreach, HarnessOutreachMessage, HarnessOutreachSettings, HarnessOutreachUpdate, HarnessInvestorStatus, HarnessReplyDecision, HarnessItemMark, HarnessMarks, HarnessShelfItem, MarketMix, MarketMixLevel } from '@/types';
 
 const BASE = '/admin/harness';
 
@@ -39,6 +39,17 @@ export const harnessApi = {
   gameItems(game: string, shelf: string, query: { group?: string; q?: string; page: number }): Promise<HarnessShelfPage> {
     const params = new URLSearchParams({ page: String(query.page), ...(query.group ? { group: query.group } : {}), ...(query.q ? { q: query.q } : {}) });
     return apiClient.get<HarnessShelfPage>(`${BASE}/content/games/${encodeURIComponent(game)}/${encodeURIComponent(shelf)}?${params}`);
+  },
+  /** One person's word on one item; `mark: null` takes it back. */
+  setMark(game: string, shelf: string, body: { itemId: string; mark: 'good' | 'bad' | null; reasons?: string[]; note?: string } & Partial<Pick<HarnessShelfItem, 'title' | 'lines' | 'tags' | 'madeBy'>>) {
+    return apiClient.put<{ itemId: string; marks: HarnessItemMark[] }>(`${BASE}/content/games/${encodeURIComponent(game)}/${encodeURIComponent(shelf)}/mark`, body);
+  },
+  marks(query: { game?: string; open?: boolean } = {}): Promise<HarnessMarks> {
+    const params = new URLSearchParams({ open: String(query.open ?? true), ...(query.game ? { game: query.game } : {}) });
+    return apiClient.get<HarnessMarks>(`${BASE}/content/marks?${params}`);
+  },
+  settleMark(id: string, settled: boolean) {
+    return apiClient.put<{ id: string; settledBy: string | null }>(`${BASE}/content/marks/${encodeURIComponent(id)}/settled`, { settled });
   },
   /** Our football database: every club with its counts, and what is missing or wrong. */
   football(): Promise<HarnessFootball> {
