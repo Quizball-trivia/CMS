@@ -30,14 +30,21 @@ export function MarkItem({ game, shelf, item, maker }: { game: string; shelf: st
   const save = useSetHarnessMark(game, shelf);
   const [note, setNote] = useState<string | null>(null);
   if (!item.marks) return null;
-  const mine = item.marks.find((m) => m.mine);
+  // A list that was loading while this was saved still shows the old word: the answer to the save is newer.
+  const mine = (save.data?.marks ?? item.marks).find((m) => m.mine);
   const others = item.marks.filter((m) => !m.mine);
-  const put = (mark: 'good' | 'bad' | null, reasons: string[] = [], text = mine?.note ?? '') =>
+  const put = (mark: 'good' | 'bad' | null, reasons: string[] = [], text?: string) =>
     save.mutate(
-      { itemId: item.id, mark, reasons, note: text.trim(), title: item.title.slice(0, 600), lines: item.lines.slice(0, 60), tags: item.tags.slice(0, 20), madeBy: (item.madeBy || maker).slice(0, 160) },
-      { onSuccess: () => setNote(null), onError: (e) => toast.error(errorMessage(e, 'Could not save your mark')) }
+      { itemId: item.id, mark, reasons, note: (text ?? mine?.note ?? '').trim(), title: item.title.slice(0, 600), lines: item.lines.slice(0, 60), tags: item.tags.slice(0, 20), madeBy: (item.madeBy || maker).slice(0, 160) },
+      { onSuccess: () => { if (text !== undefined) setNote(null); }, onError: (e) => toast.error(errorMessage(e, 'Could not save your mark')) }
     );
   const press = (mark: 'good' | 'bad') => put(mine?.mark === mark ? null : mark, [], '');
+  const pressReason = (key: string, on: boolean) => {
+    if (!mine) return;
+    put(mine.mark, on ? mine.reasons.filter((r) => r !== key) : [...mine.reasons, key]);
+    // Nobody can fix "bad translation" without knowing which of the twelve languages.
+    if (key === 'language' && !on && note === null) setNote(mine.note);
+  };
   const button = (mark: 'good' | 'bad') => {
     const on = mine?.mark === mark;
     const Icon = mark === 'good' ? ThumbsUp : ThumbsDown;
@@ -54,7 +61,7 @@ export function MarkItem({ game, shelf, item, maker }: { game: string; shelf: st
     );
   };
   return (
-    <div className="mt-2 space-y-2">
+    <div role="group" aria-label={item.title} className="mt-2 space-y-2">
       <div className="flex flex-wrap items-center gap-1.5">
         {button('good')}
         {button('bad')}
@@ -64,7 +71,7 @@ export function MarkItem({ game, shelf, item, maker }: { game: string; shelf: st
           return (
             <button
               key={key} type="button" aria-pressed={on} disabled={save.isPending}
-              onClick={() => put(mine.mark, on ? mine.reasons.filter((r) => r !== key) : [...mine.reasons, key])}
+              onClick={() => pressReason(key, on)}
               className={cn(CHIP, on ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-400')}
             >
               {text}
@@ -78,7 +85,7 @@ export function MarkItem({ game, shelf, item, maker }: { game: string; shelf: st
       {mine && note !== null && (
         <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); put(mine.mark, mine.reasons, note); }}>
           <input
-            autoFocus value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} aria-label="Your note" placeholder="What should be different?"
+            autoFocus value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} aria-label="Your note" placeholder={mine.reasons.includes('language') ? 'Which language, and what should it say?' : 'What should be different?'}
             className="h-8 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 text-[13px] text-slate-900 outline-none placeholder:text-slate-500 focus:border-slate-500"
           />
           <Button size="sm" type="submit" disabled={save.isPending}>Save</Button>

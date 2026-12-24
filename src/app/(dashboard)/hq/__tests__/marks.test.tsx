@@ -22,7 +22,8 @@ const show = (ui: React.ReactNode) => render(<QueryClientProvider client={new Qu
 
 beforeEach(() => {
   h.marks.mockReset().mockResolvedValue(marks());
-  h.setMark.mockReset().mockResolvedValue({ itemId: 'q1', marks: [] });
+  h.setMark.mockReset().mockImplementation((_game: string, _shelf: string, b: { itemId: string; mark: 'good' | 'bad' | null; reasons: string[]; note: string }) =>
+    Promise.resolve({ itemId: b.itemId, marks: b.mark ? [mark({ mark: b.mark, reasons: b.reasons, note: b.note })] : [] }));
   h.settleMark.mockReset().mockResolvedValue({ id: 'm1', settledBy: 'Tester' });
 });
 afterEach(cleanup);
@@ -40,7 +41,7 @@ it('adds and removes reasons, keeps the note, and takes a mark back', async () =
   await waitFor(() => expect(h.setMark).toHaveBeenLastCalledWith('moon', 'days', expect.objectContaining({ mark: 'bad', reasons: ['easy', 'boring'], note: 'Everybody knows' })));
   await waitFor(() => expect(screen.getByRole('button', { name: 'Too easy' }).hasAttribute('disabled')).toBe(false));
   fireEvent.click(screen.getByRole('button', { name: 'Too easy' }));
-  await waitFor(() => expect(h.setMark).toHaveBeenLastCalledWith('moon', 'days', expect.objectContaining({ reasons: [] })));
+  await waitFor(() => expect(h.setMark).toHaveBeenLastCalledWith('moon', 'days', expect.objectContaining({ reasons: ['boring'] })));
   await waitFor(() => expect(screen.getByRole('button', { name: 'Bad' }).hasAttribute('disabled')).toBe(false));
   fireEvent.click(screen.getByRole('button', { name: 'Bad' }));
   await waitFor(() => expect(h.setMark).toHaveBeenLastCalledWith('moon', 'days', expect.objectContaining({ mark: null })));
@@ -52,6 +53,20 @@ it('takes a note', async () => {
   fireEvent.change(screen.getByRole('textbox', { name: 'Your note' }), { target: { value: ' Ask about the red one ' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(h.setMark).toHaveBeenCalledWith('moon', 'days', expect.objectContaining({ mark: 'bad', reasons: ['easy'], note: 'Ask about the red one' })));
+});
+
+it('keeps the mark it just saved while the list still shows the old one, and asks which language is wrong', async () => {
+  show(<MarkItem game="moon" shelf="days" item={item({ marks: [mark({ reasons: [] })] })} maker="" />);
+  expect(screen.getByRole('group', { name: 'Which moon is green?' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Bad translation' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Bad translation' }).getAttribute('aria-pressed')).toBe('true'));
+  // The note opens by itself, and the answer to the first save does not close what is being typed.
+  const box = screen.getByPlaceholderText('Which language, and what should it say?');
+  fireEvent.change(box, { target: { value: 'Greek' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Boring' }));
+  await waitFor(() => expect(h.setMark).toHaveBeenLastCalledWith('moon', 'days', expect.objectContaining({ reasons: ['language', 'boring'], note: '' })));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Boring' }).hasAttribute('disabled')).toBe(false));
+  expect((screen.getByRole('textbox', { name: 'Your note' }) as HTMLInputElement).value).toBe('Greek');
 });
 
 it('shows what others said, and nothing on a server that keeps no marks', () => {

@@ -21,7 +21,7 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 const { DayBuilder, daysReady } = await import('../content/day-builder');
 
 const game = (over: Partial<HarnessDayGame> = {}): HarnessDayGame => ({
-  game: 'pistas', label: 'Football Clues', unit: 'footballer', ahead: 21, daysLeft: 11, storedThrough: '2026-12-09', storing: false,
+  game: 'pistas', label: 'Who Am I?', unit: 'footballer', ahead: 21, daysLeft: 11, storedThrough: '2026-12-09', storing: false,
   rounds: { planned: 4, written: 3, checked: 2, localized: 1, ready: 23 }, readyByDifficulty: { easy: 8, medium: 9, hard: 6 }, perDay: { easy: 3, medium: 4, hard: 3 },
   builtLately: [], droppedLately: { count: 0, examples: [] }, planning: false, agent: 'active', ...over,
 });
