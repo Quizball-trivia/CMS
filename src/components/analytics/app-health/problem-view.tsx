@@ -168,7 +168,7 @@ function Phone({ o }: { o: ProblemOccurrence }) {
         <Fact label="Screen">{screenLabel(o.screen)}</Fact>
         <Fact label="Phone">{[o.model, `${platformLabel(o.platform)} ${o.os ?? ''}`.trim(), o.memoryMb && `${(o.memoryMb / 1024).toFixed(1)} GB memory`].filter(Boolean).join(', ')}</Fact>
         <Fact label="App">{o.appVersion}{o.build && ` (build ${o.build})`}{o.update && `, update ${o.update.slice(0, 8)}`}</Fact>
-        {o.graphics && <Fact label="Pictures">{o.graphics === '3d' ? '3D stadium' : o.graphics === '2d' ? '2D (lighter)' : o.graphics}</Fact>}
+        {o.graphics && <Fact label="Pictures">{o.graphics.replace(/^3d\b/, '3D stadium').replace(/^2d\b/, '2D (lighter)').replace(/^(3D stadium|2D \(lighter\)) (.+)$/, '$1 · $2')}</Fact>}
         {Object.entries(o.info).map(([k, v]) => <Fact key={k} label={k}>{String(v)}</Fact>)}
       </dl>
       <div className="border-t border-[#EFF0EB] px-4 py-3">
