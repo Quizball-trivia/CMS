@@ -210,7 +210,7 @@ export function Countries() {
       </div>
       <Country key={code} mix={mix} code={code} onPick={(ids, level) => change.mutate({ market: code, ids, level })} />
       <p className="text-[13px] text-slate-600">
-        A change reaches new matches within two minutes. The numbers are for two players of the same country; “Never” is used only if nothing else is left. The daily puzzles are the same for every country.
+        A change reaches new matches within two minutes. The numbers are for two players of the same country. Against another country each side counts half, so something set to “Never” here can still come up then. The daily puzzles are the same for every country.
       </p>
     </Section>
   );
