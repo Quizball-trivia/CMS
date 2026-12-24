@@ -103,6 +103,12 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
     },
     footballPeople: (q: unknown) => saved(`football-people&q=${encodeURIComponent(String(q))}`),
     footballClub: (id: unknown) => saved(`football&club=${encodeURIComponent(String(id))}`),
+    // Settings of the countries live in the small server on this computer, until it restarts.
+    marketMix: async () => saved(`games&path=${encodeURIComponent('market-mix')}`),
+    setMarketMix: async (body: unknown) => {
+      const { market, level, categoryIds } = body as { market: string; level: string; categoryIds: string[] };
+      return saved(`games&path=${encodeURIComponent(`market-mix/set?market=${market}&level=${level}&ids=${categoryIds.join(',')}`)}`);
+    },
     // Switches move here and nowhere else: a reload puts them back.
     makers: async () => {
       const list = (await saved('makers')) as HarnessMakers;

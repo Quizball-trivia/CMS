@@ -20,6 +20,7 @@ import { inScope, isMarket, MarketNote, marketName, MarketSwitcher, type MarketS
 import { agentsNow, flow, plainEvent, stuckCount } from './plain';
 import { JustLive, NeedsYou } from './questions';
 import { ContentSystem } from './content-system';
+import { Countries } from './countries';
 import { DayBuilder } from './day-builder';
 import { GameMap } from './game-map';
 import { RankedRunway } from './ranked-runway';
@@ -203,6 +204,7 @@ const TABS = [
   { key: 'runway', label: 'Runway' },
   { key: 'show', label: 'Monday show' },
   { key: 'library', label: 'Library' },
+  { key: 'countries', label: 'Countries' },
   { key: 'ideas', label: 'Ideas' },
   { key: 'plans', label: 'In progress' },
   { key: 'agents', label: 'Agents' },
@@ -341,7 +343,7 @@ export default function HqContentPage() {
           )}
 
           {/* Markets belong to the question bank's categories: the games and their days are the same for everyone. */}
-          {tab !== 'games' && tab !== 'map' && <MarketSwitcher scope={scope} onChange={setScope} counts={waitingByMarket(data.ideas)} />}
+          {tab !== 'games' && tab !== 'map' && tab !== 'countries' && <MarketSwitcher scope={scope} onChange={setScope} counts={waitingByMarket(data.ideas)} />}
 
           <div role="tablist" aria-label="Content sections" className="flex gap-1 overflow-x-auto border-b border-slate-200">
             {TABS.map((t) => {
@@ -426,6 +428,7 @@ export default function HqContentPage() {
               <QuietCategories categories={data.allCategories.filter((c) => inScope(scope, c.market) && !data.classic.categories.some((h) => h.categoryId === c.id))} market={market} />
             </>
           )}
+          {tab === 'countries' && <Countries />}
           {tab === 'ideas' && (
             <>
               <MarketNote market={market} />
