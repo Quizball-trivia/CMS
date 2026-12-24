@@ -6,6 +6,7 @@ const items = vi.fn((..._args: unknown[]) => ({ data: { pages: [{ total: 1, item
 vi.mock('@/hooks', () => ({ useHarnessGameItems: (...a: unknown[]) => items(...a), useHarnessGameLine: vi.fn(), useHarnessGameLines: vi.fn(), useHqClock: () => Date.now(), useWarmHarnessGames: () => vi.fn(), useHarnessMarks: () => ({}), useSetHarnessMark: () => ({}), useSettleHarnessMark: () => ({}) }));
 
 const { gameGroups, GameLineView, GameListView, HowMade, ItemCard, modelVersion, stepState } = await import('../content/each-game');
+const { shareText } = await import('../content/quality');
 
 // Invented games.
 const AT = '2026-12-24T08:00:00.000Z';
@@ -76,6 +77,41 @@ describe('one game', () => {
     render(<ul><ItemCard item={thing({ live: false, note: 'Switched off by the editor', missing: ['ka'] })} /></ul>);
     expect(screen.getByText('Switched off by the editor')).toBeTruthy();
     expect(screen.getByLabelText(/right/i)).toBeTruthy();
+  });
+});
+
+describe('how good the questions are', () => {
+  const quality = { read: 10, good: 6, medium: 1, bad: 3, doubts: 1, lastAt: AT, why: [{ reason: 'boring fact', n: 2 }] };
+  const shelf = (key: string, groups: string[]) => ({ key, title: key, group: ['answer', 'answers'] as [string, string], item: ['question', 'questions'] as [string, string], href: null, search: true, groups: groups.map((g) => ({ key: g, name: g, live: 3, off: 0, fresh: 0, lastAt: null, split: [], note: '' })) });
+
+  it('stands in the list of games, also for a game nobody read and a server that does not know', () => {
+    render(<GameListView data={{ at: AT, paused: false, games: [game('a', 'ok', { quality }), game('b', 'ok', { quality: null }), game('c', 'ok')] }} onOpen={() => undefined} />);
+    expect(screen.getByText('60% good')).toBeTruthy();
+    expect(screen.getAllByText('Not read yet')).toHaveLength(2);
+  });
+
+  it('opens the weak ones and the ones to check, and counts nobody twice', () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    render(<GameLineView now={Date.parse(AT)} onBack={() => undefined} game={detail({ quality, shelves: [shelf('room', ['moon']), shelf('judged', ['doubt', 'bad', 'good'])] })} />);
+    expect(screen.getByText('boring fact')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^judged/ }).textContent).toBe('judged 6');
+    fireEvent.click(screen.getByRole('button', { name: 'See 3' }));
+    expect(items.mock.calls.at(-1)!.slice(0, 3)).toEqual(['a', 'judged', { group: 'bad', q: undefined }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Check it' }));
+    expect(items.mock.calls.at(-1)![2]).toEqual({ group: 'doubt', q: undefined });
+    fireEvent.click(screen.getByRole('button', { name: /^room/ }));
+    expect(items.mock.calls.at(-1)!.slice(0, 3)).toEqual(['a', 'room', { group: undefined, q: undefined }]);
+  });
+
+  it('says at a question what the editor said of it', () => {
+    render(<ul><ItemCard item={thing({ quality: { verdict: 'bad', reasons: ['too obvious'], right: 95, doubt: 'Moon Rovers wear blue', why: 'Everybody knows it.', at: AT } })} /></ul>);
+    expect(screen.getByText('AI editor: weak, too obvious.')).toBeTruthy();
+    expect(screen.getByText(/About 95 of 100 fans/)).toBeTruthy();
+    expect(screen.getByText(/Moon Rovers wear blue/)).toBeTruthy();
+  });
+
+  it('never rounds a few down to none', () => {
+    expect([shareText(0, 10), shareText(1, 1000), shareText(1, 3), shareText(0, 0)]).toEqual(['0%', 'under 1%', '33%', '0%']);
   });
 });
 

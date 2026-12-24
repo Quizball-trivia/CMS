@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, Check, Loader2, Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 import type { HarnessGameLine, HarnessGameLineDetail, HarnessGameLines, HarnessGameRecipe, HarnessLineMaker, HarnessLineStep, HarnessLineTone, HarnessShelf, HarnessShelfGroup, HarnessShelfItem, HarnessShelfPage } from '@/types';
 import { EmptyState, LoadErrorState, Panel, RefreshErrorBanner, Section } from '../hq-ui';
 import { MarkedBad, MarkItem, TeamMarks } from './marks';
+import { ItemQuality, QualityBar, QualityPanel, shareText } from './quality';
 
 // HQ → Content → Live map → Each game: who makes what a game asks, whether that is running or stuck, how much it made,
 // and every question by category, kind or day, with the right answer.
@@ -98,7 +99,7 @@ function MiniBars({ made }: { made: HarnessGameLine['made'] }) {
   );
 }
 
-const COLUMNS = 'grid-cols-[13rem_minmax(0,1fr)_12rem_9rem_7.5rem]';
+const COLUMNS = 'grid-cols-[13rem_minmax(0,1fr)_12rem_8rem_9rem_6.5rem]';
 const totalOf = (g: HarnessGameLine) => g.made.reduce((t, d) => t + d.n, 0);
 
 const todayOf = (g: HarnessGameLine) => g.made[g.made.length - 1]?.n ?? 0;
@@ -109,9 +110,9 @@ export function GameListView({ data, onOpen, onPoint }: { data: HarnessGameLines
       {gameGroups(data.games).map((group) => (
         <Section key={group.key} title={group.title} count={group.games.length} countTone={group.key === 'look' ? 'attention' : 'neutral'} description={group.note}>
           <Panel className="overflow-x-auto">
-            <div className="min-w-[62rem]">
+            <div className="min-w-[68rem]">
               <div className={cn('grid gap-x-5 border-b border-slate-200 px-4 py-2 text-[13px] font-medium text-slate-600', COLUMNS)} aria-hidden>
-                <span>Game</span><span>How it is doing</span><span>Made by</span><span>New in 14 days</span><span className="text-right">In the game</span>
+                <span>Game</span><span>How it is doing</span><span>Made by</span><span>Quality</span><span>New in 14 days</span><span className="text-right">In the game</span>
               </div>
               <ul>
                 {group.games.map((g) => (
@@ -125,6 +126,9 @@ export function GameListView({ data, onOpen, onPoint }: { data: HarnessGameLines
                       <p className="mt-0.5 leading-snug text-slate-600">{g.status.says}</p>
                     </div>
                     <div className="space-y-2">{g.makers.filter((m, _i, all) => m.run !== 'person' || all.length === 1).map((m) => <Chain key={m.key} maker={m} />)}</div>
+                    <div className="text-[12px] tabular-nums text-slate-600">
+                      {g.quality ? <><QualityBar quality={g.quality} className="mb-1.5 mt-1.5" /><p><span className="font-semibold text-slate-950">{shareText(g.quality.good, g.quality.read)} good</span>, {shareText(g.quality.bad, g.quality.read)} weak</p></> : <p>Not read yet</p>}
+                    </div>
                     <div>
                       <MiniBars made={g.made} />
                       <p className="mt-1 text-[12px] tabular-nums text-slate-600">{totalOf(g) ? some(totalOf(g), g.unit) : `No new ${g.unit[1]}`}{todayOf(g) > 0 && <span className="font-semibold text-slate-950">, {n(todayOf(g))} today</span>}</p>
@@ -269,6 +273,7 @@ export function ItemCard({ item, children }: { item: HarnessShelfItem; children?
         {item.missing.length > 0 && <span className="text-amber-800">Not written in {item.missing.join(', ')}</span>}
         {item.sources.map((u) => <a key={u} href={u} target="_blank" rel="noreferrer" className="text-sky-700 underline decoration-sky-300 underline-offset-2 hover:decoration-sky-700">{host(u)}</a>)}
       </p>
+      {item.quality && <ItemQuality quality={item.quality} />}
       {children}
     </li>
   );
@@ -285,23 +290,27 @@ function Find({ value, onChange, label }: { value: string; onChange: (v: string)
 }
 
 const groupNote = (g: HarnessShelfGroup) => [g.note, g.split.map((s) => `${n(s.n)} ${s.name}`).join(', '), g.fresh > 0 && g.live + g.off > 1 ? `${n(g.fresh)} new in 14 days` : ''].filter(Boolean).join('. ');
-/** Pure: what is opened first: today for a calendar, else everything, the newest first. */
-export const firstGroup = (shelf: HarnessShelf): string => (shelf.key === 'days' || shelf.key === 'show' ? (shelf.groups.find((g) => g.note === 'Today') ?? shelf.groups[0])?.key ?? '' : '');
+const isCalendar = (shelf: HarnessShelf) => shelf.key === 'days' || shelf.key === 'show';
+/** What the AI editor said: one question can stand in two of its groups, so the groups are not added up. */
+const isJudged = (shelf: HarnessShelf) => shelf.key === 'judged';
+/** Pure: what is opened first: today for a calendar, what looks wrong for the editor's word, else everything, the newest first. */
+export const firstGroup = (shelf: HarnessShelf): string => (isCalendar(shelf) ? (shelf.groups.find((g) => g.note === 'Today') ?? shelf.groups[0])?.key ?? '' : isJudged(shelf) ? shelf.groups[0]?.key ?? '' : '');
+const sizeOf = (shelf: HarnessShelf) => shelf.groups.filter((g) => !isJudged(shelf) || g.key !== 'doubt').reduce((t, g) => t + g.live + g.off, 0);
 
-function Shelf({ game, maker, shelf, first }: { game: string; /** Who makes it, for an item that does not say. */ maker: string; shelf: HarnessShelf; first?: { group: string; page: HarnessShelfPage; at: string } }) {
+function Shelf({ game, maker, shelf, first, open: opened }: { game: string; /** Who makes it, for an item that does not say. */ maker: string; shelf: HarnessShelf; first?: { group: string; page: HarnessShelfPage; at: string }; /** The group to start with. */ open?: string }) {
   const warm = useWarmHarnessGames();
-  const [group, setGroup] = useState(() => firstGroup(shelf));
+  const [group, setGroup] = useState(() => (opened && shelf.groups.some((g) => g.key === opened) ? opened : firstGroup(shelf)));
   const [find, setFind] = useState('');
   const [text, setText] = useState('');
   const q = text.trim().length >= 3 ? text.trim() : undefined;
   const items = useHarnessGameItems(game, shelf.key, { group: group || undefined, q }, first && !q && first.group === group ? first : undefined);
-  const calendar = firstGroup(shelf) !== '';
+  const calendar = isCalendar(shelf);
   const groups = shelf.groups.filter((g) => g.name.toLowerCase().includes(find.trim().toLowerCase()));
   const open = shelf.groups.find((g) => g.key === group);
   const pages = items.data?.pages ?? [];
   const list = pages.flatMap((p) => p.items);
   const total = pages[0]?.total ?? 0;
-  const all = shelf.groups.reduce((t, g) => t + g.live + g.off, 0);
+  const all = sizeOf(shelf);
   const row = (key: string, name: string, count: number, note: string) => (
     <li key={key || 'all'}>
       <button type="button" aria-pressed={group === key} onPointerEnter={() => warm.items(game, shelf.key, key)} onClick={() => setGroup(key)} className={cn('flex w-full items-start gap-3 px-3 py-2 text-left text-[13px] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand', group === key ? 'bg-slate-950 text-white' : 'text-slate-900 hover:bg-slate-50')}>
@@ -318,7 +327,7 @@ function Shelf({ game, maker, shelf, first }: { game: string; /** Who makes it, 
       <Panel className="overflow-hidden lg:sticky lg:top-4">
         {shelf.groups.length > 12 && <div className="border-b border-slate-100 p-2"><Find value={find} onChange={setFind} label={`Find a ${shelf.group[0]}`} /></div>}
         <ul className="max-h-[34rem] overflow-y-auto max-lg:max-h-64" aria-label={upper(shelf.group[1])}>
-          {!calendar && !find && shelf.groups.length > 1 && row('', `All ${n(shelf.groups.length)} ${shelf.group[1]}`, all, '')}
+          {!calendar && !isJudged(shelf) && !find && shelf.groups.length > 1 && row('', `All ${n(shelf.groups.length)} ${shelf.group[1]}`, all, '')}
           {groups.map((g) => row(g.key, upper(g.name), g.live + g.off, groupNote(g)))}
           {groups.length === 0 && <li className="px-3 py-4 text-[13px] text-slate-600">No {shelf.group[0]} with that name.</li>}
         </ul>
@@ -339,7 +348,7 @@ function Shelf({ game, maker, shelf, first }: { game: string; /** Who makes it, 
         ) : list.length === 0 ? (
           <EmptyState>{q ? `Nothing with “${q}”.` : 'Nothing here.'}</EmptyState>
         ) : (
-          <Panel><ul>{list.map((i) => <ItemCard key={i.id} item={i}><MarkItem game={game} shelf={shelf.key} item={i} maker={maker} /></ItemCard>)}</ul></Panel>
+          <Panel><ul>{list.map((i) => <ItemCard key={`${i.shelf ?? ''}:${i.id}`} item={i}><MarkItem game={game} shelf={i.shelf ?? shelf.key} item={i} maker={maker} /></ItemCard>)}</ul></Panel>
         )}
         {items.isError && list.length > 0 && <RefreshErrorBanner />}
         {items.hasNextPage && <Button variant="outline" size="sm" disabled={items.isFetchingNextPage} onClick={() => void items.fetchNextPage()}>{items.isFetchingNextPage && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Show more ({n(total - list.length)} left)</Button>}
@@ -417,6 +426,10 @@ export function HowMade({ makers, recipe }: { makers: readonly HarnessLineMaker[
 
 export function GameLineView({ game, now, onBack, waiting = false }: { game: HarnessGameLineDetail; now: number; onBack: () => void; /** Its questions are still on their way. */ waiting?: boolean }) {
   const [shelf, setShelf] = useState(game.shelves[0]?.key);
+  const [group, setGroup] = useState<string>();
+  const made = useRef<HTMLDivElement>(null);
+  const judged = game.shelves.find(isJudged);
+  const openSaid = (key: string) => { setShelf(judged!.key); setGroup(key); made.current?.scrollIntoView({ block: 'start' }); };
   const shown = game.shelves.find((s) => s.key === shelf) ?? game.shelves[0];
   const stuck = game.makers.flatMap((m) => m.steps.filter((s) => s.stuck).map((s) => ({ step: s.name, why: s.stuck })));
   return (
@@ -458,23 +471,26 @@ export function GameLineView({ game, now, onBack, waiting = false }: { game: Har
         </Section>
       </div>
 
+      {game.quality !== undefined && <QualityPanel quality={game.quality} unit={game.unit} now={now} onOpen={judged && openSaid} />}
       <HowMade makers={game.makers} recipe={game.recipe} />
       {!waiting && <TeamMarks game={game.key} />}
 
       {waiting && !shown && <p className="flex items-center gap-2 text-sm text-slate-600"><Loader2 className="h-4 w-4 animate-spin" /> Loading what has been made…</p>}
       {shown && (
+        <div ref={made} className="scroll-mt-4">
         <Section title="What has been made" description={game.how || undefined}>
           {game.shelves.length > 1 && (
             <div role="group" aria-label="What to look at" className="flex flex-wrap gap-1.5">
               {game.shelves.map((s) => (
-                <button key={s.key} type="button" aria-pressed={shown.key === s.key} onClick={() => setShelf(s.key)} className={cn('h-9 rounded-lg border px-3 text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-brand', shown.key === s.key ? 'border-slate-950 bg-slate-950 text-white' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-400')}>
-                  {s.title} <span className="ml-1 tabular-nums opacity-70">{n(s.groups.reduce((t, g) => t + g.live + g.off, 0))}</span>
+                <button key={s.key} type="button" aria-pressed={shown.key === s.key} onClick={() => { setShelf(s.key); setGroup(undefined); }} className={cn('h-9 rounded-lg border px-3 text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-brand', shown.key === s.key ? 'border-slate-950 bg-slate-950 text-white' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-400')}>
+                  {s.title} <span className="ml-1 tabular-nums opacity-70">{n(sizeOf(s))}</span>
                 </button>
               ))}
             </div>
           )}
-          <Shelf key={shown.key} game={game.key} maker={game.makers.map((m) => m.name).join(', ')} shelf={shown} first={game.first?.shelf === shown.key ? { ...game.first, at: game.at } : undefined} />
+          <Shelf key={`${shown.key}:${group ?? ''}`} open={group} game={game.key} maker={game.makers.map((m) => m.name).join(', ')} shelf={shown} first={game.first?.shelf === shown.key ? { ...game.first, at: game.at } : undefined} />
         </Section>
+        </div>
       )}
     </div>
   );

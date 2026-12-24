@@ -1034,6 +1034,20 @@ export interface HarnessGameLine {
   storedThrough: string | null;
   /** It plays the same questions as this game. */
   sameAs: string | null;
+  /** What an AI editor said of the part of it that was read. Null: nothing read yet; missing: this server does not know. */
+  quality?: HarnessGameQuality | null;
+}
+export type HarnessReadVerdict = 'good' | 'medium' | 'bad';
+export interface HarnessGameQuality {
+  read: number;
+  good: number;
+  medium: number;
+  bad: number;
+  /** Something in it looks untrue. */
+  doubts: number;
+  lastAt: string;
+  /** Why the weak ones are weak, the most common first. */
+  why: Array<{ reason: string; n: number }>;
 }
 export interface HarnessGameLines { at: string; /** How old it was when the server sent it. */ ageMs?: number; paused: boolean; games: HarnessGameLine[] }
 
@@ -1091,6 +1105,10 @@ export interface HarnessShelfItem {
   note: string;
   /** What the team said about it. Missing: this server cannot keep marks, or could not read them. */
   marks?: HarnessItemMark[];
+  /** What the AI editor said. `right`: of 100 fans, how many would get it right. `doubt`: what looks untrue in it. */
+  quality?: { verdict: HarnessReadVerdict; reasons: string[]; right: number | null; doubt: string; why: string; at: string };
+  /** The list it is kept in, where it is shown in another one. */
+  shelf?: string;
 }
 export interface HarnessItemMark { mark: 'good' | 'bad'; reasons: string[]; note: string; by: string; at: string; /** The reader's own. */ mine: boolean }
 /** GET /admin/harness/content/marks. */
