@@ -50,7 +50,10 @@ it('adds and removes reasons, keeps the note, and takes a mark back', async () =
 
 it('goes by the saved word until the list shows it, then by the list, also when the mark is gone there', async () => {
   const page = (marks: HarnessItemMark[]) => ({ items: [item({ marks })], total: 1, groups: [] });
-  h.gameItems.mockReset().mockResolvedValue(page([]));
+  // A colleague's mark, which the answer to a save writes with its fields in another order.
+  const theirs = mark({ mark: 'good', reasons: [], by: 'Colleague', mine: false });
+  h.gameItems.mockReset().mockResolvedValue(page([theirs]));
+  h.setMark.mockResolvedValue({ itemId: 'q1', marks: [Object.fromEntries(Object.entries(theirs).reverse()), mark({ reasons: [] })] });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   function List() {
     const { data } = useHarnessGameItems('moon', 'days', {});
@@ -61,7 +64,7 @@ it('goes by the saved word until the list shows it, then by the list, also when 
   await screen.findByRole('button', { name: 'Bad' });
   // A read that began before the save, and answers after it, does not bring the old word back.
   let late: () => void = () => undefined;
-  h.gameItems.mockReturnValueOnce(new Promise((ok) => { late = () => ok(page([])); }));
+  h.gameItems.mockReturnValueOnce(new Promise((ok) => { late = () => ok(page([theirs])); }));
   void client.refetchQueries();
   await waitFor(() => expect(h.gameItems).toHaveBeenCalledTimes(2));
   fireEvent.click(screen.getByRole('button', { name: 'Bad' }));
