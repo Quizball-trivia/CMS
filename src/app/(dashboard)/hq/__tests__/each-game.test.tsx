@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HarnessGameLine, HarnessGameLineDetail, HarnessLineMaker, HarnessLineStep, HarnessShelfItem } from '@/types';
 
 const items = vi.fn((..._args: unknown[]) => ({ data: { pages: [{ total: 1, items: [thing()] }] }, isPending: false, isError: false, hasNextPage: false }));
-vi.mock('@/hooks', () => ({ useHarnessGameItems: (...a: unknown[]) => items(...a), useHarnessGameLine: vi.fn(), useHarnessGameLines: vi.fn(), useHqClock: () => Date.now(), useWarmHarnessGames: () => vi.fn() }));
+vi.mock('@/hooks', () => ({ useHarnessGameItems: (...a: unknown[]) => items(...a), useHarnessGameLine: vi.fn(), useHarnessGameLines: vi.fn(), useHqClock: () => Date.now(), useWarmHarnessGames: () => vi.fn(), useHarnessMarks: () => ({}), useSetHarnessMark: () => ({}), useSettleHarnessMark: () => ({}) }));
 
 const { gameGroups, GameLineView, GameListView, HowMade, ItemCard, modelVersion, stepState } = await import('../content/each-game');
 
