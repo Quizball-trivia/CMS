@@ -1370,6 +1370,11 @@ export interface QuestionCheckerText {
   options: string[];
   right: number;
 }
+/** `left`: what is still to do after a question was put back, as words to follow "but", or null. */
+export interface QuestionPutBack {
+  id: string;
+  left: string | null;
+}
 export interface QuestionChecker {
   on: boolean;
   /** `stopped`: it switched itself off; `waiting`: on, but no round can start; `failing`: on, but its last round came to nothing. */
@@ -1384,14 +1389,14 @@ export interface QuestionChecker {
   asked: number;
   /** Questions known to be wrong, mixed into every round. */
   tests: number;
-  /** All of them; the lists below hold the newest. `person`: off and waiting for a person. */
+  /** All of them; the lists below hold 200 at most. `person`: off and waiting for a person. */
   counts: { off: number; person: number; doubts: number; repaired: number };
-  /** Of the planted questions of the last rounds, how many each checker noticed; below the share `least` it stops. */
+  /** Of the planted questions of the last rounds (since it was switched on), how many each checker noticed; below the share `least` it stops. */
   noticed: { planted: number; codex: number; claude: number; least: number };
   nights: QuestionCheckerNight[];
   /** Taken off and not back. `repair`: writing, proposed (waits for both checkers), failed or person (waits for a person), null (not begun). */
   off: Array<QuestionCheckerItem & { repair: 'writing' | 'proposed' | 'failed' | 'person' | null; note: string | null }>;
-  /** Only one checker objects, again and again: still played. */
-  doubts: QuestionCheckerItem[];
+  /** Still played: only one checker objects, again and again, or (`partly`) it is back, but Kick Off or a partner game still does not play it. */
+  doubts: Array<QuestionCheckerItem & { partly: boolean }>;
   repaired: Array<{ id: string; before: QuestionCheckerText; after: QuestionCheckerText; category: string | null; note: string | null; source: string | null; at: string }>;
 }

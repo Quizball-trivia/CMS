@@ -50,7 +50,7 @@ export function changedAnswers(before: QuestionCheckerText, after: QuestionCheck
 }
 
 const dayLabel = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
-const more = (shown: number, all: number) => (all > shown ? <p className="text-[13px] text-slate-600">The newest {n(shown)} of {n(all)}.</p> : null);
+const more = (shown: number, all: number) => (all > shown ? <p className="text-[13px] text-slate-600">{n(shown)} of {n(all)} shown.</p> : null);
 
 function QuestionLink({ id, children }: { id: string; children: string | null }) {
   return <Link href={`/questions/${id}`} className="font-semibold text-slate-950 underline decoration-slate-300 underline-offset-2 hover:decoration-slate-900">{children ?? 'No English text'}</Link>;
@@ -148,16 +148,18 @@ export function QuestionCheckerView({ data, busy, onSwitch, onBack }: { data: Qu
         {more(data.off.length, counts.off)}
       </Section>
 
-      <Section title="A person should look" description="Still in the games. Only one of the two objected, three times in a row, or it is on a quiz page. Correct it and they read it again, or say it is right.">
+      <Section title="A person should look" description="Still in the games. Only one of the two objected, three times in a row, or it is on a quiz page. Correct it and it leaves this list until they have read it again, or say it is right.">
         {data.doubts.length === 0 ? <EmptyState>None.</EmptyState> : (
           <Panel className="overflow-hidden">
             {data.doubts.map((q) => (
               <div key={q.id} className="flex items-start gap-4 border-b border-slate-100 px-4 py-3 text-sm last:border-b-0 max-md:flex-col max-md:gap-2">
                 <div className="min-w-0 flex-1">
                   <QuestionLink id={q.id}>{q.prompt}</QuestionLink>
-                  <p className="mt-0.5 text-[13px] text-slate-600">{[q.category, q.reason ?? 'It has no English text, or not exactly one right option'].filter(Boolean).join('. ')}</p>
+                  <p className="mt-0.5 text-[13px] text-slate-600">{[q.category, q.reason ?? (q.partly ? null : 'It has no English text, or not exactly one right option')].filter(Boolean).join('. ')}</p>
+                  {q.partly && <p className="text-[13px] text-amber-700">It went off and is played again, but not yet in Kick Off or a partner game.</p>}
                 </div>
-                {q.reason && button(q.id, 'It is right', { title: 'Is this question right?', text: `"${q.prompt ?? 'No English text'}" stays in the games as it reads now, and the checkers leave it alone.` })}
+                {q.partly ? button(q.id, 'Put back everywhere', { title: 'Put this question back everywhere?', text: `"${q.prompt ?? 'No English text'}" is played again in Kick Off and the partner games too, as it reads now, and the checkers leave it alone.` })
+                  : q.reason && button(q.id, 'It is right', { title: 'Is this question right?', text: `"${q.prompt ?? 'No English text'}" stays in the games as it reads now, and the checkers leave it alone.` })}
               </div>
             ))}
           </Panel>
@@ -165,7 +167,7 @@ export function QuestionCheckerView({ data, busy, onSwitch, onBack }: { data: Qu
         {more(data.doubts.length, counts.doubts)}
       </Section>
 
-      <Section title="Repaired and back" description="What it said before, and what players read now.">
+      <Section title="Repaired and back" description="What it said before, and what the repair wrote.">
         {data.repaired.length === 0 ? <EmptyState>None yet.</EmptyState> : (
           <Panel className="overflow-hidden">
             {data.repaired.slice(0, shown).map((q) => {
@@ -222,7 +224,7 @@ export function QuestionCheckerPage() {
   const { data, error, refetch } = useQuery({ queryKey: KEY, queryFn: () => harnessApi.questionChecker(), staleTime: 60_000, refetchInterval: 60_000, retry: 1 });
   const done = () => client.invalidateQueries({ queryKey: KEY });
   const change = useMutation({ mutationFn: (on: boolean) => harnessApi.switchQuestionChecker(on), onSettled: done, onError: (e) => toast.error(errorMessage(e, 'Could not switch it')) });
-  const back = useMutation({ mutationFn: (id: string) => harnessApi.putQuestionBack(id), onSettled: done, onError: (e) => toast.error(errorMessage(e, 'Could not save it')), onSuccess: () => toast.success('Saved: it is in the games as it reads now') });
+  const back = useMutation({ mutationFn: (id: string) => harnessApi.putQuestionBack(id), onSettled: done, onError: (e) => toast.error(errorMessage(e, 'Could not save it')), onSuccess: ({ left }) => { if (left) toast.warning(`Saved, but ${left}.`, { duration: 15_000 }); else toast.success('Saved: it is in the games as it reads now'); } });
   if (!data) return error ? <LoadErrorState error={error} fallback="Could not load the Question Checker" onRetry={() => void refetch()} /> : <div className="flex items-center gap-2 text-sm text-slate-600"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div>;
   return (
     <div className="space-y-4">
