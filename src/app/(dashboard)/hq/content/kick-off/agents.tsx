@@ -28,7 +28,7 @@ export function KickOffAgents() {
   const own = data?.policies.find((p) => p.key === SWITCH);
   if (data && !own) return null;
   const on = own?.value === true;
-  const short = on ? data!.classic.categories.filter((c) => c.shortage > 0).sort((a, b) => b.shortage - a.shortage) : [];
+  const short = on ? data!.classic.categories.filter((c) => c.shortage > 0 && c.priority !== 'hold').sort((a, b) => Number(b.priority === 'boost') - Number(a.priority === 'boost') || b.shortage - a.shortage) : [];
   return (
     <Section title="Agents that write new questions" description="Six agents, one after another: plan, write, check the facts, judge the quality, translate, check the languages.">
       {query.isError && !data ? <LoadErrorState error={query.error} fallback="Could not load the agents." onRetry={() => void query.refetch()} />
@@ -59,7 +59,7 @@ export function KickOffAgents() {
               </div>
               {on && (
                 <div className="mt-3 border-t border-slate-100 pt-3">
-                  <p className="font-medium text-slate-900">{short.length ? 'What they write next' : 'Nothing to write now: today’s number is reached, or every category is full'}</p>
+                  <p className="font-medium text-slate-900">{short.length ? 'What they fill first' : 'Every category is full, or on hold'}</p>
                   {short.length > 0 && (
                     <ul className="mt-1.5 grid gap-x-6 gap-y-1 text-slate-700 sm:grid-cols-2">
                       {short.slice(0, SHOWN).map((c) => (

@@ -210,10 +210,10 @@ it('says a written request waits when the daily check is off, not that it is bei
   expect(screen.queryByText('Being checked')).toBeNull();
 });
 
-it('switches the question agents to Kick Off, and says what they write next', async () => {
+it('switches the question agents to Kick Off, and says what they fill first', async () => {
   const agents = (on: boolean) => ({
     policies: [{ key: 'classic.kick_off.on', value: on }, { key: 'classic.kick_off.per_day', value: 40 }, { key: 'classic.kick_off.target', value: 100 }],
-    classic: { categories: [{ categoryId: 'a', name: 'Moon League', pool: 42, needed: 100, shortage: 50, inPipeline: 8 }, { categoryId: 'b', name: 'Star Cup', pool: 100, needed: 100, shortage: 0, inPipeline: 0 }] },
+    classic: { categories: [{ categoryId: 'a', name: 'Moon League', pool: 42, needed: 100, shortage: 50, inPipeline: 8, priority: 'normal' }, { categoryId: 'h', name: 'Comet Shield', pool: 2, needed: 100, shortage: 98, inPipeline: 0, priority: 'hold' }, { categoryId: 'b', name: 'Star Cup', pool: 100, needed: 100, shortage: 0, inPipeline: 0, priority: 'normal' }] },
   });
   harness.overview.mockResolvedValue(agents(false));
   show();
@@ -225,5 +225,6 @@ it('switches the question agents to Kick Off, and says what they write next', as
   expect(await screen.findByText('On: up to 40 new questions a day, until every category has 100')).toBeTruthy();
   expect(within(panel).getByText('42 of 100, 8 being made')).toBeTruthy();
   expect(within(panel).queryByText('Star Cup')).toBeNull();
+  expect(within(panel).queryByText('Comet Shield')).toBeNull();
   expect(within(panel).getByText(/daily check below is off/)).toBeTruthy();
 });
