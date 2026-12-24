@@ -395,11 +395,14 @@ export function useSetHarnessMark(game: string, shelf: string) {
     // Written into every page that shows the item: reading them all again would move the list under the reader.
     onSuccess: async ({ itemId, marks }) => {
       // A list that began to load before the save would bring the old word back.
-      const lists = [...harnessKeys.all, 'game-items', game, shelf];
-      await queryClient.cancelQueries({ queryKey: lists, predicate: (q) => q.state.data !== undefined });
-      const marked = (page: HarnessShelfPage): HarnessShelfPage => ({ ...page, items: page.items.map((i) => (i.id === itemId ? { ...i, marks } : i)) });
-      queryClient.setQueriesData<InfiniteData<HarnessShelfPage>>({ queryKey: lists }, (old) => old && { ...old, pages: old.pages.map(marked) });
-      queryClient.setQueryData<HarnessGameLineDetail>(gameLineQuery(game).queryKey, (old) => (old?.first?.shelf === shelf ? { ...old, first: { ...old.first, page: marked(old.first.page) } } : old));
+      // The question stands in its own list and in the one of what the AI editor said.
+      for (const list of [shelf, 'judged']) {
+        const lists = [...harnessKeys.all, 'game-items', game, list];
+        const marked = (page: HarnessShelfPage): HarnessShelfPage => ({ ...page, items: page.items.map((i) => (i.id === itemId && (i.shelf ?? list) === shelf ? { ...i, marks } : i)) });
+        await queryClient.cancelQueries({ queryKey: lists, predicate: (q) => q.state.data !== undefined });
+        queryClient.setQueriesData<InfiniteData<HarnessShelfPage>>({ queryKey: lists }, (old) => old && { ...old, pages: old.pages.map(marked) });
+        queryClient.setQueryData<HarnessGameLineDetail>(gameLineQuery(game).queryKey, (old) => (old?.first?.shelf === list ? { ...old, first: { ...old.first, page: marked(old.first.page) } } : old));
+      }
       void queryClient.invalidateQueries({ queryKey: marksKey });
     },
   });

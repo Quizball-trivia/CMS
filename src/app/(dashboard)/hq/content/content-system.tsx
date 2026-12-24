@@ -11,6 +11,7 @@ import { Football } from './football';
 import { FullFlow } from './full-flow';
 import { LiveMap } from './live-map';
 import { Makers } from './makers';
+import { QuestionCheckerPage } from './question-checker';
 import { Refused } from './refused';
 
 // HQ → Content → Live map: the whole content system in one place. The overview explains it as one loop; the map
@@ -22,6 +23,7 @@ const VIEWS = [
   { key: 'map', label: 'Map' },
   { key: 'makers', label: 'Makers' },
   { key: 'football', label: 'Football database' },
+  { key: 'questions', label: 'Question Checker' },
   { key: 'checks', label: 'Answer checks' },
   { key: 'refused', label: 'Refused answers' },
 ] as const;
@@ -83,6 +85,7 @@ export function ContentSystem({ data }: { data: HarnessOverview }) {
       {view === 'map' && <LiveMap onCheck={openCheck} />}
       {view === 'flow' && <FullFlow onMakers={() => open('makers')} onCheck={openCheck} onFaults={open} />}
       {view === 'checks' && <AnswerChecks game={params.get('game')} />}
+      {view === 'questions' && <QuestionCheckerPage />}
       {view === 'refused' && <Refused />}
       {view === 'football' && <Football club={params.get('club')} onClub={openPage('club')} />}
       {view === 'makers' && <Makers agents={data.agents.filter((a) => departmentOfAgent(a.slug) === 'content')} allPaused={data.settings.paused} />}

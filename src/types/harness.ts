@@ -1034,6 +1034,22 @@ export interface HarnessGameLine {
   storedThrough: string | null;
   /** It plays the same questions as this game. */
   sameAs: string | null;
+  /** What an AI editor said of the part of it that was read. Null: nothing read yet; missing: this server does not know. */
+  quality?: HarnessGameQuality | null;
+  /** The Quality Reader reads this game. */
+  qualityRead?: boolean;
+}
+export type HarnessReadVerdict = 'good' | 'medium' | 'bad';
+export interface HarnessGameQuality {
+  read: number;
+  good: number;
+  medium: number;
+  bad: number;
+  /** Something in it looks untrue. */
+  doubts: number;
+  lastAt: string;
+  /** Why the weak ones are weak, the most common first. */
+  why: Array<{ reason: string; n: number }>;
 }
 export interface HarnessGameLines { at: string; /** How old it was when the server sent it. */ ageMs?: number; paused: boolean; games: HarnessGameLine[] }
 
@@ -1091,6 +1107,10 @@ export interface HarnessShelfItem {
   note: string;
   /** What the team said about it. Missing: this server cannot keep marks, or could not read them. */
   marks?: HarnessItemMark[];
+  /** What the AI editor said. `right`: of 100 fans, how many would get it right. `doubt`: what looks untrue in it. */
+  quality?: { verdict: HarnessReadVerdict; reasons: string[]; right: number | null; doubt: string; why: string; at: string };
+  /** The list it is kept in, where it is shown in another one. */
+  shelf?: string;
 }
 export interface HarnessItemMark { mark: 'good' | 'bad'; reasons: string[]; note: string; by: string; at: string; /** The reader's own. */ mine: boolean }
 /** GET /admin/harness/content/marks. */
@@ -1338,4 +1358,65 @@ export interface MarketMix {
   chance: Record<string, Record<string, number>>;
   /** Categories on one ban screen. */
   offered: number;
+}
+
+/** GET /admin/question-checker: the question bank, answered blind by two agents every night. */
+export interface QuestionCheckerNight {
+  /** The date the night began on, in Tbilisi. */
+  day: string;
+  asked: number;
+  off: number;
+  back: number;
+  planted: number;
+  codex: number;
+  claude: number;
+  /** Why it switched itself off that night. */
+  stopped: string | null;
+  /** Rounds that came to nothing, and why the newest of them did. */
+  failed: number;
+  error: string | null;
+}
+export interface QuestionCheckerItem {
+  id: string;
+  /** Null when it has no English text. */
+  prompt: string | null;
+  category: string | null;
+  reason: string | null;
+  at: string;
+}
+/** A wording in English, with its options and the place of the right one. */
+export interface QuestionCheckerText {
+  prompt: string | null;
+  options: string[];
+  right: number;
+}
+/** `left`: what is still to do after a question was put back, as words to follow "but", or null. */
+export interface QuestionPutBack {
+  id: string;
+  left: string | null;
+}
+export interface QuestionChecker {
+  on: boolean;
+  /** `stopped`: it switched itself off; `waiting`: on, but no round can start; `failing`: on, but its last round came to nothing. */
+  state: 'off' | 'stopped' | 'waiting' | 'failing' | 'running';
+  why: string | null;
+  /** Whether the agent that repairs is active. */
+  repairer: boolean;
+  perNight: number;
+  offPerNight: number;
+  total: number;
+  /** How many of them had their turn at least once (one with a picture is skipped and counts). */
+  asked: number;
+  /** Questions known to be wrong, mixed into every round. */
+  tests: number;
+  /** All of them; the lists below hold 200 at most. `person`: off and waiting for a person. */
+  counts: { off: number; person: number; doubts: number; repaired: number };
+  /** Of the planted questions of the last rounds (since it was switched on), how many each checker noticed; below the share `least` it stops. */
+  noticed: { planted: number; codex: number; claude: number; least: number };
+  nights: QuestionCheckerNight[];
+  /** Taken off and not back. `repair`: writing, proposed (waits for both checkers), failed or person (waits for a person), null (not begun). */
+  off: Array<QuestionCheckerItem & { repair: 'writing' | 'proposed' | 'failed' | 'person' | null; note: string | null }>;
+  /** Still played: only one checker objects, again and again, or (`partly`) it is back, but Kick Off or a partner game still does not play it. */
+  doubts: Array<QuestionCheckerItem & { partly: boolean }>;
+  repaired: Array<{ id: string; before: QuestionCheckerText; after: QuestionCheckerText; category: string | null; note: string | null; source: string | null; at: string }>;
 }
