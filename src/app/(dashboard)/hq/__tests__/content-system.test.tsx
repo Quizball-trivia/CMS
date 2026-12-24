@@ -1,0 +1,272 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import type { HarnessRefused, HarnessAgent, HarnessAnswerCheck, HarnessFootball, HarnessFootballClub, HarnessFootballClubDetail, HarnessMaker, HarnessTriedAnswer } from '@/types';
+import { AnswerChecksView, changeOf, foundOf, totalsOf } from '../content/answer-checks';
+import { TryAnswerResult, whyOf } from '../content/try-answer';
+import { ClubList, ClubView, filterClubs, Fixer, FootballView, PeopleList, SafetyCheck, Watch, yearsOf } from '../content/football';
+import { byGame, RefusedView, weeksOf } from '../content/refused';
+import { MakersView, needLook, OffDialog, stateOf } from '../content/makers';
+
+// The search asks through react-query; these tests render without a client.
+vi.mock('@/hooks', async (original) => ({ ...(await original<object>()), useHarnessFootballPeople: () => ({ data: undefined, error: null }), useTryAnswer: () => ({ mutate: vi.fn(), isPending: false, error: null, data: undefined }) }));
+
+beforeEach(() => { Element.prototype.scrollIntoView = vi.fn(); });
+afterEach(cleanup);
+
+const NOW = Date.parse('2030-01-02T12:00:00Z');
+const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
+const maker = (over: Partial<HarnessMaker> = {}): HarnessMaker => ({
+  id: 'pebble-loader', name: 'Pebble loader', host: 'facts', on: 'store', games: 'Pebble Toss', when: 'Every night', what: 'Loads pebbles', why: 'Days need them', writes: 'Coming days', live: false, ai: null,
+  control: 'switch', every: 1440, offFor: 'A week.', canRun: true, isOn: true, connected: true, state: 'ok', switchedBy: null, switchedAt: null, seenAt: ago(60), startedAt: null, finishedAt: ago(60), lastOkAt: ago(60), says: '', runs: [], ...over,
+});
+
+describe('makers', () => {
+  it('puts what fails first, the ones that change the live game before the rest', () => {
+    const list = [maker({ id: 'a', state: 'nothing' }), maker({ id: 'b', state: 'failed' }), maker({ id: 'c' }), maker({ id: 'd', state: 'late', live: true }), maker({ id: 'e', state: 'off' })];
+    expect(needLook(list).map((m) => m.id)).toEqual(['d', 'b', 'a']);
+  });
+
+  it('says the state in words', () => {
+    expect(stateOf(maker({ state: 'nothing' }), NOW).text).toMatch(/brought nothing/);
+    expect(stateOf(maker({ state: 'off' }), NOW)).toEqual({ text: 'Switched off', tone: 'quiet' });
+    expect(stateOf(maker({ state: 'failed', startedAt: ago(500), finishedAt: ago(1_900) }), NOW).text).toMatch(/never finished/);
+    expect(stateOf(maker({ state: 'off', startedAt: ago(500), finishedAt: ago(1_900) }), NOW).text).toMatch(/may still be running/);
+    expect([maker({ state: 'silent' }), maker({ state: 'silent', connected: false }), maker({ state: 'silent', connected: false, host: 'game' })].map((m) => stateOf(m, NOW).text)).toEqual(['Has not run yet', 'Not connected to HQ yet', 'Off in the server settings']);
+  });
+
+  it('shows a built job that nobody has started without a switch', () => {
+    const waiting = maker({ state: 'silent', connected: false, waits: true });
+    expect(stateOf(waiting, NOW)).toEqual({ text: 'Built, not started yet', tone: 'quiet' });
+    render(<MakersView makers={[waiting]} agents={[]} allPaused={false} now={NOW} actions={{ busy: new Set(), onSwitch: vi.fn(), onRun: vi.fn() }} agentBusy={new Set()} onAgent={vi.fn()} />);
+    expect(screen.queryByRole('switch', { name: /Pebble loader/ })).toBeNull();
+    expect(screen.getAllByText('Built, not started yet').length).toBeGreaterThan(0);
+  });
+
+  it('switches a maker and an agent, and starts a maker', () => {
+    const onSwitch = vi.fn(); const onRun = vi.fn(); const onAgent = vi.fn();
+    const agent = { slug: 'pebble-writer', name: 'Pebble writer', description: 'Writes', model: 'claude-x', status: 'active', runsToday: 1, lastRunAt: null } as unknown as HarnessAgent;
+    render(<MakersView makers={[maker()]} agents={[agent]} allPaused={false} now={NOW} actions={{ busy: new Set(), onSwitch, onRun }} agentBusy={new Set()} onAgent={onAgent} />);
+    fireEvent.click(screen.getByRole('switch', { name: 'Pebble loader: on' }));
+    expect(onSwitch).toHaveBeenCalledWith(expect.objectContaining({ id: 'pebble-loader' }), false);
+    fireEvent.click(screen.getByRole('switch', { name: 'Pebble writer: on' }));
+    expect(onAgent).toHaveBeenCalledWith(agent, false);
+    fireEvent.click(screen.getByRole('button', { name: /Pebble loader/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Run now/ }));
+    expect(onRun).toHaveBeenCalled();
+  });
+
+  it('has no working switch for a maker its machine does not ask about', () => {
+    const onSwitch = vi.fn();
+    render(<MakersView makers={[maker({ state: 'silent', connected: false })]} agents={[]} allPaused={false} now={NOW} actions={{ busy: new Set(), onSwitch, onRun: vi.fn() }} agentBusy={new Set()} onAgent={vi.fn()} />);
+    fireEvent.click(screen.getByRole('switch', { name: 'Pebble loader: on' }));
+    expect(onSwitch).not.toHaveBeenCalled();
+  });
+
+  it('asks again before switching off something in the live game', () => {
+    const onOff = vi.fn(); const onClose = vi.fn();
+    render(<OffDialog m={maker({ live: true })} onClose={onClose} onOff={onOff} />);
+    expect(onOff).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Switch off' }));
+    expect(onOff).toHaveBeenCalledTimes(1);
+  });
+});
+
+const club = (over: Partial<HarnessFootballClub> = {}): HarnessFootballClub => ({
+  id: '1', name: 'FC Brindle', country: 'Fernland', players: 40, from: 1901, to: 2029, current: 20, health: 'green', issues: [], missing: [], answers: 5, games: ['ttt'], sources: { wikipedia: 40 }, decades: { 1990: 10, 2010: 30 }, ...over,
+});
+
+describe('football database', () => {
+  const clubs = [club(), club({ id: '2', name: 'Ðrim Óster', country: 'Mossland', players: 30, health: 'red', issues: [{ code: 'stored_twice', n: 4 }] }), club({ id: '3', name: 'Tarn United', players: 20, health: 'red', issues: [{ code: 'stored_twice', n: 9 }] })];
+
+  it('finds clubs without accents, by country, health and gap', () => {
+    const f = { text: '', country: '', show: '', sort: 'players' as const };
+    expect(filterClubs(clubs, { ...f, text: 'oster' }).map((c) => c.id)).toEqual(['2']);
+    expect(filterClubs(clubs, { ...f, country: 'Fernland', show: 'red' }).map((c) => c.id)).toEqual(['3']);
+    expect(filterClubs(clubs, { ...f, show: 'stored_twice' }).map((c) => c.id)).toEqual(['3', '2']);
+    // A squad nobody counted is not the thinnest one.
+    const now = [club({ id: 'a', current: null }), club({ id: 'b', current: 30 }), club({ id: 'c', current: 4 })];
+    expect(filterClubs(now, { ...f, sort: 'now' }).map((c) => c.id)).toEqual(['c', 'b', 'a']);
+  });
+
+  it('opens a club, and a fault leads to its clubs', () => {
+    const onOpen = vi.fn();
+    const data: HarnessFootball = { takenAt: ago(60), totals: { people: 90, known: 45, clubs: 3, links: 100 }, clubs, faults: [{ id: 'clubs_stored_twice', title: 'Clubs stored twice', priority: 1, count: 2, countBefore: 6, cause: 'Two lists', hurts: 'Men hide', fix: 'Join them', examples: [], status: 'open', checkedAt: ago(60) }] };
+    render(<FootballView data={data} onOpen={onOpen} />);
+    expect(screen.getByText('50% of them')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Clubs stored twice/ }));
+    expect(screen.getByText(/was 6/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Show the 2 clubs' }));
+    expect(screen.queryByText('FC Brindle')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Tarn United/ }));
+    expect(onOpen).toHaveBeenCalledWith('3');
+  });
+
+  it('says which test stopped a new copy, and what each fault would be in it', () => {
+    const test = (id: string, ok: boolean) => ({ id, title: `Test ${id}`, ok, detail: `Detail ${id}` });
+    const check = { at: ago(60), passed: false, tests: [test('one', true), test('two', false)], watch: [], counts: { clubs_stored_twice: 2 } };
+    const { container } = render(<SafetyCheck check={check} days={[{ at: ago(60), passed: false }, { at: ago(1500), passed: true }]} />);
+    expect(screen.getByText(/1 of 2 tests failed/)).toBeTruthy();
+    expect([...container.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Test twoDetail two', 'Test oneDetail one']);
+    cleanup();
+    const fault = { id: 'clubs_stored_twice', title: 'Clubs stored twice', priority: 1, count: 9, countBefore: null, cause: '', hurts: '', fix: '', examples: [], status: 'fixing' as const, checkedAt: ago(60) };
+    render(<FootballView data={{ takenAt: ago(60), totals: {}, clubs, faults: [fault], check }} onOpen={vi.fn()} />);
+    expect(screen.getByText('2 in the new copy')).toBeTruthy();
+  });
+
+  it('says what the gap fixer proved, what it left alone and what it spent', () => {
+    const night = (day: string, fixed: number) => ({
+      day, at: ago(60), spentCents: 120, limitCents: 500,
+      byFault: [{ fault: 'twice', tried: 10, fixed, held: 10 - fixed }, { fault: 'thin_squad', tried: 5, fixed: 0, held: 5 }],
+      samples: [{ id: 'a', fault: 'twice', say: 'Red Town and Red Town FC share 11 men', result: 'fixed' as const, why: 'They are one club' }, { id: 'b', fault: 'twice', say: 'Blue Town may be stored twice', result: 'held' as const, why: 'Only one source says so' }],
+    });
+    render(<Fixer nights={[night('2026-12-24', 4), night('2026-12-23', 3)]} titles={new Map([['twice', 'Clubs stored twice']])} />);
+    expect(screen.getByText('4 proven, 11 left alone')).toBeTruthy();
+    expect(screen.getByText('$1.20 of $5.00 spent')).toBeTruthy();
+    expect(screen.getByText('4 of 10')).toBeTruthy();
+    expect(screen.getByText(/thin squad \(5\)/)).toBeTruthy();
+    expect(screen.getByText('They are one club')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Left alone' }));
+    expect(screen.queryByText('They are one club')).toBeNull();
+    expect(screen.getByText('Only one source says so')).toBeTruthy();
+  });
+  it('shows the jobs that brought nothing first, the rest on request', () => {
+    render(<Watch at={ago(5)} jobs={[{ id: 'a', title: 'Pebble reader', ok: true, detail: '' }, { id: 'b', title: 'Moss reader', ok: false, detail: 'It ended, but brought nothing' }]} />);
+    expect(screen.getByText('1 of 2 jobs did not do their work')).toBeTruthy();
+    expect(screen.queryByText('Pebble reader')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Show the 1 that work' }));
+    expect(screen.getByText('Pebble reader')).toBeTruthy();
+  });
+
+  it('warns when the nightly copy stopped coming', () => {
+    const data: HarnessFootball = { takenAt: ago(60), totals: {}, clubs, faults: [] };
+    const at = (takenAt: string) => <ClubList data={{ ...data, takenAt }} error={null} now={NOW} onRetry={vi.fn()} onClub={vi.fn()} />;
+    const { rerender } = render(at(ago(60)));
+    expect(screen.queryByRole('alert')).toBeNull();
+    rerender(at(ago(4_000)));
+    expect(screen.getByRole('alert').textContent).toMatch(/old/);
+  });
+
+  it('shows the footballers of a club and what is unsure about them', () => {
+    const man = { name: 'Ollo Brindle', nationality: 'Fernland', position: 'Defender', from: 1999, to: 2004, games: 88, sources: ['wikipedia', 'tm_match', 'tm_lineup'], usedIn: ['ttt'], flags: [] as string[] };
+    const detail: HarnessFootballClubDetail = { ...club(), squad: [man, { ...man, name: 'Teo Marsh', nationality: null, from: 2020, flags: ['current', 'no_game_id'] }] };
+    render(<ClubView club={detail} onBack={vi.fn()} />);
+    const rows = screen.getAllByRole('row');
+    expect(within(rows[1]).getByText('2 sources')).toBeTruthy();
+    expect(within(rows[2]).getByText('2020 to now')).toBeTruthy();
+    expect(within(rows[2]).getByText('The games do not know this player')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'nation' } });
+    expect(screen.queryByText('Ollo Brindle')).toBeNull();
+  });
+
+  it('writes years as a person does', () => {
+    expect([yearsOf(1999, 2004, false), yearsOf(1999, 1999, false), yearsOf(null, 2004, false), yearsOf(2020, 2026, true), yearsOf(null, null, false)]).toEqual(['1999 to 2004', '1999', '2004', '2020 to now', '']);
+  });
+});
+
+const check = (over: Partial<HarnessAnswerCheck> = {}): HarnessAnswerCheck => ({
+  id: 'pebble-toss', name: 'Pebble Toss', boxes: [], kind: 'typed', health: 'bad', how: ['The text is cleaned.'], numbers: { refused: { judged: 10, wrong: 2 }, accepted: null, unclear: 1 }, keys: null, note: '',
+  causes: [{ what: 'A slip is refused', fix: 'Read slips', state: 'fixing' }], examples: [{ typed: 'brindel', question: 'Who?', verdict: 'refused', why: 'A slip' }], checkedAt: ago(60), ...over,
+});
+
+describe('answer checks', () => {
+  it('sums what was read by hand, without the games that could not be checked', () => {
+    const blind = check({ id: 'moss-run', name: 'Moss Run', health: 'blind', numbers: null });
+    expect(totalsOf([check(), blind])).toEqual({ refused: { judged: 10, wrong: 2 }, accepted: { judged: 0, wrong: 0 }, keys: { judged: 0, wrong: 0 } });
+    expect(foundOf(check())).toBe('2 of 10 refused answers were right');
+    expect(foundOf(blind)).toMatch(/not kept/);
+  });
+
+  it('opens the game it was asked for, with its steps, faults and examples', () => {
+    render(<AnswerChecksView data={{ checkedAt: ago(60), causes: [], games: [check(), check({ id: 'moss-run', name: 'Moss Run', how: ['Taps only.'] })] }} game="pebble-toss" />);
+    expect(screen.getByText('The text is cleaned.')).toBeTruthy();
+    expect(screen.getByText('Being fixed')).toBeTruthy();
+    expect(screen.getByText('brindel')).toBeTruthy();
+    expect(screen.queryByText('Taps only.')).toBeNull();
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('answers by alphabet', () => {
+  it('shows what is accepted now and with the next rules, and nothing for a game never tested so', () => {
+    expect(changeOf(94.5, 97.4)).toEqual({ text: '97.4% soon', worse: false });
+    expect(changeOf(97.4, 94.5)?.worse).toBe(true);
+    expect(changeOf(97.41, 97.42)).toBeNull();
+    expect(changeOf(97.4, null)).toBeNull();
+    const tested = check({ alphabets: [{ alphabet: 'latin', judged: 900, live: 99.97, next: 99.97 }, { alphabet: 'georgian', judged: 300, live: 94.5, next: 97.4 }] });
+    render(<AnswerChecksView data={{ checkedAt: ago(60), causes: [], games: [tested, check({ id: 'moss-run', name: 'Moss Run' })] }} />);
+    const table = within(screen.getAllByRole('table')[0]);
+    expect(table.getAllByRole('row').map((r) => r.textContent)).toEqual(['GameLatinGeorgian', 'Pebble Toss99.9%94.5%97.4% soon']);
+  });
+});
+
+describe('trying an answer', () => {
+  const tried = (over: Partial<HarnessTriedAnswer>): HarnessTriedAnswer => ({ ready: true, alphabet: 'latin', result: { accepted: true, why: 'typo', answer: 'Zorb Pellin', known: true }, men: [], ...over });
+  it('says in words why a text counts or not', () => {
+    expect(whyOf(tried({}))).toBe('It is close enough to Zorb Pellin: a small slip is forgiven.');
+    const other = tried({ result: { accepted: false, why: 'unknown', answer: 'Zorb Pellin', known: true }, men: [{ name: 'Olo Pellin', fame: 26, why: 'name', slips: 0 }] });
+    expect(whyOf(other)).toBe('It is Olo Pellin, not Zorb Pellin.');
+    render(<TryAnswerResult data={other} />);
+    expect(screen.getByText('Refused.')).toBeTruthy();
+    expect(screen.getByText('Olo Pellin')).toBeTruthy();
+  });
+  it('without a right answer it only says whom the text may mean', () => {
+    render(<TryAnswerResult data={tried({ result: null, ready: false })} />);
+    expect(screen.queryByText('Accepted.')).toBeNull();
+    expect(screen.getByText('No footballer we know fits this text')).toBeTruthy();
+    expect(screen.getByText(/still loading/)).toBeTruthy();
+  });
+});
+
+describe('finding a footballer', () => {
+  it('shows every club with what Tic Tac Toe would say, and opens a club', () => {
+    const at = { name: 'Zorb Pellin', nationality: 'Fernland', position: 'Defender', from: 2030, to: 2032, games: 1, sources: ['wikipedia'], flags: [] as string[], country: null };
+    const onOpen = vi.fn();
+    render(<PeopleList error={null} onOpen={onOpen} data={{ more: false, people: [{ name: 'Zorb Pellin', nationality: 'Fernland', position: 'Defender', clubs: [
+      { ...at, id: '1', club: 'Pebble FC', usedIn: ['ttt'], asked: true }, { ...at, id: '2', club: 'Gravel United', usedIn: [], asked: true }, { ...at, id: '3', club: 'Sand Rovers', usedIn: [], asked: false },
+    ] }] }} />);
+    expect(screen.getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[4].textContent)).toEqual(['Accepted', 'Not in the list', 'Club not asked']);
+    fireEvent.click(screen.getByRole('button', { name: 'Gravel United' }));
+    expect(onOpen).toHaveBeenCalledWith('2');
+  });
+});
+
+describe('refused answers', () => {
+  const day = (d: string, game: string, refused: number, judged: number, right: number) => ({ day: d, game, refused, judged, right, unsure: 0, spentCents: 10 });
+  const answer = { id: 'a'.repeat(16), day: '2030-01-08', game: 'pebble-toss', question: 'Who threw the pebble?', answer: 'Zorb Pellin', players: 3, reason: 'Two sources', cause: 'Not in the list', action: 'Add him', stateAt: ago(5), stateBy: null };
+  const data = { days: [day('2030-01-08', 'pebble-toss', 100, 50, 5), day('2030-01-08', 'gravel-run', 1000, 100, 2)],
+    answers: [{ ...answer, verdict: 'unsure', state: 'held' }, { ...answer, id: 'b'.repeat(16), answer: 'Ollo Brindle', game: 'gravel-run', verdict: 'right', state: 'ready' }, { ...answer, id: 'c'.repeat(16), answer: 'Teo Marsh', verdict: 'wrong', state: 'rejected' }],
+    totals: { refused: 0, judged: 0, right: 0, unsure: 0, spentCents: 0, states: { ready: 1 } } } as unknown as HarnessRefused;
+
+  it('puts the game that wrongs most players first, whatever share of it was read', () => {
+    expect(byGame(data.days).map((g) => [g.game, g.likely])).toEqual([['gravel-run', 20], ['pebble-toss', 10]]);
+  });
+
+  it('compares with the week before only when that week is whole', () => {
+    const many = Array.from({ length: 13 }, (_, i) => day(`2030-02-${String(i + 1).padStart(2, '0')}`, 'pebble-toss', 10, 10, 1));
+    expect(weeksOf(many)).toMatchObject({ days: 7, before: [] });
+    expect(weeksOf([...many, day('2030-02-14', 'pebble-toss', 10, 10, 1)]).before).toHaveLength(7);
+  });
+
+  it('opens on what needs a person; he accepts it, and can hold what waits for the load', () => {
+    const onDecide = vi.fn();
+    render(<RefusedView data={data} nameOf={(g) => g} busy={null} onDecide={onDecide} />);
+    expect(screen.getByText('Zorb Pellin')).toBeTruthy();
+    expect(screen.queryByText('Ollo Brindle')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Accept it' }));
+    expect(onDecide).toHaveBeenCalledWith('a'.repeat(16), 'ready');
+    fireEvent.click(screen.getByRole('button', { name: /Waits for the next load/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hold' }));
+    expect(onDecide).toHaveBeenCalledWith('b'.repeat(16), 'held');
+    fireEvent.click(screen.getByRole('button', { name: /Really wrong/ }));
+    expect(screen.queryByRole('button', { name: 'Accept it' })).toBeNull();
+  });
+
+  it('a reason leads to its answers, held or not', () => {
+    render(<RefusedView data={{ ...data, causes: [{ cause: 'Not in the list', answers: 9, typed: 12, added: 4, ready: 2 }, { cause: 'Small typing mistake', answers: 1, typed: 1, added: 0, ready: 0 }] }} nameOf={(g) => g} busy={null} onDecide={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /Small typing mistake/ }));
+    expect(screen.getByText('None here.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Not in the list/ }));
+    expect(screen.getByText('Zorb Pellin')).toBeTruthy();
+    expect(screen.getByText('Ollo Brindle')).toBeTruthy();
+  });
+});
