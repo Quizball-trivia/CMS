@@ -13,7 +13,7 @@ interface GameSwitch { key: string; name: string; on: string; off: string }
 const SWITCHES: Readonly<Record<string, readonly GameSwitch[]>> = {
   aproximado: [{
     key: 'closest_wins.kick_off', name: "Use Kick Off's number questions",
-    on: 'Good, checked number questions of Kick Off are asked here too. A new one comes in within six hours; one that is corrected or taken out there leaves here.',
+    on: 'Good, checked number questions of Kick Off are asked here too. A new one comes in within the hour; one that is corrected or taken out there leaves here in half an hour.',
     off: "Only the questions a person loaded are asked. Turned on, Kick Off's good number questions come in within half an hour. Turned off again, they leave within half an hour.",
   }],
 };
