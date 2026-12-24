@@ -1327,3 +1327,38 @@ export interface MarketMix {
   /** Categories on one ban screen. */
   offered: number;
 }
+
+/** GET /admin/question-checker: the question bank, answered blind by two agents every night. */
+export interface QuestionCheckerRound {
+  number: number;
+  status: 'checking' | 'done' | 'held' | 'failed';
+  size: number;
+  result: { confirmed?: number; switchedOff?: number; secondLook?: number; repaired?: number; stayOff?: number; tests?: { planted?: number; codex?: number; claude?: number } } | null;
+  error: string | null;
+  at: string;
+}
+export interface QuestionCheckerItem {
+  id: string;
+  prompt: string;
+  category: string | null;
+  reason: string | null;
+  at: string;
+}
+export interface QuestionChecker {
+  on: boolean;
+  perNight: number;
+  /** True where the checker never runs by itself (every server but production). */
+  productionOnly: boolean;
+  languages: number;
+  total: number;
+  /** How many of them had their turn at least once. */
+  asked: number;
+  /** Questions known to be wrong, mixed into every round. */
+  tests: number;
+  rounds: QuestionCheckerRound[];
+  /** Taken off and not back. `repair`: writing, proposed (waits for both checkers), failed (waits for a person), null (not begun). */
+  off: Array<QuestionCheckerItem & { repair: 'writing' | 'proposed' | 'failed' | null; note: string | null }>;
+  /** Only one checker objects, again and again: still played. */
+  doubts: QuestionCheckerItem[];
+  repaired: Array<{ id: string; before: string; after: string; category: string | null; objections: string | null; note: string | null; source: string | null; at: string }>;
+}
