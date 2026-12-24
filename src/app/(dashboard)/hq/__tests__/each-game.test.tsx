@@ -84,10 +84,11 @@ describe('how good the questions are', () => {
   const quality = { read: 10, good: 6, medium: 1, bad: 3, doubts: 1, lastAt: AT, why: [{ reason: 'boring fact', n: 2 }] };
   const shelf = (key: string, groups: string[]) => ({ key, title: key, group: ['answer', 'answers'] as [string, string], item: ['question', 'questions'] as [string, string], href: null, search: true, groups: groups.map((g) => ({ key: g, name: g, live: 3, off: 0, fresh: 0, lastAt: null, split: [], note: '' })) });
 
-  it('stands in the list of games, also for a game nobody read and a server that does not know', () => {
-    render(<GameListView data={{ at: AT, paused: false, games: [game('a', 'ok', { quality }), game('b', 'ok', { quality: null }), game('c', 'ok')] }} onOpen={() => undefined} />);
-    expect(screen.getByText('60% good')).toBeTruthy();
-    expect(screen.getAllByText('Not read yet')).toHaveLength(2);
+  it('says so when nobody has read the game, and nothing with a server that does not know', () => {
+    const { rerender } = render(<GameLineView now={Date.parse(AT)} onBack={() => undefined} game={detail({ quality: null })} />);
+    expect(screen.getByText(/has not read any of these yet/)).toBeTruthy();
+    rerender(<GameLineView now={Date.parse(AT)} onBack={() => undefined} game={detail()} />);
+    expect(screen.queryByText('How good they are')).toBeNull();
   });
 
   it('opens the weak ones and the ones to check, and counts nobody twice', () => {

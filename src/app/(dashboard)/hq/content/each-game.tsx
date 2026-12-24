@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils';
 import type { HarnessGameLine, HarnessGameLineDetail, HarnessGameLines, HarnessGameRecipe, HarnessLineMaker, HarnessLineStep, HarnessLineTone, HarnessShelf, HarnessShelfGroup, HarnessShelfItem, HarnessShelfPage } from '@/types';
 import { EmptyState, LoadErrorState, Panel, RefreshErrorBanner, Section } from '../hq-ui';
 import { MarkedBad, MarkItem, TeamMarks } from './marks';
-import { ItemQuality, QualityBar, QualityPanel, shareText } from './quality';
+import { ItemQuality, QualityPanel } from './quality';
 
 // HQ → Content → Live map → Each game: who makes what a game asks, whether that is running or stuck, how much it made,
 // and every question by category, kind or day, with the right answer.
@@ -99,7 +99,7 @@ function MiniBars({ made }: { made: HarnessGameLine['made'] }) {
   );
 }
 
-const COLUMNS = 'grid-cols-[13rem_minmax(0,1fr)_12rem_8rem_9rem_6.5rem]';
+const COLUMNS = 'grid-cols-[13rem_minmax(0,1fr)_12rem_9rem_7.5rem]';
 const totalOf = (g: HarnessGameLine) => g.made.reduce((t, d) => t + d.n, 0);
 
 const todayOf = (g: HarnessGameLine) => g.made[g.made.length - 1]?.n ?? 0;
@@ -110,9 +110,9 @@ export function GameListView({ data, onOpen, onPoint }: { data: HarnessGameLines
       {gameGroups(data.games).map((group) => (
         <Section key={group.key} title={group.title} count={group.games.length} countTone={group.key === 'look' ? 'attention' : 'neutral'} description={group.note}>
           <Panel className="overflow-x-auto">
-            <div className="min-w-[68rem]">
+            <div className="min-w-[62rem]">
               <div className={cn('grid gap-x-5 border-b border-slate-200 px-4 py-2 text-[13px] font-medium text-slate-600', COLUMNS)} aria-hidden>
-                <span>Game</span><span>How it is doing</span><span>Made by</span><span>Quality</span><span>New in 14 days</span><span className="text-right">In the game</span>
+                <span>Game</span><span>How it is doing</span><span>Made by</span><span>New in 14 days</span><span className="text-right">In the game</span>
               </div>
               <ul>
                 {group.games.map((g) => (
@@ -126,9 +126,6 @@ export function GameListView({ data, onOpen, onPoint }: { data: HarnessGameLines
                       <p className="mt-0.5 leading-snug text-slate-600">{g.status.says}</p>
                     </div>
                     <div className="space-y-2">{g.makers.filter((m, _i, all) => m.run !== 'person' || all.length === 1).map((m) => <Chain key={m.key} maker={m} />)}</div>
-                    <div className="text-[12px] tabular-nums text-slate-600">
-                      {g.quality ? <><QualityBar quality={g.quality} className="mb-1.5 mt-1.5" /><p><span className="font-semibold text-slate-950">{shareText(g.quality.good, g.quality.read)} good</span>, {shareText(g.quality.bad, g.quality.read)} weak</p></> : <p>Not read yet</p>}
-                    </div>
                     <div>
                       <MiniBars made={g.made} />
                       <p className="mt-1 text-[12px] tabular-nums text-slate-600">{totalOf(g) ? some(totalOf(g), g.unit) : `No new ${g.unit[1]}`}{todayOf(g) > 0 && <span className="font-semibold text-slate-950">, {n(todayOf(g))} today</span>}</p>
