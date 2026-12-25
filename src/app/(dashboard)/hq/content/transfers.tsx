@@ -6,26 +6,19 @@ import { Button } from '@/components/ui/button';
 import { useHarnessTransfers, useHqClock } from '@/hooks';
 import { formatRelative, formatTbilisi } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
-import type { HarnessTransfer, HarnessTransferLeague, HarnessTransfers, HarnessTransfersQuery, HarnessTransferState } from '@/types';
+import type { HarnessTransfer, HarnessTransferLeague, HarnessTransfers, HarnessTransfersQuery } from '@/types';
 import { EmptyState, HQ_LABEL, LoadErrorState, Panel, RefreshErrorBanner, Section, Stat } from '../hq-ui';
+import { TransferScout } from './transfer-scout';
+import { dayLabel, MOVE_STATES } from './transfer-words';
 
-// HQ → Content → Transfers: every footballer who joined a club this season, and whether our games count him there
-// already. The Transfer Watcher sends the whole season every morning.
+// HQ → Content → Transfers: what the Transfer Scout read on the web, then every footballer who joined a club this season and
+// whether our games count him there already. The Transfer Watcher sends the whole season every morning.
 
 const n = (v: number) => v.toLocaleString('en-US');
 const FIELD = 'h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand';
-const dayLabel = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 /** Pure: 2026 as "2026/27". */
 export const seasonName = (year: number) => `${year}/${String((year + 1) % 100).padStart(2, '0')}`;
 
-/** What a move can be, the worst first, as the bars and the filter show them. */
-export const MOVE_STATES: ReadonlyArray<{ key: HarnessTransferState; label: string; what: string; bar: string; ink: string }> = [
-  { key: 'missing', label: 'Still refused', what: 'He has played there, and a game still refuses him', bar: 'bg-red-600', ink: 'text-red-700' },
-  { key: 'unsure', label: 'Not clear yet', what: 'We cannot see yet whether he has played there', bar: 'bg-amber-500', ink: 'text-amber-800' },
-  { key: 'unknown', label: 'Not in our database', what: 'He is not in our football database yet', bar: 'bg-slate-500', ink: 'text-slate-700' },
-  { key: 'waits', label: 'Has not played yet', what: 'No match for the club yet, so he does not count there', bar: 'bg-slate-300', ink: 'text-slate-600' },
-  { key: 'counted', label: 'Counted', what: 'The games accept him for the club and its league', bar: 'bg-emerald-600', ink: 'text-emerald-700' },
-];
 const STATE = new Map(MOVE_STATES.map((s) => [s.key, s]));
 
 const LEAGUES: Record<string, string> = {
@@ -149,17 +142,26 @@ export function Transfers() {
   const [query, setQuery] = useState<HarnessTransfersQuery>({});
   const { data, error, refetch, isPlaceholderData } = useHarnessTransfers(query);
   const now = useHqClock(60_000).getTime();
-  if (!data) return error ? <LoadErrorState error={error} fallback="Could not load the transfers" onRetry={() => void refetch()} /> : <div className="flex items-center gap-2 text-sm text-slate-600"><Loader2 className="h-4 w-4 motion-safe:animate-spin" /> Loading…</div>;
-  if (data.season === null || !data.at) return <EmptyState>The Transfer Watcher has not sent anything yet.</EmptyState>;
+  // The key keeps it the same card when the season arrives and it moves below the title.
+  const scout = <TransferScout key="scout" now={now} />;
+  if (!data) return (
+    <div className="space-y-8">
+      {scout}
+      {error ? <LoadErrorState error={error} fallback="Could not load the transfers" onRetry={() => void refetch()} /> : <div className="flex items-center gap-2 text-sm text-slate-600"><Loader2 className="h-4 w-4 motion-safe:animate-spin" /> Loading…</div>}
+    </div>
+  );
+  if (data.season === null || !data.at) return <div className="space-y-8">{scout}<EmptyState>The Transfer Watcher has not sent anything yet.</EmptyState></div>;
   // Two mornings without a word: what is shown may be behind.
   const old = now - Date.parse(data.at) > 36 * 60 * 60_000;
   return (
-    <div className="space-y-5">
+    <div className="space-y-8">
       {error && <RefreshErrorBanner />}
+      <h2 className="font-display text-xl font-semibold text-slate-950">Transfers of {seasonName(data.season)}</h2>
+      {scout}
       <div className="max-w-3xl">
-        <h2 className="font-display text-xl font-semibold text-slate-950">Transfers of {seasonName(data.season)}</h2>
+        <h3 className="font-display text-lg font-semibold text-slate-950">The whole season</h3>
         <p className="mt-0.5 text-sm text-slate-600">
-          Every morning at 08:00 the Transfer Watcher reads the clubs of each league and every transfer. The morning update of the answers at 09:10 then adds who is missing.{' '}
+          Every morning at 08:00 a program reads the clubs of each league, every transfer and the news above. The update of the answers at 09:10 then adds who is missing.{' '}
           <span className={cn('tabular-nums', old && 'font-medium text-red-700')} title={formatTbilisi(data.at)}>Last read {formatRelative(data.at, now)}.</span>
         </p>
       </div>

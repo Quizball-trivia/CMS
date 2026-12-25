@@ -1255,7 +1255,8 @@ export interface HarnessFootball {
   checks?: Array<{ at: string; passed: boolean }>;
   /** Null: no copy has come yet. */
   takenAt: string | null;
-  totals: Partial<Record<'people' | 'known' | 'clubs' | 'links', number>>;
+  /** `proven`: footballers whom a match sheet or two sources show at a club; `provenKnown`: those of them the games know. */
+  totals: Partial<Record<'people' | 'known' | 'clubs' | 'links' | 'proven' | 'provenKnown', number>>;
   clubs: HarnessFootballClub[];
   faults: HarnessFootballFault[];
 }
@@ -1464,6 +1465,34 @@ export interface HarnessTransfers {
   leagues: HarnessTransferLeague[];
   /** The newest of what was asked for, not all. */
   moves: HarnessTransfer[];
+}
+/** GET /admin/harness/transfers/scout: what the Transfer Scout read on the web. `one_site`: neither a club or league nor two newspapers say it so far. */
+export interface HarnessScoutMove {
+  id: string;
+  name: string;
+  from: string;
+  to: string;
+  kind: 'move' | 'loan' | 'back';
+  day: string | null;
+  /** `counts`: a newspaper or broadcaster whose word counts next to another one's. */
+  sources: Array<{ site: string; url: string; official: boolean; counts?: boolean }>;
+  state: 'one_site' | 'confirmed';
+  firstSeen: string;
+  /** Whether the games count him there; null: the football database has not looked yet, or `unmatched` says why it cannot. */
+  games: HarnessTransferState | null;
+  unmatched: string;
+}
+export interface HarnessTransferScout {
+  on: boolean;
+  perDay: number;
+  windowOpen: boolean;
+  working: boolean;
+  lastAt: string | null;
+  sites: string[];
+  today: { found: number; confirmed: number };
+  moves: HarnessScoutMove[];
+  /** Both readers found a match he played for the new club. */
+  played: Array<{ name: string; to: string; match: string; url: string; at: string }>;
 }
 export interface HarnessTransfersQuery {
   league?: string;
