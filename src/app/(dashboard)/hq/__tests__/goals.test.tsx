@@ -55,6 +55,8 @@ describe('a goal that waits', () => {
     // Not before its clip is there to look at.
     expect(put.disabled).toBe(true);
     fireEvent.loadedMetadata(screen.getByLabelText('The clip'));
+    expect(put.disabled).toBe(true);
+    fireEvent.loadedData(screen.getByLabelText('The clip'));
     fireEvent.click(put);
     await waitFor(() => expect(h.decideGoal).toHaveBeenCalledWith('Quill', { action: 'publish', at: '2026-12-25T10:00:00.000Z' }));
     expect(await screen.findByRole('article', { name: /Zed Morn/ })).toBeTruthy();
@@ -69,11 +71,21 @@ describe('a goal that waits', () => {
     h.decideGoal.mockRejectedValue(new Error('Something changed on this goal since you opened it. Look at it once more.'));
     show();
     const put = await screen.findByRole('button', { name: 'Put in the game' });
-    fireEvent.loadedMetadata(screen.getByLabelText('The clip'));
+    fireEvent.loadedData(screen.getByLabelText('The clip'));
     fireEvent.click(put);
     expect((await screen.findByRole('article', { name: /Zed Quill/ })).textContent).not.toContain('drawn 2 times');
     await waitFor(() => expect(screen.getByRole('article').textContent).toContain('drawn 2 times'));
     expect((screen.getByRole('button', { name: 'Put in the game' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('cannot go into the game once its clip broke off', async () => {
+    h.goalBoards.mockResolvedValue(boards(card('Quill')));
+    show();
+    const put = await screen.findByRole('button', { name: 'Put in the game' }) as HTMLButtonElement;
+    fireEvent.loadedData(screen.getByLabelText('The clip'));
+    expect(put.disabled).toBe(false);
+    fireEvent.error(screen.getByLabelText('The clip'));
+    expect(put.disabled).toBe(true);
   });
 
   it('is sent back only with a word on what is wrong, or turned down', async () => {

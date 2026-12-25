@@ -70,22 +70,24 @@ export function GoalReplay({ clip, board, onSeen }: { clip: string; board: Drawn
     if (!playing) return undefined;
     const v = noClip ? null : video.current;
     let frame = 0;
+    let over = false;
+    const stop = () => { if (!over) setPlaying(false); };
     let last = performance.now();
-    if (v) play(v, speed / board.pace).catch(() => setPlaying(false));
+    if (v) play(v, speed / board.pace).catch(stop);
     const step = (now: number) => {
       const passed = ((now - last) / 1000) * speed;
       last = now;
       if (v) {
         if (v.ended || boardSecond(board, v.currentTime) > replay.duration + REST) {
           v.currentTime = board.start;
-          if (v.paused) v.play().catch(() => setPlaying(false));
+          if (v.paused) v.play().catch(stop);
         }
         setT(boardSecond(board, v.currentTime));
       } else setT((was) => (was > replay.duration + REST ? 0 : was + passed));
       frame = requestAnimationFrame(step);
     };
     frame = requestAnimationFrame(step);
-    return () => { cancelAnimationFrame(frame); v?.pause(); };
+    return () => { over = true; cancelAnimationFrame(frame); v?.pause(); };
   }, [playing, speed, noClip, board, replay]);
 
   const at = Math.min(t, replay.duration);
@@ -99,7 +101,7 @@ export function GoalReplay({ clip, board, onSeen }: { clip: string; board: Drawn
           {noClip
             ? <p className="flex aspect-video w-full items-center justify-center px-6 text-center text-sm text-white/80">The clip did not load. Open this page again before you decide.</p>
             // The first picture is the moment the board begins.
-            : <video ref={video} src={`${clip}#t=${board.start.toFixed(2)}`} muted playsInline preload="auto" aria-label="The clip" className="block aspect-video w-full object-contain" onLoadedMetadata={() => onSeen?.(true)} onError={() => { setNoClip(true); onSeen?.(false); }} />}
+            : <video ref={video} src={`${clip}#t=${board.start.toFixed(2)}`} muted playsInline preload="auto" aria-label="The clip" className="block aspect-video w-full object-contain" onLoadedData={() => onSeen?.(true)} onError={() => { setNoClip(true); onSeen?.(false); }} />}
         </figure>
         <figure className="flex items-center overflow-hidden rounded-lg bg-[#5da95b]"><GoalBoard board={board} replay={replay} t={at} names={names} /></figure>
       </div>
