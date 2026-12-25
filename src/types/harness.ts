@@ -53,6 +53,8 @@ export interface HarnessNeedsYouItem {
   question: HarnessQuestion;
   issues: string[];
   updatedAt: string | null;
+  /** How often HQ sent it through its broken step again by itself. */
+  tries?: number;
 }
 
 export interface HarnessLiveItem {

@@ -172,6 +172,7 @@ export function NeedsYou({ items, total }: { items: HarnessNeedsYouItem[]; total
             <Panel key={it.id} className="min-w-0 space-y-3 p-4">
               <Meta category={it.category} difficulty={it.difficulty} when={it.updatedAt} />
               <QuestionBody q={it.question} lang={lang} />
+              {(it.tries ?? 0) > 0 && <p className="text-[13px] text-slate-600">HQ tried again {it.tries === 1 ? 'once' : `${it.tries} times`}{it.tries! >= 3 ? '. Now it waits for a person.' : '.'}</p>}
               {it.issues.length > 0 && (
                 <ul className="space-y-1 rounded-md bg-amber-50 px-3 py-2 text-[13px] text-amber-900">
                   {it.issues.map(whyStuck).map((i, n) => (
