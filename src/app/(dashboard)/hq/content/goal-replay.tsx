@@ -49,8 +49,8 @@ const play = (v: HTMLVideoElement, rate: number) => {
   return v.play();
 };
 
-/** `onSeen`: the clip is on the screen. */
-export function GoalReplay({ clip, board, onSeen }: { clip: string; board: DrawnGoal; onSeen?: () => void }) {
+/** `onSeen`: whether the clip is on the screen. */
+export function GoalReplay({ clip, board, onSeen }: { clip: string; board: DrawnGoal; onSeen?: (seen: boolean) => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const replay = useMemo(() => replayOf(board), [board]);
   const [t, setT] = useState(0);
@@ -99,7 +99,7 @@ export function GoalReplay({ clip, board, onSeen }: { clip: string; board: Drawn
           {noClip
             ? <p className="flex aspect-video w-full items-center justify-center px-6 text-center text-sm text-white/80">The clip did not load. Open this page again before you decide.</p>
             // The first picture is the moment the board begins.
-            : <video ref={video} src={`${clip}#t=${board.start.toFixed(2)}`} muted playsInline preload="auto" aria-label="The clip" className="block aspect-video w-full object-contain" onLoadedMetadata={onSeen} onError={() => setNoClip(true)} />}
+            : <video ref={video} src={`${clip}#t=${board.start.toFixed(2)}`} muted playsInline preload="auto" aria-label="The clip" className="block aspect-video w-full object-contain" onLoadedMetadata={() => onSeen?.(true)} onError={() => { setNoClip(true); onSeen?.(false); }} />}
         </figure>
         <figure className="flex items-center overflow-hidden rounded-lg bg-[#5da95b]"><GoalBoard board={board} replay={replay} t={at} names={names} /></figure>
       </div>

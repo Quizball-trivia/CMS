@@ -78,7 +78,7 @@ export function GoalReview({ card, busy, onDecide }: { card: GoalCard } & Decidi
       </header>
       {DOING[card.state] && <p className="text-sm text-slate-700">This goal {DOING[card.state]}{card.busy ? ' right now' : ' soon'}.</p>}
       {card.reason && <p className={cn('rounded-lg px-3 py-2 text-sm', card.state === 'no_clip' ? 'bg-amber-50 text-amber-950' : 'bg-slate-100 text-slate-800')}>{card.reason}</p>}
-      {card.board && <GoalReplay clip={card.clip} board={card.board} onSeen={() => setSeen(true)} />}
+      {card.board && <GoalReplay clip={card.clip} board={card.board} onSeen={setSeen} />}
       {!card.board && <video src={card.clip} controls muted playsInline preload="metadata" aria-label="The clip" className="aspect-video w-full max-w-2xl rounded-lg bg-slate-950 object-contain" />}
       {card.board && (marks || card.notes.length > 0) && (
         <div className="text-sm text-slate-800">
