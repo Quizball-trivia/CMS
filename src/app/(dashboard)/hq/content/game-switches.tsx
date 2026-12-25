@@ -19,7 +19,7 @@ const SWITCHES: Readonly<Record<string, readonly GameSwitch[]>> = {
   'daily-challenges': [{
     key: 'types.on', name: 'Daily questions maker',
     on: 'Each day HQ takes some of the waiting drafts. Agents judge each one, answer it without seeing our answer, check its facts on web pages and read all 12 languages. The good ones go into the game by themselves; the others are kept under "Drafts the checkers turned down", with the reason.',
-    off: 'The waiting drafts stay where they are, and no agent works on them. Turned off after it was on, what is already in the game stays. A question somebody takes out or calls bad leaves the game at once, but players without an account may still get it until 04:00 at night (Georgia), because their set of the day is already made.',
+    off: 'The waiting drafts stay where they are, and no agent works on them. Turned off after it was on, what is already in the game stays. A question somebody calls bad leaves the game within half an hour, and players without an account may still get it until 04:00 at night (Georgia), because their set of the day is already made.',
   }],
   'partner-games': [{
     key: 'types.partner', name: 'Give new daily questions to the partner games',
