@@ -1,6 +1,6 @@
 // Data layer for the HQ Content tab (`/admin/harness`), through the shared apiClient like hq-api.ts.
 import { apiClient } from '@/services';
-import type { HarnessAgentLatest, HarnessAgentsWork, HarnessMade, HarnessMadeQuery, HarnessGameLines, HarnessGameLineDetail, HarnessShelfPage, HarnessAnswerChecks, HarnessTransfers, HarnessTransfersQuery, HarnessTriedAnswer, HarnessFlow, HarnessFootball, HarnessFootballClubDetail, HarnessFootballPeople, HarnessMakers, HarnessRefused, HarnessRefusedAnswer, HarnessShowEmail, HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessComedianReaction, HarnessEngTask, HarnessEngTaskStatus, HarnessEngTasks, HarnessDayRound, HarnessDays, HarnessFeedback, HarnessFeedbackPastEmails, HarnessFeedbackRead, HarnessIdeaKind, HarnessMarket, HarnessGameChange, HarnessGameChanges, HarnessGames, HarnessReport, HarnessReports, HarnessCreateEvent, HarnessCreateRequest, HarnessItemAction, HarnessOverview, HarnessPriority, HarnessSettings, HarnessUpdateSettingsRequest, HarnessOutreach, HarnessOutreachMessage, HarnessOutreachSettings, HarnessOutreachUpdate, HarnessInvestorStatus, HarnessReplyDecision, HarnessItemMark, HarnessMarks, HarnessShelfItem, MarketMix, MarketMixLevel, QuestionChecker, QuestionPutBack, HarnessAnswerFind, HarnessAnswerTester, HarnessTrial, HarnessTrialGame, HarnessTrialTitle } from '@/types';
+import type { HarnessAgentLatest, HarnessAgentsWork, HarnessMade, HarnessMadeQuery, HarnessGameLines, HarnessGameLineDetail, HarnessShelfPage, HarnessAnswerChecks, HarnessTransfers, HarnessTransfersQuery, HarnessTriedAnswer, HarnessFlow, HarnessFootball, HarnessFootballClubDetail, HarnessFootballPeople, HarnessMakers, HarnessRefused, HarnessRefusedAnswer, HarnessShowEmail, HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessComedianReaction, HarnessEngTask, HarnessEngTaskStatus, HarnessEngTasks, HarnessDayRound, HarnessDays, HarnessFeedback, HarnessFeedbackPastEmails, HarnessFeedbackRead, HarnessIdeaKind, HarnessMarket, HarnessGameChange, HarnessGameChanges, HarnessGames, HarnessReport, HarnessReports, HarnessCreateEvent, HarnessCreateRequest, HarnessItemAction, HarnessOverview, HarnessPriority, HarnessSettings, HarnessUpdateSettingsRequest, HarnessOutreach, HarnessOutreachMessage, HarnessOutreachSettings, HarnessOutreachUpdate, HarnessInvestorStatus, HarnessReplyDecision, HarnessItemMark, HarnessMarks, HarnessShelfItem, QuestionChecker, QuestionPutBack, HarnessAnswerFind, HarnessAnswerTester, HarnessTrial, HarnessTrialGame, HarnessTrialTitle, CountryGame, CountryLevel, CountryList, CountryOrder, CountryOrderBody, CountryView } from '@/types';
 
 const BASE = '/admin/harness';
 
@@ -121,12 +121,24 @@ export const harnessApi = {
   putQuestionBack(id: string) {
     return apiClient.post<QuestionPutBack>(`/admin/question-checker/questions/${encodeURIComponent(id)}/back`, {});
   },
-  /** What each country is shown more or less of in Kick Off. */
-  marketMix(): Promise<MarketMix> {
-    return apiClient.get<MarketMix>(`${BASE}/market-mix`);
+  /** What the players of each country play, and what they are shown more or less of. */
+  countries(days: number): Promise<CountryList> {
+    return apiClient.get<CountryList>(`${BASE}/countries?days=${days}`);
   },
-  setMarketMix(body: { market: string; categoryIds: string[]; level: MarketMixLevel }): Promise<MarketMix> {
-    return apiClient.put<MarketMix>(`${BASE}/market-mix`, body);
+  country(market: string, days: number): Promise<CountryView> {
+    return apiClient.get<CountryView>(`${BASE}/countries/${market}?days=${days}`);
+  },
+  countryGame(market: string, game: string, days: number): Promise<CountryGame> {
+    return apiClient.get<CountryGame>(`${BASE}/countries/${market}/games/${game}?days=${days}`);
+  },
+  setCountryLevels(market: string, game: string, body: { keys: string[]; level: CountryLevel }, days: number): Promise<CountryGame> {
+    return apiClient.put<CountryGame>(`${BASE}/countries/${market}/games/${game}/levels?days=${days}`, body);
+  },
+  orderForCountry(market: string, body: CountryOrderBody): Promise<CountryOrder> {
+    return apiClient.post<CountryOrder>(`${BASE}/countries/${market}/orders`, body);
+  },
+  cancelCountryOrder(market: string, id: string): Promise<CountryOrder> {
+    return apiClient.post<CountryOrder>(`${BASE}/countries/${market}/orders/${id}/cancel`, {});
   },
   /** Everything that makes content outside HQ's own agents, with its switch and its last runs. */
   makers(): Promise<HarnessMakers> {

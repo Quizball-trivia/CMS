@@ -141,9 +141,27 @@ afterEach(cleanup);
 it('approves a stuck question at the version on screen', () => {
   goTo('?tab=questions&state=person');
   render(<HqContentPage />);
-  expect(screen.getByText('• the year is wrong')).toBeTruthy();
+  expect(screen.getByText('the year is wrong')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: /approve/i }));
   expect(h.itemMutate).toHaveBeenCalledWith({ itemId: 'i9', version: 6, action: 'approve', note: '' }, expect.anything());
+  fireEvent.click(screen.getByRole('button', { name: /check again/i }));
+  expect(h.itemMutate).toHaveBeenLastCalledWith({ itemId: 'i9', version: 6, action: 'again', note: '' }, expect.anything());
+});
+
+it('says what broke off in words, and keeps the words of the program behind a click', async () => {
+  const { whyStuck } = await vi.importActual<typeof import('../content/questions')>('../content/questions');
+  expect(whyStuck('locale_check: codex exit 137: <HR noshade size="1px">')).toEqual({ text: 'The language check broke off. The question was not judged.', raw: 'locale_check: codex exit 137: <HR noshade size="1px">' });
+  expect(whyStuck('fact_check: timeout after 240000 ms').text).toBe('The fact check took too long and was stopped.');
+  expect(whyStuck('no JSON in the answer').text).toBe('The check broke off. The question was not judged.');
+  expect(whyStuck('two answers are right')).toEqual({ text: 'two answers are right', raw: null });
+});
+
+it('asks before it pauses everybody', () => {
+  render(<HqContentPage />);
+  fireEvent.click(screen.getByRole('button', { name: 'Pause all' }));
+  const dialog = within(screen.getByRole('dialog', { name: 'Pause all agents?' }));
+  fireEvent.click(dialog.getByRole('button', { name: 'Let them work' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
 });
 
 it('lets the team apply only the Assistant proposals they tick', () => {
@@ -159,7 +177,7 @@ it('keeps a new category from going live until Kickoff can use it', () => {
   h.data = overview({ proposals: [{ ...base.proposals[0], clueChain: 0 }] });
   render(<HqContentPage />);
   open('orders');
-  expect(screen.getByText('Before it can go live, add a clue-chain question under Questions.')).toBeTruthy();
+  expect(screen.getByText('Still needs a clue-chain question')).toBeTruthy();
   expect((screen.getByRole('button', { name: /go live/i }) as HTMLButtonElement).disabled).toBe(true);
 });
 

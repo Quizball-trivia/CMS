@@ -8,6 +8,7 @@ import type { HarnessFlow, HarnessOverview } from '@/types';
 import { EmptyState, HQ_LABEL, Panel, RefreshErrorBanner, Stat } from '../hq-ui';
 import { AgentPanel, AiBadge, cardId, doingText, StateWord } from './agent-panel';
 import { everybody, forGame, IDLE, type Group, type Worker } from './agents-team';
+import { FactsChecks } from './football';
 import { noSwitch, switchDead, Toggle, useAgentSwitch, useMakerActions } from './makers';
 import type { Switches } from './now-board';
 import { useTeam } from './use-team';
@@ -46,7 +47,7 @@ function Switch({ w, switches }: { w: Worker; switches: Switches }) {
 function AgentCard({ w, now, games, switches, onOpen }: { w: Worker; now: number; games: HarnessFlow['games']; switches: Switches; onOpen: (id: string) => void }) {
   const top = w.made[0];
   return (
-    <Panel as="article" className={cn('relative flex h-full flex-col p-4 transition-colors hover:border-slate-400', w.state === 'working' && 'border-emerald-500')}>
+    <Panel as="article" className={cn('relative flex h-full flex-col p-4 transition-colors hover:border-slate-400', w.state === 'working' && 'border-emerald-500', w.state === 'failed' && 'border-red-400')}>
       <div className="flex items-start justify-between gap-3">
         <h4 className="min-w-0 text-[15px] font-semibold leading-snug text-slate-950"><Name w={w} onOpen={onOpen} /></h4>
         <Switch w={w} switches={switches} />
@@ -75,7 +76,7 @@ function AgentCard({ w, now, games, switches, onOpen }: { w: Worker; now: number
 function ProgramRow({ w, now, switches, onOpen }: { w: Worker; now: number; switches: Switches; onOpen: (id: string) => void }) {
   const said = w.program?.says;
   return (
-    <li className="relative grid gap-x-5 gap-y-1 px-4 py-3 transition-colors hover:bg-slate-50 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)_9rem]">
+    <li className={cn('relative grid gap-x-5 gap-y-1 px-4 py-3 transition-colors md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)_9rem]', w.state === 'failed' ? 'bg-red-50/60 hover:bg-red-50' : 'hover:bg-slate-50')}>
       <div className="min-w-0">
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-slate-950">
           <Name w={w} onOpen={onOpen} />
@@ -220,6 +221,7 @@ export function FactsPrograms({ data, agent, onAgent }: { data: HarnessOverview;
     <div className="space-y-8">
       {groups.length === 0 && <EmptyState>The programs could not be loaded.</EmptyState>}
       {groups.map((g) => <Stage key={g.key} group={g}><Programs group={g} now={now} switches={switches} onOpen={onAgent} /></Stage>)}
+      <FactsChecks />
       <AgentPanel worker={everybody(groups).find((w) => w.id === agent) ?? null} games={games} now={now} onClose={() => onAgent(null)} />
       {dialog}
     </div>

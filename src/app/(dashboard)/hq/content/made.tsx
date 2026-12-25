@@ -19,7 +19,7 @@ const STEPS: ReadonlyArray<{ key: HarnessMadeStepKey; label: string; long: strin
   { key: 'write', label: 'Written', long: 'Written' },
   { key: 'facts', label: 'Facts', long: 'Facts checked' },
   { key: 'quality', label: 'Quality', long: 'Quality judged' },
-  { key: 'languages', label: '12 lang.', long: 'In 12 languages' },
+  { key: 'languages', label: 'Languages', long: 'In 12 languages' },
   { key: 'game', label: 'In game', long: 'In the game' },
 ];
 const STATE: Record<HarnessMadeStep['state'], string> = { done: 'done', now: 'an agent is on it now', waits: 'waits for its turn', out: 'thrown out here', next: 'later', none: 'no such step for this kind' };
@@ -38,25 +38,26 @@ function StepMark({ step }: { step: HarnessMadeStep }) {
     case 'done': return <Check className="h-4 w-4 text-emerald-600" strokeWidth={2.75} aria-hidden />;
     case 'out': return <X className="h-4 w-4 text-red-600" strokeWidth={2.75} aria-hidden />;
     case 'now': return <span className="flex items-center gap-1.5 text-[12px] font-semibold text-emerald-700"><span className="hq-live-dot" aria-hidden />now</span>;
-    case 'waits': return <span className="text-[12px] font-medium text-slate-600">waits</span>;
-    default: return <span className={cn('h-1.5 w-1.5 rounded-full', step.state === 'next' ? 'bg-slate-300' : 'bg-transparent')} aria-hidden />;
+    case 'waits': return <span className="text-[12px] font-medium text-slate-600">{step.key === 'write' ? 'not yet' : 'waits'}</span>;
+    case 'none': return <span className="text-[12px] text-slate-400" aria-hidden>–</span>;
+    default: return <span className="h-1.5 w-1.5 rounded-full bg-slate-300" aria-hidden />;
   }
 }
 const label = (key: HarnessMadeStepKey) => STEPS.find((s) => s.key === key)!;
 
-const COLUMNS = 'lg:grid-cols-[2.75rem_minmax(0,1fr)_8rem_repeat(5,3.5rem)]';
+const COLUMNS = 'xl:grid-cols-[2.75rem_minmax(0,1fr)_10rem_repeat(2,3.5rem)_3.5rem_4.5rem_3.5rem]';
 function Row({ i, onOpen }: { i: HarnessMadeItem; onOpen: (i: HarnessMadeItem) => void }) {
   return (
     <li className={cn('relative grid items-center gap-x-3 gap-y-1.5 border-t border-slate-100 px-4 py-2.5 first:border-t-0 hover:bg-slate-50', COLUMNS)}>
-      <time dateTime={i.at} title={formatTbilisi(i.at)} className="text-[13px] tabular-nums text-slate-500 max-lg:hidden">{clock(i.at)}</time>
-      <button type="button" onClick={() => onOpen(i)} className="min-w-0 rounded text-left text-sm font-medium leading-snug text-slate-950 [overflow-wrap:anywhere] after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-brand lg:truncate">
+      <time dateTime={i.at} title={formatTbilisi(i.at)} className="text-[13px] tabular-nums text-slate-500 max-xl:hidden">{clock(i.at)}</time>
+      <button type="button" onClick={() => onOpen(i)} className="min-w-0 rounded text-left text-sm font-medium leading-snug text-slate-950 [overflow-wrap:anywhere] after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-brand xl:truncate">
         {i.item.title}
       </button>
-      <span className="truncate text-[13px] text-slate-600"><span className="tabular-nums lg:hidden">{clock(i.at)}, </span>{i.inKickOff ? `${i.gameName}, Kick Off` : i.gameName}</span>
-      <ol className="flex flex-wrap items-center gap-x-4 gap-y-1 lg:contents">
+      <span className="truncate text-[13px] text-slate-600"><span className="tabular-nums xl:hidden">{clock(i.at)}, </span>{i.inKickOff ? `${i.gameName} + Kick Off` : i.gameName}</span>
+      <ol className="flex flex-wrap items-center gap-x-4 gap-y-1 xl:contents">
         {i.steps.map((s) => (
-          <li key={s.key} title={[s.who, s.says].filter(Boolean).join(': ') || undefined} className={cn('flex items-center gap-1.5 lg:justify-center', (s.state === 'none' || s.state === 'next') && 'max-lg:hidden')}>
-            <span className="text-[12px] text-slate-600 lg:sr-only">{label(s.key).label}<span className="sr-only">: {STATE[s.state]}</span></span>
+          <li key={s.key} title={[s.who, s.says].filter(Boolean).join(': ') || undefined} className={cn('flex items-center gap-1.5 xl:justify-center', (s.state === 'none' || s.state === 'next') && 'max-xl:hidden')}>
+            <span className="text-[12px] text-slate-600 xl:sr-only">{label(s.key).label}<span className="sr-only">: {STATE[s.state]}</span></span>
             <StepMark step={s} />
           </li>
         ))}
@@ -136,24 +137,25 @@ export function dayName(day: string, today: string): string {
 }
 export const todayInGeorgia = (now: number): string => new Date(now + 4 * 3_600_000).toISOString().slice(0, 10);
 
-/** Two weeks as columns; a click on one shows its questions. */
+const dayPart = (day: string, part: Intl.DateTimeFormatOptions) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { ...part, timeZone: 'UTC' });
+/** Two weeks as columns (one on a phone); a click on one shows its questions. */
 export function DayBars({ days, day, today, onDay }: { days: HarnessMade['days']; day: string; today: string; onDay: (day: string) => void }) {
   const all = Array.from({ length: 14 }, (_, i) => new Date(Date.parse(today) - (13 - i) * 86_400_000).toISOString().slice(0, 10)).map((d) => days.find((x) => x.day === d) ?? { day: d, n: 0, live: 0, out: 0 });
   const top = Math.max(1, ...all.map((d) => d.n));
   return (
     <ol className="flex h-32 items-stretch gap-1.5" aria-label="Questions by day">
-      {all.map((d) => {
+      {all.map((d, i) => {
         const on = d.day === day;
         return (
-          <li key={d.day} className="min-w-0 flex-1">
+          <li key={d.day} className={cn('min-w-0 flex-1', i < 7 && 'max-sm:hidden')}>
             <button type="button" aria-pressed={on} onClick={() => onDay(d.day)} aria-label={`${dayName(d.day, today)}: ${d.n} written, ${d.live} in a game, ${d.out} thrown out`} className={cn('flex h-full w-full flex-col justify-end rounded-md px-1 pb-1 pt-1 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-brand', on && 'bg-slate-100')}>
-              <span className={cn('mb-1 text-center text-[12px] tabular-nums', on ? 'font-semibold text-slate-950' : 'text-slate-600')}>{d.n ? n(d.n) : ''}</span>
+              <span className={cn('mb-1 text-center text-[12px] tabular-nums', on ? 'font-semibold text-slate-950' : d.n ? 'text-slate-600' : 'text-slate-400')}>{n(d.n)}</span>
               <span className="mx-auto flex w-full max-w-8 flex-col gap-[2px] overflow-hidden rounded-t" style={{ height: `${(62 * d.n) / top}%` }} aria-hidden>
                 <span className="bg-red-400" style={{ flexGrow: d.out }} />
-                <span className="bg-slate-300" style={{ flexGrow: Math.max(0, d.n - d.live - d.out) }} />
+                <span className="bg-slate-400" style={{ flexGrow: Math.max(0, d.n - d.live - d.out) }} />
                 <span className="bg-emerald-600" style={{ flexGrow: d.live }} />
               </span>
-              <span className={cn('mt-1 truncate text-center text-[11px]', on ? 'font-semibold text-slate-950' : 'text-slate-500')}>{d.day === today ? 'Today' : new Date(`${d.day}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}</span>
+              <span className={cn('mt-1 truncate text-center text-[11px]', on ? 'font-semibold text-slate-950' : 'text-slate-500')}>{d.day === today ? 'Today' : <><span className="sm:hidden">{dayPart(d.day, { weekday: 'short' })}</span><span className="max-sm:hidden">{dayPart(d.day, { day: 'numeric', month: 'short' })}</span></>}</span>
             </button>
           </li>
         );
@@ -206,7 +208,7 @@ export function MadeList({ filter, now, most, onAll }: { filter: MadeFilter; now
       <Panel className={cn('overflow-hidden transition-opacity', isPlaceholderData && 'opacity-60')}>
         {list.length === 0 ? <EmptyState className="px-4 py-5">{filter.state || filter.game ? 'None like this on that day.' : 'The agents wrote nothing on that day.'}</EmptyState> : (
           <>
-            <div aria-hidden className={cn('hidden gap-x-3 border-b border-slate-200 px-4 py-2 text-[12px] font-medium text-slate-600 lg:grid', COLUMNS)}>
+            <div aria-hidden className={cn('hidden gap-x-3 border-b border-slate-200 px-4 py-2 text-[12px] font-medium text-slate-600 xl:grid', COLUMNS)}>
               <span>At</span><span>Question</span><span>Game</span>{STEPS.map((s) => <span key={s.key} className="text-center">{s.label}</span>)}
             </div>
             <ul>{list.map((i) => <Row key={i.id} i={i} onOpen={setOpen} />)}</ul>

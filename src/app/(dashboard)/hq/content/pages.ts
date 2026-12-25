@@ -1,10 +1,11 @@
-// The pages of HQ → Content: one row of five, the rest under "More". The page is in the address, so a link opens it.
+// The pages of HQ → Content: one row of six, the rest under "More". The page is in the address, so a link opens it.
 
 export const MAIN_PAGES = [
   { key: 'now', label: 'Now' },
   { key: 'questions', label: 'Questions' },
   { key: 'games', label: 'Games' },
   { key: 'countries', label: 'Countries' },
+  { key: 'agents', label: 'Agents' },
   { key: 'football', label: 'Football data' },
 ] as const;
 
@@ -19,14 +20,6 @@ export const MORE_PAGES = [
     ],
   },
   {
-    title: 'Who works here',
-    pages: [
-      { key: 'agents', label: 'Agents, one by one', note: 'What each does, step by step' },
-      { key: 'makers', label: 'All switches', note: 'Every agent and program, on or off' },
-      { key: 'engine', label: 'AI accounts', note: 'Limits, logins and the engine room' },
-    ],
-  },
-  {
     title: 'Plan and order',
     pages: [
       { key: 'orders', label: 'Ask for questions', note: 'Write what you want, and see your orders' },
@@ -36,10 +29,14 @@ export const MORE_PAGES = [
       { key: 'show', label: 'Monday show', note: 'The questions of the next show' },
     ],
   },
+  { title: 'Behind it', pages: [{ key: 'engine', label: 'AI accounts', note: 'Limits, logins and the engine room' }] },
 ] as const;
 
-export type PageKey = (typeof MAIN_PAGES)[number]['key'] | (typeof MORE_PAGES)[number]['pages'][number]['key'];
-const ALL: ReadonlyArray<{ key: PageKey; label: string }> = [...MAIN_PAGES, ...MORE_PAGES.flatMap((g) => g.pages as ReadonlyArray<{ key: PageKey; label: string }>)];
+/** Agents has two pages: what each does, and everything with a switch in one list. */
+export const AGENT_PAGES = [{ key: 'agents', label: 'What each does' }, { key: 'makers', label: 'All switches' }] as const;
+
+export type PageKey = (typeof MAIN_PAGES)[number]['key'] | (typeof AGENT_PAGES)[number]['key'] | (typeof MORE_PAGES)[number]['pages'][number]['key'];
+const ALL: ReadonlyArray<{ key: PageKey; label: string }> = [...MAIN_PAGES, ...AGENT_PAGES, ...MORE_PAGES.flatMap((g) => g.pages as ReadonlyArray<{ key: PageKey; label: string }>)];
 export const pageLabel = (key: PageKey): string => ALL.find((p) => p.key === key)!.label;
 /** Pages that can be narrowed to one market. */
 export const HAS_MARKET: ReadonlySet<PageKey> = new Set(['orders', 'ideas', 'library']);

@@ -36,19 +36,19 @@ export const FLOW_STEPS: readonly FlowStep[] = [
     gap: null, makers: ['career-store', 'kickoff-numbers'],
   },
   {
-    key: 'gaps', title: 'Find what is missing or wrong', short: 'Find gaps', by: 'code', when: 'Every night', state: 'building',
+    key: 'gaps', title: 'Find what is missing or wrong', short: 'Find gaps', by: 'code', when: 'Every day at 06:30', state: 'works',
     does: 'Code counts missing footballers, clubs stored twice, thin squads and facts with only one source, and compares every game’s lists with the database. A watchman looks at whether each nightly job really brought something.',
-    gap: 'Built and tested: it counts 19 kinds of fault in under a minute. It starts after your yes.', makers: ['facts-gaps', 'facts-watch', 'footballer-matching'],
+    gap: null, makers: ['facts-gaps', 'facts-watch', 'footballer-matching'],
   },
   {
     key: 'fix', title: 'Fix the worst gaps, then check the fix', short: 'Fix gaps', by: 'ai', when: 'Every night', state: 'building',
     does: 'An AI takes the gaps players meet most and looks for proof on pages. An AI of another maker looks at the same gap without seeing the answer. A fact needs two separate sources.',
-    gap: 'Built and tested. It starts after your yes. It may spend at most $5 a day; when the money is used up it stops until the next day.', makers: ['facts-fixer'],
+    gap: 'Built and tested, but it does not run by itself yet: the computer it runs on needs its own login to both AIs. It may spend at most $5 a day.', makers: ['facts-fixer'],
   },
   {
-    key: 'gate', title: 'Let only a better copy through', short: 'Safety gate', by: 'code', when: 'After every rebuild', state: 'building',
+    key: 'gate', title: 'Let only a better copy through', short: 'Safety gate', by: 'code', when: 'After every rebuild', state: 'works',
     does: 'Code tests the new copy: facts we know are true must still be true, no club may lose many footballers, and yesterday’s right answers must stay right. If one test fails, yesterday’s copy stays.',
-    gap: 'Built and tested: eight tests. They stopped the first repaired copy and passed the second. They start after your yes; until then the nightly rebuild has only basic checks.', makers: ['facts-gate'],
+    gap: null, makers: ['facts-gate'],
   },
   {
     key: 'build', title: 'Build each game’s content', short: 'Build rounds', by: 'both', when: 'Every day, two weeks ahead', state: 'partly',
@@ -69,12 +69,12 @@ export const FLOW_STEPS: readonly FlowStep[] = [
   {
     key: 'judge', title: 'Judge what players answer', short: 'Judge answers', by: 'both', when: 'On every answer', state: 'partly',
     does: 'On the list: right. Clearly somebody else: wrong. Not known: Tic Tac Toe, Sky Shot and the Monday show can look it up at once.',
-    gap: 'On the live site every game still reads names in its own way, so some right answers are refused. One shared name reader replaces them; it is on staging. The look-up of unknown answers is off, so what our lists miss is refused.', makers: ['live-answer-check', 'judge-test'],
+    gap: 'Every game still reads names in its own way, so some right answers are refused. One shared name reader will replace them. The look-up of unknown answers is off, so what our lists miss is refused.', makers: ['live-answer-check', 'judge-test'],
   },
   {
     key: 'learn', title: 'Learn from refused answers', short: 'Learn from refusals', by: 'both', when: 'Every morning', state: 'partly',
     does: 'Yesterday’s refused answers are read again. An answer that two separate sources prove goes into the game, and becomes a test for good.',
-    gap: 'The new step is written and has read seven days. Its daily run and the loading start after your yes.', makers: ['refused-answers', 'typed-answer-check', 'sky-shot-learner'],
+    gap: 'Tic Tac Toe loads the proven answers by itself every morning. For the other games a person still loads them.', makers: ['refused-answers', 'typed-answer-check', 'sky-shot-learner'],
   },
 ];
 

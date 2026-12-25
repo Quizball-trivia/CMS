@@ -23,6 +23,7 @@ import { useTeam } from './use-team';
 // HQ → Content → Now: the whole way of a question in one picture, live, and under it what was written today.
 
 const n = (v: number) => v.toLocaleString('en-US');
+const some = (k: number, one: string) => `${n(k)} ${k === 1 ? one : `${one}s`}`;
 
 export interface NowProps {
   data: HarnessOverview;
@@ -47,11 +48,10 @@ export function Now({ data, picture, onPicture, agent, onAgent, onPage }: NowPro
   if (pending) return <p className="flex items-center gap-2 text-sm text-slate-600"><Loader2 className="h-4 w-4 motion-safe:animate-spin" /> Loading…</p>;
   const made = today.data?.pages[0] ?? null;
   const [agents, programs] = [working(team).filter((w) => w.agent).length, working(team).filter((w) => !w.agent).length];
-  const some = (k: number, one: string) => `${k} ${k === 1 ? one : `${one}s`}`;
   const busy = [agents && some(agents, 'agent'), programs && some(programs, 'program')].filter(Boolean).join(' and ');
   const paused = data.settings.paused;
-  const written = made && `${n(made.counts.all)} ${made.counts.all === 1 ? 'question' : 'questions'} written today, ${n(made.counts.live)} already in the games.`;
-  const needs = needsList({ data, team, games, checker, now });
+  const written = made && `${some(made.counts.all, 'question')} today, ${n(made.counts.live)} in the games.`;
+  const needs = needsList({ data, team, games, checker, watch: football?.check?.watch, now });
   return (
     <div className="space-y-8">
       <section className="hq-flow" aria-label="The way of a question">
@@ -59,7 +59,7 @@ export function Now({ data, picture, onPicture, agent, onAgent, onPage }: NowPro
           <p className="min-w-[16rem] flex-1 font-display text-lg font-semibold leading-snug sm:text-xl" role="status">
             {!fresh ? <span className="text-amber-300">{work.data ? `No news from the agents since ${formatTbilisi(work.data.at)}. Trying again. ` : 'What the agents do now is not known. Trying again. '}</span>
               : paused ? <span className="text-amber-300">All agents are paused. </span>
-              : <span className={busy ? 'text-brand' : 'text-white/80'}>{busy ? `${busy} working now. ` : 'Nobody is working this minute. '}</span>}
+              : <span className={busy ? 'text-brand' : 'text-white/80'}>{busy ? `${busy} at work. ` : 'Nobody is at work this minute. '}</span>}
             <span className="text-white/75">{written}</span>
           </p>
           <div role="group" aria-label="How to draw it" className="flex rounded-lg border border-white/15 p-0.5">

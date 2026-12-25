@@ -71,14 +71,13 @@ export function Toggle({ on, busy, disabled, label, onChange, dark }: { on: bool
       disabled={disabled || busy}
       onClick={() => onChange(!on)}
       className={cn(
-        'relative shrink-0 rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed',
-        dark ? 'h-4 w-7' : 'h-5 w-9',
-        dark ? (on ? 'bg-white/40' : 'bg-transparent ring-1 ring-inset ring-white/35') : on ? 'bg-emerald-600' : 'bg-slate-300',
+        'relative h-5 w-9 shrink-0 rounded-full transition-colors before:absolute before:-inset-x-1 before:-inset-y-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed',
+        dark ? (on ? 'bg-emerald-500' : 'bg-transparent ring-1 ring-inset ring-white/40') : on ? 'bg-emerald-600' : 'bg-slate-300',
         disabled && 'opacity-35',
         busy && 'opacity-60'
       )}
     >
-      <span className={cn('absolute top-0.5 rounded-full transition-[left]', dark ? 'h-3 w-3' : 'h-4 w-4', on || !dark ? 'bg-white' : 'bg-white/50', on ? (dark ? 'left-3.5' : 'left-[1.125rem]') : 'left-0.5')} aria-hidden />
+      <span className={cn('absolute top-0.5 h-4 w-4 rounded-full transition-[left]', on || !dark ? 'bg-white' : 'bg-white/50', on ? 'left-[1.125rem]' : 'left-0.5')} aria-hidden />
     </button>
   );
 }

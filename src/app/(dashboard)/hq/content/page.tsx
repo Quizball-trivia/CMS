@@ -6,6 +6,7 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import { ArrowRight, ChevronDown, Loader2, Pause, Play } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useCreateHarnessIdea, useHarnessMade, useHarnessOverview, useHqClock, useSetHarnessPolicy, useUpdateHarnessSettings } from '@/hooks';
@@ -13,6 +14,7 @@ import { departmentOfAgent } from '@/lib/hq-agents';
 import { cn } from '@/lib/utils';
 import type { HarnessMarket, HarnessOverview, HarnessReleaseStatus } from '@/types';
 import { errorMessage, LoadErrorState, Panel, RefreshErrorBanner } from '../hq-ui';
+import { NOT_CONTENT } from './agents-plan';
 import { AgentsView, FactsPrograms } from './agents-view';
 import { AnswerChecks } from './answer-checks';
 import { AnswerTesterPage } from './answer-tester';
@@ -28,7 +30,7 @@ import { DayBars, dayName, FILTERS, MadeFilters, MadeList, todayInGeorgia, type 
 import { Makers } from './makers';
 import { inScope, isMarket, MarketNote, MarketSwitcher, type MarketScope } from './markets';
 import { Now } from './now';
-import { addressOf, FOOTBALL_VIEWS, HAS_MARKET, MAIN_PAGES, MORE_PAGES, pageLabel, pageOf, PICTURES, type PageKey } from './pages';
+import { addressOf, AGENT_PAGES, FOOTBALL_VIEWS, HAS_MARKET, MAIN_PAGES, MORE_PAGES, pageLabel, pageOf, PICTURES, type PageKey } from './pages';
 import { stuckCount } from './plain';
 import { Events, NewCategories } from './plans';
 import { QuestionCheckerPage } from './question-checker';
@@ -49,6 +51,7 @@ function releaseStatus(o: HarnessOverview): HarnessReleaseStatus {
 }
 
 function PauseAll({ data }: { data: HarnessOverview }) {
+  const [asking, setAsking] = useState(false);
   const update = useUpdateHarnessSettings();
   const paused = data.settings.paused;
   const toggle = () =>
@@ -60,10 +63,24 @@ function PauseAll({ data }: { data: HarnessOverview }) {
       }
     );
   return (
-    <Button variant={paused ? 'default' : 'outline'} onClick={toggle} disabled={update.isPending} title="Stops every agent. Each one's own switch stays as it is.">
-      {update.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
-      {paused ? 'Start all agents' : 'Pause all'}
-    </Button>
+    <>
+      <Button variant={paused ? 'default' : 'outline'} onClick={paused ? toggle : () => setAsking(true)} disabled={update.isPending}>
+        {update.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
+        {paused ? 'Start all agents' : 'Pause all'}
+      </Button>
+      <Dialog open={asking} onOpenChange={setAsking}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Pause all agents?</DialogTitle>
+            <DialogDescription>What they are on now is finished first, then nothing new starts. The programs that fill the football database go on. Each agent keeps its own switch as it is.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAsking(false)}>Let them work</Button>
+            <Button onClick={() => { setAsking(false); toggle(); }}>Pause all</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 
@@ -99,12 +116,14 @@ function WhereNewGo({ data }: { data: HarnessOverview }) {
 
 const LINK = 'rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand';
 
+/** All switches is a part of Agents. */
+const mainOf = (page: PageKey): PageKey => (page === 'makers' ? 'agents' : page);
 function PageRow({ page, onPage, badges }: { page: PageKey; onPage: (page: PageKey) => void; badges: Partial<Record<PageKey, number>> }) {
   const inMore = MORE_PAGES.some((g) => g.pages.some((p) => p.key === page));
   return (
     <nav aria-label="Content pages" className="-mx-1 flex min-w-0 flex-1 flex-wrap items-center gap-1 px-1">
       {MAIN_PAGES.map((p) => (
-        <button key={p.key} type="button" aria-current={page === p.key ? 'page' : undefined} onClick={() => onPage(p.key)} className={cn(LINK, 'shrink-0', page === p.key ? 'bg-slate-950 text-white' : 'text-slate-700 hover:bg-slate-200/70 hover:text-slate-950')}>
+        <button key={p.key} type="button" aria-current={mainOf(page) === p.key ? 'page' : undefined} onClick={() => onPage(p.key)} className={cn(LINK, 'shrink-0', mainOf(page) === p.key ? 'bg-slate-950 text-white' : 'text-slate-700 hover:bg-slate-200/70 hover:text-slate-950')}>
           {p.label}
         </button>
       ))}
@@ -161,12 +180,12 @@ function Questions({ data, filter, onFilter }: { data: HarnessOverview; filter: 
       <Panel className="px-3 pb-3 pt-3.5">
         <DayBars days={made?.days ?? []} day={day} today={today} onDay={(d) => onFilter({ ...filter, day: d === today ? undefined : d })} />
         <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 px-1 text-[12px] text-slate-600">
-          {([['bg-emerald-600', 'in a game'], ['bg-slate-300', 'on its way'], ['bg-red-400', 'thrown out']] as const).map(([dot, text]) => <span key={text} className="flex items-center gap-1.5"><span className={cn('h-2.5 w-2.5 rounded-sm', dot)} aria-hidden />{text}</span>)}
+          {([['bg-emerald-600', 'in a game'], ['bg-slate-400', 'on its way'], ['bg-red-400', 'thrown out']] as const).map(([dot, text]) => <span key={text} className="flex items-center gap-1.5"><span className={cn('h-2.5 w-2.5 rounded-sm', dot)} aria-hidden />{text}</span>)}
         </p>
       </Panel>
       {stuck > 0 && (filter.state === 'person' ? <NeedsYou items={data.needsYou} total={stuck} /> : (
         <button type="button" onClick={() => onFilter({ state: 'person' })} className="flex w-full items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-left text-sm text-amber-950 hover:border-amber-400 focus-visible:outline-2 focus-visible:outline-brand">
-          <span className="min-w-0 flex-1"><b className="font-semibold">{stuck.toLocaleString('en-US')} {stuck === 1 ? 'question waits' : 'questions wait'} for a person,</b> from any day. The checkers could not agree on {stuck === 1 ? 'it' : 'them'}.</span>
+          <span className="min-w-0 flex-1"><b className="font-semibold">{stuck.toLocaleString('en-US')} {stuck === 1 ? 'question was' : 'questions were'} not checked,</b> from any day. The checking program broke off. HQ tries again by itself.</span>
           <ArrowRight className="h-4 w-4 shrink-0" aria-hidden />
         </button>
       ))}
@@ -215,7 +234,7 @@ export default function HqContentPage() {
     window.history[replace ? 'replaceState' : 'pushState'](null, '', addressOf(pathname, next, more));
     if (!over) window.scrollTo?.({ top: 0 });
   };
-  const keep = Object.fromEntries(['view', 'game', 'club', 'state', 'day', 'market', 'agent'].map((k) => [k, params.get(k)]));
+  const keep = Object.fromEntries(['view', 'game', 'club', 'state', 'day', 'market', 'agent', 'country'].map((k) => [k, params.get(k)]));
   const goPage = (next: PageKey, more?: Record<string, string>) => go(next, more);
   const setScope = (next: MarketScope) => {
     setWithEveryone(next.withEveryone);
@@ -230,7 +249,7 @@ export default function HqContentPage() {
   const day = /^\d{4}-\d{2}-\d{2}$/.test(params.get('day') ?? '') ? params.get('day')! : undefined;
 
   return (
-    <div className="mx-auto w-full max-w-[88rem] space-y-6 pb-16">
+    <div className="hq-content mx-auto w-full max-w-[88rem] space-y-6 pb-16">
       <header className="flex flex-wrap items-center gap-x-6 gap-y-2">
         <h1 className="font-display text-[26px] font-semibold tracking-tight text-slate-950">Content</h1>
         <div className="order-last w-full min-w-0 lg:order-none lg:w-auto lg:flex-1">
@@ -238,7 +257,7 @@ export default function HqContentPage() {
         </div>
         {data && (
           <div className="ml-auto flex gap-2">
-            <Button variant="outline" onClick={() => goPage('orders')}>Ask for questions</Button>
+            {page !== 'orders' && <Button variant="outline" className="max-[86rem]:hidden" onClick={() => goPage('orders')}>Ask for questions</Button>}
             <PauseAll data={data} />
           </div>
         )}
@@ -265,11 +284,11 @@ export default function HqContentPage() {
           {page === 'now' && <Now data={data} picture={picture} onPicture={(p) => go('now', { view: p === 'steps' ? null : p }, { over: true, replace: true })} agent={params.get('agent')} onAgent={openOver('agent')} onPage={goPage} />}
           {page === 'questions' && <Questions data={data} filter={{ day, state, game: params.get('game') ?? undefined }} onFilter={(f) => go('questions', { day: f.day, state: f.state, game: f.game }, { over: true, replace: true })} />}
           {page === 'games' && <EachGame game={params.get('game')} onGame={(game) => go('games', { game })} />}
-          {page === 'countries' && <Countries />}
+          {page === 'countries' && <Countries code={params.get('country')} game={params.get('game')} onOpen={(country, game) => go('countries', { country, game }, { over: true })} />}
           {page === 'football' && (
             <>
               <Parts parts={FOOTBALL_VIEWS} on={part} label="Football data" onPick={(v) => go('football', { view: v === 'clubs' ? null : v }, { over: true })} />
-              {part === 'clubs' && <Football club={params.get('club')} onClub={(club) => go('football', { club })} />}
+              {part === 'clubs' && <Football club={params.get('club')} onClub={(club) => go('football', { club })} onPrograms={() => go('football', { view: 'programs' }, { over: true })} />}
               {part === 'transfers' && <Transfers />}
               {part === 'programs' && <FactsPrograms data={data} agent={params.get('agent')} onAgent={openOver('agent')} />}
             </>
@@ -278,8 +297,9 @@ export default function HqContentPage() {
           {page === 'checker' && <QuestionCheckerPage />}
           {page === 'tester' && <AnswerTesterPage />}
           {page === 'judging' && <AnswerChecks game={params.get('game')} />}
+          {(page === 'agents' || page === 'makers') && <Parts parts={AGENT_PAGES} on={page} label="Agents" onPick={(key) => go(key, {}, { over: true })} />}
           {page === 'agents' && <AgentsView data={data} open={params.get('agent')} onOpen={openOver('agent')} game={params.get('game')} onGame={openOver('game')} />}
-          {page === 'makers' && <Makers agents={data.agents.filter((a) => departmentOfAgent(a.slug) === 'content')} allPaused={data.settings.paused} />}
+          {page === 'makers' && <Makers agents={data.agents.filter((a) => departmentOfAgent(a.slug) === 'content' && !NOT_CONTENT.test(a.slug))} allPaused={data.settings.paused} />}
           {page === 'engine' && (
             <>
               <Seats data={data} />

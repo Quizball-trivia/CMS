@@ -180,7 +180,7 @@ export interface HarnessCreateEvent {
   difficulty: 'easy' | 'medium' | 'hard' | 'mixed';
 }
 
-export type HarnessItemAction = 'flag' | 'approve' | 'reject' | 'send_back';
+export type HarnessItemAction = 'flag' | 'approve' | 'reject' | 'send_back' | 'again';
 
 export interface HarnessCreateRequest {
   categoryId: string;
@@ -1509,20 +1509,65 @@ export interface HarnessMade {
 }
 export interface HarnessMadeQuery { day?: string; state?: HarnessMadeState; game?: string; page?: number }
 
-/** GET /admin/harness/market-mix: what each country is shown more or less of in Kick Off. */
-export type MarketMixLevel = 'never' | 'less' | 'normal' | 'more' | 'most';
-export interface MarketMix {
+/** How often a country is shown a category: a normal chance, more, less, or never. */
+export type CountryLevel = 'never' | 'less' | 'normal' | 'more' | 'most';
+/** GET /admin/harness/countries: every country with its people. `counted`: days counted so far of the `days` asked for. */
+export interface CountryList {
   at: string;
-  /** `players`: people who played Kick Off in the last seven days. The last one is everywhere else. */
-  markets: Array<{ code: string; name: string; countries: string[]; players: number }>;
-  /** `worldCup`: 'card' is the one World Cup card, 'part' a category whose questions it can bring. */
-  categories: Array<{ id: string; name: string; home: string | null; questions: number; worldCup: 'card' | 'part' | null }>;
-  set: Array<{ market: string; categoryId: string; level: Exclude<MarketMixLevel, 'normal'>; by: string | null; at: string }>;
-  /** Per market and category, how often (0-1) a match between two of its players offers it. */
-  chance: Record<string, Record<string, number>>;
-  /** Categories on one ban screen. */
-  offered: number;
+  from: string | null;
+  to: string | null;
+  counted: number;
+  days: number;
+  /** `share`: 0-1 of all people. `changed`: levels set. `orders`: still being made. The country "other" is everywhere else. */
+  countries: Array<{ code: string; name: string; countries: string[]; people: number; share: number; changed: number; orders: number }>;
 }
+export interface CountryOrder {
+  id: string;
+  about: string;
+  category: string;
+  game: string;
+  wanted: number;
+  made: number;
+  live: number;
+  out: number;
+  status: 'planned' | 'writing' | 'done' | 'cancelled';
+  by: string | null;
+  at: string;
+}
+/** GET /admin/harness/countries/:market */
+export interface CountryView {
+  at: string;
+  code: string;
+  name: string;
+  days: number;
+  counted: number;
+  people: number;
+  share: number;
+  /** `share`: 0-1 of this country's plays, `everyone`: the same in all countries. `why`: when `steer` is null, why nobody can choose what it shows. */
+  games: Array<{ key: string; name: string; people: number; plays: number; share: number; everyone: number; steer: 'category' | null; why: string; changed: number }>;
+  orders: CountryOrder[];
+  /** The categories about this country. */
+  own: Array<{ id: string; name: string; questions: number; inKickOff: boolean }>;
+}
+interface CountryCounts { offered: number; picked: number; banned: number; answered: number; correct: number; plays: number }
+export interface CountryRow extends CountryCounts {
+  key: string;
+  name: string;
+  home: string | null;
+  questions: number;
+  level: CountryLevel;
+  by: string | null;
+  setAt: string | null;
+  /** How often (0-1) a match between two people of this country offers it. */
+  chance: number | null;
+  people: number;
+  everyone: CountryCounts;
+  /** 'card': the one World Cup card, in every match. 'part': a category whose questions it can bring. */
+  worldCup?: 'card' | 'part' | null;
+}
+/** GET /admin/harness/countries/:market/games/:game. `offered`: how many categories one match offers. */
+export interface CountryGame { at: string; code: string; key: string; name: string; days: number; counted: number; steer: 'category' | null; offered: number | null; rows: CountryRow[] }
+export interface CountryOrderBody { about: string; game: 'kick-off' | 'quiz'; categoryId?: string; difficulty?: 'easy' | 'medium' | 'hard' | 'mixed'; count: number }
 
 /** GET /admin/question-checker: the question bank, answered blind by two agents every night. */
 export interface QuestionCheckerNight {

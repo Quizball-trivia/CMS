@@ -13,7 +13,7 @@ import { stateOf } from './makers';
 export const STEP_STATE: Record<StepState, { label: string; dot: string; ink: string }> = {
   works: { label: 'Works', dot: 'bg-emerald-500', ink: 'text-brand' },
   partly: { label: 'Works in part', dot: 'bg-amber-500', ink: 'text-amber-300' },
-  building: { label: 'Built, not started', dot: 'bg-slate-400', ink: 'text-white/60' },
+  building: { label: 'Built, not started', dot: 'bg-slate-400', ink: 'text-white/70' },
 };
 const BY: Record<FlowStep['by'], string> = { code: 'Code, no AI', ai: 'AI', both: 'Code and AI' };
 const DOT = { good: 'bg-brand', bad: 'bg-red-400', warn: 'bg-amber-400', quiet: 'bg-white/35', live: 'bg-brand animate-pulse' } as const;
@@ -40,6 +40,14 @@ export function ringOf(width: number): Array<{ x: number; y: number }> {
   ];
 }
 
+/** Pure: the wire from one box to the next, from edge to edge, and the way its arrow points. */
+export function wireOf(a: { x: number; y: number }, b: { x: number; y: number }): { d: string; x: number; y: number; angle: number } {
+  const [dx, dy] = [b.x - a.x, b.y - a.y];
+  const out = Math.min(dx ? (NODE.w / 2 + 4) / Math.abs(dx) : 1, dy ? (NODE.h / 2 + 4) / Math.abs(dy) : 1);
+  const end = { x: b.x - dx * out, y: b.y - dy * out };
+  return { d: `M${a.x + dx * out} ${a.y + dy * out}L${end.x} ${end.y}`, ...end, angle: (Math.atan2(dy, dx) * 180) / Math.PI };
+}
+
 /** Pure: a wire runs only when what it leaves and what it reaches both run. */
 export const wireRuns = (from: StepState, to: StepState): boolean => from !== 'building' && to !== 'building';
 
@@ -50,7 +58,7 @@ function StepDetails({ step, makers, now, onMakers }: { step: FlowStep; makers: 
   return (
     <>
       <h3 className="pr-8 font-display text-lg font-semibold leading-tight text-white">{step.title}</h3>
-      <p className="mt-0.5 text-[13px] text-white/60">
+      <p className="mt-0.5 text-[13px] text-white/70">
         {step.when} · {BY[step.by]} · <span className={STEP_STATE[step.state].ink}>{STEP_STATE[step.state].label}</span>
       </p>
       <p className="mt-2 text-sm leading-relaxed text-white/85">{step.does}</p>
@@ -116,7 +124,7 @@ export function FlowLoop({ makers, now, numbers, onMakers, bare }: { /** Inside 
   const step = shown && 'step' in shown ? FLOW_STEPS.find((s) => s.key === shown.step)! : null;
   const cases = (
     <div className="flex flex-wrap items-center gap-2">
-      <span className="text-[13px] text-white/60">Follow a case:</span>
+      <span className="text-[13px] text-white/70">Follow a case:</span>
       {REPAIRS.map((r, i) => {
         const on = shown !== null && 'case' in shown && shown.case === i;
         return (
@@ -133,20 +141,20 @@ export function FlowLoop({ makers, now, numbers, onMakers, bare }: { /** Inside 
     <CaseDetails index={shown.case} />
   ) : (
     <>
-      <dl className="grid grid-cols-2 gap-x-8 gap-y-5">
+      <dl className="mx-auto grid w-fit grid-cols-2 gap-x-14 gap-y-5 text-center max-sm:gap-x-6">
         {numbers.map((x) => (
           <div key={x.label}>
-            <dt className="text-[13px] text-white/60">{x.label}</dt>
+            <dt className="text-[13px] text-white/70">{x.label}</dt>
             <dd className={cn('font-display text-[28px] font-semibold leading-tight tabular-nums', x.tone === 'attention' ? 'text-amber-300' : 'text-white')}>{x.value}</dd>
-            <dd className="text-[13px] text-white/60">{x.note}</dd>
+            <dd className="text-[13px] text-white/70">{x.note}</dd>
           </div>
         ))}
       </dl>
-      {wide && <p className="mt-5 text-[13px] text-white/60">Click a step to see what it does.</p>}
+      {wide && <p className="mt-5 text-center text-[13px] text-white/70">Click a step to see what it does.</p>}
     </>
   );
   const close = shown && (
-    <button type="button" onClick={() => setShown(null)} aria-label="Close" className="absolute right-0 top-0 rounded-md p-1.5 text-white/60 hover:bg-white/10 hover:text-white">
+    <button type="button" onClick={() => setShown(null)} aria-label="Close" className="absolute right-0 top-0 rounded-md p-1.5 text-white/70 hover:bg-white/10 hover:text-white">
       <X className="h-4 w-4" />
     </button>
   );
@@ -155,20 +163,39 @@ export function FlowLoop({ makers, now, numbers, onMakers, bare }: { /** Inside 
       <div className={cn('border-b border-white/10 px-5', bare ? 'pb-4' : 'py-3.5')}>{cases}</div>
       <div ref={measure}>
         {!wide ? (
-          <div className="relative px-5 py-5">{close}{middle}</div>
+          <div className="px-5 py-5">
+            <div className="relative">{!step && close}{!step && middle}</div>
+            <ol className="mt-6">
+              {FLOW_STEPS.map((s, i) => {
+                const on = step?.key === s.key;
+                const order = steps?.flatMap((x, k) => (x.at === s.key ? [k + 1] : [])) ?? [];
+                return (
+                  <li key={s.key} className="relative pb-3">
+                    {i < FLOW_STEPS.length - 1 && <span aria-hidden className={cn('absolute bottom-0 left-6 top-12 w-px', wireRuns(s.state, FLOW_STEPS[i + 1]!.state) ? 'bg-brand/70' : 'border-l border-dashed border-white/30')} />}
+                    <button type="button" aria-expanded={on} onClick={() => setShown(on ? null : { step: s.key })} className={cn('relative flex min-h-12 w-full items-center gap-3 rounded-lg border bg-ink-2 px-3 text-left focus-visible:outline-2 focus-visible:outline-brand', s.state === 'building' && 'border-dashed', on || order.length ? 'border-white' : 'border-white/20', !lit(s.key) && 'opacity-40')}>
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/10 text-[12px] font-semibold tabular-nums text-white">{i + 1}</span>
+                      <span className="min-w-0 flex-1 text-sm font-semibold text-white">{s.short}</span>
+                      <span className={cn('text-[12px]', STEP_STATE[s.state].ink)}>{STEP_STATE[s.state].label}</span>
+                      {order.length > 0 && <span className="absolute -right-2 -top-2 rounded-full bg-brand px-1.5 text-[12px] font-bold leading-5 text-black">{order.join(', ')}</span>}
+                    </button>
+                    {on && <div className="relative ml-6 border-l border-white/20 py-3 pl-6"><StepDetails step={s} makers={makers} now={now} onMakers={onMakers} /></div>}
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
         ) : (
           <div className="relative" style={{ height: HEIGHT }}>
             <svg width={width} height={HEIGHT} className="pointer-events-none absolute inset-0" aria-hidden>
               {FLOW_STEPS.map((s, i) => {
                 const next = (i + 1) % FLOW_STEPS.length;
-                const a = centre(i);
-                const b = centre(next);
-                const d = `M${a.x} ${a.y}L${b.x} ${b.y}`;
+                const { d, x, y, angle } = wireOf(centre(i), centre(next));
                 const runs = wireRuns(s.state, FLOW_STEPS[next].state);
                 return (
                   <g key={s.key} style={{ opacity: shown ? 0.35 : 1 }}>
                     <path d={d} className="hq-wire" data-on={runs ? 'today' : 'still'} data-kind={runs ? undefined : 'hand'} />
                     {runs && <path d={d} className="hq-spark" data-on="today" />}
+                    <path d="M-7 -5L0 0L-7 5" transform={`translate(${x} ${y}) rotate(${angle})`} className="hq-wire" data-on={runs ? 'today' : 'still'} strokeLinecap="round" strokeLinejoin="round" />
                   </g>
                 );
               })}

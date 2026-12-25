@@ -108,7 +108,8 @@ function NoteDialog({ action, onClose, onSubmit, pending }: { action: 'flag' | '
 }
 
 const DONE: Record<HarnessItemAction, string> = {
-  approve: 'Approved: it goes into Kickoff',
+  approve: 'Approved: it goes into the games',
+  again: 'It goes through the check again',
   reject: 'Rejected',
   send_back: 'Sent back to the writer',
   flag: 'Taken out of Kickoff',
@@ -140,16 +141,25 @@ function Meta({ category, difficulty, when }: { category: string | null; difficu
   );
 }
 
+/** Pure: what went wrong, for a person; `raw`: the program's own words, for whoever looks after it. */
+export function whyStuck(issue: string): { text: string; raw: string | null } {
+  const step = /^(make|fact_check|quality_judge|localize|locale_check|release)\b/.exec(issue)?.[1];
+  const what = { make: 'The writing', fact_check: 'The fact check', quality_judge: 'The quality check', localize: 'The translation', locale_check: 'The language check', release: 'Putting it into the game' }[step ?? ''] ?? 'The check';
+  if (/timeout after|timed out/i.test(issue)) return { text: `${what} took too long and was stopped.`, raw: issue };
+  if (/exit \d+|no JSON|did not match the schema|<\/?[a-z]+[ >]|\{\s*"|https?:\/\/\S+ (?:4|5)\d\d|\bE[A-Z]{4,}\b/.test(issue)) return { text: `${what} broke off. The question was not judged.`, raw: issue };
+  return { text: issue, raw: null };
+}
+
 export function NeedsYou({ items, total }: { items: HarnessNeedsYouItem[]; total: number }) {
   const [lang, setLang] = useState('en');
   const [noteFor, setNoteFor] = useState<{ item: HarnessNeedsYouItem; action: 'send_back' } | null>(null);
   const { run, pending } = useItemDecision();
   return (
     <Section
-      title="Needs you"
+      title="Not checked"
       count={Math.max(total, items.length)}
       countTone="attention"
-      description={`The agents check, fix and publish on their own. A question lands here only when a step kept failing for technical reasons. Approve, send back with a note, or reject.${total > items.length ? ` Showing the newest ${items.length} of ${total}.` : ''}`}
+      description={`The checking program broke off, so nobody has judged these. HQ tries again by itself; you can also decide here.${total > items.length ? ` The newest ${items.length} of ${total}.` : ''}`}
       actions={items.length ? <LanguagePicker value={lang} onChange={setLang} /> : undefined}
     >
       {items.length === 0 ? (
@@ -157,24 +167,30 @@ export function NeedsYou({ items, total }: { items: HarnessNeedsYouItem[]; total
           <EmptyState className="px-4 py-3">Nothing needs you right now.</EmptyState>
         </Panel>
       ) : (
-        <div className="grid gap-3 lg:grid-cols-2">
+        <div className="grid gap-3 lg:grid-cols-2 [&>*]:min-w-0">
           {items.map((it) => (
-            <Panel key={it.id} className="space-y-3 p-4">
+            <Panel key={it.id} className="min-w-0 space-y-3 p-4">
               <Meta category={it.category} difficulty={it.difficulty} when={it.updatedAt} />
               <QuestionBody q={it.question} lang={lang} />
               {it.issues.length > 0 && (
                 <ul className="space-y-1 rounded-md bg-amber-50 px-3 py-2 text-[13px] text-amber-900">
-                  {it.issues.map((i, n) => (
-                    <li key={n}>• {i}</li>
+                  {it.issues.map(whyStuck).map((i, n) => (
+                    <li key={n} className="[overflow-wrap:anywhere]">
+                      {i.text}
+                      {i.raw && <details className="mt-0.5"><summary className="w-fit cursor-pointer text-[12px] underline underline-offset-2">Technical details</summary><p className="mt-1 max-h-32 overflow-y-auto font-mono text-[11px]">{i.raw}</p></details>}
+                    </li>
                   ))}
                 </ul>
               )}
               <div className="flex flex-wrap gap-2">
-                <Button size="sm" disabled={pending} onClick={() => run(it, 'approve')}>
+                <Button size="sm" disabled={pending} onClick={() => run(it, 'again')}>
+                  <RotateCcw className="mr-1.5 h-4 w-4" /> Check again
+                </Button>
+                <Button size="sm" variant="outline" disabled={pending} onClick={() => run(it, 'approve')}>
                   <Check className="mr-1.5 h-4 w-4" /> Approve
                 </Button>
-                <Button size="sm" variant="outline" disabled={pending} onClick={() => setNoteFor({ item: it, action: 'send_back' })}>
-                  <RotateCcw className="mr-1.5 h-4 w-4" /> Send back
+                <Button size="sm" variant="ghost" disabled={pending} onClick={() => setNoteFor({ item: it, action: 'send_back' })}>
+                  Rewrite
                 </Button>
                 <Button size="sm" variant="ghost" className="text-red-700 hover:text-red-800" disabled={pending} onClick={() => run(it, 'reject', 'rejected by the team')}>
                   <X className="mr-1.5 h-4 w-4" /> Reject

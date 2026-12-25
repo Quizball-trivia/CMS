@@ -10,16 +10,26 @@ const STAGE_OF: Readonly<Record<string, StageKey>> = { plans: 'write', writes: '
 const BLIND = /^answer-checker-/;
 
 const RANK: Record<Worker['state'], number> = { working: 0, failed: 1, look: 2, waiting: 3, unknown: 4, hand: 5, off: 6 };
+/** Its place in a list. `held`: where it stood before its switch was moved, so that it does not run away under the pointer. */
+export const placeOf = (w: Worker, held?: ReadonlyMap<string, number>): number => (w.state === 'working' ? 0 : held?.get(w.id) ?? RANK[w.state]);
 /** Pure: the agents at each step, the ones at work first, the ones switched off last. */
-export function stagesOf(team: Team): Record<StageKey, Worker[]> {
+export function stagesOf(team: Team, held?: ReadonlyMap<string, number>): Record<StageKey, Worker[]> {
   const out: Record<StageKey, Worker[]> = { write: [], check: [], translate: [], again: [], repair: [] };
   for (const g of team.agents) for (const w of g.workers) out[BLIND.test(w.id) ? 'again' : STAGE_OF[g.key] ?? 'write'].push(w);
   const size = (w: Worker) => w.made.reduce((t, m) => t + m.n, 0);
-  for (const list of Object.values(out)) list.sort((a, b) => RANK[a.state] - RANK[b.state] || size(b) - size(a));
+  for (const list of Object.values(out)) list.sort((a, b) => placeOf(a, held) - placeOf(b, held) || size(b) - size(a));
   return out;
 }
 /** Pure: the programs that fill the football database, the ones to look at first. */
-export const factsOf = (team: Team): Worker[] => [...(team.programs.find((g) => g.key === 'facts')?.workers ?? [])].sort((a, b) => RANK[a.state] - RANK[b.state] || (b.lastAt ?? '').localeCompare(a.lastAt ?? ''));
+export const factsOf = (team: Team, held?: ReadonlyMap<string, number>): Worker[] => [...(team.programs.find((g) => g.key === 'facts')?.workers ?? [])].sort((a, b) => placeOf(a, held) - placeOf(b, held) || (b.lastAt ?? '').localeCompare(a.lastAt ?? ''));
+
+const DAY_MS = 86_400_000;
+/** Pure: on, but with nothing to do for more than a day: not worth a line of the board. */
+export const isResting = (w: Worker, now: number): boolean => w.state === 'waiting' && w.made.length === 0 && (w.lastAt === null || now - Date.parse(w.lastAt) > DAY_MS);
+/** Pure: did any of them do something in the last day? */
+export const ranToday = (list: readonly Worker[], now: number): boolean => list.some((w) => w.made.length > 0 || (w.lastAt !== null && now - Date.parse(w.lastAt) <= DAY_MS));
+/** Pure: programs at work that have no place on the board. */
+export const elsewhere = (team: Team): Worker[] => everybody(team.programs.filter((g) => g.key !== 'facts')).filter((w) => w.state === 'working');
 
 export type Current = 'working' | 'today' | 'still';
 /** Pure: a line moves fast while somebody works at its end, slowly when something went along it today. */

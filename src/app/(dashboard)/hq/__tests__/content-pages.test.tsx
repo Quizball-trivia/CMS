@@ -1,7 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HarnessFlow, HarnessMade, HarnessMadeItem, HarnessMadeStep, HarnessOverview } from '@/types';
-import { hereNow, lowest, perSquare, restLine, stagesOf } from '../content/board-plan';
+import { elsewhere, hereNow, isResting, lowest, perSquare, placeOf, ranToday, restLine, stagesOf } from '../content/board-plan';
+import { shortName } from '../content/now-board';
 import type { Team, Worker } from '../content/agents-team';
 import { needsList } from '../content/needs';
 import { addressOf, pageOf } from '../content/pages';
@@ -64,6 +65,22 @@ describe('the board on Now', () => {
     expect(s.check.map((w) => w.id)).toEqual(['fact-checker']);
     expect(s.again.map((w) => w.id)).toEqual(['answer-checker-claude']);
   });
+  it('leaves somebody where they stood when their switch was just moved', () => {
+    const busyless = [worker({ id: 'b', made: [{ n: 5, word: 'x' }] as Worker['made'] }), worker({ id: 'c' })];
+    const held = new Map([['b', placeOf(busyless[0]!)]]);
+    const after = team({ agents: [group('writes', [{ ...busyless[0]!, state: 'off' }, busyless[1]!])] });
+    expect(stagesOf(after).write.map((w) => w.id)).toEqual(['c', 'b']);
+    expect(stagesOf(after, held).write.map((w) => w.id)).toEqual(['b', 'c']);
+  });
+  it('knows who rests, who did something today, and who works off the board', () => {
+    const now = Date.parse('2026-12-25T08:00:00Z');
+    const [today, old] = ['2026-12-25T01:00:00Z', '2026-12-20T01:00:00Z'];
+    expect([worker({ lastAt: old }), worker({ lastAt: null }), worker({ lastAt: today }), worker({ lastAt: old, state: 'failed' })].map((w) => isResting(w, now))).toEqual([true, true, false, false]);
+    expect([ranToday([worker({ lastAt: today })], now), ranToday([worker({ lastAt: old })], now)]).toEqual([true, false]);
+    const at = team({ programs: [group('facts', [worker({ id: 'reader', state: 'working' })]), group('sky', [worker({ id: 'builder', state: 'working' }), worker({ id: 'loader' })])] });
+    expect(elsewhere(at).map((w) => w.id)).toEqual(['builder']);
+    expect([shortName('Answer Checker (Codex)'), shortName('Answer Checker (Claude)'), shortName('Football database rebuild')]).toEqual(['Answer Checker GPT', 'Answer Checker Opus', 'Database rebuild']);
+  });
   it('counts what is at each box and lets one square stand for more when there is a lot', () => {
     expect(hereNow({ write: 3, facts: 4, quality: 5, languages: 1, game: 2 })).toEqual({ write: 3, check: 9, translate: 3 });
     expect(hereNow({ write: 0, facts: 0, quality: 0, languages: 0, game: 0 })).toEqual({ write: 0, check: 0, translate: 0 });
@@ -92,12 +109,13 @@ it('lists what only a person can settle, the most pressing first, and nothing wh
   expect(needsList({ data: overview(), team: team(), games: [{ ...game, daysLeft: 8 }], checker: null, now })).toEqual([]);
   const list = needsList({
     data: overview({ show: { pack: { status: 'ready' } } as never }),
-    team: team({ agents: [group('writes', [worker({ state: 'failed', name: 'Writer' })])], programs: [group('facts', [worker({ state: 'look', name: 'Reader' })])] }),
-    games: [game], checker: { counts: { person: 1 } as never }, now,
+    team: team({ agents: [group('writes', [worker({ state: 'failed', name: 'Writer', failing: 'No answer came' }), worker({ id: 'b', state: 'failed', name: 'Limited', failing: 'The AI account had reached its limit' })])], programs: [group('days', [worker({ state: 'look', name: 'Reader' })]), group('facts', [worker({ state: 'failed', name: 'Crawler', group: 'facts' })])] }),
+    games: [game], checker: { counts: { person: 1 } as never }, now, watch: [{ id: 'x', title: 'Squad list', ok: false, detail: '' }, { id: 'y', title: 'Rebuild', ok: true, detail: '' }],
   });
   expect(list.map((x) => [x.text, x.detail, x.to])).toEqual([
     ['Moon Quiz runs out of content', '1 day left', 'games'],
-    ['1 agent failed', 'Writer', 'agents'],
+    ['Writer stopped', 'No answer came', 'now'],
+    ['1 database job brought nothing new', 'Squad list', 'football'],
     ['1 program failed or brought nothing', 'Reader', 'makers'],
     ['The Monday show is ready to approve', 'Read its questions and approve them', 'show'],
     ['1 old question could not be repaired', 'Taken out of the games. A person has to look', 'checker'],
