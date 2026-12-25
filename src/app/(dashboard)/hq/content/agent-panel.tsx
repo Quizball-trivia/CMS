@@ -41,7 +41,7 @@ const SAYS_WHERE = /question bank|Kick Off|Monday show|players are asked/;
 /** Pure: "Writing a puzzle, for Pistas". Work that says itself what it is about is left as it is. */
 export const doingText = (job: Worker['now'][number], games: HarnessFlow['games']): string => {
   const game = gameName(job.game, games);
-  return game && game !== 'Question bank' && !SAYS_WHERE.test(job.doing) ? `${job.doing}, for ${game}` : job.doing;
+  return game && !SAYS_WHERE.test(job.doing) ? `${job.doing}, for ${game}` : job.doing;
 };
 /** The card takes the focus back when its panel closes. */
 export const cardId = (id: string) => `worker-${id}`;

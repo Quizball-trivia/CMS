@@ -8,7 +8,7 @@ vi.mock('@/lib/harness-api', () => ({ harnessApi: h }));
 vi.mock('@/services', () => ({ apiClient: {}, ApiClientError: class extends Error {} }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 const { AGENT_PLAN, AGENT_GROUPS, PROGRAM_GROUPS, PROGRAM_PLAN } = await import('../content/agents-plan');
-const { aiName, everybody, forGame, gamesOf, teamOf } = await import('../content/agents-team');
+const { aiName, everybody, forGame, gameName, gamesOf, teamOf } = await import('../content/agents-team');
 const { AgentsView } = await import('../content/agents-view');
 const { doingText } = await import('../content/agent-panel');
 
@@ -70,6 +70,11 @@ describe('who works for a game', () => {
     const { agents } = team({ overview: overview([agent('kickoff-writer'), agent('question-maker'), agent('localizer')]) });
     expect(forGame(agents, 'krill').map((g) => [g.key, g.workers.map((w) => w.id)])).toEqual([['writes', ['kickoff-writer']]]);
   });
+});
+
+it('files the questions of the bank under Kick Off, whose key is not theirs', () => {
+  const games = [{ key: 'ranked', name: 'Old quiz' }, { key: 'zone-match', name: 'Kick Off' }] as Parameters<typeof gameName>[1];
+  expect([gameName('ranked', games), gameName('zone-match', games), gameName('gone', games), gameName(null, games)]).toEqual(['Kick Off', 'Kick Off', null, null]);
 });
 
 describe('the state of an agent', () => {
@@ -155,7 +160,6 @@ describe('the page', () => {
     const panel = await screen.findByRole('dialog', { name: 'Fact Checker' });
     expect(within(panel).getByText(AGENT_PLAN['fact-checker']!.steps[0]!)).toBeTruthy();
     const kept = (await within(panel).findByText('Which moon is green?')).closest('li')!;
-    expect(kept.textContent).toContain('Question bank');
     expect(within(kept).getByText('Zorb')).toBeTruthy();
     expect(within(kept).queryByText('Blip')).toBeNull();
     expect(within(kept).getByRole('button', { name: 'Good' })).toBeTruthy();

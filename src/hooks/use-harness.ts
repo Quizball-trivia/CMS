@@ -525,6 +525,10 @@ export function useHarnessMade(query: Omit<HarnessMadeQuery, 'page'>) {
     retry: 1,
   });
 }
+/** A question in its other languages, asked for once somebody picks one. */
+export function useHarnessMadeTexts(id: string | null) {
+  return useQuery({ queryKey: [...harnessKeys.all, 'made-texts', id] as const, queryFn: () => harnessApi.madeTexts(id!), enabled: id !== null, staleTime: 5 * 60_000, retry: 1 });
+}
 /** One agent's latest work, asked for once somebody opens it. */
 export function useHarnessAgentLatest(slug: string | null) {
   return useQuery({ queryKey: [...agentLatestKey, slug] as const, queryFn: () => harnessApi.agentLatest(slug!), enabled: slug !== null, refetchInterval: 30_000, retry: 1 });

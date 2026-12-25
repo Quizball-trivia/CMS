@@ -4,16 +4,17 @@ import type { HarnessFlow, HarnessMade, HarnessMadeItem, HarnessMadeStep, Harnes
 import { elsewhere, hereNow, isResting, lowest, perSquare, placeOf, ranToday, restLine, stagesOf } from '../content/board-plan';
 import { agentName, type Team, type Worker } from '../content/agents-team';
 import { needsList } from '../content/needs';
-import { addressOf, isDay, pageOf } from '../content/pages';
+import { stepWord } from '../content/made';
+import { addressOf, isDay, MAIN_PAGES, pageOf } from '../content/pages';
 import { goTo } from './address';
 
 // The pages of HQ → Content: their addresses, the board on Now, and the questions of a day. Invented questions and games.
 
-const h = vi.hoisted(() => ({ made: undefined as unknown, asked: [] as unknown[], more: vi.fn(), overview: undefined as unknown }));
+const h = vi.hoisted(() => ({ texts: undefined as unknown, textsOf: [] as unknown[], made: undefined as unknown, asked: [] as unknown[], more: vi.fn(), overview: undefined as unknown }));
 vi.mock('next/navigation', () => import('./address'));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
-vi.mock('../content/questions', () => ({ NeedsYou: () => <p>Stuck questions</p> }));
-vi.mock('../content/marks', () => ({ MarkItem: () => null }));
+vi.mock('../content/questions', async (load) => ({ ...(await load<object>()), NeedsYou: () => <p>Stuck questions</p> }));
+vi.mock('../content/marks', async (load) => ({ ...(await load<object>()), MarkItem: () => <input aria-label="Your note" /> }));
 vi.mock('@/hooks', async (importOriginal) => {
   const idle = () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false });
   const none = () => ({ data: undefined, error: null, isLoading: false, isPending: false, refetch: vi.fn(), dataUpdatedAt: 0 });
@@ -22,6 +23,7 @@ vi.mock('@/hooks', async (importOriginal) => {
     ...Object.fromEntries(Object.keys(await importOriginal<object>()).map((k) => [k, reads.test(k) ? none : idle])),
     useHarnessOverview: () => ({ ...none(), data: h.overview }),
     useHqClock: () => new Date('2026-12-25T08:00:00Z'),
+    useHarnessMadeTexts: (id: unknown) => { h.textsOf.push(id); return { ...none(), data: id ? h.texts : undefined }; },
     useHarnessMade: (q: unknown) => { h.asked.push(q); return { ...none(), data: h.made, hasNextPage: true, fetchNextPage: h.more }; },
   };
 });
@@ -130,12 +132,12 @@ it('lists what only a person can settle, the most pressing first, and nothing wh
 
 const step = (key: HarnessMadeStep['key'], state: HarnessMadeStep['state'], over: Partial<HarnessMadeStep> = {}): HarnessMadeStep => ({ key, state, who: '', model: '', at: null, says: '', ...over });
 const item = (id: string, title: string, over: Partial<HarnessMadeItem> = {}): HarnessMadeItem => ({
-  id, at: '2026-12-25T07:30:00Z', game: 'quiz', gameName: 'Question bank', inKickOff: false, state: 'out', shelf: null,
+  id, at: '2026-12-25T07:30:00Z', game: 'quiz', gameName: 'Moon Quiz', inKickOff: false, state: 'out', shelf: null,
   item: { id, title, lines: [{ text: 'Blip Rovers', mark: 'right' }, { text: 'Krill Town', mark: 'wrong' }], tags: ['easy'], sources: [] },
   steps: [step('write', 'done', { who: 'Question Maker', model: 'claude-opus-5-6' }), step('facts', 'out', { who: 'Fact Checker', says: 'The page names another club' }), step('quality', 'next'), step('languages', 'next'), step('game', 'next')],
   ...over,
 }) as HarnessMadeItem;
-const made = (items: HarnessMadeItem[]) => ({ pages: [{ day: '2026-12-25', items, total: 60, page: 0, next: 1, counts: { all: 60, moving: 10, live: 40, out: 10, person: 0 }, games: [{ key: 'quiz', name: 'Question bank', n: 60 }], line: {}, out: [], days: [{ day: '2026-12-24', n: 12, live: 9, out: 3 }] } as unknown as HarnessMade], pageParams: [0] });
+const made = (items: HarnessMadeItem[]) => ({ pages: [{ day: '2026-12-25', items, total: 60, page: 0, next: 1, counts: { all: 60, moving: 10, live: 40, out: 10, person: 0 }, games: [{ key: 'quiz', name: 'Moon Quiz', n: 60 }], line: {}, out: [], days: [{ day: '2026-12-24', n: 12, live: 9, out: 3 }] } as unknown as HarnessMade], pageParams: [0] });
 
 describe('the questions of a day', () => {
   beforeEach(() => { h.overview = overview(); h.made = made([item('1', 'Who won the Moon Cup?'), item('1', 'Who won the Moon Cup?')]); h.asked = []; h.more.mockReset(); });
@@ -153,6 +155,79 @@ describe('the questions of a day', () => {
     expect(sheet.getByText('Blip Rovers')).toBeTruthy();
     expect(sheet.getByText('Facts checked: thrown out')).toBeTruthy();
     expect(sheet.getByText('The page names another club')).toBeTruthy();
+  });
+
+  it('walks through the list from inside the window, and asks for more before it ends', async () => {
+    h.made = made([item('1', 'Moon one?'), item('2', 'Moon two?', { shelf: 'bank' })]);
+    goTo('?tab=questions');
+    await page();
+    fireEvent.click(screen.getByRole('button', { name: 'Moon one?' }));
+    const box = screen.getByRole('dialog');
+    expect(within(box).getByText('1 of 60')).toBeTruthy();
+    expect(within(box).getByRole('button', { name: 'The question before' }).getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(within(box).getByRole('button', { name: 'The next question' }));
+    expect(within(box).getByRole('heading', { name: 'Moon two?' })).toBeTruthy();
+    expect(h.more).toHaveBeenCalled();
+    // The arrow keys belong to a note while one is being written.
+    fireEvent.keyDown(within(box).getByLabelText('Your note'), { key: 'ArrowLeft' });
+    expect(within(box).getByText('2 of 60')).toBeTruthy();
+    fireEvent.keyDown(box, { key: 'ArrowLeft' });
+    expect(within(box).getByRole('heading', { name: 'Moon one?' })).toBeTruthy();
+    fireEvent.keyDown(box, { key: 'ArrowLeft' });
+    expect(within(box).getByText('1 of 60')).toBeTruthy();
+  });
+
+  it('reads a question of the bank in another language, and stays in it on the next one', async () => {
+    const through = { id: 'bank:1', steps: ['write', 'facts', 'quality', 'languages', 'game'].map((k) => step(k as HarnessMadeStep['key'], 'done')) };
+    h.texts = { texts: { ka: { title: 'რომელი მთვარე?', lines: [{ text: 'ბლიპი', mark: 'right' }, { text: 'კრილი', mark: 'wrong' }], note: 'ასეა.' } } };
+    h.made = made([item('bank:1', 'Moon one?', through), item('bank:2', 'Moon two?', { ...through, id: 'bank:2' }), item('round:3', 'Moon day')]);
+    goTo('?tab=questions');
+    await page();
+    fireEvent.click(screen.getByRole('button', { name: 'Moon one?' }));
+    const box = within(screen.getByRole('dialog'));
+    expect(h.textsOf).toContain('1');
+    fireEvent.click(box.getByRole('button', { name: 'ka' }));
+    expect(box.getByRole('heading', { name: 'რომელი მთვარე?' })).toBeTruthy();
+    expect([box.getByText('ბლიპი').closest('li')!.querySelector('[aria-label="Right answer"]') !== null, Boolean(box.getByText('ასეა.'))]).toEqual([true, true]);
+    fireEvent.click(box.getByRole('button', { name: 'The next question' }));
+    expect(box.getByRole('button', { name: 'ka' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(box.getByRole('button', { name: 'el' }));
+    expect(box.getByRole('status').textContent).toBe('Not written in Greek. This is the English one.');
+    // A puzzle of a day is stored another way: no languages to pick there.
+    fireEvent.click(box.getByRole('button', { name: 'The next question' }));
+    expect(box.queryByRole('button', { name: 'ka' })).toBeNull();
+  });
+
+  it('goes on with the question that took its place when the open one leaves the list', async () => {
+    h.made = made([item('1', 'Moon one?'), item('2', 'Moon two?'), item('3', 'Moon three?')]);
+    goTo('?tab=questions');
+    const { default: Page } = await import('../content/page');
+    const shown = render(<Page />);
+    fireEvent.click(screen.getByRole('button', { name: 'Moon two?' }));
+    h.made = made([item('1', 'Moon one?'), item('3', 'Moon three?')]);
+    shown.rerender(<Page />);
+    act(() => goTo('?tab=questions&state=out'));
+    const box = screen.getByRole('dialog');
+    expect(within(box).getByRole('heading', { name: 'Moon two?' })).toBeTruthy();
+    fireEvent.click(within(box).getByRole('button', { name: 'The next question' }));
+    expect(within(box).getByRole('heading', { name: 'Moon three?' })).toBeTruthy();
+  });
+
+  it('says of one that waits for a person where it stopped, not that it was thrown out', () => {
+    expect([stepWord({ state: 'out' }, 'person'), stepWord({ state: 'out' }, 'out'), stepWord({ state: 'waits' }, 'person'), stepWord({ state: 'done' }, 'live')]).toEqual([': did not pass', ': thrown out', ': never finished', '']);
+  });
+
+  it('filters by game at the head of the column, also when that day has none of it', async () => {
+    goTo('?tab=questions');
+    await page();
+    for (const select of screen.getAllByLabelText('Game')) expect(within(select).getByRole('option', { name: 'Moon Quiz (60)' })).toBeTruthy();
+    fireEvent.change(screen.getAllByLabelText('Game').at(-1)!, { target: { value: 'quiz' } });
+    expect(new URLSearchParams(window.location.search).get('game')).toBe('quiz');
+    expect(h.asked.at(-1)).toMatchObject({ game: 'quiz' });
+    h.made = made([]);
+    act(() => goTo('?tab=questions&game=pebble-toss'));
+    const select = screen.getAllByLabelText('Game').at(-1) as HTMLSelectElement;
+    expect([select.value, select.selectedOptions[0]!.textContent]).toEqual(['pebble-toss', 'pebble toss (0)']);
   });
 
   it('puts the day and the filter into the address, and "today" back out of it', async () => {
@@ -177,5 +252,27 @@ describe('the questions of a day', () => {
     act(() => goTo('?tab=show'));
     expect(nav.getByRole('button', { name: 'Monday show' })).toBeTruthy();
     expect(screen.getByText('The Monday show is not available yet.')).toBeTruthy();
+  });
+});
+
+describe('the old Content page beside the new one', () => {
+  beforeEach(() => { h.overview = overview({ classic: { categories: [], totalShortage: 0, shortCategories: 0 }, allCategories: [], contentEvents: [], proposals: [], events: [], jobs: [], runway: [], requests: [], recentLive: [], today: { runs: 0, costCents: 0, failed: 0, live: 7 } } as never); });
+  afterEach(cleanup);
+  it('is one click away, with Runway in the first row of the new one', async () => {
+    goTo('');
+    const { default: Page } = await import('../content/page');
+    render(<Page />);
+    const nav = within(screen.getByRole('navigation', { name: 'Content pages' }));
+    expect(nav.getByRole('link', { name: 'Old view' }).getAttribute('href')).toBe('/hq/content/old');
+    expect(MAIN_PAGES.map((p) => p.label)).toContain('Runway');
+    expect(nav.getByRole('button', { name: 'Runway' })).toBeTruthy();
+  });
+  it('still has every tab it had', async () => {
+    goTo('?tab=today');
+    const { default: Old } = await import('../content/old/page');
+    render(<Old />);
+    for (const tab of ['Games', 'Live map', 'Today', 'Runway', 'Monday show', 'Library', 'Countries', 'Ideas', 'In progress', 'Agents', 'Engine room']) expect(screen.getByRole('tab', { name: new RegExp(`^${tab}`) })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'New view' }).getAttribute('href')).toBe('/hq/content');
+    expect(screen.getByText('new questions in Kickoff today')).toBeTruthy();
   });
 });

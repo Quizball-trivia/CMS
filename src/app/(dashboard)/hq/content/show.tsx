@@ -60,7 +60,7 @@ export function changedAfterApproval(show: HarnessShow): boolean {
   return !!show.pack && show.pack.status !== 'approved' && show.loadedIsThisPack;
 }
 
-const TONE: Record<string, string> = {
+export const TONE: Record<string, string> = {
   ok: 'border-emerald-200 bg-emerald-50 text-emerald-900',
   attention: 'border-amber-200 bg-amber-50 text-amber-900',
   working: 'border-sky-200 bg-sky-50 text-sky-900',
