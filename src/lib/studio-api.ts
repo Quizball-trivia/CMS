@@ -5,7 +5,7 @@ import { AUTH_TOKEN_KEY } from './constants';
 
 export const STUDIO_URL = (process.env.NEXT_PUBLIC_STUDIO_URL || '').replace(/\/+$/, '');
 
-export interface StudioStep { label: string; kind: 'read' | 'change' | 'look' | 'check' | 'report' | 'other' }
+export interface StudioStep { label: string; kind: 'read' | 'change' | 'look' | 'check' | 'report' | 'other'; /** Seconds since the message was sent. */ at?: number }
 export interface StudioFile { path: string; status: string; added: number; removed: number }
 export interface StudioMessage {
   id: string;
@@ -15,6 +15,10 @@ export interface StudioMessage {
   flow?: string;
   steps?: StudioStep[];
   doing?: string;
+  /** How often the game has got something new from this answer: also while Claude is still at it. */
+  shown?: number;
+  /** Seconds until it was finished. */
+  took?: number;
   state?: 'working' | 'done' | 'stopped' | 'failed';
   change?: { files: StudioFile[]; undone?: boolean };
 }
