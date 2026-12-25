@@ -1,6 +1,6 @@
 // Data layer for the HQ Content tab (`/admin/harness`), through the shared apiClient like hq-api.ts.
 import { apiClient } from '@/services';
-import type { HarnessGameLines, HarnessGameLineDetail, HarnessShelfPage, HarnessAnswerChecks, HarnessTriedAnswer, HarnessFlow, HarnessFootball, HarnessFootballClubDetail, HarnessFootballPeople, HarnessMakers, HarnessRefused, HarnessRefusedAnswer, HarnessShowEmail, HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessComedianReaction, HarnessEngTask, HarnessEngTaskStatus, HarnessEngTasks, HarnessDayRound, HarnessDays, HarnessFeedback, HarnessFeedbackPastEmails, HarnessFeedbackRead, HarnessIdeaKind, HarnessMarket, HarnessGameChange, HarnessGameChanges, HarnessGames, HarnessReport, HarnessReports, HarnessCreateEvent, HarnessCreateRequest, HarnessItemAction, HarnessOverview, HarnessPriority, HarnessSettings, HarnessUpdateSettingsRequest, HarnessOutreach, HarnessOutreachMessage, HarnessOutreachSettings, HarnessOutreachUpdate, HarnessInvestorStatus, HarnessReplyDecision, HarnessItemMark, HarnessMarks, HarnessShelfItem, MarketMix, MarketMixLevel, QuestionChecker, QuestionPutBack } from '@/types';
+import type { HarnessGameLines, HarnessGameLineDetail, HarnessShelfPage, HarnessAnswerChecks, HarnessAnswerFind, HarnessAnswerTester, HarnessTrial, HarnessTrialGame, HarnessTrialTitle, HarnessTriedAnswer, HarnessFlow, HarnessFootball, HarnessFootballClubDetail, HarnessFootballPeople, HarnessMakers, HarnessRefused, HarnessRefusedAnswer, HarnessShowEmail, HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessComedianReaction, HarnessEngTask, HarnessEngTaskStatus, HarnessEngTasks, HarnessDayRound, HarnessDays, HarnessFeedback, HarnessFeedbackPastEmails, HarnessFeedbackRead, HarnessIdeaKind, HarnessMarket, HarnessGameChange, HarnessGameChanges, HarnessGames, HarnessReport, HarnessReports, HarnessCreateEvent, HarnessCreateRequest, HarnessItemAction, HarnessOverview, HarnessPriority, HarnessSettings, HarnessUpdateSettingsRequest, HarnessOutreach, HarnessOutreachMessage, HarnessOutreachSettings, HarnessOutreachUpdate, HarnessInvestorStatus, HarnessReplyDecision, HarnessItemMark, HarnessMarks, HarnessShelfItem, MarketMix, MarketMixLevel, QuestionChecker, QuestionPutBack } from '@/types';
 
 const BASE = '/admin/harness';
 
@@ -79,6 +79,27 @@ export const harnessApi = {
   /** A text as a player types it, read by the games' shared rules. Nothing is stored. */
   tryAnswer(body: { typed: string; answer?: string }): Promise<HarnessTriedAnswer> {
     return apiClient.post<HarnessTriedAnswer>(`${BASE}/answer-checks/try`, body);
+  },
+  /** The games with typed answers, the questions of one, and an answer tried on a question by that game's own rules. */
+  trialGames(): Promise<{ games: HarnessTrialGame[] }> {
+    return apiClient.get<{ games: HarnessTrialGame[] }>(`${BASE}/answer-checks/games`);
+  },
+  trialQuestions(game: string, q: string): Promise<{ questions: HarnessTrialTitle[] }> {
+    return apiClient.get<{ questions: HarnessTrialTitle[] }>(`${BASE}/answer-checks/games/${encodeURIComponent(game)}/questions${q ? `?q=${encodeURIComponent(q)}` : ''}`);
+  },
+  tryInGame(game: string, body: { question: string; typed: string }): Promise<HarnessTrial> {
+    return apiClient.post<HarnessTrial>(`${BASE}/answer-checks/games/${encodeURIComponent(game)}/try`, body);
+  },
+  /** An agent that answers our questions without seeing our answers: what the games refused, and what was added. */
+  answerTester(): Promise<HarnessAnswerTester> {
+    return apiClient.get<HarnessAnswerTester>(`${BASE}/answer-tester`);
+  },
+  answerFinds(query: { state: HarnessAnswerFind['state']; game: string; limit: number }): Promise<{ total: number; finds: HarnessAnswerFind[] }> {
+    const params = new URLSearchParams({ state: query.state, limit: String(query.limit), ...(query.game ? { game: query.game } : {}) });
+    return apiClient.get(`${BASE}/answer-tester/finds?${params}`);
+  },
+  decideFind(id: string, action: 'add' | 'hold' | 'undo') {
+    return apiClient.post<{ id: string; state: 'added' | 'held' | 'undone'; note: string }>(`${BASE}/answer-tester/finds/${encodeURIComponent(id)}`, { action });
   },
   /** The question bank, answered blind every night: how far it is, what it took off and what it repaired. */
   questionChecker(): Promise<QuestionChecker> {
