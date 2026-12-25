@@ -42,6 +42,12 @@ export function GoalBoard({ board, replay, t, names }: { board: DrawnGoal; repla
 
 /** Seconds the last picture stays before it starts again. */
 const REST = 0.8;
+/** Browsers refuse to play slower than this. The clip is the clock, so the board keeps step with it all the same. */
+const SLOWEST = 0.0625;
+const play = (v: HTMLVideoElement, rate: number) => {
+  v.playbackRate = Math.max(SLOWEST, rate);
+  return v.play();
+};
 
 export function GoalReplay({ clip, board }: { clip: string; board: DrawnGoal }) {
   const video = useRef<HTMLVideoElement>(null);
@@ -64,10 +70,7 @@ export function GoalReplay({ clip, board }: { clip: string; board: DrawnGoal }) 
     const v = noClip ? null : video.current;
     let frame = 0;
     let last = performance.now();
-    if (v) {
-      v.playbackRate = speed / board.pace;
-      v.play().catch(() => setPlaying(false));
-    }
+    if (v) play(v, speed / board.pace).catch(() => setPlaying(false));
     const step = (now: number) => {
       const passed = ((now - last) / 1000) * speed;
       last = now;
