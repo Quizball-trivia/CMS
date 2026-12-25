@@ -199,7 +199,7 @@ function GamePath({ flow, game, checks }: { flow: HarnessFlow; game: HarnessFlow
   );
 }
 
-function Steps({ makers, now, onMakers }: { makers: readonly HarnessMaker[]; now: number; onMakers: () => void }) {
+export function Steps({ makers, now, onMakers }: { makers: readonly HarnessMaker[]; now: number; onMakers: () => void }) {
   const byId = new Map(makers.map((m) => [m.id, m]));
   return (
     <ol>

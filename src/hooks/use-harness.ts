@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { harnessApi } from '@/lib/harness-api';
 import { ApiClientError } from '@/services';
 import { categoryKeys } from './use-categories';
-import type { HarnessComedianReaction, HarnessCreateEvent, HarnessCreateRequest, HarnessEngTaskStatus, HarnessIdeaKind, HarnessItemAction, HarnessMarket, HarnessPriority, HarnessUpdateSettingsRequest, HarnessOutreachUpdate, HarnessReplyDecision, HarnessGameLineDetail, HarnessGameLines, HarnessShelfPage, HarnessTransfersQuery } from '@/types';
+import type { HarnessComedianReaction, HarnessCreateEvent, HarnessCreateRequest, HarnessEngTaskStatus, HarnessIdeaKind, HarnessItemAction, HarnessMarket, HarnessPriority, HarnessUpdateSettingsRequest, HarnessOutreachUpdate, HarnessReplyDecision, HarnessGameLineDetail, HarnessGameLines, HarnessMade, HarnessMadeQuery, HarnessShelfPage, HarnessTransfersQuery } from '@/types';
 
 // The Content tab polls: agents work in the background.
 export const HARNESS_REFETCH_MS = 10_000;
@@ -493,6 +493,23 @@ export function useSwitchAgent() {
 /** What every content agent does now and made in the last 24 hours. */
 export function useHarnessAgentsWork() {
   return useQuery({ queryKey: [...harnessKeys.all, 'agents-work'] as const, queryFn: () => harnessApi.agentsWork(), refetchInterval: HARNESS_REFETCH_MS, retry: 1 });
+}
+/** The question bank's nightly check. */
+export const questionCheckerKey = [...harnessKeys.all, 'question-checker'] as const;
+export function useQuestionChecker() {
+  return useQuery({ queryKey: questionCheckerKey, queryFn: () => harnessApi.questionChecker(), staleTime: 60_000, refetchInterval: 60_000, retry: 1 });
+}
+/** What the agents wrote on a day. A new filter keeps the old list on screen until the new one is here. */
+export function useHarnessMade(query: Omit<HarnessMadeQuery, 'page'>) {
+  return useInfiniteQuery({
+    queryKey: [...harnessKeys.all, 'made', query.day ?? '', query.state ?? '', query.game ?? ''] as const,
+    queryFn: ({ pageParam }) => harnessApi.made({ ...query, page: pageParam }),
+    initialPageParam: 0,
+    getNextPageParam: (last: HarnessMade, pages: HarnessMade[]) => (last.items.length > 0 && pages.reduce((n, p) => n + p.items.length, 0) < last.total ? pages.length : undefined),
+    refetchInterval: 20_000,
+    placeholderData: (prev) => prev,
+    retry: 1,
+  });
 }
 /** One agent's latest work, asked for once somebody opens it. */
 export function useHarnessAgentLatest(slug: string | null) {

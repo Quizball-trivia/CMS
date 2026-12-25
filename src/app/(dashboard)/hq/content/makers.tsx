@@ -61,7 +61,7 @@ const DOT = { good: 'bg-emerald-500', bad: 'bg-red-500', warn: 'bg-amber-500', q
 const TEXT = { good: 'text-slate-600', bad: 'text-red-700', warn: 'text-amber-800', quiet: 'text-slate-500', live: 'text-emerald-700' } as const;
 const RUN = { ok: 'bg-emerald-400', failed: 'bg-red-500', nothing: 'bg-amber-400' } as const;
 
-export function Toggle({ on, busy, disabled, label, onChange }: { on: boolean; busy?: boolean; disabled?: boolean; label: string; onChange: (on: boolean) => void }) {
+export function Toggle({ on, busy, disabled, label, onChange, dark }: { on: boolean; busy?: boolean; disabled?: boolean; label: string; onChange: (on: boolean) => void; /** On the dark board. */ dark?: boolean }) {
   return (
     <button
       type="button"
@@ -71,13 +71,14 @@ export function Toggle({ on, busy, disabled, label, onChange }: { on: boolean; b
       disabled={disabled || busy}
       onClick={() => onChange(!on)}
       className={cn(
-        'relative h-5 w-9 shrink-0 rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed',
-        on ? 'bg-emerald-600' : 'bg-slate-300',
+        'relative shrink-0 rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed',
+        dark ? 'h-4 w-7' : 'h-5 w-9',
+        dark ? (on ? 'bg-white/40' : 'bg-transparent ring-1 ring-inset ring-white/35') : on ? 'bg-emerald-600' : 'bg-slate-300',
         disabled && 'opacity-35',
         busy && 'opacity-60'
       )}
     >
-      <span className={cn('absolute top-0.5 h-4 w-4 rounded-full bg-white transition-[left]', on ? 'left-[1.125rem]' : 'left-0.5')} aria-hidden />
+      <span className={cn('absolute top-0.5 rounded-full transition-[left]', dark ? 'h-3 w-3' : 'h-4 w-4', on || !dark ? 'bg-white' : 'bg-white/50', on ? (dark ? 'left-3.5' : 'left-[1.125rem]') : 'left-0.5')} aria-hidden />
     </button>
   );
 }

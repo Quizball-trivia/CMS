@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { Loader2, Search } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { useHarnessTransfers, useHqClock } from '@/hooks';
 import { formatRelative, formatTbilisi } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
@@ -84,8 +85,11 @@ function Move({ m, now }: { m: HarnessTransfer; now: number }) {
   );
 }
 
+const FIRST = 25;
+
 export function TransfersView({ data, query, busy, onQuery, now }: { data: HarnessTransfers; query: HarnessTransfersQuery; /** The list on screen is still the one from before. */ busy: boolean; onQuery: (q: HarnessTransfersQuery) => void; now: number }) {
   const [text, setText] = useState(query.q ?? '');
+  const [shown, setShown] = useState(FIRST);
   useEffect(() => {
     const q = text.trim();
     const next = q.length > 1 ? q : undefined;
@@ -132,9 +136,10 @@ export function TransfersView({ data, query, busy, onQuery, now }: { data: Harne
           {busy && <Loader2 className="h-4 w-4 text-slate-500 motion-safe:animate-spin" aria-label="Loading" />}
         </div>
         {data.moves.length === 0 ? <EmptyState>None here.</EmptyState> : (
-          <Panel className={cn('overflow-hidden', busy && 'opacity-60')}><ul>{data.moves.map((m) => <Move key={m.id} m={m} now={now} />)}</ul></Panel>
+          <Panel className={cn('overflow-hidden', busy && 'opacity-60')}><ul>{data.moves.slice(0, shown).map((m) => <Move key={m.id} m={m} now={now} />)}</ul></Panel>
         )}
-        {whole !== null && whole > data.moves.length && !busy && <p className="text-[13px] text-slate-600">The newest {n(data.moves.length)} of {n(whole)}. Search for a name to find an older one.</p>}
+        {data.moves.length > shown && <Button variant="outline" size="sm" onClick={() => setShown(shown + 100)}>Show more ({n(data.moves.length - shown)} left)</Button>}
+        {data.moves.length <= shown && whole !== null && whole > data.moves.length && !busy && <p className="text-[13px] text-slate-600">The newest {n(data.moves.length)} of {n(whole)}. Search for a name to find an older one.</p>}
       </Section>
     </div>
   );

@@ -1,22 +1,21 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { HarnessIdea, HarnessOverview } from '@/types';
+import { goTo } from './address';
 
-// The Content page narrowed to one market, and the Ideas tab.
+// The Content page narrowed to one market, and its Ideas.
 
 const h = vi.hoisted(() => ({
   data: undefined as unknown,
-  query: '',
   map: undefined as unknown,
   sending: false,
-  replace: vi.fn(),
   ideaMutate: vi.fn(),
 }));
 const idle = (mutate: unknown = vi.fn()) => ({ mutate, isPending: false });
-vi.mock('next/navigation', () => ({ usePathname: () => '/hq/content', useRouter: () => ({ replace: h.replace }), useSearchParams: () => new URLSearchParams(h.query) }));
+vi.mock('next/navigation', () => import('./address'));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock('../content/ranked-runway', () => ({ RankedRunway: () => null }));
 vi.mock('@/hooks', () => ({
-  // The Day Builder sits on the Runway tab; these tests are about the rest of the page.
   useHarnessDays: () => ({ data: { games: [] }, error: null }),
   useHarnessContentMap: () => ({ data: h.map, error: null }),
   useHarnessContentDay: () => ({ data: undefined, error: null, isLoading: false }),
@@ -94,11 +93,10 @@ function overview(over: Partial<HarnessOverview> = {}): HarnessOverview {
   } as HarnessOverview;
 }
 
-const open = (name: string) => fireEvent.click(screen.getByRole('tab', { name: new RegExp(`^${name}`) }));
+const open = (query: string) => act(() => goTo(query));
 
 beforeEach(() => {
   h.data = overview();
-  h.query = '';
   h.sending = false;
   for (const f of Object.values(h)) if (typeof f === 'function') (f as ReturnType<typeof vi.fn>).mockReset();
 });
@@ -117,28 +115,28 @@ it('decides what shows under a market', () => {
 });
 
 it('sends an idea once: the page keeps the send, and clears the draft only when it has landed', () => {
-  h.query = 'tab=ideas';
+  goTo('?tab=ideas');
   const { rerender } = render(<HqContentPage />);
   fireEvent.change(screen.getByLabelText('What do you want to launch?'), { target: { value: 'A week of Copa del Rey classics' } });
   fireEvent.click(screen.getByRole('button', { name: 'Send to the agents' }));
   // Still on its way: after a look at another tab the button stays busy and the words stay.
   h.sending = true;
   rerender(<HqContentPage />);
-  open('Library');
-  open('Ideas');
+  open('?tab=library');
+  open('?tab=ideas');
   expect((screen.getByRole('button', { name: 'Send to the agents' }) as HTMLButtonElement).disabled).toBe(true);
   expect((screen.getByLabelText('What do you want to launch?') as HTMLTextAreaElement).value).toBe('A week of Copa del Rey classics');
   // It landed while the person was elsewhere: the draft is cleared all the same.
-  open('Library');
+  open('?tab=library');
   h.sending = false;
   (h.ideaMutate.mock.calls[0]![1] as { onSuccess: () => void }).onSuccess();
   rerender(<HqContentPage />);
-  open('Ideas');
+  open('?tab=ideas');
   expect((screen.getByLabelText('What do you want to launch?') as HTMLTextAreaElement).value).toBe('');
 });
 
 it('keeps a request written for a game while another tab is open, and opens the other tabs for every market', () => {
-  h.query = 'market=es';
+  goTo('?tab=days&market=es');
   h.map = {
     today: '2026-12-03', days: ['2026-12-03'], madeInHq: 0,
     games: [{ key: 'lists', name: 'Top Lists', group: 'daily', state: 'on', ranked: false, what: '', content: 'A list a day', madeIn: 'hand', how: 'By hand', shares: [], calendar: null, pool: 'A pool', questionBank: false, canBuildDays: false }],
@@ -148,8 +146,8 @@ it('keeps a request written for a game while another tab is open, and opens the 
   fireEvent.change(screen.getByRole('textbox', { name: /What should be made for Top Lists/ }), { target: { value: 'Lists about African football' } });
   // The request is for everyone, so Ideas opens with no market: it is not hidden behind the one picked earlier.
   fireEvent.click(screen.getByRole('button', { name: 'See what was asked before' }));
-  expect(h.replace).toHaveBeenLastCalledWith('/hq/content?tab=ideas');
-  fireEvent.click(screen.getByRole('tab', { name: /^Games/ }));
+  expect(window.location.search).toBe('?tab=ideas');
+  open('?tab=days');
   expect((screen.getByRole('textbox', { name: /What should be made for Top Lists/ }) as HTMLTextAreaElement).value).toBe('Lists about African football');
   h.map = undefined;
 });

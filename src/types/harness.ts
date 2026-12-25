@@ -1469,6 +1469,46 @@ export interface HarnessTransfersQuery {
   q?: string;
 }
 
+/** GET /admin/harness/content/made: every question and puzzle the agents wrote on a day (Georgia), and how far each one is. */
+export type HarnessMadeState = 'moving' | 'live' | 'out' | 'person';
+export type HarnessMadeStepKey = 'write' | 'facts' | 'quality' | 'languages' | 'game';
+/** `now`: an agent is on it; `waits`: its turn, nobody is on it; `next`: later; `none`: this kind has no such step. */
+export interface HarnessMadeStep {
+  key: HarnessMadeStepKey;
+  state: 'done' | 'now' | 'waits' | 'out' | 'next' | 'none';
+  who: string;
+  model: string;
+  at: string | null;
+  says: string;
+}
+export interface HarnessMadeItem {
+  id: string;
+  game: string;
+  gameName: string;
+  inKickOff: boolean;
+  state: HarnessMadeState;
+  at: string;
+  shelf: string | null;
+  item: HarnessShelfItem;
+  steps: HarnessMadeStep[];
+}
+export interface HarnessMade {
+  at: string;
+  day: string;
+  counts: Record<'all' | HarnessMadeState, number>;
+  /** What is at each step this minute, whatever day it was written. */
+  line: Record<HarnessMadeStepKey, number>;
+  /** Who threw out the day's questions. `rule`: our own program. */
+  out: Array<{ by: 'facts' | 'quality' | 'languages' | 'rule'; n: number }>;
+  /** The last two weeks, newest first; a day without any is left out. */
+  days: Array<{ day: string; n: number; live: number; out: number }>;
+  games: Array<{ key: string; name: string; n: number; live: number }>;
+  total: number;
+  page: number;
+  items: HarnessMadeItem[];
+}
+export interface HarnessMadeQuery { day?: string; state?: HarnessMadeState; game?: string; page?: number }
+
 /** GET /admin/harness/market-mix: what each country is shown more or less of in Kick Off. */
 export type MarketMixLevel = 'never' | 'less' | 'normal' | 'more' | 'most';
 export interface MarketMix {

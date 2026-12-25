@@ -99,7 +99,7 @@ function CaseDetails({ index }: { index: number }) {
 
 type Shown = { step: FlowStepKey } | { case: number } | null;
 
-export function FlowLoop({ makers, now, numbers, onMakers }: { makers: readonly HarnessMaker[]; now: number; numbers: readonly LoopNumber[]; onMakers: () => void }) {
+export function FlowLoop({ makers, now, numbers, onMakers, bare }: { /** Inside a dark panel. */ bare?: boolean; makers: readonly HarnessMaker[]; now: number; numbers: readonly LoopNumber[]; onMakers: () => void }) {
   const [width, setWidth] = useState(1120);
   const [shown, setShown] = useState<Shown>(null);
   const measure = useCallback((el: HTMLDivElement | null) => {
@@ -151,8 +151,8 @@ export function FlowLoop({ makers, now, numbers, onMakers }: { makers: readonly 
     </button>
   );
   return (
-    <section className="hq-flow" aria-label="The loop">
-      <div className="border-b border-white/10 px-5 py-3.5">{cases}</div>
+    <section className={bare ? undefined : 'hq-flow'} aria-label="The loop">
+      <div className={cn('border-b border-white/10 px-5', bare ? 'pb-4' : 'py-3.5')}>{cases}</div>
       <div ref={measure}>
         {!wide ? (
           <div className="relative px-5 py-5">{close}{middle}</div>

@@ -87,7 +87,7 @@ it('opens a day beside the table and says what players get', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Clues, Monday 7 December: Agents are making it' }));
   expect(panel().textContent).toMatch(/Agents are writing and checking this day now/);
   fireEvent.click(within(panel()).getByRole('button', { name: 'Open the Day Builder' }));
-  expect(onOpenTab).toHaveBeenLastCalledWith('runway');
+  expect(onOpenTab).toHaveBeenLastCalledWith('days');
   fireEvent.click(screen.getByRole('button', { name: 'Monday show, Monday 7 December: Waits for you' }));
   expect(h.asked.at(-1)).toEqual([null, null]);
   expect(panel().textContent).toMatch(/used only after someone approves it/);
@@ -148,7 +148,7 @@ it('lets a person make content for any game: more days, a category or questions,
   expect(panel().textContent).toMatch(/The gameKickoffIn HQThe 1v1 quiz match\./);
   expect(within(panel()).queryByRole('button', { name: 'Make more days now' })).toBeNull();
   fireEvent.click(within(panel()).getByRole('button', { name: 'New category or questions' }));
-  expect(onOpenTab).toHaveBeenLastCalledWith('plans');
+  expect(onOpenTab).toHaveBeenLastCalledWith('orders');
   fireEvent.click(within(panel()).getByRole('button', { name: 'See its categories' }));
   expect(onOpenTab).toHaveBeenLastCalledWith('library');
 

@@ -1,7 +1,8 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { allowanceRows } from '../content/plain';
 import { Seats } from '../content/seats';
+import { goTo } from './address';
 import type { HarnessOverview, HarnessShowPack, HarnessShowQuestion } from '@/types';
 
 const h = vi.hoisted(() => ({
@@ -16,14 +17,13 @@ const h = vi.hoisted(() => ({
   sendEmailMutate: vi.fn(),
   seatEmailMutate: vi.fn(),
 }));
-vi.mock('next/navigation', () => ({ usePathname: () => '/hq/content', useRouter: () => ({ replace: vi.fn() }), useSearchParams: () => new URLSearchParams('tab=today') }));
+vi.mock('next/navigation', () => import('./address'));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('../content/ranked-runway', () => ({ RankedRunway: () => null }));
 vi.mock('@/hooks', () => ({
   useShowEmail: () => ({ data: h.showEmail, isLoading: false }),
   useTestShowEmail: () => ({ mutate: vi.fn(), isPending: false }),
   useSendShowEmail: () => ({ mutate: h.sendEmailMutate, isPending: false }),
-  // The Day Builder sits on the Runway tab; these tests are about the rest of the page.
   useHarnessDays: () => ({ data: { games: [] }, error: null }),
   useHarnessContentMap: () => ({ data: undefined, error: null }),
   useHarnessContentDay: () => ({ data: undefined, error: null, isLoading: false }),
@@ -51,6 +51,7 @@ vi.mock('@/hooks', () => ({
   useApproveShowPack: () => ({ mutate: h.approveShowMutate, isPending: false }),
   useShowPackChanging: () => h.showChanging,
   useCreateHarnessIdea: () => ({ mutate: vi.fn(), isPending: false }),
+  useHarnessMade: () => ({ data: undefined, error: null }),
   useHqClock: () => new Date('2026-11-26T18:00:00Z'),
   useSetSeatEmail: () => ({ mutate: h.seatEmailMutate, isPending: false }),
 }));
@@ -127,16 +128,18 @@ function overview(over: Partial<HarnessOverview> = {}): HarnessOverview {
   };
 }
 
-/** Opens one of the Content tab's sections. */
-const open = (name: string) => fireEvent.click(screen.getByRole('tab', { name: new RegExp(`^${name}`) }));
+/** Opens one of the pages of Content. */
+const open = (tab: string) => act(() => goTo(`?tab=${tab}`));
 
 beforeEach(() => {
   h.data = overview();
+  goTo('?tab=orders');
   for (const f of Object.values(h)) if (typeof f === 'function' && 'mockReset' in f) (f as ReturnType<typeof vi.fn>).mockReset();
 });
 afterEach(cleanup);
 
 it('approves a stuck question at the version on screen', () => {
+  goTo('?tab=questions&state=person');
   render(<HqContentPage />);
   expect(screen.getByText('• the year is wrong')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: /approve/i }));
@@ -155,7 +158,7 @@ it('keeps a new category from going live until Kickoff can use it', () => {
   const base = overview();
   h.data = overview({ proposals: [{ ...base.proposals[0], clueChain: 0 }] });
   render(<HqContentPage />);
-  open('In progress');
+  open('orders');
   expect(screen.getByText('Before it can go live, add a clue-chain question under Questions.')).toBeTruthy();
   expect((screen.getByRole('button', { name: /go live/i }) as HTMLButtonElement).disabled).toBe(true);
 });
@@ -174,8 +177,7 @@ const withShow = (pack: HarnessShowPack | null, over: Partial<HarnessOverview['s
 it('shows a ready pack question by question and lets a person swap one and approve', () => {
   h.data = withShow(showPack('ready', [showQ(0), showQ(1, { check: 'flagged', note: 'The record was broken in 2025.' }), showQ(2, { check: 'skipped', note: 'The checker could not run.' })]));
   render(<HqContentPage />);
-  expect(screen.getByRole('tab', { name: /Monday show\s*1/ })).toBeTruthy();
-  open('Monday show');
+  open('show');
   expect(screen.getByRole('status').textContent).toMatch(/Ready for you: 3 questions, 1 checked, 1 flagged, 1 not checked/);
   expect(screen.getByText(/After this round the top 50% go through/)).toBeTruthy();
   const second = screen.getByRole('article', { name: 'Question 2' });
@@ -198,7 +200,7 @@ it('sends the reminder email it to Georgian players after a confirmation', () =>
     sent: 21, remaining: 7900, running: null, last: null,
   };
   render(<HqContentPage />);
-  open('Monday show');
+  open('show');
   fireEvent.click(screen.getByRole('button', { name: 'Send to 7,900 Georgian players' }));
   expect(screen.getByText(/goes to 7,900 Georgian players/)).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Send to 7,900 players' }));
@@ -210,7 +212,7 @@ it('keeps the reminder button off outside a show Monday and on servers without e
   h.data = withShow(showPack('approved', [showQ(0)]));
   h.showEmail = { eventDate: '2027-01-04', blocked: 'Email is off on this server: only production sends email.', subject: 's', html: '', sent: 0, remaining: 10, running: null, last: null };
   render(<HqContentPage />);
-  open('Monday show');
+  open('show');
   expect((screen.getByRole('button', { name: 'Send to 10 Georgian players' }) as HTMLButtonElement).disabled).toBe(true);
   expect(screen.getByText(/only production sends email/)).toBeTruthy();
   h.showEmail = undefined;
@@ -219,7 +221,7 @@ it('keeps the reminder button off outside a show Monday and on servers without e
 it('closes the approval question when the pack changes underneath it', () => {
   h.data = withShow(showPack('ready', [showQ(0)]));
   const view = render(<HqContentPage />);
-  open('Monday show');
+  open('show');
   fireEvent.click(screen.getByRole('button', { name: 'Approve and load for the show' }));
   expect(screen.getByRole('button', { name: 'Approve and load' })).toBeTruthy();
   h.data = withShow({ ...showPack('ready', [showQ(0, { prompt: { ka: 'სხვა კითხვა' } })]), updatedAt: '2026-11-26T10:05:00Z' });
@@ -230,7 +232,7 @@ it('closes the approval question when the pack changes underneath it', () => {
 it('does not let anyone approve while the checker is still working, nor change a question while flagged ones are swapped', () => {
   h.data = withShow(showPack('checking', [showQ(0), showQ(1, { check: 'unchecked' })]));
   render(<HqContentPage />);
-  open('Monday show');
+  open('show');
   expect(screen.getByRole('status').textContent).toMatch(/The checker is verifying 1 of 2 questions/);
   expect((screen.getByRole('button', { name: 'Approve and load for the show' }) as HTMLButtonElement).disabled).toBe(true);
   // Another question can be changed meanwhile; only saving waits for the checker.
@@ -239,14 +241,14 @@ it('does not let anyone approve while the checker is still working, nor change a
   cleanup();
   h.data = withShow(showPack('flagged', [showQ(0), showQ(1, { check: 'flagged' })]));
   render(<HqContentPage />);
-  open('Monday show');
+  open('show');
   expect(screen.queryByRole('button', { name: /Change question/ })).toBeNull();
 });
 
 it('keeps changed questions unchecked until the person presses Check, and does not let the pack be approved before', () => {
   h.data = withShow(showPack('ready', [showQ(0), showQ(1, { check: 'unchecked' }), showQ(2, { check: 'unchecked' })]));
   render(<HqContentPage />);
-  open('Monday show');
+  open('show');
   expect(screen.getByRole('status').textContent).toMatch(/2 changed questions have not been checked yet\. Change any others you want, then press Check\./);
   expect(within(screen.getByRole('article', { name: 'Question 2' })).getByText('New, not checked yet')).toBeTruthy();
   expect((screen.getByRole('button', { name: 'Approve and load for the show' }) as HTMLButtonElement).disabled).toBe(true);
@@ -261,7 +263,7 @@ it('locks every show pack button while a change is on its way, and still opens w
   h.showChanging = true;
   h.data = withShow(showPack('ready', [showQ(0)]));
   render(<HqContentPage />);
-  open('Monday show');
+  open('show');
   expect((screen.getByRole('button', { name: 'Approve and load for the show' }) as HTMLButtonElement).disabled).toBe(true);
   expect((screen.getByRole('button', { name: /New pack/ }) as HTMLButtonElement).disabled).toBe(true);
   expect(screen.queryByRole('button', { name: /Change question/ })).toBeNull();
@@ -269,8 +271,7 @@ it('locks every show pack button while a change is on its way, and still opens w
   cleanup();
   h.data = { ...overview(), show: undefined };
   render(<HqContentPage />);
-  expect(screen.getByRole('heading', { name: /^Runway/ })).toBeTruthy();
-  open('Monday show');
+  open('show');
   expect(screen.getByText('The Monday show is not available yet.')).toBeTruthy();
 });
 

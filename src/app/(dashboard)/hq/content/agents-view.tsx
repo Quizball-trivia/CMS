@@ -1,35 +1,57 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Loader2 } from 'lucide-react';
-import { useHarnessAgentsWork, useHarnessFlow, useHarnessMakers, useHqClock } from '@/hooks';
 import { formatRelative, formatTbilisi } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
 import type { HarnessFlow, HarnessOverview } from '@/types';
 import { EmptyState, HQ_LABEL, Panel, RefreshErrorBanner, Stat } from '../hq-ui';
 import { AgentPanel, AiBadge, cardId, doingText, StateWord } from './agent-panel';
-import { everybody, forGame, IDLE, teamOf, type Group, type Worker } from './agents-team';
+import { everybody, forGame, IDLE, type Group, type Worker } from './agents-team';
+import { noSwitch, switchDead, Toggle, useAgentSwitch, useMakerActions } from './makers';
+import type { Switches } from './now-board';
+import { useTeam } from './use-team';
 
 // HQ → Content → Who does what: everybody who makes or checks what players are asked, on which AI, what each does this minute
 // and what each made in a day. A click opens one of them (agent-panel.tsx).
 
-/** The server's word on what runs is good for this long. */
-const FRESH_MS = 90_000;
 const Name = ({ w, onOpen }: { w: Worker; onOpen: (id: string) => void }) => (
   <button type="button" id={cardId(w.id)} onClick={() => onOpen(w.id)} className="rounded text-left after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-brand">
     {w.name}
   </button>
 );
 
-function AgentCard({ w, now, games, onOpen }: { w: Worker; now: number; games: HarnessFlow['games']; onOpen: (id: string) => void }) {
+/** The switches of agents and programs, with the question before something the games live on is switched off. */
+function useSwitches(): { switches: Switches; dialog: ReactNode } {
+  const { dialog, ...maker } = useMakerActions();
+  return { switches: { maker, agent: useAgentSwitch() }, dialog };
+}
+
+/** Above the row's own click. */
+function Switch({ w, switches }: { w: Worker; switches: Switches }) {
+  const { agent: a, program: m } = w;
+  if (!a && (!m || noSwitch(m))) return null;
+  const on = a ? a.status === 'active' : m!.isOn;
+  return (
+    <span className="relative z-[1] flex">
+      <Toggle
+        on={on} label={`${w.name}: ${on ? 'on' : 'off'}`}
+        busy={a ? switches.agent.busy.has(a.slug) : switches.maker.busy.has(m!.id)} disabled={m ? switchDead(m) : false}
+        onChange={(v) => (a ? switches.agent.onAgent(a, v) : switches.maker.onSwitch(m!, v))}
+      />
+    </span>
+  );
+}
+
+function AgentCard({ w, now, games, switches, onOpen }: { w: Worker; now: number; games: HarnessFlow['games']; switches: Switches; onOpen: (id: string) => void }) {
   const top = w.made[0];
   return (
     <Panel as="article" className={cn('relative flex h-full flex-col p-4 transition-colors hover:border-slate-400', w.state === 'working' && 'border-emerald-500')}>
       <div className="flex items-start justify-between gap-3">
         <h4 className="min-w-0 text-[15px] font-semibold leading-snug text-slate-950"><Name w={w} onOpen={onOpen} /></h4>
-        <StateWord state={w.state} />
+        <Switch w={w} switches={switches} />
       </div>
-      <p className="mt-1.5"><AiBadge w={w} /></p>
+      <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]"><AiBadge w={w} /><StateWord state={w.state} /></p>
       {w.instead && <p className="mt-1 text-[12px] font-medium text-amber-800">Standing in for {w.instead}</p>}
       <p className="mt-2 text-sm leading-snug text-slate-700">{w.does}</p>
       {w.now.length > 0 ? (
@@ -50,10 +72,10 @@ function AgentCard({ w, now, games, onOpen }: { w: Worker; now: number; games: H
   );
 }
 
-function ProgramRow({ w, now, onOpen }: { w: Worker; now: number; onOpen: (id: string) => void }) {
+function ProgramRow({ w, now, switches, onOpen }: { w: Worker; now: number; switches: Switches; onOpen: (id: string) => void }) {
   const said = w.program?.says;
   return (
-    <li className="relative grid gap-x-5 gap-y-1 px-4 py-3 transition-colors hover:bg-slate-50 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)_8rem]">
+    <li className="relative grid gap-x-5 gap-y-1 px-4 py-3 transition-colors hover:bg-slate-50 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)_9rem]">
       <div className="min-w-0">
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-slate-950">
           <Name w={w} onOpen={onOpen} />
@@ -66,19 +88,19 @@ function ProgramRow({ w, now, onOpen }: { w: Worker; now: number; onOpen: (id: s
         {w.state !== 'working' && w.lastAt && <p className="tabular-nums text-slate-600">Last ran {formatRelative(w.lastAt, now)}</p>}
         {w.state === 'off' && <p className="text-slate-600">{w.detail}</p>}
       </div>
-      <p className="text-[13px] leading-snug"><StateWord state={w.state} /></p>
+      <div className="flex items-start justify-between gap-3 text-[13px] leading-snug"><StateWord state={w.state} /><Switch w={w} switches={switches} /></div>
     </li>
   );
 }
 
 const FIRST = 4;
-function Programs({ group, now, onOpen }: { group: Group; now: number; onOpen: (id: string) => void }) {
+function Programs({ group, now, switches, onOpen }: { group: Group; now: number; switches: Switches; onOpen: (id: string) => void }) {
   const [all, setAll] = useState(false);
   const hidden = group.workers.length - FIRST;
   return (
     <Panel className="overflow-hidden">
       <ul className="divide-y divide-slate-100">
-        {(all || hidden < 2 ? group.workers : group.workers.slice(0, FIRST)).map((w) => <ProgramRow key={w.id} w={w} now={now} onOpen={onOpen} />)}
+        {(all || hidden < 2 ? group.workers : group.workers.slice(0, FIRST)).map((w) => <ProgramRow key={w.id} w={w} now={now} switches={switches} onOpen={onOpen} />)}
       </ul>
       {hidden > 1 && (
         <button type="button" aria-expanded={all} onClick={() => setAll(!all)} className="w-full border-t border-slate-200 px-4 py-2.5 text-left text-[13px] font-medium text-sky-700 hover:underline">
@@ -109,16 +131,11 @@ function Stage({ group, step, last, children }: { group: Group; step?: number; l
 const some = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
 export function AgentsView({ data, open, onOpen, game, onGame }: { data: HarnessOverview; /** Whose panel is open. */ open: string | null; onOpen: (id: string | null) => void; game: string | null; onGame: (game: string | null) => void }) {
-  const flow = useHarnessFlow();
-  const makers = useHarnessMakers();
-  const work = useHarnessAgentsWork();
-  const now = useHqClock(10_000).getTime();
-  const fresh = Boolean(work.data) && now - work.dataUpdatedAt + (work.data?.ageMs ?? 0) < FRESH_MS;
-  const team = useMemo(() => teamOf({ overview: data, flow: flow.data, makers: makers.data?.makers, work: work.data, fresh, now }), [data, flow.data, makers.data, work.data, fresh, now]);
-  if ([flow, makers, work].some((q) => q.isPending)) {
+  const { flow, makers, work, now, fresh, team, games, pending } = useTeam(data);
+  const { switches, dialog } = useSwitches();
+  if (pending) {
     return <div className="flex items-center gap-2 text-sm text-slate-600"><Loader2 className="h-4 w-4 motion-safe:animate-spin" /> Loading…</div>;
   }
-  const games = flow.data?.games ?? [];
   const only = games.find((g) => g.key === game);
   const [agents, programs] = only ? [forGame(team.agents, only.key), forGame(team.programs, only.key)] : [team.agents, team.programs];
   const [allAgents, allPrograms] = [everybody(team.agents), everybody(team.programs)];
@@ -168,7 +185,7 @@ export function AgentsView({ data, open, onOpen, game, onGame }: { data: Harness
           {agents.map((g, i) => (
             <Stage key={g.key} group={g} step={i + 1} last={i === agents.length - 1}>
               <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(17rem,100%),1fr))] gap-3">
-                {g.workers.map((w) => <li key={w.id}><AgentCard w={w} now={now} games={games} onOpen={onOpen} /></li>)}
+                {g.workers.map((w) => <li key={w.id}><AgentCard w={w} now={now} games={games} switches={switches} onOpen={onOpen} /></li>)}
               </ul>
             </Stage>
           ))}
@@ -182,12 +199,29 @@ export function AgentsView({ data, open, onOpen, game, onGame }: { data: Harness
         </div>
         {!makers.data ? <EmptyState>The programs could not be loaded.</EmptyState> : programs.length === 0 && <EmptyState>No program works for this game.</EmptyState>}
         <div className="space-y-8">
-          {programs.map((g) => <Stage key={g.key} group={g}><Programs group={g} now={now} onOpen={onOpen} /></Stage>)}
+          {programs.map((g) => <Stage key={g.key} group={g}><Programs group={g} now={now} switches={switches} onOpen={onOpen} /></Stage>)}
         </div>
-        {!only && team.copies > 0 && <p className="text-[13px] text-slate-600">{some(team.copies, 'more program')} only {team.copies === 1 ? 'does' : 'do'} the same for our test games. The tab Makers has every one.</p>}
+        {!only && team.copies > 0 && <p className="text-[13px] text-slate-600">{some(team.copies, 'more program')} only {team.copies === 1 ? 'does' : 'do'} the same for our test games. The page All switches has every one.</p>}
       </section>
 
       <AgentPanel worker={[...allAgents, ...allPrograms].find((w) => w.id === open) ?? null} games={games} now={now} onClose={() => onOpen(null)} />
+      {dialog}
+    </div>
+  );
+}
+
+/** Football data → What keeps it fresh: the programs that fill it, with the lists of right answers made from it. */
+export function FactsPrograms({ data, agent, onAgent }: { data: HarnessOverview; agent: string | null; onAgent: (id: string | null) => void }) {
+  const { team, now, games, pending } = useTeam(data);
+  const { switches, dialog } = useSwitches();
+  if (pending) return <div className="flex items-center gap-2 text-sm text-slate-600"><Loader2 className="h-4 w-4 motion-safe:animate-spin" /> Loading…</div>;
+  const groups = team.programs.filter((g) => g.key === 'facts' || g.key === 'answers');
+  return (
+    <div className="space-y-8">
+      {groups.length === 0 && <EmptyState>The programs could not be loaded.</EmptyState>}
+      {groups.map((g) => <Stage key={g.key} group={g}><Programs group={g} now={now} switches={switches} onOpen={onAgent} /></Stage>)}
+      <AgentPanel worker={everybody(groups).find((w) => w.id === agent) ?? null} games={games} now={now} onClose={() => onAgent(null)} />
+      {dialog}
     </div>
   );
 }

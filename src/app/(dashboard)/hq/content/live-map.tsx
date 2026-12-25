@@ -124,11 +124,12 @@ const jobText = (j: HarnessFlowJob, flow: HarnessFlow) => {
 };
 
 function Jobs({ flow, now }: { flow: HarnessFlow; now: number }) {
-  const jobs = flow.now.length ? flow.now.slice(0, 12) : flow.recent.slice(0, 12);
+  // What runs, then what ran just before it.
+  const jobs = [...flow.now, ...flow.recent.filter((r) => !flow.now.some((j) => j.id === r.id))].slice(0, 12);
   return (
     <div className="grid gap-x-8 gap-y-2 md:grid-cols-[14rem_1fr]">
       <div>
-        <h3 className="font-display text-base font-semibold text-white">{flow.now.length ? 'Running now' : 'Last jobs'}</h3>
+        <h3 className="font-display text-base font-semibold text-white">Last jobs</h3>
         <p className="mt-0.5 text-[13px] leading-snug text-white/60">Click anything on the map to see its whole path.</p>
       </div>
       {jobs.length === 0 ? (
@@ -293,7 +294,7 @@ const LEGEND = [
 
 const NO_ACTIONS: MakerActions = { busy: new Set(), onSwitch: () => undefined, onRun: () => undefined };
 
-export function MapView({ flow: read, now, stale = false, makers = [], actions = NO_ACTIONS, checks = [], onCheck = () => undefined }: { checks?: HarnessAnswerCheck[]; onCheck?: (id: string) => void; flow: HarnessFlow; now: number; stale?: boolean; makers?: HarnessMaker[]; actions?: MakerActions }) {
+export function MapView({ flow: read, now, stale = false, makers = [], actions = NO_ACTIONS, checks = [], onCheck = () => undefined, bare = false }: { /** Inside a dark panel that already says who works. */ bare?: boolean; checks?: HarnessAnswerCheck[]; onCheck?: (id: string) => void; flow: HarnessFlow; now: number; stale?: boolean; makers?: HarnessMaker[]; actions?: MakerActions }) {
   const flow = useMemo(() => (stale ? asOf(read) : read), [read, stale]);
   const root = useRef<HTMLElement>(null);
   const [width, setWidth] = useState(1240);
@@ -326,12 +327,14 @@ export function MapView({ flow: read, now, stale = false, makers = [], actions =
   const props = (b: Box, name: string, state = '') => ({ box: b, label: state ? `${name}, ${state}` : name, dim: Boolean(path && !path.boxes.has(`${b.col}:${b.key}`)), lit: same(b), onPick: toggle });
 
   return (
-    <section ref={root} className="hq-flow" aria-label="Live map">
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 py-4">
-        <p className="flex items-center gap-2.5 text-sm font-semibold text-white" aria-live="polite">
-          <span className={flow.now.length || flow.makers.some((m) => m.state === 'working') ? 'hq-live-dot' : 'h-2 w-2 rounded-full bg-white/35'} aria-hidden />
-          {headline(flow, now, stale)}
-        </p>
+    <section ref={root} className={bare ? undefined : 'hq-flow'} aria-label="Live map">
+      <div className={cn('flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5', bare ? 'pb-4' : 'py-4')}>
+        {!bare && (
+          <p className="flex items-center gap-2.5 text-sm font-semibold text-white" aria-live="polite">
+            <span className={flow.now.length || flow.makers.some((m) => m.state === 'working') ? 'hq-live-dot' : 'h-2 w-2 rounded-full bg-white/35'} aria-hidden />
+            {headline(flow, now, stale)}
+          </p>
+        )}
         <ul className="flex flex-wrap gap-x-5 gap-y-1 text-[12px] text-white/70">
           {LEGEND.map((l) => (
             <li key={l.text} className="flex items-center gap-2">
@@ -413,7 +416,7 @@ export function MapView({ flow: read, now, stale = false, makers = [], actions =
   );
 }
 
-export function LiveMap({ onCheck }: { onCheck?: (id: string) => void }) {
+export function LiveMap({ onCheck, bare }: { onCheck?: (id: string) => void; bare?: boolean }) {
   const { data, error, refetch, dataUpdatedAt } = useHarnessFlow();
   // The map stands without them: a list that did not load only leaves the switches out.
   const makers = useHarnessMakers().data?.makers;
@@ -435,7 +438,7 @@ export function LiveMap({ onCheck }: { onCheck?: (id: string) => void }) {
   return (
     <>
       {error && <RefreshErrorBanner />}
-      <MapView flow={data} now={now} stale={stale} makers={makers} actions={actions} checks={checks} onCheck={onCheck} />
+      <MapView flow={data} now={now} stale={stale} makers={makers} actions={actions} checks={checks} onCheck={onCheck} bare={bare} />
       {dialog}
     </>
   );

@@ -20,7 +20,7 @@ import { contentGapsApi } from '@/lib/content-gaps-api';
 import { harnessApi } from '@/lib/harness-api';
 import { hqApi } from '@/lib/hq-api';
 import { AuthContext } from '@/providers/auth-provider';
-import type { HarnessAgentLatest, HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessEngTask, HarnessFeedback, HarnessGameChange, HarnessGames, HarnessMaker, HarnessMakers, HarnessTransfers, HarnessOverview, HarnessRefused, HarnessRefusedAnswer, HarnessReports, HqAnalytics, HqMainNumbers, HqMoney, HqPurchase, HqStripeMoney, HqTableDerby } from '@/types';
+import type { HarnessAgentLatest, HarnessMade, HarnessMadeQuery, HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessEngTask, HarnessFeedback, HarnessGameChange, HarnessGames, HarnessMaker, HarnessMakers, HarnessTransfers, HarnessOverview, HarnessRefused, HarnessRefusedAnswer, HarnessReports, HqAnalytics, HqMainNumbers, HqMoney, HqPurchase, HqStripeMoney, HqTableDerby } from '@/types';
 
 export interface HqSnapshot {
   takenAt: string;
@@ -130,6 +130,13 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
       const all = (await saved('transfers')) as HarnessTransfers;
       return { ...all, moves: all.moves.filter((m) => (!league || m.league === league) && (!state || m.state === state) && (!q || `${m.name} ${m.from} ${m.to}`.toLowerCase().includes(q.toLowerCase()))).slice(0, 300) };
     },
+    made: async (query: unknown) => {
+      const { day, state, game, page = 0 } = query as HarnessMadeQuery;
+      const all = (await saved('made')) as HarnessMade;
+      const items = all.items.filter((i) => (!day || day === all.day || i.id.endsWith(day.slice(-1))) && (!state || i.state === state) && (!game || i.game === game));
+      return { ...all, day: day ?? all.day, page, total: items.length, items: items.slice(page * 50, page * 50 + 50) };
+    },
+    questionChecker: () => saved('question-checker'),
     agentsWork: () => saved('agents-work'),
     agentLatest: async (slug: unknown) => ((await saved('agent-latest')) as Record<string, HarnessAgentLatest>)[String(slug)] ?? { agent: slug, outputs: [] },
     switchAgent: async (slug: unknown, on: unknown) => {
