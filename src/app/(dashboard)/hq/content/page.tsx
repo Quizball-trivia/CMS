@@ -148,6 +148,7 @@ function PageRow({ page, onPage, badges }: { page: PageKey; onPage: (page: PageK
           </div>
         </DropdownMenuContent>
       </DropdownMenu>
+      <Link href="/hq/content/old" className={cn(LINK, 'shrink-0 text-slate-700 underline decoration-slate-300 underline-offset-4 hover:bg-slate-200/70 hover:text-slate-950')}>Old view</Link>
     </nav>
   );
 }
@@ -196,7 +197,7 @@ function Questions({ data, filter, onFilter }: { data: HarnessOverview; filter: 
           <h3 id="made-day" className="font-display text-lg font-semibold text-slate-950">{dayName(day, today)}</h3>
           <MadeFilters data={made} filter={filter} onFilter={onFilter} />
         </div>
-        <MadeList filter={filter} now={now} />
+        <MadeList filter={filter} onFilter={onFilter} now={now} />
       </section>
     </div>
   );

@@ -1,4 +1,4 @@
-// The pages of HQ → Content: one row of six, the rest under "More". The page is in the address, so a link opens it.
+// The pages of HQ → Content: one row of seven, the rest under "More". The page is in the address, so a link opens it.
 
 export const MAIN_PAGES = [
   { key: 'now', label: 'Now' },
@@ -7,6 +7,7 @@ export const MAIN_PAGES = [
   { key: 'countries', label: 'Countries' },
   { key: 'agents', label: 'Agents' },
   { key: 'football', label: 'Football data' },
+  { key: 'days', label: 'Runway' },
 ] as const;
 
 export const MORE_PAGES = [
@@ -25,7 +26,6 @@ export const MORE_PAGES = [
     pages: [
       { key: 'orders', label: 'Ask for questions', note: 'Write what you want, and see your orders' },
       { key: 'ideas', label: 'Ideas', note: 'What the agents and the team suggest' },
-      { key: 'days', label: 'Days ahead', note: 'The coming days of every daily game' },
       { key: 'library', label: 'Categories', note: 'How full each one is, and what goes first' },
       { key: 'show', label: 'Monday show', note: 'The questions of the next show' },
     ],

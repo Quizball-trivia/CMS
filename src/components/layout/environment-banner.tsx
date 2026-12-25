@@ -42,8 +42,10 @@ export function EnvironmentBanner() {
     <div
       role="status"
       aria-live="polite"
-      className={`sticky top-0 z-[200] flex items-center justify-center gap-2 px-4 py-1.5 text-xs font-semibold tracking-wide ${className}`}
+      className={`sticky top-0 z-[200] flex h-(--env-bar) items-center justify-center gap-2 px-4 text-xs font-semibold tracking-wide ${className}`}
     >
+      {/* Drawers read this height and open below the bar, not under it. */}
+      <style>{':root{--env-bar:1.75rem}'}</style>
       <Icon className="h-3.5 w-3.5 shrink-0" />
       <span>{label}</span>
     </div>

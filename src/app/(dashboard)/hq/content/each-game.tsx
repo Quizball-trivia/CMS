@@ -119,7 +119,11 @@ export function GameListView({ data, onOpen, onPoint }: { data: HarnessGameLines
                   <li key={g.key} onPointerEnter={() => onPoint?.(g.key)} onFocus={() => onPoint?.(g.key)} className={cn('relative grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-5 gap-y-1.5 border-b border-slate-100 px-4 py-3 last:border-b-0 hover:bg-slate-50', COLUMNS)}>
                     <div className="min-w-0">
                       <button type="button" onClick={() => onOpen(g.key)} className="rounded text-left text-sm font-semibold text-slate-950 after:absolute after:inset-0 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">{g.name}</button>
-                      {g.also.length > 0 && <p className="text-[12px] leading-snug text-slate-500">Also plays in {g.also.map((x) => x.name).join(', ')}</p>}
+                      {g.also.length > 0 && (
+                        <p className="text-[12px] leading-snug text-slate-500">
+                          Same questions also in {g.also.map((x, i) => <span key={x.key}>{i > 0 && ', '}<button type="button" onClick={() => onOpen(x.key)} className="relative z-10 rounded text-left underline decoration-slate-300 underline-offset-2 hover:text-slate-950 focus-visible:outline-2 focus-visible:outline-brand">{x.name}</button></span>)}
+                        </p>
+                      )}
                     </div>
                     <div className="min-w-0 text-[13px] max-xl:col-span-2 max-xl:row-start-2">
                       <p className={cn('flex items-center gap-2 font-semibold', toneOf(g.status.tone).ink)}><span className={cn('h-2 w-2 shrink-0 rounded-full', toneOf(g.status.tone).dot)} aria-hidden />{g.status.label}</p>

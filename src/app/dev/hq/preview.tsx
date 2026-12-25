@@ -7,6 +7,7 @@ import HqDepartmentPage from '@/app/(dashboard)/hq/[department]/page';
 import HqAgentsPage from '@/app/(dashboard)/hq/agents/page';
 import HqAnalyticsPage from '@/app/(dashboard)/hq/analytics/page';
 import HqContentGapsPage from '@/app/(dashboard)/hq/content-gaps/page';
+import HqContentOldPage from '@/app/(dashboard)/hq/content/old/page';
 import HqContentPage from '@/app/(dashboard)/hq/content/page';
 import HqEngineeringPage from '@/app/(dashboard)/hq/engineering/page';
 import HqFeedbackPage from '@/app/(dashboard)/hq/feedback/page';
@@ -15,7 +16,7 @@ import HqHomePage from '@/app/(dashboard)/hq/page';
 import HqTableDerbyPage from '@/app/(dashboard)/hq/partners/table-derby/page';
 import HqRevenuePage from '@/app/(dashboard)/hq/revenue/page';
 import GameStudioPage from '@/app/(dashboard)/hq/studio/page';
-import { Header, Sidebar } from '@/components/layout';
+import { EnvironmentBanner, Header, Sidebar } from '@/components/layout';
 import { contentGapsApi } from '@/lib/content-gaps-api';
 import { harnessApi } from '@/lib/harness-api';
 import { hqApi } from '@/lib/hq-api';
@@ -171,6 +172,7 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
       const items = all.items.filter((i) => (!day || day === all.day || i.id.endsWith(day.slice(-1))) && (!state || i.state === state) && (!game || i.game === game));
       return { ...all, day: day ?? all.day, page, total: items.length, items: items.slice(page * 50, page * 50 + 50) };
     },
+    madeTexts: async (id: unknown) => ({ texts: ((await saved('made-texts')) as Record<string, unknown>)[String(id)] ?? {} }),
     questionChecker: () => saved('question-checker'),
     agentsWork: () => saved('agents-work'),
     agentLatest: async (slug: unknown) => ((await saved('agent-latest')) as Record<string, HarnessAgentLatest>)[String(slug)] ?? { agent: slug, outputs: [] },
@@ -226,7 +228,7 @@ function scheduleUninstall(): void {
 }
 
 /** HQ pages the preview can show, by the path they have in the real dashboard. */
-const PREVIEW_PATH = /^\/hq(?:\/(content-gaps|content|games|analytics|agents|feedback|engineering|revenue|studio|competitions|marketing|partners\/table-derby|partners|investors))?\/?(\?.*)?$/;
+const PREVIEW_PATH = /^\/hq(?:\/(content-gaps|content\/old|content|games|analytics|agents|feedback|engineering|revenue|studio|competitions|marketing|partners\/table-derby|partners|investors))?\/?(\?.*)?$/;
 
 /**
  * Every link out of a preview page is a full page load: an HQ page opens as its preview (/hq/games → /dev/hq/games),
@@ -262,19 +264,22 @@ const ADMIN = { id: 'preview', email: 'preview@quizball.io', role: 'admin', nick
 function Frame() {
   // The page is in the path (/dev/hq/content), so a page's own tabs, which rewrite the query, stay on that page.
   const [, , , page = 'home', sub] = usePathname().split('/');
-  const Page = page === 'partners' && sub === 'table-derby' ? HqTableDerbyPage : (PAGES[page as keyof typeof PAGES] ?? HqHomePage);
+  const Page = page === 'partners' && sub === 'table-derby' ? HqTableDerbyPage : page === 'content' && sub === 'old' ? HqContentOldPage : (PAGES[page as keyof typeof PAGES] ?? HqHomePage);
   return (
-    <div className="flex min-h-screen" onClickCapture={leaveByFullLoad}>
-      <Sidebar />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <Header />
-        <main className="flex-1 p-4 md:p-6 lg:p-8">
-          <div className="mx-auto max-w-[1800px] space-y-6">
-            <Page />
-          </div>
-        </main>
+    <>
+      <EnvironmentBanner />
+      <div className="flex min-h-screen" onClickCapture={leaveByFullLoad}>
+        <Sidebar />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <Header />
+          <main className="flex-1 p-4 md:p-6 lg:p-8">
+            <div className="mx-auto max-w-[1800px] space-y-6">
+              <Page />
+            </div>
+          </main>
+        </div>
       </div>
-    </div>
+    </>
   );
 }
 
