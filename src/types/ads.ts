@@ -204,6 +204,14 @@ export interface AdsRateCard {
   inventory: AdsInventorySnapshot | null;
 }
 
+/** What marking a bank top-up paid did. `credited` is false when it had already been marked: nothing was added again. */
+export interface AdsTopupPaid {
+  /** Null when the server did not say. */
+  credited: boolean | null;
+  /** The first-top-up match added with it, in cents (0 when there was none). */
+  matchCents: number;
+}
+
 export interface AdsRateCardBody {
   placements: Array<{ id: string; rates: [number, number, number]; enabled: boolean }>;
   markets: Array<{ code: string; tier: number; enabled: boolean }>;

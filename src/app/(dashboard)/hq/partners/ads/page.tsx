@@ -10,12 +10,19 @@ import { isCardPlacement, marketName, placementName, REJECT_REASONS, REVIEW_CHEC
 import { cn } from '@/lib/utils';
 import type { AdsQueueItem } from '@/types/ads';
 import { EmptyState, errorMessage, HQ_LABEL, LoadErrorState, Panel, RefreshErrorBanner, Section } from '../../hq-ui';
-import { AdsFrame, BoardPanels, ConfirmDialog, Loading, SMALL_BUTTON } from './ads-ui';
+import { AdsFrame, BoardPanels, ConfirmDialog, Loading, Pill, SMALL_BUTTON } from './ads-ui';
 
 // QuizBall Ads, first screen: the numbers of the business and the orders waiting for a person. Nothing an
 // advertiser books goes into the game before someone here says yes; a refusal gives the money back with the reason.
 
 const n = (v: number) => v.toLocaleString('en-US');
+
+/** The advertiser behind an order, as the reviewer has to see it: an order from a blocked company cannot be approved. */
+const ADVERTISER_STATUS = {
+  active: { label: 'Active advertiser', tone: 'good', note: null },
+  pending: { label: 'Business check not passed yet', tone: 'attention', note: 'This company has not passed the business check. Check it on the Advertisers screen before approving its order.' },
+  blocked: { label: 'Blocked advertiser', tone: 'bad', note: 'This company is blocked, so its order cannot be approved. Send the order back (the money is returned), or lift the block on the Advertisers screen first.' },
+} as const;
 
 /** How the held money splits, when the server says: "$80 credit + $160 cash". */
 function heldSplit(o: AdsQueueItem): string | null {
@@ -37,12 +44,17 @@ function OrderCard({ order, onApprove, onReject }: { order: AdsQueueItem; onAppr
   const split = heldSplit(order);
   const cardLines = order.lines.filter((l) => isCardPlacement(l.placementId));
   const link = safeUrl(order.card?.url);
+  const status = ADVERTISER_STATUS[order.advertiser.status];
+  const blocked = order.advertiser.status === 'blocked';
   const onBoards = order.lines.some((l) => !isCardPlacement(l.placementId));
   return (
     <Panel as="article" aria-label={`Order ${order.name || order.id}`} className="flex flex-col gap-4 px-4 py-4 sm:px-5">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
         <div className="min-w-0">
-          <div className={HQ_LABEL}>{order.advertiser.name || 'Unknown advertiser'}</div>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className={HQ_LABEL}>{order.advertiser.name || 'Unknown advertiser'}</span>
+            <Pill tone={status.tone}>{status.label}</Pill>
+          </div>
           <h3 className="mt-0.5 break-words font-display text-lg font-semibold leading-snug text-slate-950">{order.name || 'Untitled order'}</h3>
         </div>
         <div className="text-right">
@@ -50,6 +62,12 @@ function OrderCard({ order, onApprove, onReject }: { order: AdsQueueItem; onAppr
           <div className="text-[12px] text-slate-500">{split ? `held: ${split}` : 'held until you decide'}</div>
         </div>
       </div>
+
+      {status.note && (
+        <p role="note" className={cn('rounded-lg border px-3 py-2 text-[13px] leading-relaxed', blocked ? 'border-red-200 bg-red-50 text-red-800' : 'border-amber-200 bg-amber-50 text-amber-900')}>
+          {status.note}
+        </p>
+      )}
 
       <dl className="grid gap-x-5 gap-y-3 sm:grid-cols-2">
         <Fact label="Placements">
@@ -101,7 +119,13 @@ function OrderCard({ order, onApprove, onReject }: { order: AdsQueueItem; onAppr
       )}
 
       <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
-        <button type="button" onClick={onApprove} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-slate-950 px-3.5 text-[13px] font-medium text-white transition hover:bg-slate-800">
+        <button
+          type="button"
+          onClick={onApprove}
+          disabled={blocked}
+          title={blocked ? 'A blocked advertiser’s order cannot be approved' : undefined}
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-slate-950 px-3.5 text-[13px] font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
+        >
           <Check className="size-3.5" aria-hidden /> Approve
         </button>
         <button type="button" onClick={onReject} className={cn(SMALL_BUTTON, 'h-9 px-3.5')}>
@@ -113,8 +137,9 @@ function OrderCard({ order, onApprove, onReject }: { order: AdsQueueItem; onAppr
   );
 }
 
-function ApproveDialog({ order, onClose }: { order: AdsQueueItem; onClose: () => void }) {
+function ApproveDialog({ order, checking, onClose }: { order: AdsQueueItem; /** The queue is being read again. */ checking: boolean; onClose: () => void }) {
   const approve = useApproveAdsCampaign();
+  const blocked = order.advertiser.status === 'blocked';
   return (
     <ConfirmDialog
       title={`Approve “${order.name || 'this order'}”?`}
@@ -127,8 +152,10 @@ function ApproveDialog({ order, onClose }: { order: AdsQueueItem; onClose: () =>
           <p>The {usd(order.priceCents)} already held from their balance stays held and pays for the order. The creative is marked approved and goes into the game on the first day.</p>
         </>
       }
-      confirmLabel="Approve the order"
+      confirmLabel={blocked ? 'Blocked advertiser: cannot approve' : 'Approve the order'}
       busy={approve.isPending}
+      // Not before the fresh read is in, and never for a company that has been blocked.
+      disabled={checking || blocked}
       onClose={onClose}
       onConfirm={() =>
         approve.mutate(order.id, {
@@ -192,8 +219,20 @@ function RejectDialog({ order, onClose }: { order: AdsQueueItem; onClose: () => 
 
 export default function AdsReviewPage() {
   const queue = useAdsQueue();
-  const [acting, setActing] = useState<{ order: AdsQueueItem; action: 'approve' | 'reject' } | null>(null);
+  const [acting, setActing] = useState<{ id: string; action: 'approve' | 'reject' } | null>(null);
   const orders = queue.data;
+  // A dialog works on the order as the queue has it now: opening one reads the queue again, so an order a colleague
+  // has just decided, or an advertiser who has just been blocked, is seen before anything is sent.
+  const subject = acting ? orders?.find((o) => o.id === acting.id) : undefined;
+  const decide = (id: string, action: 'approve' | 'reject') => {
+    setActing({ id, action });
+    void queue.refetch().then((fresh) => {
+      if (!fresh.data || fresh.data.some((o) => o.id === id)) return;
+      // A colleague decided it between this screen's last read and the click.
+      setActing((now) => (now?.id === id ? null : now));
+      toast.message('That order is no longer waiting: someone has already decided it.');
+    });
+  };
 
   return (
     <AdsFrame
@@ -214,7 +253,7 @@ export default function AdsReviewPage() {
             ) : (
               <div className="grid items-start gap-4 xl:grid-cols-2">
                 {orders.map((o) => (
-                  <OrderCard key={o.id} order={o} onApprove={() => setActing({ order: o, action: 'approve' })} onReject={() => setActing({ order: o, action: 'reject' })} />
+                  <OrderCard key={o.id} order={o} onApprove={() => decide(o.id, 'approve')} onReject={() => decide(o.id, 'reject')} />
                 ))}
               </div>
             )}
@@ -232,8 +271,8 @@ export default function AdsReviewPage() {
         </Panel>
       </Section>
 
-      {acting?.action === 'approve' && <ApproveDialog order={acting.order} onClose={() => setActing(null)} />}
-      {acting?.action === 'reject' && <RejectDialog order={acting.order} onClose={() => setActing(null)} />}
+      {acting?.action === 'approve' && subject && <ApproveDialog order={subject} checking={queue.isFetching} onClose={() => setActing(null)} />}
+      {acting?.action === 'reject' && subject && <RejectDialog order={subject} onClose={() => setActing(null)} />}
     </AdsFrame>
   );
 }

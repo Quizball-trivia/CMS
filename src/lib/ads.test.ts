@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AdsRateCard } from '@/types/ads';
-import { centsToField, dollarsToCents, fullness, proposalItems, rateCardChanges, rateProblem, safeHex, safeUrl, shortDay, usd } from './ads';
+import { centsToField, changedElsewhere, changedRows, MAX_PROPOSAL_CENTS, dollarsToCents, fullness, proposalItems, rateCardChanges, rateProblem, safeHex, safeUrl, shortDay, usd } from './ads';
 
 describe('money', () => {
   it('shows cents as dollars, with cents only when there are some', () => {
@@ -46,6 +46,37 @@ describe('rate card changes', () => {
   const same = () => ({
     placements: card.placements.map((p) => ({ id: p.id, rates: [...p.rates] as [number, number, number], enabled: p.enabled })),
     markets: card.markets.map((m) => ({ code: m.code, tier: m.tier, enabled: m.enabled })),
+  });
+
+  it('sends only the rows this editor changed, so a colleague’s rows are not written back', () => {
+    expect(changedRows(card, same())).toEqual({ placements: [], markets: [] });
+    const next = same();
+    next.placements[0]!.rates[1] = 2650;
+    next.markets[1]!.enabled = false;
+    expect(changedRows(card, next)).toEqual({ placements: [{ id: 'boards', rates: [3200, 2650, 1400], enabled: true }], markets: [{ code: 'gb', tier: 0, enabled: false }] });
+  });
+
+  it('draws the confirmation against what is stored now, and names the rows someone else changed meanwhile', () => {
+    const mine = same();
+    mine.placements[0]!.rates[1] = 2650;
+    const sending = changedRows(card, mine);
+    // Since this screen read the card, a colleague changed boards tier A (a row being saved) and Georgia's tier (not being saved).
+    const stored: AdsRateCard = { ...card, placements: [{ ...card.placements[0]!, rates: [3000, 2400, 1400] }, card.placements[1]!], markets: [{ ...card.markets[0]!, tier: 2 }, card.markets[1]!] };
+    // Against the stale copy, the row would go back with the old tier A and undo the colleague's $30.
+    expect(sending.placements[0]!.rates).toEqual([3200, 2650, 1400]);
+    // Against what is stored now, their tier A is kept and only this editor's tier B changes.
+    const merged = changedRows(card, mine, stored);
+    expect(merged).toEqual({ placements: [{ id: 'boards', rates: [3000, 2650, 1400], enabled: true }], markets: [] });
+    expect(rateCardChanges(stored, merged)).toEqual([{ what: 'Stadium boards, tier B rate', from: '$24', to: '$26.50' }]);
+    expect(changedElsewhere(card, stored, mine)).toEqual([]);
+    // Both changed the same value: this editor's wins, and the confirmation says whose it replaces.
+    const clash: AdsRateCard = { ...card, placements: [{ ...card.placements[0]!, rates: [3200, 2500, 1400] }, card.placements[1]!] };
+    expect(rateCardChanges(clash, changedRows(card, mine, clash))).toEqual([{ what: 'Stadium boards, tier B rate', from: '$25', to: '$26.50' }]);
+    expect(changedElsewhere(card, clash, mine)).toEqual(['Stadium boards, tier B rate']);
+  });
+
+  it('keeps the proposal limit at the server’s $100,000', () => {
+    expect(MAX_PROPOSAL_CENTS).toBe(10_000_000);
   });
 
   it('lists nothing when nothing changed', () => {

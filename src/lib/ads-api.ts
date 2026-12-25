@@ -8,7 +8,7 @@
 import { apiClient } from '@/services/api-client';
 import type {
   AdsAdvertiser, AdsAdvertiserStatus, AdsCampaignLine, AdsCard, AdsCreative, AdsInventory, AdsInventorySnapshot, AdsInvite, AdsInviteBody, AdsInviteCreated,
-  AdsLead, AdsLeadStage, AdsOverview, AdsProposalBody, AdsQueueItem, AdsRateCard, AdsRateCardBody, AdsRateMarket, AdsRatePlacement, AdsSettings, AdsTopup, AdsTopupStatus,
+  AdsLead, AdsLeadStage, AdsOverview, AdsProposalBody, AdsQueueItem, AdsRateCard, AdsRateCardBody, AdsTopupPaid, AdsRateMarket, AdsRatePlacement, AdsSettings, AdsTopup, AdsTopupStatus,
 } from '@/types/ads';
 
 const BASE = '/admin/ads';
@@ -221,11 +221,15 @@ export const adsApi = {
   verifyAdvertiser(id: string): Promise<unknown> {
     return apiClient.post(`${BASE}/advertisers/${encodeURIComponent(id)}/verify`);
   },
-  creditAdvertiser(id: string, body: { amountCents: number; note: string }): Promise<unknown> {
+  /** `key` names this one grant: sent again with the same key (a retry after a lost answer), the server credits once. */
+  creditAdvertiser(id: string, body: { amountCents: number; note: string; key: string }): Promise<unknown> {
     return apiClient.post(`${BASE}/advertisers/${encodeURIComponent(id)}/credit`, body);
   },
   blockAdvertiser(id: string): Promise<unknown> {
     return apiClient.post(`${BASE}/advertisers/${encodeURIComponent(id)}/block`);
+  },
+  unblockAdvertiser(id: string): Promise<unknown> {
+    return apiClient.post(`${BASE}/advertisers/${encodeURIComponent(id)}/unblock`);
   },
   async invites(signal?: AbortSignal): Promise<AdsInvite[]> {
     return list(obj(await apiClient.get<unknown>(`${BASE}/invites`, undefined, signal)).invites).map(readInvite);
@@ -247,13 +251,16 @@ export const adsApi = {
   async topups(status: AdsTopupStatus, signal?: AbortSignal): Promise<AdsTopup[]> {
     return list(obj(await apiClient.get<unknown>(`${BASE}/topups`, { status }, signal)).topups).map(readTopup);
   },
-  markTopupPaid(id: string): Promise<unknown> {
-    return apiClient.post(`${BASE}/topups/${encodeURIComponent(id)}/mark-paid`);
+  /** Answers `{topup, credited, matchCents}`: a second click on the same top-up is not credited again. */
+  async markTopupPaid(id: string): Promise<AdsTopupPaid> {
+    const o = obj(await apiClient.post<unknown>(`${BASE}/topups/${encodeURIComponent(id)}/mark-paid`));
+    return { credited: typeof o.credited === 'boolean' ? o.credited : null, matchCents: Math.max(0, num(o.matchCents)) };
   },
   async rateCard(signal?: AbortSignal): Promise<AdsRateCard> {
     return readRateCard(await apiClient.get<unknown>(`${BASE}/rate-card`, undefined, signal));
   },
-  saveRateCard(body: AdsRateCardBody): Promise<unknown> {
-    return apiClient.put(`${BASE}/rate-card`, body);
+  /** Rows left out of the body are not touched. Answers the whole rate card as it is stored after the save. */
+  async saveRateCard(body: AdsRateCardBody): Promise<AdsRateCard> {
+    return readRateCard(await apiClient.put<unknown>(`${BASE}/rate-card`, body));
   },
 };

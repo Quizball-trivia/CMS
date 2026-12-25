@@ -1,19 +1,26 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { ArrowRight, RotateCcw } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { AlertTriangle, ArrowRight, Loader2, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
-import { useAdsRateCard, useSaveAdsRateCard } from '@/hooks/use-ads';
-import { centsToField, dollarsToCents, rateCardChanges, rateProblem, shortDay, TIER_LETTERS, tierLetter, usd } from '@/lib/ads';
+import { adsKeys, useAdsRateCard, useSaveAdsRateCard } from '@/hooks/use-ads';
+import { adsApi } from '@/lib/ads-api';
+import { centsToField, changedElsewhere, changedRows, dollarsToCents, rateCardChanges, type RateChange, rateProblem, shortDay, TIER_LETTERS, tierLetter, usd } from '@/lib/ads';
 import { formatTbilisi } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
 import type { AdsRateCard, AdsRateCardBody, AdsSettings } from '@/types/ads';
 import { EmptyState, errorMessage, HQ_LABEL, LoadErrorState, Panel, Section, Stat } from '../../../hq-ui';
-import { AdsFrame, ConfirmDialog, Loading, SMALL_BUTTON, TD, TH } from '../ads-ui';
+import { AdsFrame, ConfirmDialog, Loading, Pill, SMALL_BUTTON, TD, TH } from '../ads-ui';
 
 // Every price on the advertiser site comes from this table: a placement's weekly viewable impressions in a
 // country, times the rate for the country's tier. Rates are typed in dollars and sent as whole cents. Nothing is
 // saved until Save is pressed and the list of changes is confirmed.
+//
+// Two people can have this screen open. So a save sends only the rows changed here (and, inside such a row, the
+// server's current values for what was not edited here), the confirmation is drawn
+// against what the server holds at that moment (read again when Save is pressed), and after a save the screen shows
+// what is stored. A save that fails changes nothing on the screen: the typed edits stay.
 
 const n = (v: number | null | undefined) => (v == null ? '—' : Math.round(v).toLocaleString('en-US'));
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -56,14 +63,29 @@ function Toggle({ on, onChange, label }: { on: boolean; onChange: (on: boolean) 
   );
 }
 
-function Editor({ card }: { card: AdsRateCard }) {
+/** What Save found when it read the server again: what would be sent, and how that differs from what is stored now. */
+interface Pending {
+  sending: AdsRateCardBody;
+  list: RateChange[];
+  /** Values being saved that someone else also changed after this screen read them. */
+  elsewhere: string[];
+}
+
+function Editor({ card, onSaved }: { card: AdsRateCard; /** The stored rate card is on screen: start a fresh editor from it. */ onSaved: () => void }) {
+  const queryClient = useQueryClient();
   const save = useSaveAdsRateCard();
+  // The rate card as it was when this editor opened. Edits are measured against it, whatever is read later.
+  const [opened] = useState(card);
   const [draft, setDraft] = useState<Draft>(() => draftOf(card));
-  const [confirming, setConfirming] = useState(false);
-  const body = useMemo(() => bodyOf(card, draft), [card, draft]);
-  const changes = useMemo(() => (body ? rateCardChanges(card, body) : []), [card, body]);
-  const problems = card.placements.reduce((a, p) => a + draft.rates[p.id]!.filter((t) => rateProblem(t)).length, 0);
+  const [checking, setChecking] = useState(false);
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [turningOn, setTurningOn] = useState<string | null>(null);
+  const body = useMemo(() => bodyOf(opened, draft), [opened, draft]);
+  const mine = useMemo(() => (body ? changedRows(opened, body) : null), [opened, body]);
+  const changes = useMemo(() => (mine ? rateCardChanges(opened, mine) : []), [opened, mine]);
+  const problems = opened.placements.reduce((a, p) => a + draft.rates[p.id]!.filter((t) => rateProblem(t)).length, 0);
   const touched = body === null || changes.length > 0;
+  const busy = checking || save.isPending;
 
   const setRate = (id: string, tier: number, text: string) =>
     setDraft((d) => {
@@ -71,6 +93,31 @@ function Editor({ card }: { card: AdsRateCard }) {
       next[tier] = text;
       return { ...d, rates: { ...d.rates, [id]: next } };
     });
+  const setPlacementOn = (id: string, on: boolean) => setDraft((d) => ({ ...d, placementOn: { ...d.placementOn, [id]: on } }));
+
+  /** Save was pressed: read what is stored now, and confirm against that, not against what this screen read earlier. */
+  const review = async () => {
+    if (!body) return;
+    setChecking(true);
+    try {
+      const stored = await adsApi.rateCard();
+      // Inside a row being saved, what was not edited here is sent as the server holds it now.
+      const sending = changedRows(opened, body, stored);
+      const list = rateCardChanges(stored, sending);
+      if (list.length === 0) {
+        // Someone stored the very same values in the meantime: there is nothing left to save.
+        queryClient.setQueryData(adsKeys.rateCard(), stored);
+        toast.message('These values are already stored: someone saved the same changes. The screen now shows what is stored.');
+        onSaved();
+        return;
+      }
+      setPending({ sending, list, elsewhere: changedElsewhere(opened, stored, body) });
+    } catch (e) {
+      toast.error(errorMessage(e, 'Could not check the stored rate card, so nothing was saved. Your edits are still here: try again.'));
+    } finally {
+      setChecking(false);
+    }
+  };
 
   return (
     <>
@@ -87,10 +134,11 @@ function Editor({ card }: { card: AdsRateCard }) {
               </tr>
             </thead>
             <tbody>
-              {card.placements.map((p) => (
-                <tr key={p.id} className="border-b border-slate-100 align-top last:border-0">
+              {opened.placements.map((p) => (
+                <tr key={p.id} className={cn('border-b border-slate-100 align-top last:border-0', !draft.placementOn[p.id] && 'bg-slate-50/80')}>
                   <th scope="row" className={cn(TD, 'text-left font-medium text-slate-900')}>
-                    {p.name}
+                    <span className={cn(!draft.placementOn[p.id] && 'text-slate-500')}>{p.name}</span>
+                    {!draft.placementOn[p.id] && <span className="ml-2"><Pill tone="attention">Not on sale</Pill></span>}
                     <div className="text-[12px] font-normal text-slate-500">
                       {p.capacity} per country per week · {p.mode === 'assist' ? 'sold with our help' : 'self-serve'}
                     </div>
@@ -127,7 +175,9 @@ function Editor({ card }: { card: AdsRateCard }) {
                     );
                   })}
                   <td className={TD}>
-                    <Toggle on={draft.placementOn[p.id]!} onChange={(on) => setDraft((d) => ({ ...d, placementOn: { ...d.placementOn, [p.id]: on } }))} label={`${p.name} on sale`} />
+                    {/* Putting a placement that is off on sale is asked about first: advertisers can pay for it from then on. */}
+                    <Toggle on={draft.placementOn[p.id]!} onChange={(on) => (on && !p.enabled ? setTurningOn(p.id) : setPlacementOn(p.id, on))} label={`${p.name} on sale`} />
+                    {draft.placementOn[p.id] !== p.enabled && <p className="mt-1 text-[12px] text-amber-700">was {p.enabled ? 'on sale' : 'off'}</p>}
                   </td>
                 </tr>
               ))}
@@ -147,7 +197,7 @@ function Editor({ card }: { card: AdsRateCard }) {
               </tr>
             </thead>
             <tbody>
-              {card.markets.map((m) => {
+              {opened.markets.map((m) => {
                 const tier = draft.tiers[m.code]!;
                 return (
                   <tr key={m.code} className="border-b border-slate-100 last:border-0">
@@ -189,46 +239,75 @@ function Editor({ card }: { card: AdsRateCard }) {
                 ? `${changes.length} unsaved ${changes.length === 1 ? 'change' : 'changes'}. Advertisers see the new prices as soon as you save.`
                 : 'No unsaved changes.'}
           </p>
-          <button type="button" className={cn(SMALL_BUTTON, 'h-9 px-3')} disabled={!touched || save.isPending} onClick={() => setDraft(draftOf(card))}>
+          <button type="button" className={cn(SMALL_BUTTON, 'h-9 px-3')} disabled={!touched || busy} onClick={() => setDraft(draftOf(opened))}>
             <RotateCcw className="size-3.5" aria-hidden /> Undo my edits
           </button>
           <button
             type="button"
-            disabled={!body || changes.length === 0 || save.isPending}
-            onClick={() => setConfirming(true)}
+            disabled={!mine || changes.length === 0 || busy}
+            onClick={() => void review()}
             className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-slate-950 px-4 text-[13px] font-medium text-white transition hover:bg-slate-800 disabled:opacity-40"
           >
-            Save…
+            {checking && <Loader2 className="size-3.5 animate-spin" aria-hidden />} Save…
           </button>
         </Panel>
       </div>
 
-      {confirming && body && (
+      {turningOn && (
         <ConfirmDialog
-          title={`Save ${changes.length} ${changes.length === 1 ? 'change' : 'changes'} to the rate card?`}
-          description={<p>New quotes on the advertiser site use these values at once. Orders already submitted keep the price they were booked at.</p>}
+          title={`Put “${opened.placements.find((p) => p.id === turningOn)?.name ?? turningOn}” on sale?`}
+          description={
+            <>
+              <p>
+                <b className="text-slate-900">Only do this once the game shows this placement.</b> From the moment it is saved, advertisers can book and pay for it; if the game does not render it yet, they pay for something nobody sees and the order ends short of its promise.
+              </p>
+              <p>This only ticks the box. It is stored with your other changes when you press Save.</p>
+            </>
+          }
+          confirmLabel="The game shows it: put it on sale"
+          busy={false}
+          onClose={() => setTurningOn(null)}
+          onConfirm={() => { setPlacementOn(turningOn, true); setTurningOn(null); }}
+        />
+      )}
+
+      {pending && (
+        <ConfirmDialog
+          title={`Save ${pending.list.length} ${pending.list.length === 1 ? 'change' : 'changes'} to the rate card?`}
+          description={<p>New quotes on the advertiser site use these values at once. Orders already submitted keep the price they were booked at. Only the rows listed are written; the left value is what is stored right now.</p>}
           confirmLabel="Save the rate card"
           busy={save.isPending}
-          onClose={() => setConfirming(false)}
+          onClose={() => setPending(null)}
           onConfirm={() =>
-            save.mutate(body, {
-              onSuccess: () => { toast.success('Rate card saved.'); setConfirming(false); },
-              onError: (e) => toast.error(errorMessage(e, 'The rate card was not saved. Nothing changed.')),
+            save.mutate(pending.sending, {
+              onSuccess: () => { toast.success(`Rate card saved: ${pending.list.length} ${pending.list.length === 1 ? 'change' : 'changes'} stored. The screen shows what is stored now.`); setPending(null); onSaved(); },
+              // The editor is left exactly as it is: fix or retry without typing anything again.
+              onError: (e) => toast.error(errorMessage(e, 'The rate card was not saved. Nothing changed, and your edits are still here.')),
             })
           }
         >
-          <ul className="max-h-72 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200 text-[13px]" aria-label="What changes">
-            {changes.map((c) => (
-              <li key={c.what} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 px-3 py-2">
-                <span className="text-slate-700">{c.what}</span>
-                <span className="inline-flex items-center gap-1.5 tabular-nums">
-                  <span className="text-slate-500 line-through">{c.from}</span>
-                  <ArrowRight className="size-3.5 text-slate-400" aria-label="becomes" />
-                  <b className="text-slate-950">{c.to}</b>
+          <div className="space-y-3">
+            {pending.elsewhere.length > 0 && (
+              <p className="flex gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] leading-relaxed text-amber-900" role="alert">
+                <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+                <span>
+                  Someone else also changed <b>{pending.elsewhere.join('; ')}</b> after you opened this page. Saving puts your value in place of theirs (theirs is the crossed-out one below). Their other changes are kept.
                 </span>
-              </li>
-            ))}
-          </ul>
+              </p>
+            )}
+            <ul className="max-h-72 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200 text-[13px]" aria-label="What changes">
+              {pending.list.map((c) => (
+                <li key={c.what} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 px-3 py-2">
+                  <span className="text-slate-700">{c.what}</span>
+                  <span className="inline-flex items-center gap-1.5 tabular-nums">
+                    <span className="text-slate-500 line-through">{c.from}</span>
+                    <ArrowRight className="size-3.5 text-slate-400" aria-label="becomes" />
+                    <b className="text-slate-950">{c.to}</b>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
         </ConfirmDialog>
       )}
     </>
@@ -329,6 +408,9 @@ function Snapshot({ card }: { card: AdsRateCard }) {
 export default function AdsRateCardPage() {
   const rateCard = useAdsRateCard();
   const card = rateCard.data;
+  // A new editor after every save, opened from what the server stored. A failed save, or anything read in the
+  // background, never replaces the editor: typed edits are only ever dropped by Undo or by a save that went through.
+  const [saves, setSaves] = useState(0);
 
   return (
     <AdsFrame title="Rate card" description="Every price an advertiser sees comes from this table: weekly viewable impressions in the country, times the rate for its tier. Change a rate and every new quote reprices.">
@@ -340,8 +422,7 @@ export default function AdsRateCardPage() {
         <EmptyState>The rate card is empty: no placements or countries are set up on the server yet.</EmptyState>
       ) : (
         <>
-          {/* A fresh editor for every version read from the server, so a save (or someone else's) is never edited over. */}
-          <Editor key={rateCard.dataUpdatedAt} card={card} />
+          <Editor key={saves} card={card} onSaved={() => setSaves((n) => n + 1)} />
           <Section title="Rules behind the prices" description="Fixed for now: these are changed by the team that runs the backend, not here.">
             <Rules settings={card.settings} />
           </Section>

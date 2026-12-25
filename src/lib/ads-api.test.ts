@@ -57,13 +57,35 @@ describe('reading what the staff endpoints answer', () => {
   });
 });
 
+describe('what an action answers', () => {
+  it('says whether marking a top-up paid added the money, and the match that came with it', async () => {
+    h.post.mockResolvedValueOnce({ topup: { id: 't1' }, credited: true, matchCents: 25000 });
+    expect(await adsApi.markTopupPaid('t1')).toEqual({ credited: true, matchCents: 25000 });
+    h.post.mockResolvedValueOnce({ topup: { id: 't1' }, credited: false, matchCents: 0 });
+    expect(await adsApi.markTopupPaid('t1')).toEqual({ credited: false, matchCents: 0 });
+    // An answer that does not say is "not known", never "added".
+    h.post.mockResolvedValueOnce({ ok: true });
+    expect(await adsApi.markTopupPaid('t1')).toEqual({ credited: null, matchCents: 0 });
+    h.post.mockResolvedValueOnce(undefined);
+    expect(await adsApi.markTopupPaid('t1')).toEqual({ credited: null, matchCents: 0 });
+  });
+
+  it('returns the rate card the server stored after a save', async () => {
+    h.put.mockResolvedValueOnce({ placements: [{ id: 'boards', name: 'Stadium boards', kind: 'board', mode: 'self', capacity: 8, base: 'board', coverage: 1, rates: [3200, 2650, 1400], freq: 2.9, enabled: true }], markets: [], settings: {}, inventory: null });
+    const stored = await adsApi.saveRateCard({ placements: [{ id: 'boards', rates: [3200, 2650, 1400], enabled: true }], markets: [] });
+    expect(stored.placements[0]!.rates).toEqual([3200, 2650, 1400]);
+  });
+});
+
 describe('what is sent', () => {
   it('sends each action to the contract path with the contract body', async () => {
     h.post.mockResolvedValue({});
     await adsApi.reject('c 1', 'Too small');
     expect(h.post).toHaveBeenLastCalledWith('/admin/ads/campaigns/c%201/reject', { reason: 'Too small' });
-    await adsApi.creditAdvertiser('a1', { amountCents: 5000, note: 'Sorry' });
-    expect(h.post).toHaveBeenLastCalledWith('/admin/ads/advertisers/a1/credit', { amountCents: 5000, note: 'Sorry' });
+    await adsApi.creditAdvertiser('a1', { amountCents: 5000, note: 'Sorry', key: 'k-1' });
+    expect(h.post).toHaveBeenLastCalledWith('/admin/ads/advertisers/a1/credit', { amountCents: 5000, note: 'Sorry', key: 'k-1' });
+    await adsApi.unblockAdvertiser('a1');
+    expect(h.post).toHaveBeenLastCalledWith('/admin/ads/advertisers/a1/unblock');
     await adsApi.markTopupPaid('t1');
     expect(h.post).toHaveBeenLastCalledWith('/admin/ads/topups/t1/mark-paid');
     // A proposal goes with its lead: the server moves the lead on, so this is the only call.

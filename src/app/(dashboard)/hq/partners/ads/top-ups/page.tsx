@@ -24,7 +24,7 @@ function PaidDialog({ topup, onClose }: { topup: AdsTopup; onClose: () => void }
             Only do this after the transfer with reference <b className="font-mono text-slate-900">{topup.reference || '(none)'}</b> has arrived in the bank account, for the full {usd(topup.amountCents)}.
           </p>
           <p>
-            It adds <b className="text-slate-900">{usd(topup.amountCents)} cash</b> to {who}&apos;s balance straight away. If this is their first paid top-up, the matching credit is added with it, dollar for dollar up to the cap on the rate card. It cannot be undone from this screen.
+            It adds <b className="text-slate-900">{usd(topup.amountCents)} cash</b> to {who}&apos;s balance straight away. If this is their first paid top-up, the matching credit is added with it, dollar for dollar up to the cap on the rate card. It cannot be undone from this screen; if a colleague has already marked it, nothing is added a second time and you are told so.
           </p>
         </>
       }
@@ -33,7 +33,14 @@ function PaidDialog({ topup, onClose }: { topup: AdsTopup; onClose: () => void }
       onClose={onClose}
       onConfirm={() =>
         paid.mutate(topup.id, {
-          onSuccess: () => { toast.success(`${usd(topup.amountCents)} added to ${who}'s balance.`); onClose(); },
+          onSuccess: (result) => {
+            // The server says whether this click added the money: a top-up someone already marked is not added twice.
+            if (result.credited === false) toast.message(`Already marked paid: nothing was added again. ${who} got this ${usd(topup.amountCents)} when it was first marked.`);
+            else if (result.matchCents > 0) toast.success(`${usd(topup.amountCents)} cash added to ${who}'s balance, plus ${usd(result.matchCents)} matching credit for their first top-up.`);
+            else if (result.credited === true) toast.success(`${usd(topup.amountCents)} cash added to ${who}'s balance. No matching credit: it was not their first top-up, or the match was used up.`);
+            else toast.success(`Marked paid. The server did not say what was added: check ${who}'s balance on the Advertisers screen.`);
+            onClose();
+          },
           onError: (e) => toast.error(errorMessage(e, 'The top-up was not marked paid. Try again.')),
         })
       }

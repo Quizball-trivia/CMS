@@ -32,8 +32,8 @@ export function dollarsToCents(text: string): number | null {
 export const MAX_RATE_CENTS = 50_000;
 /** The most one goodwill credit may be. */
 export const MAX_CREDIT_CENTS = 500_000;
-/** The most a proposal may be priced at. */
-export const MAX_PROPOSAL_CENTS = 100_000_000;
+/** The most a proposal may be priced at: $100,000, the server's own limit. */
+export const MAX_PROPOSAL_CENTS = 10_000_000;
 
 /** Why a typed rate cannot be saved, or null when it can. */
 export function rateProblem(text: string): string | null {
@@ -72,6 +72,60 @@ export function rateCardChanges(before: AdsRateCard, after: AdsRateCardBody): Ra
     if (next.enabled !== was.enabled) changes.push({ what: `${was.name}, on sale`, from: was.enabled ? 'Yes' : 'No', to: next.enabled ? 'Yes' : 'No' });
   }
   return changes;
+}
+
+const sameRates = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((v, i) => v === b[i]);
+
+/**
+ * What a save sends: only the rows this editor changed since the rate card was opened. The server stores a row
+ * whole, so inside such a row every value this editor did not touch is taken from `stored` (the rate card as the
+ * server holds it at the moment of saving), not from what was on this screen. A colleague's change is therefore
+ * only written over where this editor changed the very same value.
+ */
+export function changedRows(opened: AdsRateCard, edited: AdsRateCardBody, stored: AdsRateCard = opened): AdsRateCardBody {
+  const body: AdsRateCardBody = { placements: [], markets: [] };
+  for (const next of edited.placements) {
+    const was = opened.placements.find((p) => p.id === next.id);
+    if (!was || (sameRates(was.rates, next.rates) && was.enabled === next.enabled)) continue;
+    const now = stored.placements.find((p) => p.id === next.id) ?? was;
+    body.placements.push({
+      id: next.id,
+      rates: next.rates.map((cents, tier) => (cents !== was.rates[tier] ? cents : now.rates[tier]!)) as [number, number, number],
+      enabled: next.enabled !== was.enabled ? next.enabled : now.enabled,
+    });
+  }
+  for (const next of edited.markets) {
+    const was = opened.markets.find((m) => m.code === next.code);
+    if (!was || (was.tier === next.tier && was.enabled === next.enabled)) continue;
+    const now = stored.markets.find((m) => m.code === next.code) ?? was;
+    body.markets.push({ code: next.code, tier: next.tier !== was.tier ? next.tier : now.tier, enabled: next.enabled !== was.enabled ? next.enabled : now.enabled });
+  }
+  return body;
+}
+
+/**
+ * The values this editor changed that someone else also changed on the server after this screen read them, in the
+ * same words as the list of changes. Saving writes this editor's value over theirs for exactly these.
+ */
+export function changedElsewhere(opened: AdsRateCard, stored: AdsRateCard, edited: AdsRateCardBody): string[] {
+  const whats: string[] = [];
+  for (const next of edited.placements) {
+    const was = opened.placements.find((p) => p.id === next.id);
+    const now = stored.placements.find((p) => p.id === next.id);
+    if (!was || !now) continue;
+    next.rates.forEach((cents, tier) => {
+      if (cents !== was.rates[tier] && now.rates[tier] !== was.rates[tier]) whats.push(`${was.name}, tier ${tierLetter(tier)} rate`);
+    });
+    if (next.enabled !== was.enabled && now.enabled !== was.enabled) whats.push(`${was.name}, on sale`);
+  }
+  for (const next of edited.markets) {
+    const was = opened.markets.find((m) => m.code === next.code);
+    const now = stored.markets.find((m) => m.code === next.code);
+    if (!was || !now) continue;
+    if (next.tier !== was.tier && now.tier !== was.tier) whats.push(`${was.name}, tier`);
+    if (next.enabled !== was.enabled && now.enabled !== was.enabled) whats.push(`${was.name}, on sale`);
+  }
+  return whats;
 }
 
 /** How full a country's week is, in five steps: 0 nothing sold, 4 sold out. */

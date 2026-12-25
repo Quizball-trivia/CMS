@@ -1,11 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { useAdsAdvertisers, useBlockAdvertiser, useCreditAdvertiser, useVerifyAdvertiser } from '@/hooks/use-ads';
+import { useAdsAdvertisers, useBlockAdvertiser, useCreditAdvertiser, useUnblockAdvertiser, useVerifyAdvertiser } from '@/hooks/use-ads';
 import { dollarsToCents, marketName, MAX_CREDIT_CENTS, safeUrl, shortDay, usd } from '@/lib/ads';
 import { cn } from '@/lib/utils';
 import type { AdsAdvertiser } from '@/types/ads';
@@ -13,7 +13,10 @@ import { EmptyState, errorMessage, LoadErrorState, Panel, RefreshErrorBanner, Se
 import { AdsFrame, ConfirmDialog, Loading, Pill, SMALL_BUTTON, TD, TH } from '../ads-ui';
 
 // Every company with an advertiser account: whether it passed the business check, what it has booked and what is
-// on its balance. Three actions, each confirmed: pass the check, grant a goodwill credit, block.
+// on its balance. Four actions, each confirmed: pass the check, grant a goodwill credit, block, unblock.
+//
+// A dialog never works from the row as it was when it was opened: opening one reads the list again, the dialog
+// shows the row as it is in the list now, and a money figure is held back until that fresh read has arrived.
 
 const STATUS = {
   pending: { label: 'Waiting for business check', tone: 'attention' },
@@ -34,9 +37,21 @@ function countryOf(a: AdsAdvertiser): string {
   return a.market ? marketName(a.market) : '—';
 }
 
-type Acting = { advertiser: AdsAdvertiser; action: 'verify' | 'credit' | 'block' };
+type Action = 'verify' | 'credit' | 'block' | 'unblock';
+type Acting = { id: string; action: Action };
+interface DialogProps {
+  advertiser: AdsAdvertiser;
+  /** The list is being read again: the figures on `advertiser` may be a moment old. */
+  checking: boolean;
+  onClose: () => void;
+}
 
-function VerifyDialog({ advertiser, onClose }: { advertiser: AdsAdvertiser; onClose: () => void }) {
+/** A money figure in a dialog: shown only once it is the freshly read one. */
+function Fresh({ checking, children }: { checking: boolean; children: ReactNode }) {
+  return checking ? <span className="text-slate-500">(reading the latest…)</span> : <>{children}</>;
+}
+
+function VerifyDialog({ advertiser, checking, onClose }: DialogProps) {
   const verify = useVerifyAdvertiser();
   return (
     <ConfirmDialog
@@ -59,6 +74,8 @@ function VerifyDialog({ advertiser, onClose }: { advertiser: AdsAdvertiser; onCl
       }
       confirmLabel={advertiser.pendingPilotCreditCents > 0 ? `Pass the check and release ${usd(advertiser.pendingPilotCreditCents)}` : 'Pass the check'}
       busy={verify.isPending}
+      // The amount on the button is released for real: wait for the fresh read before it can be pressed.
+      disabled={checking}
       onClose={onClose}
       onConfirm={() =>
         verify.mutate(advertiser.id, {
@@ -70,8 +87,11 @@ function VerifyDialog({ advertiser, onClose }: { advertiser: AdsAdvertiser; onCl
   );
 }
 
-function CreditDialog({ advertiser, onClose }: { advertiser: AdsAdvertiser; onClose: () => void }) {
+function CreditDialog({ advertiser, checking, onClose }: DialogProps) {
   const credit = useCreditAdvertiser();
+  // One key for this dialog, so one grant: if the answer to the request is lost and Grant is pressed again, the
+  // server sees the same key and does not credit a second time. A new dialog is a new grant with a new key.
+  const [key] = useState(() => crypto.randomUUID());
   const [amount, setAmount] = useState('50');
   const [note, setNote] = useState('');
   const cents = dollarsToCents(amount);
@@ -83,7 +103,7 @@ function CreditDialog({ advertiser, onClose }: { advertiser: AdsAdvertiser; onCl
       description={
         <>
           <p>
-            {cents !== null && !problem ? <b className="text-slate-900">{usd(cents)}</b> : 'The amount'} is added to {advertiser.name}&apos;s credit balance (now {usd(advertiser.creditCents)}). Credit pays for orders before cash does and expires; it cannot be paid out.
+            {cents !== null && !problem ? <b className="text-slate-900">{usd(cents)}</b> : 'The amount'} is added to {advertiser.name}&apos;s credit balance, which is now <Fresh checking={checking}>{usd(advertiser.creditCents)}</Fresh>. Credit pays for orders before cash does and expires; it cannot be paid out.
           </p>
           <p>The note is kept with the entry on their billing page, so write why.</p>
         </>
@@ -94,9 +114,9 @@ function CreditDialog({ advertiser, onClose }: { advertiser: AdsAdvertiser; onCl
       onClose={onClose}
       onConfirm={() => {
         if (cents === null) return;
-        credit.mutate({ id: advertiser.id, amountCents: cents, note: note.trim() }, {
+        credit.mutate({ id: advertiser.id, amountCents: cents, note: note.trim(), key }, {
           onSuccess: () => { toast.success(`${usd(cents)} credit granted to ${advertiser.name}.`); onClose(); },
-          onError: (e) => toast.error(errorMessage(e, 'The credit was not granted. Try again.')),
+          onError: (e) => toast.error(errorMessage(e, 'No answer that the credit was granted. Press Grant again here: it cannot be granted twice from this dialog.')),
         });
       }}
     >
@@ -115,16 +135,22 @@ function CreditDialog({ advertiser, onClose }: { advertiser: AdsAdvertiser; onCl
   );
 }
 
-function BlockDialog({ advertiser, onClose }: { advertiser: AdsAdvertiser; onClose: () => void }) {
+function BlockDialog({ advertiser, checking, onClose }: DialogProps) {
   const block = useBlockAdvertiser();
   return (
     <ConfirmDialog
       title={`Block ${advertiser.name}?`}
       description={
         <>
-          <p>{advertiser.name}&apos;s account is marked blocked. Use this for a company that turned out not to be real, or whose category is not accepted.</p>
           <p>
-            Look at what they hold first: {usd(advertiser.cashCents)} cash and {usd(advertiser.creditCents)} credit on their balance, and {usd(advertiser.bookedCents)} booked. Their orders in review are still decided in the review queue, and there is no unblock button on this screen.
+            {advertiser.name}&apos;s account is marked blocked, and their running campaigns stop being shown in the game within a minute. Use this for a company that turned out not to be real, or whose category is not accepted.
+          </p>
+          <p>
+            Blocking does not move money. What they hold right now:{' '}
+            <Fresh checking={checking}>
+              {usd(advertiser.cashCents)} cash and {usd(advertiser.creditCents)} credit on their balance, and {usd(advertiser.bookedCents)} booked
+            </Fresh>
+            . Their orders in review stay in the review queue, where they cannot be approved while the block is on. A block can be lifted again from this screen.
           </p>
         </>
       }
@@ -142,10 +168,43 @@ function BlockDialog({ advertiser, onClose }: { advertiser: AdsAdvertiser; onClo
   );
 }
 
+function UnblockDialog({ advertiser, onClose }: DialogProps) {
+  const unblock = useUnblockAdvertiser();
+  return (
+    <ConfirmDialog
+      title={`Lift the block on ${advertiser.name}?`}
+      description={
+        <>
+          <p>Do this only when the reason for the block is gone. {advertiser.name} can use their account again, their orders in review can be approved again, and campaigns of theirs that are still inside their dates can be shown in the game again.</p>
+          <p>It moves no money. The list is read again afterwards and shows the status the account is left in.</p>
+        </>
+      }
+      confirmLabel="Lift the block"
+      busy={unblock.isPending}
+      onClose={onClose}
+      onConfirm={() =>
+        unblock.mutate(advertiser.id, {
+          onSuccess: () => { toast.success(`The block on ${advertiser.name} is lifted.`); onClose(); },
+          onError: (e) => toast.error(errorMessage(e, 'The block was not lifted. Try again.')),
+        })
+      }
+    />
+  );
+}
+
+const DIALOGS: Record<Action, (props: DialogProps) => ReactNode> = { verify: VerifyDialog, credit: CreditDialog, block: BlockDialog, unblock: UnblockDialog };
+
 export default function AdsAdvertisersPage() {
   const list = useAdsAdvertisers();
   const [acting, setActing] = useState<Acting | null>(null);
   const rows = list.data;
+  // The dialog shows the row as the list has it now, not a copy taken when the button was pressed.
+  const subject = acting ? rows?.find((a) => a.id === acting.id) : undefined;
+  const Dialog = acting ? DIALOGS[acting.action] : null;
+  const open = (id: string, action: Action) => {
+    setActing({ id, action });
+    void list.refetch();
+  };
   const waiting = rows?.filter((a) => a.status === 'pending').length ?? 0;
 
   return (
@@ -205,19 +264,24 @@ export default function AdsAdvertisersPage() {
                           <td className={cn(TD, 'text-right')}>
                             <div className="flex justify-end gap-1.5">
                               {a.status === 'pending' && (
-                                <button type="button" className={cn(SMALL_BUTTON, 'border-slate-950 bg-slate-950 text-white hover:bg-slate-800')} onClick={() => setActing({ advertiser: a, action: 'verify' })}>
+                                <button type="button" className={cn(SMALL_BUTTON, 'border-slate-950 bg-slate-950 text-white hover:bg-slate-800')} onClick={() => open(a.id, 'verify')}>
                                   Pass business check
                                 </button>
                               )}
                               {a.status !== 'blocked' && (
                                 <>
-                                  <button type="button" className={SMALL_BUTTON} onClick={() => setActing({ advertiser: a, action: 'credit' })} aria-label={`Grant credit to ${a.name}`}>
+                                  <button type="button" className={SMALL_BUTTON} onClick={() => open(a.id, 'credit')} aria-label={`Grant credit to ${a.name}`}>
                                     Grant credit
                                   </button>
-                                  <button type="button" className={cn(SMALL_BUTTON, 'text-red-700')} onClick={() => setActing({ advertiser: a, action: 'block' })} aria-label={`Block ${a.name}`}>
+                                  <button type="button" className={cn(SMALL_BUTTON, 'text-red-700')} onClick={() => open(a.id, 'block')} aria-label={`Block ${a.name}`}>
                                     Block
                                   </button>
                                 </>
+                              )}
+                              {a.status === 'blocked' && (
+                                <button type="button" className={SMALL_BUTTON} onClick={() => open(a.id, 'unblock')} aria-label={`Lift the block on ${a.name}`}>
+                                  Unblock
+                                </button>
                               )}
                             </div>
                           </td>
@@ -232,9 +296,7 @@ export default function AdsAdvertisersPage() {
         )}
       </Section>
 
-      {acting?.action === 'verify' && <VerifyDialog advertiser={acting.advertiser} onClose={() => setActing(null)} />}
-      {acting?.action === 'credit' && <CreditDialog advertiser={acting.advertiser} onClose={() => setActing(null)} />}
-      {acting?.action === 'block' && <BlockDialog advertiser={acting.advertiser} onClose={() => setActing(null)} />}
+      {acting && subject && Dialog && <Dialog key={`${acting.action}-${acting.id}`} advertiser={subject} checking={list.isFetching} onClose={() => setActing(null)} />}
     </AdsFrame>
   );
 }

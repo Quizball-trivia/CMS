@@ -51,9 +51,12 @@ export function useAdsPendingTopups() {
   return useQuery({ queryKey: adsKeys.pendingTopups(), queryFn: ({ signal }) => adsApi.topups('pending', signal), ...common });
 }
 
-/** The rate card is edited in place: read fresh on opening the screen, then not again behind the editor's back. */
+/**
+ * The rate card is edited in place: read fresh every time the screen opens (nothing is kept from an earlier visit),
+ * then not again behind the editor's back.
+ */
 export function useAdsRateCard() {
-  return useQuery({ queryKey: adsKeys.rateCard(), queryFn: ({ signal }) => adsApi.rateCard(signal), staleTime: 0, refetchOnWindowFocus: false, refetchOnReconnect: false, retry: 1 });
+  return useQuery({ queryKey: adsKeys.rateCard(), queryFn: ({ signal }) => adsApi.rateCard(signal), staleTime: Infinity, gcTime: 0, refetchOnWindowFocus: false, refetchOnReconnect: false, retry: 1 });
 }
 
 function useAdsMutation<V, R>(fn: (v: V) => Promise<R>) {
@@ -78,11 +81,15 @@ export function useVerifyAdvertiser() {
 }
 
 export function useCreditAdvertiser() {
-  return useAdsMutation((v: { id: string; amountCents: number; note: string }) => adsApi.creditAdvertiser(v.id, { amountCents: v.amountCents, note: v.note }));
+  return useAdsMutation((v: { id: string; amountCents: number; note: string; key: string }) => adsApi.creditAdvertiser(v.id, { amountCents: v.amountCents, note: v.note, key: v.key }));
 }
 
 export function useBlockAdvertiser() {
   return useAdsMutation((id: string) => adsApi.blockAdvertiser(id));
+}
+
+export function useUnblockAdvertiser() {
+  return useAdsMutation((id: string) => adsApi.unblockAdvertiser(id));
 }
 
 export function useCreateAdsInvite() {
@@ -101,6 +108,22 @@ export function useMarkAdsTopupPaid() {
   return useAdsMutation((id: string) => adsApi.markTopupPaid(id));
 }
 
+/**
+ * Saving the rate card. Not `useAdsMutation`: a failed save must leave everything on the screen as it is (the typed
+ * edits included), so nothing is read again unless the save went through. Then the stored rate card the server
+ * answered with becomes what the screen shows; if the answer held none, it is read again.
+ */
 export function useSaveAdsRateCard() {
-  return useAdsMutation((body: AdsRateCardBody) => adsApi.saveRateCard(body));
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: AdsRateCardBody) => {
+      const stored = await adsApi.saveRateCard(body);
+      return stored.placements.length > 0 || stored.markets.length > 0 ? stored : adsApi.rateCard();
+    },
+    onSuccess: (stored) => {
+      queryClient.setQueryData(adsKeys.rateCard(), stored);
+      // Prices feed the booked total and what is on sale; the rate card itself is already the stored one.
+      return queryClient.invalidateQueries({ queryKey: adsKeys.all, predicate: (q) => q.queryKey[1] !== 'rate-card' });
+    },
+  });
 }
