@@ -25,6 +25,7 @@ import { EachGame } from './each-game';
 import { EngineRoom } from './engine';
 import { Football } from './football';
 import { GameMap } from './game-map';
+import { GoalsPage } from './goals';
 import { EMPTY_IDEA, Ideas, waitingByMarket, waitingIdeas, type IdeaComposer, type IdeaDraft } from './ideas';
 import { DayBars, dayName, FILTERS, MadeFilters, MadeList, todayInGeorgia, type MadeFilter } from './made';
 import { Makers } from './makers';
@@ -297,6 +298,7 @@ export default function HqContentPage() {
           {page === 'refused' && <Refused />}
           {page === 'checker' && <QuestionCheckerPage />}
           {page === 'tester' && <AnswerTesterPage />}
+          {page === 'goals' && <GoalsPage />}
           {page === 'judging' && <AnswerChecks game={params.get('game')} />}
           {(page === 'agents' || page === 'makers') && <Parts parts={AGENT_PAGES} on={page} label="Agents" onPick={(key) => go(key, {}, { over: true })} />}
           {page === 'agents' && <AgentsView data={data} open={params.get('agent')} onOpen={openOver('agent')} game={params.get('game')} onGame={openOver('game')} />}

@@ -21,6 +21,11 @@ const SWITCHES: Readonly<Record<string, readonly GameSwitch[]>> = {
     on: 'Each day HQ takes some of the waiting drafts. Agents judge each one, answer it without seeing our answer, check its facts on web pages and read all 12 languages. The good ones go into the game by themselves; the others are kept under "Drafts the checkers turned down", with the reason.',
     off: 'The waiting drafts stay where they are, and no agent works on them. Turned off after it was on, what is already in the game stays. A question somebody calls bad leaves the game within half an hour, and players without an account may still get it until 04:00 at night (Georgia), because their set of the day is already made.',
   }],
+  'guess-the-goal': [{
+    key: 'goals.on', name: 'Goal maker',
+    on: 'Each day agents take some goals, watch the clip of each one and draw it, compare the drawing with the clip and look up its texts. Then it waits here: only a person puts a goal in the game.',
+    off: 'No new goal is drawn, and what is on its way stands still. You can still decide on the ones that wait, and what is in the game stays.',
+  }],
   'partner-games': [{
     key: 'types.partner', name: 'Give new daily questions to the partner games',
     on: 'A question the Daily questions maker puts in the game also goes to the partner games that ask its kind, the next day at the latest.',

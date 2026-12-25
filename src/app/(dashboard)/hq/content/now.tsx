@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { ChevronDown, Loader2 } from 'lucide-react';
-import { useHarnessAnswerChecks, useHarnessFootballSummary, useHarnessMade, useHarnessRefused, useQuestionChecker } from '@/hooks';
+import { useGoalBoards, useHarnessAnswerChecks, useHarnessFootballSummary, useHarnessMade, useHarnessRefused, useQuestionChecker } from '@/hooks';
 import { formatTbilisi } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
 import type { HarnessOverview } from '@/types';
@@ -43,6 +43,7 @@ export function Now({ data, picture, onPicture, agent, onAgent, onPage }: NowPro
   const refused = useHarnessRefused().data ?? null;
   const checker = useQuestionChecker().data ?? null;
   const checks = useHarnessAnswerChecks().data ?? null;
+  const goals = useGoalBoards().data?.cards.filter((c) => c.state === 'waiting').length;
   const { dialog, ...maker } = useMakerActions();
   const agentSwitch = useAgentSwitch();
   const [filter, setFilter] = useState<Omit<MadeFilter, 'day'>>({});
@@ -56,7 +57,7 @@ export function Now({ data, picture, onPicture, agent, onAgent, onPage }: NowPro
   const told = fresh && Boolean(makers.data);
   const known = told && Boolean(flow.data && football && checker);
   const written = made && `${some(made.counts.all, 'question')} today, ${n(made.counts.live)} in the games.`;
-  const needs = needsList({ data, team, games, checker, check: football?.check, makers: makers.data?.makers, now });
+  const needs = needsList({ data, team, games, checker, check: football?.check, makers: makers.data?.makers, goals, now });
   return (
     <div className="space-y-8">
       <section className="hq-flow" aria-label="The way of a question">

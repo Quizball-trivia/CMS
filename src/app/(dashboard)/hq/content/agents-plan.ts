@@ -70,6 +70,11 @@ export const AGENT_PLAN: Readonly<Record<string, AgentPlan>> = {
     steps: ['It gets one category at a time: the one with the fewest questions, or one the team asks for.', 'It writes new questions for it, each with where its answer comes from.', 'Both Answer Checkers answer them without seeing our answer.', 'Only what both answer the same goes into the game.'],
     reads: 'Web pages, and the Kick Off questions we already have.', checkedBy: 'Both Answer Checkers.', serves: { lines: ['kickoff'] },
   },
+  'goal-analyst': {
+    group: 'writes', does: 'Watches the clip of a famous goal and draws it for Guess the Goal.',
+    steps: ['It watches the clip, up to eight pictures a second around each touch.', 'It draws who stood where, and every pass, run and shot at the second it happened.', 'Our program checks times, speeds and places, and it corrects its drawing next to the clip.', 'When the clip does not show the goal, it says so and draws nothing.'],
+    reads: 'The clip of the goal, never its memory and never the web.', checkedBy: 'The Goal Checker, then a person.', serves: ['guess-the-goal'],
+  },
   'day-builder': {
     group: 'writes', does: 'Makes the next days of daily games before they run out.',
     steps: ['Our program sees that a daily game has few days left.', 'It chooses what the next days are about, and nothing used before.', 'It writes each puzzle. Most need a web page behind every clue; Minuto takes its minutes from match records.'],
@@ -96,6 +101,11 @@ export const AGENT_PLAN: Readonly<Record<string, AgentPlan>> = {
     group: 'checks', does: 'Reads every new puzzle that a program made, before players get it.',
     steps: ['Our program makes the next days from checked football facts.', 'The judge reads every puzzle: is it fun, is it fair, does it look true?', 'A weak puzzle is thrown out and its day is made again.', 'Only a day that was read to the end is stored.'],
     reads: 'The puzzles of the coming days.', checkedBy: TEAM, serves: ['shared-player', 'dato-falso', 'conexiones', 'buscaminas', 'tenable'],
+  },
+  'goal-checker': {
+    group: 'checks', does: 'Puts a drawn goal next to its clip and says where the two differ.',
+    steps: ['It gets the drawing and the clip.', 'It compares them moment by moment: the side, the players, the ball, the time and the finish.', 'With a fault it goes back to be drawn again, three times at most.', 'What fits goes on, and a person looks at it.'],
+    reads: 'The clip and the drawing.', checkedBy: 'A person looks at every goal next to its clip.', serves: ['guess-the-goal'],
   },
   localizer: {
     group: 'translates', does: 'Writes each question in 11 more languages.',

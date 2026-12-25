@@ -19,7 +19,7 @@ const names = (list: ReadonlyArray<{ name: string }>) => list.slice(0, 3).map((x
 const LOW_DAYS = 7;
 
 /** Pure: the most pressing first. Empty: nothing to do. */
-export function needsList({ data, team, games, checker, check, makers = [], now }: { data: HarnessOverview; team: Team; games: HarnessFlow['games']; checker: Pick<QuestionChecker, 'counts'> | null; /** The last test of the football database, and what the watchman saw of its jobs. */ check?: HarnessFootball['check']; makers?: readonly HarnessMaker[]; now: number }): Need[] {
+export function needsList({ data, team, games, checker, check, makers = [], goals = 0, now }: { data: HarnessOverview; team: Team; games: HarnessFlow['games']; checker: Pick<QuestionChecker, 'counts'> | null; /** The last test of the football database, and what the watchman saw of its jobs. */ check?: HarnessFootball['check']; makers?: readonly HarnessMaker[]; /** Drawn from their clips and not decided on. */ goals?: number; now: number }): Need[] {
   const watch = check?.watch ?? [];
   const refused = check && !check.passed ? check.tests.filter((t) => !t.ok) : null;
   const waits = makers.filter(isWaiting);
@@ -45,6 +45,7 @@ export function needsList({ data, team, games, checker, check, makers = [], now 
     ...(answered ? [{ key: 'asks', text: `${some(answered, 'answer', 'answers')} from the assistant ${answered === 1 ? 'waits' : 'wait'} for your yes`, detail: 'Tick what to do and apply it', to: 'orders' as const }] : []),
     ...(stuck ? [{ key: 'stuck', text: `${some(stuck, 'question was', 'questions were')} not checked`, detail: data.settings.paused ? 'The checking program broke off. HQ is paused' : 'HQ tries up to three times, then a person decides', to: 'questions' as const, more: { state: 'person' } }] : []),
     ...(person ? [{ key: 'person', text: `${some(person, 'old question', 'old questions')} could not be repaired`, detail: 'Taken out of the games. A person has to look', to: 'checker' as const }] : []),
+    ...(goals ? [{ key: 'goals', text: `${some(goals, 'goal waits', 'goals wait')} for your yes`, detail: 'Guess the Goal: the clip and the drawing side by side', to: 'goals' as const }] : []),
     ...(waits.length ? [{ key: 'waits', text: `${some(waits.length, 'built job waits', 'built jobs wait')} for your yes`, detail: names(waits), to: 'makers' as const }] : []),
     ...(ideas ? [{ key: 'ideas', text: `${some(ideas, 'idea waits', 'ideas wait')} for a yes or no`, detail: 'From the agents and the team', to: 'ideas' as const }] : []),
   ];
