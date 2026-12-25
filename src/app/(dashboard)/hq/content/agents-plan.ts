@@ -113,10 +113,15 @@ export const AGENT_PLAN: Readonly<Record<string, AgentPlan>> = {
     reads: 'Questions and puzzles that are in the games now.', checkedBy: 'The team, with Good and Bad.',
     serves: ['ranked', 'friendly', 'party-quiz', 'free-kicks', 'weekend-league', 'daily-challenges', 'partner-games', 'orshabatoba', 'sky-shot', 'pistas', 'minuto', 'buscaminas', 'tenable', 'darts501', 'conexiones', 'dato-falso', 'shared-player', 'aproximado', 'duels', 'squad-spin', 'guess-the-goal'],
   },
-  'answer-hunter': {
-    group: 'reads', does: 'Plays our games and looks for right answers we do not accept yet.',
-    steps: ['Our program gives it the questions people play most, and how many answers we know.', 'It names every right answer it can think of. For some it also looks on the web.', 'Our program asks the live game which of them it refuses.', 'Each one needs two sources from the football database, or both Answer Checkers.', 'The proven ones go into the game with the next load.'],
-    reads: 'The questions of games where players type a name, and web pages.', checkedBy: 'Our football database, and the Answer Checkers for what it does not know.', serves: TYPED,
+  'answer-tester': {
+    group: 'reads', does: 'Plays every game where players type, to find right answers the game refuses.',
+    steps: ['Every day it gets a few coming questions of every game, without our answers.', 'It answers them from memory and from the web, in the ways players type.', 'Our program tries each answer in the game itself.', 'What the game refuses goes to a second agent on another AI.', 'What both find right, with a web page as proof, can go into the game.'],
+    reads: 'The coming questions of games where players type, and web pages.', checkedBy: 'Its own checker, on another AI, and our program, which opens the page.', serves: TYPED,
+  },
+  'answer-tester-check': {
+    group: 'reads', does: 'Checks the answers a game refused, without knowing that it did.',
+    steps: ['It gets a question and an answer somebody gave.', 'It looks the answer up on the web and says right, wrong or not sure.', 'For a right one it gives a page and the exact sentence. Our program opens the page and looks for it.'],
+    reads: 'Web pages.', checkedBy: 'Our program opens every page it names.', serves: TYPED,
   },
   'question-repairer': {
     group: 'repairs', does: 'Fixes questions that the checkers took out of the game.',
@@ -155,7 +160,6 @@ export const PROGRAM_PLAN: Readonly<Record<string, ProgramPlan>> = {
   'ttt-morning-live': answers(TTT, 'Finds right answers that are missing, builds a new checked list and switches it on. It stops itself when a right answer would get lost.'),
   'ttt-refusals': answers(TTT, 'Tells the game which clubs and countries a footballer never had, so a wrong answer is refused at once.'), 'ttt-pages': answers(TTT), 'ttt-difficulty': answers(TTT), 'footballer-matching': answers(TTT),
   'match-proof': answers(TTT, 'Copies the proof that a footballer played for a club from the football database to the live game.'),
-  'answer-hunter': { ...answers(TYPED, 'Chooses the questions for the Answer Hunter and proves what it finds.'), steps: ['Every morning it chooses the questions people play most.', 'It sends them to the Answer Hunter, and asks the live game which of its answers are refused.', 'It proves those with the football database. What that does not know goes to the Answer Checkers.', 'Proven ones go into the next load.'] },
   'transfer-watcher': {
     ...answers(TYPED, 'Reads every transfer of the season and looks whether the games count each footballer for his new club.'),
     steps: ['Every morning it reads which clubs play in which league, and the lists of transfers.', 'It looks up each footballer in our database: is he there, and has he played for the new club?', 'It looks whether Tic Tac Toe counts him for the club and its league.', 'What is missing goes into the morning update of the answers. The tab Transfers shows every move.'],

@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import type { HarnessOverview } from '@/types';
 import { AgentsView } from './agents-view';
 import { AnswerChecks } from './answer-checks';
+import { AnswerTesterPage } from './answer-tester';
 import { EachGame } from './each-game';
 import { Football } from './football';
 import { FullFlow } from './full-flow';
@@ -28,6 +29,7 @@ const VIEWS = [
   { key: 'football', label: 'Football database' },
   { key: 'questions', label: 'Question Checker' },
   { key: 'checks', label: 'Answer checks' },
+  { key: 'tester', label: 'Answer Tester' },
   { key: 'refused', label: 'Refused answers' },
   { key: 'transfers', label: 'Transfers' },
 ] as const;
@@ -93,6 +95,7 @@ export function ContentSystem({ data }: { data: HarnessOverview }) {
       {view === 'flow' && <FullFlow onMakers={() => open('makers')} onCheck={openCheck} onFaults={open} />}
       {view === 'checks' && <AnswerChecks game={params.get('game')} />}
       {view === 'questions' && <QuestionCheckerPage />}
+      {view === 'tester' && <AnswerTesterPage />}
       {view === 'refused' && <Refused />}
       {view === 'transfers' && <Transfers />}
       {view === 'football' && <Football club={params.get('club')} onClub={openPage('club')} />}
