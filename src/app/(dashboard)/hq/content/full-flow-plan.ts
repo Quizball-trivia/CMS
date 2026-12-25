@@ -1,5 +1,4 @@
-// What the Full flow view says about each step and each game: how it works now and what is agreed to come. Live states
-// come from HQ; this is only the text. When a part goes live, change it here in the same pull request.
+// What The loop says about each step: how it works now and what is missing. Live states come from HQ; this is only the text. When a part goes live, change it here in the same pull request.
 
 /** works: runs by itself. partly: runs, with a hole. building: not running yet. */
 export type StepState = 'works' | 'partly' | 'building';
@@ -36,19 +35,19 @@ export const FLOW_STEPS: readonly FlowStep[] = [
     gap: null, makers: ['career-store', 'kickoff-numbers'],
   },
   {
-    key: 'gaps', title: 'Find what is missing or wrong', short: 'Find gaps', by: 'code', when: 'Every night', state: 'building',
+    key: 'gaps', title: 'Find what is missing or wrong', short: 'Find gaps', by: 'code', when: 'Every day at 06:30', state: 'works',
     does: 'Code counts missing footballers, clubs stored twice, thin squads and facts with only one source, and compares every game’s lists with the database. A watchman looks at whether each nightly job really brought something.',
-    gap: 'Built and tested: it counts 19 kinds of fault in under a minute. It starts after your yes.', makers: ['facts-gaps', 'facts-watch', 'footballer-matching'],
+    gap: null, makers: ['facts-gaps', 'facts-watch', 'footballer-matching'],
   },
   {
     key: 'fix', title: 'Fix the worst gaps, then check the fix', short: 'Fix gaps', by: 'ai', when: 'Every night', state: 'building',
     does: 'An AI takes the gaps players meet most and looks for proof on pages. An AI of another maker looks at the same gap without seeing the answer. A fact needs two separate sources.',
-    gap: 'Built and tested. It starts after your yes. It may spend at most $5 a day; when the money is used up it stops until the next day.', makers: ['facts-fixer'],
+    gap: 'Built and tested, but it does not run by itself yet: the computer it runs on needs its own login to both AIs. It may spend at most $5 a day.', makers: ['facts-fixer'],
   },
   {
-    key: 'gate', title: 'Let only a better copy through', short: 'Safety gate', by: 'code', when: 'After every rebuild', state: 'building',
+    key: 'gate', title: 'Let only a better copy through', short: 'Safety gate', by: 'code', when: 'After every rebuild', state: 'works',
     does: 'Code tests the new copy: facts we know are true must still be true, no club may lose many footballers, and yesterday’s right answers must stay right. If one test fails, yesterday’s copy stays.',
-    gap: 'Built and tested: eight tests. They stopped the first repaired copy and passed the second. They start after your yes; until then the nightly rebuild has only basic checks.', makers: ['facts-gate'],
+    gap: null, makers: ['facts-gate'],
   },
   {
     key: 'build', title: 'Build each game’s content', short: 'Build rounds', by: 'both', when: 'Every day, two weeks ahead', state: 'partly',
@@ -69,55 +68,14 @@ export const FLOW_STEPS: readonly FlowStep[] = [
   {
     key: 'judge', title: 'Judge what players answer', short: 'Judge answers', by: 'both', when: 'On every answer', state: 'partly',
     does: 'On the list: right. Clearly somebody else: wrong. Not known: Tic Tac Toe, Sky Shot and the Monday show can look it up at once.',
-    gap: 'On the live site every game still reads names in its own way, so some right answers are refused. One shared name reader replaces them; it is on staging. The look-up of unknown answers is off, so what our lists miss is refused.', makers: ['live-answer-check', 'judge-test'],
+    gap: 'Every game still reads names in its own way, so some right answers are refused. One shared name reader will replace them. The look-up of unknown answers is off, so what our lists miss is refused.', makers: ['live-answer-check', 'judge-test'],
   },
   {
     key: 'learn', title: 'Learn from refused answers', short: 'Learn from refusals', by: 'both', when: 'Every morning', state: 'partly',
     does: 'Yesterday’s refused answers are read again. An answer that two separate sources prove goes into the game, and becomes a test for good.',
-    gap: 'The new step is written and has read seven days. Its daily run and the loading start after your yes.', makers: ['refused-answers', 'typed-answer-check', 'sky-shot-learner'],
+    gap: 'Tic Tac Toe loads the proven answers by itself every morning. For the other games a person still loads them.', makers: ['refused-answers', 'typed-answer-check', 'sky-shot-learner'],
   },
 ];
-
-/** What a game will be made from once it is on the shared line, in the order the games move. */
-export const RECIPES = [
-  { key: 'facts', title: 'Made by code from the football database', note: 'No AI writes the answers, so they cannot be made up. These games move first.' },
-  { key: 'lists', title: 'Complete lists', note: 'Code collects the full list of right answers, AI checks that nobody is missing.' },
-  { key: 'written', title: 'Written from facts', note: 'AI writes the words from stored facts and pages it has read. Two others check it blind.' },
-  { key: 'media', title: 'Pictures and video', note: 'A person still looks at each one.' },
-] as const;
-export type RecipeKey = (typeof RECIPES)[number]['key'];
-
-export const GAME_PLAN: Readonly<Record<string, { recipe: RecipeKey; goal: string }>> = {
-  'football-grid': { recipe: 'facts', goal: 'Code picks clubs and countries with enough shared footballers and takes every answer from the database' },
-  'grid-daily': { recipe: 'facts', goal: 'One of the same boards each day' },
-  conexiones: { recipe: 'facts', goal: 'Code picks four groups that share exactly one thing and proves that no footballer fits two' },
-  'shared-player': { recipe: 'facts', goal: 'Code picks club pairs and lists everyone who played for both' },
-  'dato-falso': { recipe: 'facts', goal: 'Four true facts from the database and one that code proves false' },
-  buscaminas: { recipe: 'facts', goal: 'Code picks who fits the condition and who clearly does not' },
-  darts501: { recipe: 'facts', goal: 'Code counts goals and matches from the database' },
-  'squad-spin': { recipe: 'facts', goal: 'The answer lists follow the database every night' },
-  'name-chain': { recipe: 'facts', goal: 'Code draws a starting footballer who leaves enough names to go on' },
-  draft: { recipe: 'facts', goal: 'Code draws the league, years and formation' },
-  'football-race': { recipe: 'facts', goal: 'Code picks four teams from tournament results' },
-  minuto: { recipe: 'facts', goal: 'Code picks goals from match sheets, a second source confirms the minute' },
-  aproximado: { recipe: 'facts', goal: 'Code counts the number in the database' },
-  duels: { recipe: 'facts', goal: 'Rounds from the same recipes as the daily games' },
-  tenable: { recipe: 'lists', goal: 'Code ranks the ten from the database or an official table' },
-  'sky-shot': { recipe: 'lists', goal: 'The full answer list comes from the database first, AI looks for who is missing' },
-  'zone-match': { recipe: 'written', goal: 'AI writes from an article it has read, wrong options are proven wrong' },
-  ranked: { recipe: 'written', goal: 'The same question line' },
-  friendly: { recipe: 'written', goal: 'The same question line' },
-  'daily-challenges': { recipe: 'written', goal: 'The same question line instead of the old one' },
-  'party-quiz': { recipe: 'written', goal: 'The same question line' },
-  'free-kicks': { recipe: 'written', goal: 'The same question line' },
-  'weekend-league': { recipe: 'written', goal: 'The same question line, when it comes back' },
-  'partner-games': { recipe: 'written', goal: 'The same question line' },
-  orshabatoba: { recipe: 'written', goal: 'A pack from the same line, a person approves the show' },
-  pistas: { recipe: 'written', goal: 'Ten facts per footballer from the database, AI words the clues' },
-  auction: { recipe: 'written', goal: 'Career facts from the database, AI words the clues' },
-  codenames: { recipe: 'written', goal: 'Word boards only: a list of football words in each language, code deals a new daily board two weeks ahead' },
-  'guess-the-goal': { recipe: 'media', goal: 'Code finds goals with footage we may use, a person approves the clip' },
-};
 
 /** The three ways something goes wrong, and the steps each one passes when the whole flow runs. */
 export const REPAIRS: ReadonlyArray<{ key: string; title: string; steps: ReadonlyArray<{ at: FlowStepKey; does: string }> }> = [

@@ -67,21 +67,6 @@ const TONE: Record<string, string> = {
   idle: 'border-slate-200 bg-slate-50 text-slate-700',
 };
 
-/** The compact card on Today. */
-export function ShowSummary({ show, paused, onOpen }: { show: HarnessShow; paused: boolean; onOpen: () => void }) {
-  const s = showStatus(show, paused);
-  return (
-    <Section title="Monday show" description={`ორშაბათობა, episode ${show.episode} · ${showDay(show.eventDate)}`}>
-      <div className={cn('flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm', TONE[s.tone])}>
-        <span>{s.text}</span>
-        <Button size="sm" variant="outline" onClick={onOpen}>
-          {show.pack?.status === 'ready' ? (changedAfterApproval(show) ? 'Save the changes' : 'Review the pack') : 'Open'}
-        </Button>
-      </div>
-    </Section>
-  );
-}
-
 function Both({ t, big = false }: { t: HarnessShowText; big?: boolean }) {
   return (
     <span>

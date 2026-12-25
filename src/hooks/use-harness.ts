@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { harnessApi } from '@/lib/harness-api';
 import { ApiClientError } from '@/services';
 import { categoryKeys } from './use-categories';
-import type { HarnessComedianReaction, HarnessCreateEvent, HarnessCreateRequest, HarnessEngTaskStatus, HarnessIdeaKind, HarnessItemAction, HarnessMarket, HarnessPriority, HarnessUpdateSettingsRequest, HarnessOutreachUpdate, HarnessReplyDecision, HarnessGameLineDetail, HarnessGameLines, HarnessShelfPage } from '@/types';
+import type { HarnessComedianReaction, HarnessCreateEvent, HarnessCreateRequest, HarnessEngTaskStatus, HarnessIdeaKind, HarnessItemAction, HarnessMarket, HarnessPriority, HarnessUpdateSettingsRequest, HarnessOutreachUpdate, HarnessReplyDecision, HarnessGameLineDetail, HarnessGameLines, HarnessMade, HarnessMadeQuery, HarnessShelfPage, HarnessTransfersQuery } from '@/types';
 
 // The Content tab polls: agents work in the background.
 export const HARNESS_REFETCH_MS = 10_000;
@@ -388,6 +388,7 @@ const marksKey = [...harnessKeys.all, 'marks'] as const;
 export function useHarnessMarks(game?: string) {
   return useQuery({ queryKey: [...marksKey, game ?? ''] as const, queryFn: () => harnessApi.marks({ game }), staleTime: 60_000, retry: false });
 }
+const agentLatestKey = [...harnessKeys.all, 'agent-latest'] as const;
 export function useSetHarnessMark(game: string, shelf: string) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -404,6 +405,7 @@ export function useSetHarnessMark(game: string, shelf: string) {
         queryClient.setQueryData<HarnessGameLineDetail>(gameLineQuery(game).queryKey, (old) => (old?.first?.shelf === list ? { ...old, first: { ...old.first, page: marked(old.first.page) } } : old));
       }
       void queryClient.invalidateQueries({ queryKey: marksKey });
+      void queryClient.invalidateQueries({ queryKey: agentLatestKey });
     },
   });
 }
@@ -426,6 +428,10 @@ export function useHarnessRefused() {
 }
 export function useDecideRefused() {
   return useHarnessMutation((v: { id: string; state: 'ready' | 'held' }) => harnessApi.decideRefused(v.id, v.state), { onError: (e) => toast.error(e.message || 'Could not save it') });
+}
+/** This season's transfers. The list before stays on screen while another one loads. */
+export function useHarnessTransfers(query: HarnessTransfersQuery) {
+  return useQuery({ queryKey: [...harnessKeys.all, 'transfers', query] as const, queryFn: () => harnessApi.transfers(query), staleTime: 60_000, retry: 1, placeholderData: (prev) => prev });
 }
 /** Footballers by name; asked from three letters on. */
 export function useHarnessFootballPeople(q: string) {
@@ -482,6 +488,32 @@ export function useRunMaker() {
 }
 export function useSwitchAgent() {
   return useHarnessMutation((v: { slug: string; on: boolean }) => harnessApi.switchAgent(v.slug, v.on));
+}
+
+/** What every content agent does now and made in the last 24 hours. */
+export function useHarnessAgentsWork() {
+  return useQuery({ queryKey: [...harnessKeys.all, 'agents-work'] as const, queryFn: () => harnessApi.agentsWork(), refetchInterval: HARNESS_REFETCH_MS, retry: 1 });
+}
+/** The question bank's nightly check. */
+export const questionCheckerKey = [...harnessKeys.all, 'question-checker'] as const;
+export function useQuestionChecker() {
+  return useQuery({ queryKey: questionCheckerKey, queryFn: () => harnessApi.questionChecker(), staleTime: 60_000, refetchInterval: 60_000, retry: 1 });
+}
+/** What the agents wrote on a day. A new filter keeps the old list on screen until the new one is here. */
+export function useHarnessMade(query: Omit<HarnessMadeQuery, 'page'>) {
+  return useInfiniteQuery({
+    queryKey: [...harnessKeys.all, 'made', query.day ?? '', query.state ?? '', query.game ?? ''] as const,
+    queryFn: ({ pageParam }) => harnessApi.made({ ...query, page: pageParam }),
+    initialPageParam: 0,
+    getNextPageParam: (last: HarnessMade, pages: HarnessMade[]) => (last.items.length > 0 && pages.reduce((n, p) => n + p.items.length, 0) < last.total ? pages.length : undefined),
+    refetchInterval: 20_000,
+    placeholderData: (prev) => prev,
+    retry: 1,
+  });
+}
+/** One agent's latest work, asked for once somebody opens it. */
+export function useHarnessAgentLatest(slug: string | null) {
+  return useQuery({ queryKey: [...agentLatestKey, slug] as const, queryFn: () => harnessApi.agentLatest(slug!), enabled: slug !== null, refetchInterval: 30_000, retry: 1 });
 }
 
 /** One day of one game, fetched once a person opens it, and again when the map says the day has changed (`state`). */

@@ -111,7 +111,9 @@ describe('football database', () => {
     const check = { at: ago(60), passed: false, tests: [test('one', true), test('two', false)], watch: [], counts: { clubs_stored_twice: 2 } };
     const { container } = render(<SafetyCheck check={check} days={[{ at: ago(60), passed: false }, { at: ago(1500), passed: true }]} />);
     expect(screen.getByText(/1 of 2 tests failed/)).toBeTruthy();
-    expect([...container.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Test twoDetail two', 'Test oneDetail one']);
+    expect([...container.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Test twoDetail two', 'Show the 1 that passed']);
+    fireEvent.click(screen.getByRole('button', { name: 'Show the 1 that passed' }));
+    expect(screen.getByText('Detail one')).toBeTruthy();
     cleanup();
     const fault = { id: 'clubs_stored_twice', title: 'Clubs stored twice', priority: 1, count: 9, countBefore: null, cause: '', hurts: '', fix: '', examples: [], status: 'fixing' as const, checkedAt: ago(60) };
     render(<FootballView data={{ takenAt: ago(60), totals: {}, clubs, faults: [fault], check }} onOpen={vi.fn()} />);

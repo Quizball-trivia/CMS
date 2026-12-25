@@ -20,7 +20,7 @@ import { contentGapsApi } from '@/lib/content-gaps-api';
 import { harnessApi } from '@/lib/harness-api';
 import { hqApi } from '@/lib/hq-api';
 import { AuthContext } from '@/providers/auth-provider';
-import type { HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessEngTask, HarnessFeedback, HarnessGameChange, HarnessGames, HarnessMaker, HarnessMakers, HarnessOverview, HarnessRefused, HarnessRefusedAnswer, HarnessReports, HqAnalytics, HqMainNumbers, HqMoney, HqPurchase, HqStripeMoney, HqTableDerby } from '@/types';
+import type { CountryGame, CountryLevel, CountryList, CountryOrder, CountryOrderBody, CountryView, HarnessAgentLatest, HarnessMade, HarnessMadeQuery, HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessEngTask, HarnessFeedback, HarnessGameChange, HarnessGames, HarnessMaker, HarnessMakers, HarnessTransfers, HarnessOverview, HarnessRefused, HarnessRefusedAnswer, HarnessReports, HqAnalytics, HqMainNumbers, HqMoney, HqPurchase, HqStripeMoney, HqTableDerby } from '@/types';
 
 export interface HqSnapshot {
   takenAt: string;
@@ -52,6 +52,11 @@ type Api = Record<string, (...args: unknown[]) => Promise<unknown>>;
 const offline = () => Promise.reject(new Error('Not in the preview snapshot'));
 const moved = new Map<string, Partial<HarnessMaker>>();
 const decided = new Map<string, Partial<HarnessRefusedAnswer>>();
+interface SavedCountries { list: CountryList; views: Record<string, CountryView>; games: Record<string, CountryGame> }
+const levels = new Map<string, CountryLevel>();
+const ordered: Array<CountryOrder & { market: string }> = [];
+const CHANCE: Record<CountryLevel, number> = { never: 0, less: 0.4, normal: 1, more: 1.8, most: 2.6 };
+const withLevels = (g: CountryGame): CountryGame => ({ ...g, rows: g.rows.map((r) => { const level = levels.get(`${g.code}/${g.key}/${r.key}`) ?? r.level; return { ...r, level, by: level === r.level ? r.by : 'You', chance: r.chance === null ? null : Math.min(1, r.chance * CHANCE[level]) }; }) });
 async function saved(name: string): Promise<unknown> {
   const res = await fetch(`/dev/hq-flow?name=${name}`);
   if (!res.ok) throw new Error(`Nothing saved for ${name}`);
@@ -103,11 +108,28 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
     },
     footballPeople: (q: unknown) => saved(`football-people&q=${encodeURIComponent(String(q))}`),
     footballClub: (id: unknown) => saved(`football&club=${encodeURIComponent(String(id))}`),
-    // Settings of the countries live in the small server on this computer, until it restarts.
-    marketMix: async () => saved(`games&path=${encodeURIComponent('market-mix')}`),
-    setMarketMix: async (body: unknown) => {
-      const { market, level, categoryIds } = body as { market: string; level: string; categoryIds: string[] };
-      return saved(`games&path=${encodeURIComponent(`market-mix/set?market=${market}&level=${level}&ids=${categoryIds.join(',')}`)}`);
+    // Levels and orders of the countries live here until a reload.
+    countries: async () => ((await saved('countries')) as SavedCountries).list,
+    country: async (market: unknown) => {
+      const view = ((await saved('countries')) as SavedCountries).views[String(market)];
+      return { ...view, orders: [...ordered.filter((o) => o.market === market), ...view.orders] };
+    },
+    countryGame: async (market: unknown, game: unknown) => withLevels(((await saved('countries')) as SavedCountries).games[`${String(market)}/${String(game)}`]),
+    setCountryLevels: async (market: unknown, game: unknown, body: unknown) => {
+      const { keys, level } = body as { keys: string[]; level: CountryLevel };
+      for (const key of keys) levels.set(`${String(market)}/${String(game)}/${key}`, level);
+      return withLevels(((await saved('countries')) as SavedCountries).games[`${String(market)}/${String(game)}`]);
+    },
+    orderForCountry: async (market: unknown, body: unknown) => {
+      const o = body as CountryOrderBody;
+      const order = { id: `new-${ordered.length}`, market: String(market), about: o.about, category: 'Moon cups', game: o.game === 'quiz' ? 'Quiz games' : 'Kick Off', wanted: o.count, made: 0, live: 0, out: 0, status: 'planned' as const, by: 'You, in the preview', at: new Date().toISOString() };
+      ordered.unshift(order);
+      return order;
+    },
+    cancelCountryOrder: async (_market: unknown, id: unknown) => {
+      const order = ordered.find((o) => o.id === id);
+      if (order) order.status = 'cancelled';
+      return order;
     },
     marks: async (query: unknown) => saved(`games&path=${encodeURIComponent(`marks?game=${(query as { game?: string }).game ?? ''}`)}`),
     setMark: async (game: unknown, shelf: unknown, body: unknown) => saved(`games&path=${encodeURIComponent(`marks/set?game=${game}&shelf=${shelf}&body=${encodeURIComponent(JSON.stringify(body))}`)}`),
@@ -125,6 +147,20 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
       moved.set(String(id), { ...moved.get(String(id)), state: 'asked' });
       return { id, asked: true };
     },
+    transfers: async (query: unknown) => {
+      const { league, state, q } = query as { league?: string; state?: string; q?: string };
+      const all = (await saved('transfers')) as HarnessTransfers;
+      return { ...all, moves: all.moves.filter((m) => (!league || m.league === league) && (!state || m.state === state) && (!q || `${m.name} ${m.from} ${m.to}`.toLowerCase().includes(q.toLowerCase()))).slice(0, 300) };
+    },
+    made: async (query: unknown) => {
+      const { day, state, game, page = 0 } = query as HarnessMadeQuery;
+      const all = (await saved('made')) as HarnessMade;
+      const items = all.items.filter((i) => (!day || day === all.day || i.id.endsWith(day.slice(-1))) && (!state || i.state === state) && (!game || i.game === game));
+      return { ...all, day: day ?? all.day, page, total: items.length, items: items.slice(page * 50, page * 50 + 50) };
+    },
+    questionChecker: () => saved('question-checker'),
+    agentsWork: () => saved('agents-work'),
+    agentLatest: async (slug: unknown) => ((await saved('agent-latest')) as Record<string, HarnessAgentLatest>)[String(slug)] ?? { agent: slug, outputs: [] },
     switchAgent: async (slug: unknown, on: unknown) => {
       snapshot.overview.agents = snapshot.overview.agents.map((a) => (a.slug === slug ? { ...a, status: on ? 'active' : 'paused' } : a));
       return { slug, on };

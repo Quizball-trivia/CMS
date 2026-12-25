@@ -132,5 +132,6 @@ it('opens what was clicked, walks along its path, and closes', () => {
   within(map).getByRole('button', { name: 'Close' }).focus();
   fireEvent.keyDown(window, { key: 'Escape' });
   expect(document.activeElement?.getAttribute('aria-label')).toMatch(/^Maker hand/);
-  expect(within(map).getByRole('heading', { name: 'Last jobs' })).toBeTruthy();
+  expect(within(map).queryByRole('button', { name: 'Close' })).toBeNull();
+  expect(map.textContent).toContain('Click anything to see its whole path.');
 });

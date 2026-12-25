@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Check, ExternalLink, Lightbulb, Loader2, Pencil, Radar, Send, X } from 'lucide-react';
+import { Check, ExternalLink, Loader2, Pencil, Radar, Send, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -379,34 +379,5 @@ export function Ideas({
         </Section>
       )}
     </div>
-  );
-}
-
-/** On Today: the newest ideas waiting, with a way to the Ideas tab. */
-export function IdeasSummary({ ideas, scope, onOpen }: { ideas: HarnessIdea[] | undefined; scope: MarketScope; onOpen: () => void }) {
-  const waiting = waitingIdeas(ideas, scope);
-  if (waiting.length === 0) return null;
-  return (
-    <Section
-      title="Ideas waiting for you"
-      count={waiting.length}
-      actions={
-        <Button size="sm" variant="outline" onClick={onOpen}>
-          <Lightbulb className="mr-1.5 h-4 w-4" /> Open ideas
-        </Button>
-      }
-    >
-      <Panel className="divide-y divide-slate-100">
-        {waiting.slice(0, 3).map((i) => (
-          <button key={i.id} type="button" onClick={onOpen} className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm hover:bg-slate-50">
-            <span className="min-w-0 flex-1">
-              <span className="block truncate font-medium text-slate-900">{i.title}</span>
-              <span className="block text-[12px] text-slate-600">{i.source === 'person' ? `${i.createdBy ?? 'Someone'}'s idea, planned` : `From the ${i.agentName ?? 'Market Scout'}`}</span>
-            </span>
-            <MarketChip market={i.market} />
-          </button>
-        ))}
-      </Panel>
-    </Section>
   );
 }

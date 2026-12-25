@@ -394,13 +394,17 @@ export function QuietCategories({ categories, market = 'all' }: { categories: Ca
   );
 }
 
+const DONE_SHOWN = 3;
 export function Orders({ requests, categories, market = 'all' }: { requests: HarnessRequest[]; categories: CategoryOption[]; market?: HarnessMarket }) {
   const [open, setOpen] = useState(false);
+  const [all, setAll] = useState(false);
+  const running = requests.filter((r) => r.status === 'open');
+  const ended = requests.filter((r) => r.status !== 'open');
   const cancel = useCancelHarnessRequest();
   return (
     <Section
       title="Orders"
-      count={requests.filter((r) => r.status === 'open').length}
+      count={running.length}
       description="Questions the team asked for on a specific topic. Orders with a deadline go before everything else."
       actions={
         <Button size="sm" onClick={() => setOpen(true)} disabled={categories.length === 0} title={categories.length === 0 ? `No category is made for ${marketName(market)} yet` : undefined}>
@@ -418,7 +422,7 @@ export function Orders({ requests, categories, market = 'all' }: { requests: Har
                 : `No orders for ${marketName(market)} yet.`}
           </EmptyState>
         ) : (
-          requests.map((r) => (
+          [...running, ...(all ? ended : ended.slice(0, DONE_SHOWN))].map((r) => (
             <div key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 text-sm">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2 font-medium text-slate-900">
@@ -458,6 +462,7 @@ export function Orders({ requests, categories, market = 'all' }: { requests: Har
             </div>
           ))
         )}
+        {ended.length > DONE_SHOWN && <button type="button" aria-expanded={all} onClick={() => setAll(!all)} className="w-full px-4 py-2.5 text-left text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">{all ? 'Show fewer' : `Show all ${ended.length} finished orders`}</button>}
       </Panel>
       {open && <OrderDialog open onClose={() => setOpen(false)} categories={categories} />}
     </Section>
