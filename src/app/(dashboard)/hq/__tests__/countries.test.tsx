@@ -126,7 +126,34 @@ describe('showing a country more or less of a category', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Show more about Moonland (2)' }));
     await waitFor(() => expect(h.setCountryLevels).toHaveBeenCalledWith('aa', 'zone-match', { keys: ['part', 'moon'], level: 'more' }, 28));
     fireEvent.click(await screen.findByRole('button', { name: 'All back to normal' }));
+    // It asks first, with what will change.
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Back to normal for Moonland?' })).getByRole('button', { name: 'Back to normal' }));
     await waitFor(() => expect(h.setCountryLevels).toHaveBeenLastCalledWith('aa', 'zone-match', expect.objectContaining({ keys: expect.arrayContaining(['star']), level: 'normal' }), 28));
+  });
+
+  it('keeps the numbers of each span apart when the days change before the answer comes', async () => {
+    let answer: (g: CountryGame) => void = () => undefined;
+    h.setCountryLevels.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    h.countryGame.mockImplementation((code: string, _g: string, days: number) => Promise.resolve(kickOff({ code, days, rows: kickOff().rows.map((r) => ({ ...r, questions: days })) })));
+    show();
+    await screen.findByText('Moon League');
+    fireEvent.click(within(line('Moon League')).getByRole('button', { name: 'More' }));
+    await waitFor(() => expect(h.setCountryLevels).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole('button', { name: '7 days' }));
+    await waitFor(() => expect(line('Moon League').textContent).toContain('7 questions'));
+    h.countryGame.mockImplementation((code: string, _g: string, days: number) => Promise.resolve(withLevel(kickOff({ code, days, rows: kickOff().rows.map((r) => ({ ...r, questions: days })) }), ['moon'], 'more')));
+    answer(withLevel(kickOff({ days: 28, rows: kickOff().rows.map((r) => ({ ...r, questions: 28 })) }), ['moon'], 'more'));
+    await waitFor(() => expect(pressed('Moon League', 'More')).toBe('true'));
+    expect(line('Moon League').textContent).toContain('7 questions');
+  });
+
+  it('shows no zeros before the first day is counted', async () => {
+    h.countries.mockResolvedValue({ ...list, counted: 0 });
+    h.country.mockResolvedValue(view('aa', 'Moonland', { counted: 0, people: 0, share: 0, games: [game('zone-match', 'Kick Off', 0, { steer: 'category', everyone: 0 })] }));
+    show();
+    expect(await screen.findByText(/The first numbers come tonight/)).toBeTruthy();
+    expect(screen.queryByText(/0 people|0%/)).toBeNull();
+    expect(await screen.findByRole('button', { name: /^Kick Off/ })).toBeTruthy();
   });
 
   it('does not offer more of the World Cup card: it is in every match', async () => {
@@ -173,13 +200,15 @@ describe('questions made for a country', () => {
   });
 
   it('shows how far an order is, and cancels one that still runs', async () => {
-    const order = { id: 'o1', about: 'Moon keepers', category: 'Moon League', game: 'Kick Off', wanted: 20, made: 12, live: 9, out: 2, status: 'writing' as const, by: 'Tester', at: AT };
+    const order = { id: 'o1', about: 'Moon keepers', category: 'Moon League', game: 'kick-off', wanted: 20, made: 12, live: 9, out: 2, status: 'writing' as const, by: 'Tester', at: AT };
     h.country.mockResolvedValue(view('aa', 'Moonland', { orders: [{ ...order, id: 'o2', about: 'Old one', status: 'done' }, order] }));
     h.cancelCountryOrder.mockResolvedValue({});
     show();
     const running = (await screen.findByText('Moon keepers')).closest('li')!;
     expect(running.textContent).toContain('9 of 20 in the game, 2 out');
     expect(running.textContent).toContain('Being made');
+    // The server sends the key of the game.
+    expect(running.textContent).toContain('Kick Off · Moon League');
     expect(within(line('Old one')).queryByRole('button', { name: 'Cancel' })).toBeNull();
     fireEvent.click(within(running).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(h.cancelCountryOrder).toHaveBeenCalledWith('aa', 'o1'));

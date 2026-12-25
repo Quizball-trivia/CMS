@@ -59,11 +59,17 @@ export function pageOf(params: Pick<URLSearchParams, 'get'>): { page: PageKey; v
   const tab = params.get('tab') ?? 'now';
   const view = params.get('view');
   if (tab === 'map') {
-    const name = view ?? 'map';
+    const name = view ?? 'flow';
     const [page, part] = Object.hasOwn(OLD_VIEWS, name) ? OLD_VIEWS[name]! : (['now'] as [PageKey]);
     return { page, view: part ?? null };
   }
   return { page: ALL.find((p) => p.key === (OLD_TABS[tab] ?? tab))?.key ?? 'now', view };
+}
+
+/** Pure: a day that exists, as it stands in an address. */
+export function isDay(text: string | null): text is string {
+  const at = text && /^\d{4}-\d{2}-\d{2}$/.test(text) ? new Date(`${text}T00:00:00Z`) : null;
+  return at !== null && !Number.isNaN(at.getTime()) && at.toISOString().slice(0, 10) === text;
 }
 
 /** Pure: the address of a page. What only makes sense on another page is left behind. */

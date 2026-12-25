@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { ChevronDown, Loader2, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useHqClock } from '@/hooks';
 import { cn } from '@/lib/utils';
 import type { CountryGame, CountryLevel, CountryList, CountryRow, CountryView } from '@/types';
@@ -18,9 +19,9 @@ const n = (v: number) => v.toLocaleString('en-US');
 const SPANS = [7, 28] as const;
 type Span = (typeof SPANS)[number];
 
-/** A bar for here, and a mark where everybody is. */
-function Bar({ here, everyone, max, tone = 'bg-sky-500' }: { here: number; everyone: number | null; max: number; tone?: string }) {
-  const at = (v: number) => `${Math.min(100, (100 * v) / Math.max(max, 0.0001))}%`;
+/** A bar for here, of 100, and a mark where everybody is. */
+function Bar({ here, everyone, tone = 'bg-sky-500' }: { here: number; everyone: number | null; tone?: string }) {
+  const at = (v: number) => `${Math.min(100, 100 * v)}%`;
   return (
     <span className="relative block h-2 rounded-full bg-slate-100" aria-hidden>
       <span className={cn('absolute inset-y-0 left-0 rounded-full', tone)} style={{ width: at(here) }} />
@@ -36,7 +37,7 @@ function CountryPicker({ list, code, onPick }: { list: CountryList; code: string
   return (
     <nav aria-label="Countries">
       <select aria-label="Country" value={code} onChange={(e) => onPick(e.target.value)} className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-base font-semibold text-slate-950 focus-visible:outline-2 focus-visible:outline-brand xl:hidden">
-        {list.countries.map((c) => <option key={c.code} value={c.code}>{c.name} ({n(c.people)} people)</option>)}
+        {list.countries.map((c) => <option key={c.code} value={c.code}>{list.counted > 0 ? `${c.name} (${n(c.people)} people)` : c.name}</option>)}
       </select>
       <Panel className="overflow-hidden max-xl:hidden">
         <ul className="py-1.5">
@@ -45,7 +46,7 @@ function CountryPicker({ list, code, onPick }: { list: CountryList; code: string
             return (
               <li key={c.code}>
                 <button type="button" aria-current={on ? 'true' : undefined} onClick={() => onPick(c.code)} className={cn('block w-full px-3.5 py-2 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand', on ? 'bg-slate-950 text-white' : 'hover:bg-slate-50')}>
-                  <span className="flex items-baseline justify-between gap-2 text-sm"><span className="truncate font-medium">{c.name}</span><span className={cn('text-[13px] tabular-nums', on ? 'text-white/75' : 'text-slate-600')}>{n(c.people)}</span></span>
+                  <span className="flex items-baseline justify-between gap-2 text-sm"><span className="truncate font-medium">{c.name}</span>{list.counted > 0 && <span className={cn('text-[13px] tabular-nums', on ? 'text-white/75' : 'text-slate-600')}>{n(c.people)}</span>}</span>
                   <span className={cn('mt-1.5 block h-1 rounded-full', on ? 'bg-white/20' : 'bg-slate-100')} aria-hidden><span className={cn('block h-full rounded-full', on ? 'bg-brand' : 'bg-slate-400')} style={{ width: `${(100 * c.people) / top}%` }} /></span>
                   {(c.changed > 0 || c.orders > 0) && <span className={cn('mt-1 block text-[12px]', on ? 'text-white/75' : 'text-slate-600')}>{[c.changed > 0 && `${c.changed} changed`, c.orders > 0 && `${c.orders} ${c.orders === 1 ? 'order' : 'orders'} running`].filter(Boolean).join(', ')}</span>}
                 </button>
@@ -62,8 +63,8 @@ function CountryPicker({ list, code, onPick }: { list: CountryList; code: string
 const GAMES_SHOWN = 6;
 function Games({ view, game, onPick }: { view: CountryView; game: string | null; onPick: (key: string) => void }) {
   const [all, setAll] = useState(false);
+  const counted = view.counted > 0;
   const games = [...view.games].filter((g) => g.plays > 0 || g.steer).sort((a, b) => b.share - a.share);
-  const max = Math.max(...games.map((g) => Math.max(g.share, g.everyone)), 0.01);
   const shown = all ? games : games.filter((g, i) => i < GAMES_SHOWN || g.key === game);
   if (games.length === 0) return <EmptyState>Nobody from here has played in these days.</EmptyState>;
   return (
@@ -75,9 +76,9 @@ function Games({ view, game, onPick }: { view: CountryView; game: string | null;
             <li key={g.key}>
               <button type="button" aria-pressed={on} onClick={() => onPick(g.key)} className={cn('grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-5 gap-y-1.5 px-4 py-2.5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand sm:grid-cols-[13rem_minmax(0,1fr)_7rem_8.5rem]', on ? 'bg-slate-100' : 'hover:bg-slate-50')}>
                 <span className="min-w-0 truncate text-sm font-medium text-slate-950">{g.name}</span>
-                <span className="max-sm:order-last max-sm:col-span-2"><Bar here={g.share} everyone={g.everyone} max={max} /></span>
-                <span className="text-right text-[13px] tabular-nums text-slate-600"><b className="font-semibold text-slate-950">{ofHundred(g.share)}%</b> of plays<span className="sr-only">, everyone {ofHundred(g.everyone)}%</span></span>
-                <span className="text-right text-[13px] max-sm:hidden">{g.changed > 0 ? <span className="font-medium text-emerald-700">{g.changed} changed</span> : g.steer === 'category' ? <span className="text-sky-700">Choose what it shows</span> : <span className="text-slate-500">Same for everyone</span>}</span>
+                <span className="max-sm:order-last max-sm:col-span-2">{counted && <Bar here={g.share} everyone={g.everyone} />}</span>
+                <span className="text-right text-[13px] tabular-nums text-slate-600">{counted && <><b className="font-semibold text-slate-950">{ofHundred(g.share)}%</b> of plays<span className="sr-only">, everyone {ofHundred(g.everyone)}%</span></>}</span>
+                <span className="text-[13px] max-sm:order-last max-sm:col-span-2 sm:text-right">{g.changed > 0 ? <span className="font-medium text-emerald-700">{g.changed} changed</span> : g.steer === 'category' ? <span className="text-sky-700">Choose what it shows</span> : <span className="text-slate-500">Same for everyone</span>}</span>
               </button>
             </li>
           );
@@ -111,7 +112,7 @@ function Level({ row, onPick }: { row: CountryRow; onPick: (level: CountryLevel)
 }
 
 const GRID = { choose: 'lg:grid-cols-[minmax(0,1fr)_10.5rem_3.5rem_22rem]', look: 'lg:grid-cols-[minmax(0,1fr)_10.5rem_3.5rem]' };
-function Row({ row, game, max, onLevel, onMake }: { row: CountryRow; game: CountryGame; max: number; onLevel: ((level: CountryLevel) => void) | null; onMake: (() => void) | null }) {
+function Row({ row, game, onLevel, onMake }: { row: CountryRow; game: CountryGame; onLevel: ((level: CountryLevel) => void) | null; onMake: (() => void) | null }) {
   const l = likingOf(row, game);
   const how = against(l.here, l.everyone);
   return (
@@ -126,7 +127,7 @@ function Row({ row, game, max, onLevel, onMake }: { row: CountryRow; game: Count
       <div>
         {l.here === null ? <p className="text-[13px] text-slate-500">Too few plays to say</p> : (
           <>
-            <Bar here={l.here} everyone={l.everyone} max={max} tone={how === 'more' ? 'bg-emerald-600' : 'bg-sky-500'} />
+            <Bar here={l.here} everyone={l.everyone} tone={how === 'more' ? 'bg-emerald-600' : 'bg-sky-500'} />
             <p className="mt-1.5 text-[13px] tabular-nums text-slate-600"><b className="font-semibold text-slate-950">{ofHundred(l.here)}</b> of 100{l.everyone !== null && <>, everyone {ofHundred(l.everyone)}</>}</p>
           </>
         )}
@@ -148,6 +149,7 @@ export function GameRows({ game, place, days, onMake }: { game: CountryGame; pla
   const [order, setOrder] = useState<RowOrder>('liked');
   const [search, setSearch] = useState('');
   const [all, setAll] = useState(false);
+  const [asking, setAsking] = useState(false);
   const levels = useCountryLevels(game.code, game.key, days);
   const steer = game.steer === 'category';
   const text = search.trim().toLowerCase();
@@ -156,13 +158,12 @@ export function GameRows({ game, place, days, onMake }: { game: CountryGame; pla
   const own = cards.filter((r) => r.home === game.code);
   const rest = cards.filter((r) => r.home !== game.code);
   const parts = rows.filter((r) => r.worldCup === 'part');
-  const max = Math.max(0.01, ...game.rows.map((r) => { const l = likingOf(r, game); return Math.max(l.here ?? 0, l.everyone ?? 0); }));
   const offers = game.rows.some((r) => r.offered > 0);
   const untouched = game.rows.filter((r) => r.home === game.code && r.worldCup !== 'card' && r.level === 'normal');
   const changed = game.rows.filter((r) => r.level !== 'normal');
   const line = (list: readonly CountryRow[]) => (
     <ul className="divide-y divide-slate-100">
-      {list.map((r) => <Row key={r.key} row={r} game={game} max={max} onLevel={steer ? (level) => levels.mutate({ keys: [r.key], level }) : null} onMake={steer && game.code !== 'other' ? () => onMake({ game: ORDER_FOR[game.key] ?? 'quiz', category: { id: r.key, name: r.name } }) : null} />)}
+      {list.map((r) => <Row key={r.key} row={r} game={game} onLevel={steer ? (level) => levels.mutate({ keys: [r.key], level }) : null} onMake={steer && game.code !== 'other' ? () => onMake({ game: ORDER_FOR[game.key] ?? 'quiz', category: { id: r.key, name: r.name } }) : null} />)}
     </ul>
   );
   const head = (title: string) => <p className={cn(HQ_LABEL, 'border-t border-slate-100 bg-slate-50 px-4 py-2')}>{title}</p>;
@@ -173,10 +174,23 @@ export function GameRows({ game, place, days, onMake }: { game: CountryGame; pla
         <select aria-label="Order" value={order} onChange={(e) => setOrder(e.target.value as RowOrder)} className="h-9 min-w-0 rounded-lg border border-slate-300 bg-white px-2.5 text-[13px] text-slate-900 max-sm:flex-1 focus-visible:outline-2 focus-visible:outline-brand">
           {ORDERS.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
         </select>
-        <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Find a category" aria-label="Find a category" className="h-9 w-44 min-w-0 rounded-lg border border-slate-300 bg-white px-2.5 text-[13px] text-slate-900 placeholder:text-slate-500 max-sm:flex-1 focus-visible:outline-2 focus-visible:outline-brand" />
+        <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Find a category" aria-label="Find a category" className="h-9 w-44 min-w-0 rounded-lg border border-slate-300 bg-white px-2.5 text-[13px] text-slate-900 placeholder:text-slate-500 max-sm:order-first max-sm:w-full focus-visible:outline-2 focus-visible:outline-brand" />
+        <span className="flex items-center gap-3 text-[12px] text-slate-600 max-sm:order-last max-sm:w-full"><span className="flex items-center gap-1.5"><span className="h-2 w-4 rounded-full bg-emerald-600" aria-hidden />more than everyone</span><span className="flex items-center gap-1.5"><span className="h-3 w-0.5 rounded-full bg-slate-900" aria-hidden />everyone</span></span>
         <span className="flex-1 max-sm:hidden" />
         {steer && untouched.length > 0 && <Button size="sm" variant="outline" onClick={() => levels.mutate({ keys: untouched.map((r) => r.key), level: 'more' })}>Show more about {place} ({untouched.length})</Button>}
-        {steer && changed.length > 0 && <Button size="sm" variant="ghost" onClick={() => levels.mutate({ keys: changed.map((r) => r.key), level: 'normal' })}>All back to normal</Button>}
+        {steer && changed.length > 0 && <Button size="sm" variant="ghost" onClick={() => setAsking(true)}>All back to normal</Button>}
+        <Dialog open={asking} onOpenChange={setAsking}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Back to normal for {place}?</DialogTitle>
+              <DialogDescription>{changed.length === 1 ? `${changed[0]!.name} goes` : `All ${changed.length} changed categories go`} back to the normal chance in {game.name}. What was set before is not kept.</DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setAsking(false)}>Keep them</Button>
+              <Button onClick={() => { setAsking(false); levels.mutate({ keys: changed.map((r) => r.key), level: 'normal' }); }}>Back to normal</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
       <div aria-hidden className={cn('hidden gap-x-5 border-t border-slate-100 px-4 py-2 text-[12px] font-medium text-slate-600 lg:grid', steer ? GRID.choose : GRID.look)}>
         <span>Category</span><span>{offers ? 'Picked when offered' : 'Share of plays'}</span><span className="text-right">Right</span>{steer && <span>How often {place} sees it</span>}
@@ -214,7 +228,7 @@ function Country({ code, days, onDays, game, onGame }: { code: string; days: Spa
         <div>
           <h2 className="font-display text-2xl font-semibold text-slate-950 max-xl:sr-only">{v.name}</h2>
           <p className="text-sm text-slate-600">
-            <b className="font-semibold text-slate-950">{n(v.people)}</b> people in {v.counted < v.days ? `the ${v.counted} days counted so far` : `${v.days} days`}, {ofHundred(v.share)} of 100 players.
+            {v.counted === 0 ? 'Nobody is counted yet. The first numbers come tonight; what is shown can be set already.' : <><b className="font-semibold text-slate-950">{n(v.people)}</b> people in {v.counted < v.days ? `the ${v.counted} ${v.counted === 1 ? 'day' : 'days'} counted so far` : `${v.days} days`}, {ofHundred(v.share)} of 100 players.</>}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -251,7 +265,7 @@ export function Countries({ code: asked, game, onOpen }: { /** From the address.
   const list = useCountries(days);
   if (!list.data) return list.error ? <LoadErrorState error={list.error} fallback="Could not load the countries." onRetry={() => void list.refetch()} /> : <Loading />;
   const code = list.data.countries.some((c) => c.code === asked) ? asked! : list.data.countries[0]?.code;
-  if (!code) return <EmptyState>No country is counted yet. The first numbers come tonight.</EmptyState>;
+  if (!code) return <EmptyState>There is no country to show.</EmptyState>;
   return (
     <div className="grid items-start gap-6 xl:grid-cols-[14rem_minmax(0,1fr)]">
       <CountryPicker list={list.data} code={code} onPick={(c) => onOpen(c, game)} />

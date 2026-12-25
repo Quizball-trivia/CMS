@@ -25,41 +25,48 @@ export const useCountryGame = (market: string, game: string | null, days: number
     placeholderData: (prev) => (prev?.code === market && prev.key === game ? prev : undefined),
   });
 
+interface LevelEdit { keys: string[]; level: CountryLevel; /** The days on screen when it was clicked: they may change before the answer comes. */ days: number }
 /** Changes how often a country is shown a category: at once on screen, then with the server's own numbers. */
 export function useCountryLevels(market: string, game: string, days: number) {
   const client = useQueryClient();
-  const key = gameKey(market, game, days);
-  // What the server last said, and the clicks it has not answered yet, oldest first.
-  const confirmed = useRef<CountryGame | undefined>(undefined);
-  const waiting = useRef<Array<{ keys: string[]; level: CountryLevel }>>([]);
-  return useMutation({
-    mutationFn: ({ keys, level }: { keys: string[]; level: CountryLevel }) => harnessApi.setCountryLevels(market, game, { keys, level }, days),
+  const loaded = { queryKey: [...KEY, market, 'game', game] };
+  // What the server last said, by days, and the clicks it has not answered yet, oldest first.
+  const confirmed = useRef(new Map<number, CountryGame>());
+  const waiting = useRef<LevelEdit[]>([]);
+  const withWaiting = (g: CountryGame) => waiting.current.reduce((x, w) => withLevel(x, w.keys, w.level), g);
+  const { mutate } = useMutation({
+    mutationFn: (edit: LevelEdit) => harnessApi.setCountryLevels(market, game, { keys: edit.keys, level: edit.level }, edit.days),
     // One after another, in the order they were clicked: the last answer holds them all.
     scope: { id: `country-levels-${market}-${game}` },
     onMutate: async (edit) => {
-      if (!waiting.current.length) confirmed.current = client.getQueryData<CountryGame>(key);
+      if (!waiting.current.length) {
+        confirmed.current = new Map(client.getQueriesData<CountryGame>(loaded).flatMap(([key, data]) => (data ? [[Number(key.at(-1)), data] as const] : [])));
+      }
       waiting.current.push(edit);
-      await client.cancelQueries({ queryKey: key });
-      client.setQueryData<CountryGame>(key, (old) => old && withLevel(old, edit.keys, edit.level));
+      await client.cancelQueries(loaded);
+      // The same country under other days shows the same levels.
+      client.setQueriesData<CountryGame>(loaded, (old) => old && withLevel(old, edit.keys, edit.level));
       return edit;
     },
-    onSuccess: async (now, _v, edit) => {
-      waiting.current = waiting.current.filter((w) => w !== edit);
-      confirmed.current = now;
+    onSuccess: async (now, edit, mine) => {
+      waiting.current = waiting.current.filter((w) => w !== mine);
+      for (const [d, g] of confirmed.current) confirmed.current.set(d, withLevel(g, edit.keys, edit.level));
+      confirmed.current.set(edit.days, now);
       // A read that began before this save must not write the old levels over it.
-      await client.cancelQueries({ queryKey: key });
+      await client.cancelQueries(loaded);
       if (waiting.current.length) return;
-      client.setQueryData(key, now);
+      client.setQueryData(gameKey(market, game, edit.days), now);
+      void client.invalidateQueries({ ...loaded, predicate: (q) => q.queryKey.at(-1) !== edit.days });
       for (const part of ['view', 'list']) void client.invalidateQueries({ predicate: (q) => q.queryKey[1] === 'countries' && q.queryKey.includes(part) });
     },
-    onError: (e, _v, edit) => {
+    onError: (e, _edit, mine) => {
       toast.error(errorMessage(e, 'Could not save it. Nothing changed for players.'));
-      waiting.current = waiting.current.filter((w) => w !== edit);
-      const back = confirmed.current && waiting.current.reduce((g, w) => withLevel(g, w.keys, w.level), confirmed.current);
-      if (back) client.setQueryData(key, back);
-      if (!waiting.current.length) void client.invalidateQueries({ queryKey: key });
+      waiting.current = waiting.current.filter((w) => w !== mine);
+      for (const [d, g] of confirmed.current) client.setQueryData(gameKey(market, game, d), withWaiting(g));
+      if (!waiting.current.length) void client.invalidateQueries(loaded);
     },
   });
+  return { mutate: (edit: Omit<LevelEdit, 'days'>) => mutate({ ...edit, days }) };
 }
 
 export function useCountryOrder(market: string) {

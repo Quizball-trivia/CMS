@@ -48,14 +48,10 @@ export interface Team {
   copies: number;
 }
 
-const upper = (s: string) => s.replace(/^./, (c) => c.toUpperCase());
-/** Pure: "claude-opus-5-6" as "Claude Opus 5.6", "gpt-6.1-sol" as "GPT 6.1 Sol". */
-export function aiName(model: string): string {
-  const short = modelVersion(model);
-  if (model.startsWith('claude-')) return `Claude ${short}`;
-  const line = /^gpt-[\d.]+-([a-z]+)/.exec(model)?.[1];
-  return line ? `${short} ${upper(line)}` : short;
-}
+/** Pure: "claude-opus-5-6" as "Opus 5.6", "gpt-6.1-sol" as "GPT 6.1". */
+export const aiName = modelVersion;
+/** Pure: two agents do the same on two AIs; their names say which, by the name people know. */
+export const agentName = (name: string): string => name.replace(' (Codex)', ' GPT').replace(' (Claude)', ' Opus');
 const brandOf = (model: string): Worker['brand'] => (model.startsWith('claude') ? 'claude' : model.startsWith('gpt') ? 'gpt' : 'ai');
 
 /** Pure: the games something works for, by their keys. */
@@ -100,7 +96,7 @@ function agentWorker(a: HarnessAgent, { overview, flow, work, fresh }: TeamInput
     : mine?.failing ? ['failed', mine.failing]
     : ['waiting', waits ? `${waits.toLocaleString()} ${waits === 1 ? 'job waits' : 'jobs wait'} for it` : IDLE];
   return {
-    id: a.slug, group: plan?.group ?? 'others', name: a.name, does: plan?.does ?? a.description, steps: plan?.steps ?? [], reads: plan?.reads ?? '', checkedBy: plan?.checkedBy ?? '',
+    id: a.slug, group: plan?.group ?? 'others', name: agentName(a.name), does: plan?.does ?? a.description, steps: plan?.steps ?? [], reads: plan?.reads ?? '', checkedBy: plan?.checkedBy ?? '',
     ai: aiName(model), brand: brandOf(model), instead: mine?.standIn ? aiName(a.model) : null,
     state, detail, now: jobs, made: mine?.made ?? [], failed: mine?.failed ?? 0, failing: mine?.failing ?? null, told: Boolean(work), lastAt: mine?.lastAt ?? a.lastRunAt,
     games: gamesOf(plan?.serves ?? [], flow?.games ?? []), agent: a,

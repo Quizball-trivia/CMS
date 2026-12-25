@@ -38,7 +38,7 @@ export interface MapLayout {
 export const MIN_WIDTH = 1040;
 const WIDTH: Record<Column, number> = { source: 132, input: 170, maker: 238, store: 122, game: 212 };
 /** How the free width is shared by the four spaces: the busiest one gets most. */
-const SHARE = [0.2, 0.36, 0.24, 0.2];
+const SHARE = [0.16, 0.45, 0.21, 0.18];
 const PAD = 18;
 const TOP = 44;
 const ROW = 25;

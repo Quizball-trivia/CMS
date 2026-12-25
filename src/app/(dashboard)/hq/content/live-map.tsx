@@ -6,9 +6,9 @@ import { useHarnessAnswerChecks, useHarnessFlow, useHarnessMakers, useHqClock } 
 import { formatRelative, formatTbilisi } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
 import type { HarnessAnswerCheck, HarnessFlow, HarnessFlowGame, HarnessFlowJob, HarnessFlowMaker, HarnessMaker } from '@/types';
-import { modelName } from '../agents-ui';
 import { LoadErrorState, RefreshErrorBanner } from '../hq-ui';
 import { CHECK_HEALTH, foundOf } from './answer-checks';
+import { modelVersion } from './each-game';
 import { stateOf, switchDead, Toggle, useMakerActions, type MakerActions } from './makers';
 import { COLUMNS, layoutMap, pathOf, STEP_ROW, type Box, type Column, type Pick } from './live-map-layout';
 
@@ -109,7 +109,7 @@ function MakerBody({ m, paused, now }: { m: HarnessFlowMaker; paused: boolean; n
         <span key={s.name} className={cn('flex items-center gap-2 px-3 text-[11px]', i === 0 && 'mt-[5px]', s.running > 0 ? 'bg-brand/20 text-white' : 'text-white/70')} style={{ height: STEP_ROW }}>
           <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', s.running > 0 ? 'bg-brand' : s.failed24h > s.done24h ? 'bg-red-400' : s.done24h > 0 ? 'bg-brand/60' : 'bg-white/20')} aria-hidden />
           <span className="min-w-0 flex-1 truncate">{s.name}</span>
-          <span className={cn('truncate', s.standIn ? 'text-amber-300' : 'text-white/65')}>{modelName(s.model)}</span>
+          <span className={cn('truncate', s.standIn ? 'text-amber-300' : 'text-white/65')}>{modelVersion(s.model)}</span>
           <span className="w-6 shrink-0 text-right tabular-nums text-white/80">{m.state === 'working' ? s.running || '' : s.done24h}</span>
         </span>
       ))}
@@ -169,7 +169,7 @@ function MakerFacts({ m, now }: { m: HarnessFlowMaker; now: number }) {
             <tr key={s.name}>
               <td className="py-0.5 pr-4">{s.name}</td>
               <td className="pr-4">{s.agentName}</td>
-              <td className={cn('pr-4', (s.standIn || s.off) && 'text-amber-300')}>{modelName(s.model)}{s.off ? ' (switched off)' : s.standIn && ' (not the one set)'}</td>
+              <td className={cn('pr-4', (s.standIn || s.off) && 'text-amber-300')}>{modelVersion(s.model)}{s.off ? ' (switched off)' : s.standIn && ' (not the one set)'}</td>
               <td className="pr-4">{s.running || (s.queued ? `${s.queued} waiting` : '–')}</td>
               <td className="pr-4">{s.done24h}</td>
               <td className={cn('pr-4', s.failed24h > 0 && 'text-red-300')}>{s.failed24h}</td>
@@ -311,7 +311,7 @@ export function MapView({ flow: read, now, stale = false, makers = [], actions =
             </li>
           ))}
           <li className="flex items-center gap-2">
-            <span className="font-medium text-amber-300">AI</span> Ran on another model than set
+            <span className="font-medium text-amber-300">GPT 6.1</span> Another AI stands in
           </li>
         </ul>
         <p className="text-[13px] text-white/70">Click anything to see its whole path.</p>
@@ -367,7 +367,7 @@ export function MapView({ flow: read, now, stale = false, makers = [], actions =
           })}
         </div>
       </div>
-      {map.width > width + 8 && <span aria-hidden className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-ink to-transparent" />}
+      {map.width > width + 8 && <span aria-hidden className="pointer-events-none absolute inset-y-0 right-0 w-10 rounded-br-[1.25rem] bg-gradient-to-l from-ink to-transparent" />}
       </div>
 
       {pick && path && (

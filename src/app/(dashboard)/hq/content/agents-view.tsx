@@ -143,6 +143,7 @@ export function AgentsView({ data, open, onOpen, game, onGame }: { data: Harness
   const [shownAgents, shownPrograms] = [everybody(agents), everybody(programs)];
   const working = (list: Worker[]) => list.filter((w) => w.state === 'working').length;
   const look = allPrograms.filter((w) => w.state === 'failed' || w.state === 'look').length;
+  const stopped = allAgents.filter((w) => w.state === 'failed').length;
   const made = work.data?.made;
   return (
     <div className="space-y-8">
@@ -155,8 +156,8 @@ export function AgentsView({ data, open, onOpen, game, onGame }: { data: Harness
         <Panel className="grid grid-cols-2 overflow-hidden max-sm:[&>*:nth-child(n+3)]:border-t max-sm:[&>*:nth-child(even)]:border-l sm:grid-cols-4 sm:divide-x [&>*]:border-slate-200">
           <Stat label="Working now" value={fresh ? working(allAgents) + working(allPrograms) : '?'} tone={fresh && working(allAgents) + working(allPrograms) > 0 ? 'good' : 'neutral'} hint={!fresh ? 'Not known now' : makers.data ? `${some(working(allAgents), 'agent')}, ${some(working(allPrograms), 'program')}` : `${some(working(allAgents), 'agent')}. The programs are not known now`} />
           <Stat label="Written" value={made?.write.toLocaleString() ?? '?'} hint={made ? `${made.translate.toLocaleString()} translated` : undefined} />
-          <Stat label="Checked" value={made?.check.toLocaleString() ?? '?'} hint="One question is checked several times" />
-          <Stat label="Failed jobs" value={work.data?.failed.toLocaleString() ?? '?'} tone={work.data?.failed ? 'attention' : 'neutral'} hint={!makers.data ? 'The programs are not known now' : look ? `${some(look, 'program')} to look at` : 'All programs are fine'} />
+          <Stat label="Checked" value={made?.check.toLocaleString() ?? '?'} hint="Each several times" />
+          <Stat label="Failed jobs" value={work.data?.failed.toLocaleString() ?? '?'} tone={work.data?.failed ? 'attention' : 'neutral'} hint={!makers.data ? 'The programs are not known now' : [stopped && `${some(stopped, 'agent')} stopped`, look && `${some(look, 'program')} to look at`].filter(Boolean).join(', ') || 'Nobody is stopped'} />
         </Panel>
       </section>
 

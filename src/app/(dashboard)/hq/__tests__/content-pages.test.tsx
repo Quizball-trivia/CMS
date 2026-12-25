@@ -2,10 +2,9 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HarnessFlow, HarnessMade, HarnessMadeItem, HarnessMadeStep, HarnessOverview } from '@/types';
 import { elsewhere, hereNow, isResting, lowest, perSquare, placeOf, ranToday, restLine, stagesOf } from '../content/board-plan';
-import { shortName } from '../content/now-board';
-import type { Team, Worker } from '../content/agents-team';
+import { agentName, type Team, type Worker } from '../content/agents-team';
 import { needsList } from '../content/needs';
-import { addressOf, pageOf } from '../content/pages';
+import { addressOf, isDay, pageOf } from '../content/pages';
 import { goTo } from './address';
 
 // The pages of HQ → Content: their addresses, the board on Now, and the questions of a day. Invented questions and games.
@@ -38,11 +37,15 @@ describe('the address of a page', () => {
     expect(at('tab=today').page).toBe('now');
     expect(at('tab=runway').page).toBe('days');
     expect(at('tab=plans').page).toBe('orders');
-    expect(at('tab=map')).toEqual({ page: 'now', view: 'paths' });
+    expect(at('tab=map')).toEqual({ page: 'now', view: 'loop' });
+    expect(at('tab=map&view=map')).toEqual({ page: 'now', view: 'paths' });
     expect(at('tab=map&view=flow')).toEqual({ page: 'now', view: 'loop' });
     expect(at('tab=map&view=questions').page).toBe('checker');
     expect(at('tab=map&view=transfers')).toEqual({ page: 'football', view: 'transfers' });
     expect(at('tab=map&view=toString').page).toBe('now');
+  });
+  it('takes only a day that exists', () => {
+    expect(['2026-12-25', '2026-13-45', '2026-02-30', 'x', null].map(isDay)).toEqual([true, false, false, false, false]);
   });
   it('keeps out what is empty', () => {
     expect(addressOf('/hq/content', 'now')).toBe('/hq/content');
@@ -79,7 +82,7 @@ describe('the board on Now', () => {
     expect([ranToday([worker({ lastAt: today })], now), ranToday([worker({ lastAt: old })], now)]).toEqual([true, false]);
     const at = team({ programs: [group('facts', [worker({ id: 'reader', state: 'working' })]), group('sky', [worker({ id: 'builder', state: 'working' }), worker({ id: 'loader' })])] });
     expect(elsewhere(at).map((w) => w.id)).toEqual(['builder']);
-    expect([shortName('Answer Checker (Codex)'), shortName('Answer Checker (Claude)'), shortName('Football database rebuild')]).toEqual(['Answer Checker GPT', 'Answer Checker Opus', 'Database rebuild']);
+    expect([agentName('Answer Checker (Codex)'), agentName('Answer Checker (Claude)')]).toEqual(['Answer Checker GPT', 'Answer Checker Opus']);
   });
   it('counts what is at each box and lets one square stand for more when there is a lot', () => {
     expect(hereNow({ write: 3, facts: 4, quality: 5, languages: 1, game: 2 })).toEqual({ write: 3, check: 9, translate: 3 });

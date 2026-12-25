@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useState } from 'react';
-import { X } from 'lucide-react';
+import { CornerLeftUp, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { HarnessMaker } from '@/types';
 import { FLOW_STEPS, REPAIRS, type FlowStep, type FlowStepKey, type StepState } from './full-flow-plan';
@@ -122,6 +122,7 @@ export function FlowLoop({ makers, now, numbers, onMakers, bare }: { /** Inside 
   const steps = shown && 'case' in shown ? REPAIRS[shown.case].steps : null;
   const lit = (key: FlowStepKey) => (shown === null ? true : 'step' in shown ? shown.step === key : steps!.some((s) => s.at === key));
   const step = shown && 'step' in shown ? FLOW_STEPS.find((s) => s.key === shown.step)! : null;
+  const failedOf = (s: FlowStep) => s.makers.filter((id) => { const m = makers.find((x) => x.id === id); return m && stateOf(m, now).tone === 'bad'; }).length;
   const cases = (
     <div className="flex flex-wrap items-center gap-2">
       <span className="text-[13px] text-white/70">Follow a case:</span>
@@ -175,7 +176,7 @@ export function FlowLoop({ makers, now, numbers, onMakers, bare }: { /** Inside 
                     <button type="button" aria-expanded={on} onClick={() => setShown(on ? null : { step: s.key })} className={cn('relative flex min-h-12 w-full items-center gap-3 rounded-lg border bg-ink-2 px-3 text-left focus-visible:outline-2 focus-visible:outline-brand', s.state === 'building' && 'border-dashed', on || order.length ? 'border-white' : 'border-white/20', !lit(s.key) && 'opacity-40')}>
                       <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/10 text-[12px] font-semibold tabular-nums text-white">{i + 1}</span>
                       <span className="min-w-0 flex-1 text-sm font-semibold text-white">{s.short}</span>
-                      <span className={cn('text-[12px]', STEP_STATE[s.state].ink)}>{STEP_STATE[s.state].label}</span>
+                      <span className={cn('text-right text-[12px]', STEP_STATE[s.state].ink)}>{STEP_STATE[s.state].label}{failedOf(s) > 0 && <span className="block text-red-300">{failedOf(s)} failed</span>}</span>
                       {order.length > 0 && <span className="absolute -right-2 -top-2 rounded-full bg-brand px-1.5 text-[12px] font-bold leading-5 text-black">{order.join(', ')}</span>}
                     </button>
                     {on && <div className="relative ml-6 border-l border-white/20 py-3 pl-6"><StepDetails step={s} makers={makers} now={now} onMakers={onMakers} /></div>}
@@ -183,6 +184,7 @@ export function FlowLoop({ makers, now, numbers, onMakers, bare }: { /** Inside 
                 );
               })}
             </ol>
+            <p className="flex items-center justify-center gap-1.5 text-[12px] text-white/70"><CornerLeftUp className="h-3.5 w-3.5" aria-hidden />What it learns goes back to step 1</p>
           </div>
         ) : (
           <div className="relative" style={{ height: HEIGHT }}>
@@ -203,7 +205,7 @@ export function FlowLoop({ makers, now, numbers, onMakers, bare }: { /** Inside 
             {FLOW_STEPS.map((s, i) => {
               const on = shown !== null && 'step' in shown && shown.step === s.key;
               const order = steps?.flatMap((x, k) => (x.at === s.key ? [k + 1] : [])) ?? [];
-              const bad = s.makers.filter((id) => { const m = makers.find((x) => x.id === id); return m && stateOf(m, now).tone === 'bad'; }).length;
+              const bad = failedOf(s);
               return (
                 <button
                   key={s.key}
@@ -214,7 +216,7 @@ export function FlowLoop({ makers, now, numbers, onMakers, bare }: { /** Inside 
                   style={{ left: ring[i].x, top: ring[i].y, width: NODE.w, height: NODE.h }}
                   className={cn('absolute rounded-lg border bg-ink-2 px-3 text-left transition-[opacity,border-color] duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand', s.state === 'building' && 'border-dashed', on || order.length ? 'border-white' : 'border-white/20 hover:border-white/60', !lit(s.key) && 'opacity-35')}
                 >
-                  <span className="block truncate text-sm font-semibold text-white">{s.short}</span>
+                  <span className="flex items-center gap-2 text-sm font-semibold text-white"><span className="text-[12px] tabular-nums text-white/60">{i + 1}</span><span className="truncate">{s.short}</span></span>
                   <span className={cn('mt-0.5 block truncate text-[12px]', STEP_STATE[s.state].ink)}>{STEP_STATE[s.state].label}{bad > 0 && <span className="text-red-300"> · {bad} failed</span>}</span>
                   {order.length > 0 && <span className="absolute -right-2 -top-2 rounded-full bg-brand px-1.5 text-[12px] font-bold leading-5 text-black">{order.join(', ')}</span>}
                 </button>

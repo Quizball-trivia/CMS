@@ -30,7 +30,7 @@ import { DayBars, dayName, FILTERS, MadeFilters, MadeList, todayInGeorgia, type 
 import { Makers } from './makers';
 import { inScope, isMarket, MarketNote, MarketSwitcher, type MarketScope } from './markets';
 import { Now } from './now';
-import { addressOf, AGENT_PAGES, FOOTBALL_VIEWS, HAS_MARKET, MAIN_PAGES, MORE_PAGES, pageLabel, pageOf, PICTURES, type PageKey } from './pages';
+import { addressOf, AGENT_PAGES, FOOTBALL_VIEWS, HAS_MARKET, MAIN_PAGES, isDay, MORE_PAGES, pageLabel, pageOf, PICTURES, type PageKey } from './pages';
 import { stuckCount } from './plain';
 import { Events, NewCategories } from './plans';
 import { QuestionCheckerPage } from './question-checker';
@@ -54,17 +54,17 @@ function PauseAll({ data }: { data: HarnessOverview }) {
   const [asking, setAsking] = useState(false);
   const update = useUpdateHarnessSettings();
   const paused = data.settings.paused;
-  const toggle = () =>
+  const set = (pause: boolean) =>
     update.mutate(
-      { paused: !paused, pausedReason: paused ? null : 'Paused from the CMS' },
+      { paused: pause, pausedReason: pause ? 'Paused from the CMS' : null },
       {
-        onSuccess: () => toast.success(paused ? 'Agents switched on' : 'Agents paused'),
+        onSuccess: () => toast.success(pause ? 'Agents paused' : 'Agents switched on'),
         onError: (e) => toast.error(errorMessage(e, 'Could not change the pause switch')),
       }
     );
   return (
     <>
-      <Button variant={paused ? 'default' : 'outline'} onClick={paused ? toggle : () => setAsking(true)} disabled={update.isPending}>
+      <Button variant={paused ? 'default' : 'outline'} onClick={() => (paused ? set(false) : setAsking(true))} disabled={update.isPending}>
         {update.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
         {paused ? 'Start all agents' : 'Pause all'}
       </Button>
@@ -76,7 +76,7 @@ function PauseAll({ data }: { data: HarnessOverview }) {
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setAsking(false)}>Let them work</Button>
-            <Button onClick={() => { setAsking(false); toggle(); }}>Pause all</Button>
+            <Button onClick={() => { setAsking(false); set(true); }}>Pause all</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -128,7 +128,7 @@ function PageRow({ page, onPage, badges }: { page: PageKey; onPage: (page: PageK
         </button>
       ))}
       <DropdownMenu>
-        <DropdownMenuTrigger className={cn(LINK, 'inline-flex shrink-0 items-center gap-1', inMore ? 'bg-slate-950 text-white' : 'text-slate-700 hover:bg-slate-200/70 hover:text-slate-950')}>
+        <DropdownMenuTrigger aria-current={inMore ? 'page' : undefined} className={cn(LINK, 'inline-flex shrink-0 items-center gap-1', inMore ? 'bg-slate-950 text-white' : 'text-slate-700 hover:bg-slate-200/70 hover:text-slate-950')}>
           {inMore ? pageLabel(page) : 'More'}<ChevronDown className="h-4 w-4" aria-hidden />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-[min(46rem,calc(100vw-2rem))] p-2">
@@ -166,7 +166,8 @@ function Questions({ data, filter, onFilter }: { data: HarnessOverview; filter: 
   const now = useHqClock(10_000).getTime();
   const today = todayInGeorgia(now);
   const day = filter.day ?? today;
-  const made = useHarnessMade({ ...filter, day: filter.day }).data?.pages[0];
+  const list = useHarnessMade({ ...filter, day: filter.day });
+  const made = list.data?.pages[0];
   const stuck = stuckCount(data);
   return (
     <div className="space-y-6">
@@ -178,14 +179,14 @@ function Questions({ data, filter, onFilter }: { data: HarnessOverview; filter: 
         <WhereNewGo data={data} />
       </div>
       <Panel className="px-3 pb-3 pt-3.5">
-        <DayBars days={made?.days ?? []} day={day} today={today} onDay={(d) => onFilter({ ...filter, day: d === today ? undefined : d })} />
+        {made ? <DayBars days={made.days} day={day} today={today} onDay={(d) => onFilter({ ...filter, day: d === today ? undefined : d })} /> : <p className="flex h-32 items-center justify-center text-sm text-slate-600">{list.error ? 'The days could not be loaded.' : 'Loading…'}</p>}
         <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 px-1 text-[12px] text-slate-600">
-          {([['bg-emerald-600', 'in a game'], ['bg-slate-400', 'on its way'], ['bg-red-400', 'thrown out']] as const).map(([dot, text]) => <span key={text} className="flex items-center gap-1.5"><span className={cn('h-2.5 w-2.5 rounded-sm', dot)} aria-hidden />{text}</span>)}
+          {([['bg-emerald-600', 'in a game'], ['bg-sky-400', 'on its way'], ['bg-red-400', 'thrown out']] as const).map(([dot, text]) => <span key={text} className="flex items-center gap-1.5"><span className={cn('h-2.5 w-2.5 rounded-sm', dot)} aria-hidden />{text}</span>)}
         </p>
       </Panel>
       {stuck > 0 && (filter.state === 'person' ? <NeedsYou items={data.needsYou} total={stuck} /> : (
         <button type="button" onClick={() => onFilter({ state: 'person' })} className="flex w-full items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-left text-sm text-amber-950 hover:border-amber-400 focus-visible:outline-2 focus-visible:outline-brand">
-          <span className="min-w-0 flex-1"><b className="font-semibold">{stuck.toLocaleString('en-US')} {stuck === 1 ? 'question was' : 'questions were'} not checked,</b> from any day. The checking program broke off. HQ tries again by itself.</span>
+          <span className="min-w-0 flex-1"><b className="font-semibold">{stuck.toLocaleString('en-US')} {stuck === 1 ? 'question was' : 'questions were'} not checked,</b> from any day. The checking program broke off. {data.settings.paused ? 'HQ is paused, so it does not try again now.' : 'HQ tries up to three times, then a person decides.'}</span>
           <ArrowRight className="h-4 w-4 shrink-0" aria-hidden />
         </button>
       ))}
@@ -246,7 +247,7 @@ export default function HqContentPage() {
   const picture = PICTURES.find((p) => p.key === view)?.key ?? 'steps';
   const part = FOOTBALL_VIEWS.find((p) => p.key === view)?.key ?? 'clubs';
   const state = STATES.find((s) => s === params.get('state'));
-  const day = /^\d{4}-\d{2}-\d{2}$/.test(params.get('day') ?? '') ? params.get('day')! : undefined;
+  const day = isDay(params.get('day')) ? params.get('day')! : undefined;
 
   return (
     <div className="hq-content mx-auto w-full max-w-[88rem] space-y-6 pb-16">
@@ -257,7 +258,7 @@ export default function HqContentPage() {
         </div>
         {data && (
           <div className="ml-auto flex gap-2">
-            {page !== 'orders' && <Button variant="outline" className="max-[86rem]:hidden" onClick={() => goPage('orders')}>Ask for questions</Button>}
+            {page !== 'orders' && page !== 'countries' && <Button variant="outline" className="max-sm:px-3 sm:max-[86rem]:hidden" onClick={() => goPage('orders')}><span>Ask<span className="max-sm:sr-only"> for questions</span></span></Button>}
             <PauseAll data={data} />
           </div>
         )}

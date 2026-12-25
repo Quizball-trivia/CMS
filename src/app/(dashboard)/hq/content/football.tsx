@@ -137,13 +137,13 @@ function FaultRow({ f, counted, clubs, next, onClubs }: { f: HarnessFootballFaul
   const moved = f.countBefore !== null && f.countBefore !== f.count ? `was ${n(f.countBefore)}` : '';
   return (
     <div className="border-b border-slate-100 last:border-b-0">
-      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center gap-4 px-4 py-2.5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center gap-x-4 px-4 py-2.5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand max-sm:flex-wrap">
         <span className="w-[4.5rem] shrink-0 text-right font-display text-lg font-semibold tabular-nums text-slate-950">{n(f.count)}</span>
         <span className="min-w-0 flex-1">
           <span className={cn('block text-sm font-semibold', done ? 'text-slate-500' : 'text-slate-950')}>{f.title}</span>
           <span className="block truncate text-[13px] text-slate-600">{counted ? f.hurts : `Not counted again since ${formatTbilisi(f.checkedAt)}`}</span>
         </span>
-        <span className={cn('shrink-0 text-right text-[13px] max-sm:hidden', done ? 'text-emerald-700' : f.status === 'fixing' ? 'text-sky-700' : f.priority === 1 ? 'text-red-700' : 'text-slate-500')}>
+        <span className={cn('shrink-0 text-right text-[13px] max-sm:order-last max-sm:w-full max-sm:pl-[5.5rem] max-sm:text-left', done ? 'text-emerald-700' : f.status === 'fixing' ? 'text-sky-700' : f.priority === 1 ? 'text-red-700' : 'text-slate-500')}>
           {done ? 'Fixed' : f.status === 'fixing' ? 'Fix ready, not switched on' : f.status === 'accepted' ? 'Left as it is' : f.priority === 1 ? 'Fix first' : f.priority === 2 ? 'Next' : 'Later'}
           {moved && <span className="text-slate-500">, {moved}</span>}
           {next !== undefined && next !== f.count && <span className={cn('block', next < f.count ? 'text-emerald-700' : 'text-amber-800')}>{n(next)} in the new copy</span>}
@@ -384,7 +384,7 @@ export function FootballView({ data, onOpen, onPrograms }: { data: HarnessFootba
       <Panel className="grid grid-cols-2 divide-x divide-slate-100 sm:grid-cols-4">
         <Stat label="Footballers" value={n(data.totals.people ?? 0)} hint={`${n(data.totals.links ?? 0)} times at a club`} />
         <Stat label="The games know" value={n(data.totals.known ?? 0)} hint={data.totals.people ? `${Math.round((100 * (data.totals.known ?? 0)) / data.totals.people)}% of them` : undefined} />
-        <Stat label="Clubs" value={n(data.totals.clubs ?? 0)} hint={`${n(data.clubs.length)} that our games use, below`} />
+        <Stat label="Clubs" value={n(data.totals.clubs ?? 0)} hint={`${n(data.clubs.length)} in the games`} />
         <Stat label="Clubs with big gaps" value={n(data.clubs.filter((c) => c.health === 'red').length)} hint={`${n(data.clubs.filter((c) => c.health === 'green').length)} are good`} />
       </Panel>
 
@@ -417,16 +417,16 @@ export function FootballView({ data, onOpen, onPrograms }: { data: HarnessFootba
               <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" aria-hidden />
               <input value={filter.text} onChange={(e) => set({ text: e.target.value })} placeholder="Find a club" className={cn(FIELD, 'w-60 pl-9 max-sm:w-full')} />
             </label>
-            <select aria-label="Country" value={filter.country} onChange={(e) => set({ country: e.target.value })} className={cn(FIELD, 'max-sm:min-w-0 max-sm:flex-1')}>
+            <select aria-label="Country" value={filter.country} onChange={(e) => set({ country: e.target.value })} className={cn(FIELD, 'max-sm:min-w-0 max-sm:flex-1 max-sm:basis-[45%]')}>
               <option value="">All countries</option>
               {countries.map((c) => <option key={c}>{c}</option>)}
             </select>
-            <select aria-label="Gaps" value={filter.show} onChange={(e) => set({ show: e.target.value })} className={cn(FIELD, 'max-sm:min-w-0 max-sm:flex-1')}>
+            <select aria-label="Gaps" value={filter.show} onChange={(e) => set({ show: e.target.value })} className={cn(FIELD, 'max-sm:min-w-0 max-sm:flex-1 max-sm:basis-[45%]')}>
               <option value="">All clubs</option>
               {(['red', 'yellow', 'green'] as const).map((h) => <option key={h} value={h}>{HEALTH[h].label}</option>)}
               {Object.entries(ISSUE).filter(([code]) => withGap.has(code)).map(([code, i]) => <option key={code} value={code}>{i.label}</option>)}
             </select>
-            <select aria-label="Order" value={filter.sort} onChange={(e) => set({ sort: e.target.value as ClubFilter['sort'] })} className={cn(FIELD, 'max-sm:min-w-0 max-sm:flex-1')}>
+            <select aria-label="Order" value={filter.sort} onChange={(e) => set({ sort: e.target.value as ClubFilter['sort'] })} className={cn(FIELD, 'max-sm:min-w-0 max-sm:flex-1 max-sm:basis-[45%]')}>
               <option value="players">Most footballers first</option>
               <option value="now">Thinnest squad now first</option>
               <option value="name">By name</option>

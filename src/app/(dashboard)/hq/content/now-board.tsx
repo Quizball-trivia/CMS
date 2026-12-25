@@ -68,20 +68,17 @@ export interface Switches {
 const INK: Record<Worker['state'], string> = { working: 'text-brand-lit', failed: 'text-red-300', look: 'text-amber-300', waiting: 'text-white/70', off: 'text-white/60', unknown: 'text-white/60', hand: 'text-white/60' };
 const LAMP: Record<Worker['state'], string> = { working: 'hq-live-dot', failed: 'h-2 w-2 rounded-full bg-red-400', look: 'h-2 w-2 rounded-full bg-amber-400', waiting: 'h-2 w-2 rounded-full bg-white/35', off: 'h-2 w-2 rounded-full border border-white/40', unknown: 'h-2 w-2 rounded-full border border-dashed border-white/40', hand: 'h-2 w-2 rounded-full border border-white/40' };
 
-/** Pure: the two Answer Checkers by the AI people know, and no "Football database" inside that box. */
-export const shortName = (name: string): string => name.replace(' (Codex)', ' GPT').replace(' (Claude)', ' Opus').replace(/^Football database /, 'Database ');
 /** One agent or program: its name opens it, its switch is beside it. */
 export function Person({ w, games, now, onOpen, switches }: { w: Worker; games: HarnessFlow['games']; now: number; onOpen: (id: string) => void; switches: Switches }) {
   const { agent: a, program: m } = w;
   const on = a ? a.status === 'active' : Boolean(m?.isOn);
   const job = w.now[0];
-  const plain = (name: string) => name.replace(/^Claude | (Sol|Terra|Luna)$/g, '');
-  const ai = w.brand === 'none' ? '' : plain(w.ai);
+  const ai = w.brand === 'none' ? '' : w.ai;
   return (
-    <li className={cn('relative -mx-2 grid grid-cols-[0.5rem_minmax(0,1fr)_auto] items-center gap-x-2 rounded-lg px-2 py-1.5 transition-colors hover:bg-white/5', w.state === 'working' && 'bg-brand/10 hover:bg-brand/15')}>
+    <li className={cn('relative -mx-2 grid grid-cols-[0.5rem_minmax(0,1fr)_auto] items-center gap-x-2 rounded-lg px-2 py-1.5 transition-colors hover:bg-white/5', w.state === 'working' && 'bg-brand/10 hover:bg-brand/15', w.state === 'failed' && 'bg-red-500/10 hover:bg-red-500/15')}>
       <span className="flex"><span className={LAMP[w.state]} aria-hidden /></span>
       <button type="button" id={cardId(w.id)} onClick={() => onOpen(w.id)} className={cn('rounded text-left text-[13px] font-semibold leading-5 after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-brand', w.state === 'off' ? 'text-white/70' : 'text-white')}>
-        {shortName(w.name)}
+        {w.name.replace(/^Football database /, 'Database ')}
       </button>
       {(a || (m && !noSwitch(m))) && (
         <span className="relative z-[1] flex">
@@ -92,8 +89,8 @@ export function Person({ w, games, now, onOpen, switches }: { w: Worker; games: 
           />
         </span>
       )}
-      <p className={cn('col-span-3 line-clamp-2 text-[12px] leading-4 [overflow-wrap:anywhere]', INK[w.state])}>
-        {ai && <span className={w.instead ? 'text-amber-300' : 'text-white/65'}>{ai}{w.instead && `, in place of ${plain(w.instead)}`}<span aria-hidden> · </span></span>}
+      <p className={cn('col-span-3 line-clamp-3 text-[12px] leading-4 [overflow-wrap:anywhere]', INK[w.state])}>
+        {ai && <span className={w.instead ? 'text-amber-300' : 'text-white/65'}>{ai}{w.instead && `, in place of ${w.instead}`}<span aria-hidden> · </span></span>}
         {job ? `${doingText(job, games)}${w.now.length > 1 ? `, and ${w.now.length - 1} more` : ''}` : restLine(w, (iso) => formatRelative(iso, now))}
       </p>
     </li>
@@ -107,7 +104,7 @@ function People({ list, rest = [], more, className, ...person }: { list: readonl
   const shown = all || rest.length === 1 ? [...list, ...rest] : list;
   return (
     <>
-      <ul className={cn('space-y-0.5', className)}>{shown.map((w) => <Person key={w.id} w={w} {...person} />)}</ul>
+      <ul className={className ?? 'space-y-0.5'}>{shown.map((w) => <Person key={w.id} w={w} {...person} />)}</ul>
       {rest.length > 1 && <button type="button" aria-expanded={all} onClick={() => setAll(!all)} className="mt-1 flex w-fit items-center gap-1 rounded py-1 text-[12px] text-white/70 hover:text-white focus-visible:outline-2 focus-visible:outline-brand">{all ? 'Show fewer' : more(rest.length)}<ChevronDown className={cn('h-3.5 w-3.5 transition-transform', all && 'rotate-180')} aria-hidden /></button>}
     </>
   );
@@ -128,7 +125,8 @@ export interface NowBoardProps {
   team: Team;
   /** Null: not here yet, or it could not be read. Its numbers are then left out, never shown as zero. */
   made: Pick<HarnessMade, 'counts' | 'line' | 'out' | 'games'> | null;
-  games: HarnessFlow['games'];
+  /** Null: not known now. */
+  games: HarnessFlow['games'] | null;
   football: Pick<HarnessFootball, 'totals' | 'check'> | null;
   refused: Pick<HarnessRefused, 'days'> | null;
   checker: Pick<QuestionChecker, 'total' | 'asked' | 'counts' | 'on'> | null;
@@ -138,10 +136,12 @@ export interface NowBoardProps {
   onPage: (page: 'football' | 'games' | 'questions' | 'refused' | 'checker', more?: Record<string, string>) => void;
 }
 
-export function NowBoard({ team, made, games, football, refused, checker, now, switches, onOpen, onPage }: NowBoardProps) {
-  // Somebody switched off a moment ago keeps its place until the page is opened again.
+export function NowBoard({ team, made, games: known, football, refused, checker, now, switches, onOpen, onPage }: NowBoardProps) {
+  const games = known ?? [];
+  // Somebody switched a moment ago keeps the place and the part of the list it had, until the page is opened again.
   const [held, setHeld] = useState<ReadonlyMap<string, number>>(new Map());
-  const hold = (id: string) => { const w = [...everybody(team.agents), ...everybody(team.programs)].find((x) => x.id === id); if (w) setHeld((old) => new Map(old).set(id, placeOf(w, old))); };
+  const [rested, setRested] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const hold = (id: string) => { const w = [...everybody(team.agents), ...everybody(team.programs)].find((x) => x.id === id); if (!w || held.has(id)) return; setHeld((old) => new Map(old).set(id, placeOf(w, old))); setRested((old) => new Map(old).set(id, isResting(w, now))); };
   const at = stagesOf(team, held);
   const facts = factsOf(team, held);
   const here = made ? hereNow(made.line) : null;
@@ -154,7 +154,7 @@ export function NowBoard({ team, made, games, football, refused, checker, now, s
       agent: { ...switches.agent, onAgent: ((a, on) => { hold(a.slug); switches.agent.onAgent(a, on); }) as Switches['agent']['onAgent'] },
     },
   };
-  const resting = (list: readonly Worker[]) => ({ ...split(list, (w) => isResting(w, now) && !held.has(w.id)), more: (k: number) => `${k} more are resting` });
+  const resting = (list: readonly Worker[]) => ({ ...split(list, (w) => w.state !== 'working' && (rested.get(w.id) ?? isResting(w, now))), more: (k: number) => `${k} more are resting` });
   const liveGames = (made?.games ?? []).filter((g) => g.live > 0).sort((a, b) => b.live - a.live);
   const week = refused ? weeksOf(refused.days) : null;
   const typed = week ? { now: sumOf(week.now), before: sumOf(week.before) } : null;
@@ -238,7 +238,7 @@ export function NowBoard({ team, made, games, football, refused, checker, now, s
               </ul>
             </>
           )}
-          <More onClick={() => onPage('games')}>All {games.length} games</More>
+          <More onClick={() => onPage('games')}>{known ? `All ${games.length} games` : 'All games'}</More>
         </Box>
 
         <Wire on={current(anyWorking(at.repair), repaired > 0)} way="up" className="max-xl:hidden xl:col-start-3 xl:row-start-2 xl:items-center xl:pt-0" />
@@ -265,7 +265,7 @@ export function NowBoard({ team, made, games, football, refused, checker, now, s
               ) : <span className="mt-1.5 block text-[12px] text-white/70">Not known now.</span>}
             </button>
           </div>
-          <div className="mt-2.5"><People {...resting(at.again)} className="grid gap-x-7 gap-y-0.5 space-y-0 sm:grid-cols-2" {...person} /></div>
+          <div className="mt-2.5"><People {...resting(at.again)} className="grid items-start gap-x-7 gap-y-0.5 sm:grid-cols-2" {...person} /></div>
         </Box>
 
         <Wire on={current(anyWorking(at.repair), repaired > 0)} way="left" className="xl:col-start-4 xl:row-start-3" />
@@ -283,7 +283,7 @@ export function NowBoard({ team, made, games, football, refused, checker, now, s
           {also.length > 0 && (
             <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-[13px]">
               Also working:{' '}
-              {also.map((w, i) => <button key={w.id} type="button" onClick={() => onOpen(w.id)} title={w.now[0]?.doing} className="rounded font-medium text-brand-lit hover:underline focus-visible:outline-2 focus-visible:outline-brand">{w.name}{i < also.length - 1 && ','}</button>)}
+              {also.map((w, i) => <button key={w.id} type="button" onClick={() => onOpen(w.id)} className="rounded font-medium text-brand-lit hover:underline focus-visible:outline-2 focus-visible:outline-brand">{w.name}{also.length === 1 && w.now[0] && `, ${w.now[0].doing.replace(/^./, (c) => c.toLowerCase())}`}{i < also.length - 1 && ','}</button>)}
             </p>
           )}
         </div>

@@ -4,7 +4,7 @@ import type { CountryGame, CountryLevel, CountryRow } from '@/types';
 
 /** Pure: the answer as it will be once the server has it (its chances come with its reply). */
 export const withLevel = (game: CountryGame, keys: readonly string[], level: CountryLevel): CountryGame => ({
-  ...game, rows: game.rows.map((r) => (keys.includes(r.key) ? { ...r, level, by: null, setAt: level === 'normal' ? null : game.at } : r)),
+  ...game, rows: game.rows.map((r) => (keys.includes(r.key) ? { ...r, level, by: null, setAt: level === 'normal' ? null : game.at, chance: null } : r)),
 });
 
 /** Under this many offers or plays a share says nothing. */

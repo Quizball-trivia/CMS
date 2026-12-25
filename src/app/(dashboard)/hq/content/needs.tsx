@@ -38,15 +38,15 @@ export function needsList({ data, team, games, checker, watch = [], now }: { dat
     ...(programs.length ? [{ key: 'programs', text: `${some(programs.length, 'program', 'programs')} failed or brought nothing`, detail: names(programs), to: 'makers' as const }] : []),
     ...(data.show?.pack?.status === 'ready' ? [{ key: 'show', text: 'The Monday show is ready to approve', detail: 'Read its questions and approve them', to: 'show' as const }] : []),
     ...(answered ? [{ key: 'asks', text: `${some(answered, 'answer', 'answers')} from the assistant ${answered === 1 ? 'waits' : 'wait'} for your yes`, detail: 'Tick what to do and apply it', to: 'orders' as const }] : []),
-    ...(stuck ? [{ key: 'stuck', text: `${some(stuck, 'question was', 'questions were')} not checked`, detail: 'The checking program broke off. HQ tries again by itself', to: 'questions' as const, more: { state: 'person' } }] : []),
+    ...(stuck ? [{ key: 'stuck', text: `${some(stuck, 'question was', 'questions were')} not checked`, detail: data.settings.paused ? 'The checking program broke off. HQ is paused' : 'HQ tries up to three times, then a person decides', to: 'questions' as const, more: { state: 'person' } }] : []),
     ...(person ? [{ key: 'person', text: `${some(person, 'old question', 'old questions')} could not be repaired`, detail: 'Taken out of the games. A person has to look', to: 'checker' as const }] : []),
     ...(ideas ? [{ key: 'ideas', text: `${some(ideas, 'idea waits', 'ideas wait')} for a yes or no`, detail: 'From the agents and the team', to: 'ideas' as const }] : []),
   ];
 }
 
-export function NeedsButton({ needs, onPage }: { needs: readonly Need[]; onPage: (page: PageKey, more?: Record<string, string>) => void }) {
+export function NeedsButton({ needs, known, onPage }: { needs: readonly Need[]; /** False: something this is told from could not be loaded. */ known: boolean; onPage: (page: PageKey, more?: Record<string, string>) => void }) {
   const [open, setOpen] = useState(false);
-  if (needs.length === 0) return <p className="text-[13px] text-white/60">Nothing needs you.</p>;
+  if (needs.length === 0) return <p className="text-[13px] text-white/75">{known ? 'Nothing needs you.' : 'Not everything is known now.'}</p>;
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} className="h-9 rounded-lg bg-amber-300 px-3.5 text-[13px] font-semibold text-ink hover:bg-amber-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300">
@@ -56,7 +56,7 @@ export function NeedsButton({ needs, onPage }: { needs: readonly Need[]; onPage:
         <SheetContent className="w-full gap-0 overflow-y-auto bg-white p-0 data-[state=closed]:duration-150 data-[state=open]:duration-200 motion-reduce:data-[state=closed]:animate-none motion-reduce:data-[state=open]:animate-none sm:max-w-md">
           <header className="px-5 pb-4 pt-5">
             <SheetTitle className="font-display text-xl font-semibold text-slate-950">Needs you</SheetTitle>
-            <SheetDescription className="mt-1 text-sm text-slate-600">Everything else runs without a person.</SheetDescription>
+            <SheetDescription className="mt-1 text-sm text-slate-600">{known ? 'Everything else runs without a person.' : 'Not everything could be loaded: there may be more.'}</SheetDescription>
           </header>
           <ul className="divide-y divide-slate-100 border-y border-slate-200">
             {needs.map((x) => (

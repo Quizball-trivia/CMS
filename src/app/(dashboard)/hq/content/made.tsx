@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Check, Loader2, X } from 'lucide-react';
+import { Check, ChevronRight, Loader2, X } from 'lucide-react';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { useHarnessMade } from '@/hooks';
 import { formatRelative, formatTbilisi, HQ_TIMEZONE } from '@/lib/hq-time';
@@ -45,12 +45,12 @@ function StepMark({ step }: { step: HarnessMadeStep }) {
 }
 const label = (key: HarnessMadeStepKey) => STEPS.find((s) => s.key === key)!;
 
-const COLUMNS = 'xl:grid-cols-[2.75rem_minmax(0,1fr)_10rem_repeat(2,3.5rem)_3.5rem_4.5rem_3.5rem]';
+const COLUMNS = 'xl:grid-cols-[2.75rem_minmax(0,1fr)_9.5rem_repeat(2,3.25rem)_3.25rem_4.5rem_3.25rem_1rem]';
 function Row({ i, onOpen }: { i: HarnessMadeItem; onOpen: (i: HarnessMadeItem) => void }) {
   return (
     <li className={cn('relative grid items-center gap-x-3 gap-y-1.5 border-t border-slate-100 px-4 py-2.5 first:border-t-0 hover:bg-slate-50', COLUMNS)}>
       <time dateTime={i.at} title={formatTbilisi(i.at)} className="text-[13px] tabular-nums text-slate-500 max-xl:hidden">{clock(i.at)}</time>
-      <button type="button" onClick={() => onOpen(i)} className="min-w-0 rounded text-left text-sm font-medium leading-snug text-slate-950 [overflow-wrap:anywhere] after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-brand xl:truncate">
+      <button type="button" onClick={() => onOpen(i)} className="min-w-0 rounded text-left text-sm font-medium leading-snug text-slate-950 [overflow-wrap:anywhere] after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-brand xl:line-clamp-2">
         {i.item.title}
       </button>
       <span className="truncate text-[13px] text-slate-600"><span className="tabular-nums xl:hidden">{clock(i.at)}, </span>{i.inKickOff ? `${i.gameName} + Kick Off` : i.gameName}</span>
@@ -62,6 +62,7 @@ function Row({ i, onOpen }: { i: HarnessMadeItem; onOpen: (i: HarnessMadeItem) =
           </li>
         ))}
       </ol>
+      <ChevronRight className="h-4 w-4 text-slate-400 max-xl:hidden" aria-hidden />
     </li>
   );
 }
@@ -152,7 +153,7 @@ export function DayBars({ days, day, today, onDay }: { days: HarnessMade['days']
               <span className={cn('mb-1 text-center text-[12px] tabular-nums', on ? 'font-semibold text-slate-950' : d.n ? 'text-slate-600' : 'text-slate-400')}>{n(d.n)}</span>
               <span className="mx-auto flex w-full max-w-8 flex-col gap-[2px] overflow-hidden rounded-t" style={{ height: `${(62 * d.n) / top}%` }} aria-hidden>
                 <span className="bg-red-400" style={{ flexGrow: d.out }} />
-                <span className="bg-slate-400" style={{ flexGrow: Math.max(0, d.n - d.live - d.out) }} />
+                <span className="bg-sky-400" style={{ flexGrow: Math.max(0, d.n - d.live - d.out) }} />
                 <span className="bg-emerald-600" style={{ flexGrow: d.live }} />
               </span>
               <span className={cn('mt-1 truncate text-center text-[11px]', on ? 'font-semibold text-slate-950' : 'text-slate-500')}>{d.day === today ? 'Today' : <><span className="sm:hidden">{dayPart(d.day, { weekday: 'short' })}</span><span className="max-sm:hidden">{dayPart(d.day, { day: 'numeric', month: 'short' })}</span></>}</span>

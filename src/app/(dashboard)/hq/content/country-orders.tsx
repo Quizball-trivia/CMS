@@ -65,9 +65,9 @@ export function OrderForCountry({ market, name, place, days, start, onClose }: {
             <Label htmlFor="country-about">What should they be about?</Label>
             <Textarea id="country-about" autoFocus rows={3} maxLength={300} value={about} onChange={(e) => setAbout(e.target.value)} placeholder="A club, a derby, a player, a year. In your own words." />
           </div>
-          <div role="radiogroup" aria-label="For which games" className="grid gap-2 sm:grid-cols-2">
+          <div role="group" aria-label="For which games" className="grid gap-2 sm:grid-cols-2">
             {GAMES.map((g) => (
-              <button key={g.key} type="button" role="radio" aria-checked={game === g.key} onClick={() => { if (g.key !== game) { setGame(g.key); setCategory(''); } }} className={cn('rounded-lg border px-3 py-2.5 text-left focus-visible:outline-2 focus-visible:outline-brand', game === g.key ? 'border-slate-950 ring-1 ring-slate-950' : 'border-slate-300 hover:border-slate-500')}>
+              <button key={g.key} type="button" aria-pressed={game === g.key} onClick={() => { if (g.key !== game) { setGame(g.key); setCategory(''); } }} className={cn('rounded-lg border px-3 py-2.5 text-left focus-visible:outline-2 focus-visible:outline-brand', game === g.key ? 'border-slate-950 ring-1 ring-slate-950' : 'border-slate-300 hover:border-slate-500')}>
                 <span className="block text-sm font-semibold text-slate-950">{g.label}</span>
                 <span className="block text-[13px] leading-snug text-slate-600">{g.note}</span>
               </button>
