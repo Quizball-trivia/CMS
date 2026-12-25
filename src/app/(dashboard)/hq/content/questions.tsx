@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Check, Flag, Loader2, RotateCcw, X } from 'lucide-react';
+import { Check, Loader2, RotateCcw, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -9,7 +9,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useHarnessItemAction } from '@/hooks';
 import { formatRelative } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
-import type { HarnessItemAction, HarnessLiveItem, HarnessNeedsYouItem, HarnessQuestion } from '@/types';
+import type { HarnessItemAction, HarnessNeedsYouItem, HarnessQuestion } from '@/types';
 import { EmptyState, errorMessage, Panel, Section } from '../hq-ui';
 import { LANGUAGES } from './plain';
 
@@ -108,7 +108,8 @@ function NoteDialog({ action, onClose, onSubmit, pending }: { action: 'flag' | '
 }
 
 const DONE: Record<HarnessItemAction, string> = {
-  approve: 'Approved: it goes into Kickoff',
+  approve: 'Approved: it goes into the games',
+  again: 'It goes through the check again',
   reject: 'Rejected',
   send_back: 'Sent back to the writer',
   flag: 'Taken out of Kickoff',
@@ -140,16 +141,25 @@ function Meta({ category, difficulty, when }: { category: string | null; difficu
   );
 }
 
+/** Pure: what went wrong, for a person; `raw`: the program's own words, for whoever looks after it. */
+export function whyStuck(issue: string): { text: string; raw: string | null } {
+  const step = /^(make|fact_check|quality_judge|localize|locale_check|release)\b/.exec(issue)?.[1];
+  const what = { make: 'The writing', fact_check: 'The fact check', quality_judge: 'The quality check', localize: 'The translation', locale_check: 'The language check', release: 'Putting it into the game' }[step ?? ''] ?? 'The check';
+  if (/timeout after|timed out/i.test(issue)) return { text: `${what} took too long and was stopped.`, raw: issue };
+  if (/exit \d+|no JSON|did not match the schema|<\/?[a-z]+[ >]|\{\s*"|https?:\/\/\S+ (?:4|5)\d\d|\bE[A-Z]{4,}\b/.test(issue)) return { text: `${what} broke off. The question was not judged.`, raw: issue };
+  return { text: issue, raw: null };
+}
+
 export function NeedsYou({ items, total }: { items: HarnessNeedsYouItem[]; total: number }) {
   const [lang, setLang] = useState('en');
   const [noteFor, setNoteFor] = useState<{ item: HarnessNeedsYouItem; action: 'send_back' } | null>(null);
   const { run, pending } = useItemDecision();
   return (
     <Section
-      title="Needs you"
+      title="Not checked"
       count={Math.max(total, items.length)}
       countTone="attention"
-      description={`The agents check, fix and publish on their own. A question lands here only when a step kept failing for technical reasons. Approve, send back with a note, or reject.${total > items.length ? ` Showing the newest ${items.length} of ${total}.` : ''}`}
+      description={`The checking program broke off, so nobody has judged these. HQ tries up to three times, then a person decides. You can also decide now.${total > items.length ? ` The newest ${items.length} of ${total}.` : ''}`}
       actions={items.length ? <LanguagePicker value={lang} onChange={setLang} /> : undefined}
     >
       {items.length === 0 ? (
@@ -157,24 +167,31 @@ export function NeedsYou({ items, total }: { items: HarnessNeedsYouItem[]; total
           <EmptyState className="px-4 py-3">Nothing needs you right now.</EmptyState>
         </Panel>
       ) : (
-        <div className="grid gap-3 lg:grid-cols-2">
+        <div className="grid gap-3 lg:grid-cols-2 [&>*]:min-w-0">
           {items.map((it) => (
-            <Panel key={it.id} className="space-y-3 p-4">
+            <Panel key={it.id} className="min-w-0 space-y-3 p-4">
               <Meta category={it.category} difficulty={it.difficulty} when={it.updatedAt} />
               <QuestionBody q={it.question} lang={lang} />
+              {(it.tries ?? 0) > 0 && <p className="text-[13px] text-slate-600">HQ tried again {it.tries === 1 ? 'once' : `${it.tries} times`}{it.tries! >= 3 ? '. Now it waits for a person.' : '.'}</p>}
               {it.issues.length > 0 && (
                 <ul className="space-y-1 rounded-md bg-amber-50 px-3 py-2 text-[13px] text-amber-900">
-                  {it.issues.map((i, n) => (
-                    <li key={n}>• {i}</li>
+                  {it.issues.map(whyStuck).map((i, n) => (
+                    <li key={n} className="[overflow-wrap:anywhere]">
+                      {i.text}
+                      {i.raw && <details className="mt-0.5"><summary className="w-fit cursor-pointer text-[12px] underline underline-offset-2">Technical details</summary><p className="mt-1 max-h-32 overflow-y-auto font-mono text-[11px]">{i.raw}</p></details>}
+                    </li>
                   ))}
                 </ul>
               )}
               <div className="flex flex-wrap gap-2">
-                <Button size="sm" disabled={pending} onClick={() => run(it, 'approve')}>
+                <Button size="sm" disabled={pending} onClick={() => run(it, 'again')}>
+                  <RotateCcw className="mr-1.5 h-4 w-4" /> Check again
+                </Button>
+                <Button size="sm" variant="outline" disabled={pending} onClick={() => run(it, 'approve')}>
                   <Check className="mr-1.5 h-4 w-4" /> Approve
                 </Button>
-                <Button size="sm" variant="outline" disabled={pending} onClick={() => setNoteFor({ item: it, action: 'send_back' })}>
-                  <RotateCcw className="mr-1.5 h-4 w-4" /> Send back
+                <Button size="sm" variant="ghost" disabled={pending} onClick={() => setNoteFor({ item: it, action: 'send_back' })}>
+                  Rewrite
                 </Button>
                 <Button size="sm" variant="ghost" className="text-red-700 hover:text-red-800" disabled={pending} onClick={() => run(it, 'reject', 'rejected by the team')}>
                   <X className="mr-1.5 h-4 w-4" /> Reject
@@ -194,61 +211,6 @@ export function NeedsYou({ items, total }: { items: HarnessNeedsYouItem[]; total
           const id = noteFor.item.id;
           // Close only this dialog: another one may be open by the time the call returns.
           run(noteFor.item, 'send_back', note, () => setNoteFor((cur) => (cur?.item.id === id ? null : cur)));
-        }}
-      />
-    </Section>
-  );
-}
-
-export function JustLive({ items }: { items: HarnessLiveItem[] }) {
-  const [lang, setLang] = useState('en');
-  const [flagging, setFlagging] = useState<HarnessLiveItem | null>(null);
-  const [showAll, setShowAll] = useState(false);
-  const { run, pending } = useItemDecision();
-  const shown = showAll ? items : items.slice(0, 6);
-  return (
-    <Section
-      title="Just went live"
-      count={items.length}
-      description="The newest agent questions in Kickoff. Something off? Flag it: it leaves the game and the writer learns why."
-      actions={items.length ? <LanguagePicker value={lang} onChange={setLang} /> : undefined}
-    >
-      {items.length === 0 ? (
-        <Panel>
-          <EmptyState className="px-4 py-3">No agent questions in Kickoff yet.</EmptyState>
-        </Panel>
-      ) : (
-        <>
-          <div className="grid gap-3 lg:grid-cols-2">
-            {shown.map((it) => (
-              <Panel key={it.id} className="space-y-3 p-4">
-                <div className="flex items-start justify-between gap-2">
-                  <Meta category={it.category} difficulty={it.difficulty} when={it.releasedAt} />
-                  <Button size="sm" variant="ghost" className="h-7 text-slate-600 hover:text-red-700" onClick={() => setFlagging(it)} aria-label="Flag this question">
-                    <Flag className="mr-1 h-3.5 w-3.5" /> Flag
-                  </Button>
-                </div>
-                <QuestionBody q={it.question} lang={lang} />
-              </Panel>
-            ))}
-          </div>
-          {items.length > 6 && (
-            <button type="button" className="mt-2 text-sm font-medium text-slate-700 underline-offset-2 hover:underline" onClick={() => setShowAll((v) => !v)}>
-              {showAll ? 'Show fewer' : `Show all ${items.length}`}
-            </button>
-          )}
-        </>
-      )}
-      <NoteDialog
-        key={flagging?.id ?? 'none'}
-        action={flagging ? 'flag' : null}
-        pending={pending}
-        onClose={() => setFlagging(null)}
-        onSubmit={(note) => {
-          if (!flagging) return;
-          const id = flagging.id;
-          // Close only this dialog: another one may be open by the time the call returns.
-          run(flagging, 'flag', note, () => setFlagging((cur) => (cur?.id === id ? null : cur)));
         }}
       />
     </Section>

@@ -2,12 +2,12 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { harnessKeys } from '@/hooks/use-harness';
+import { questionCheckerKey as KEY, useQuestionChecker } from '@/hooks/use-harness';
 import { harnessApi } from '@/lib/harness-api';
 import { formatTbilisi } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
@@ -17,7 +17,6 @@ import { EmptyState, errorMessage, HQ_LABEL, LoadErrorState, Meter, Panel, Refre
 // HQ → Content → Question Checker: every night two agents answer a part of the question bank without seeing our answer.
 // What both turn down goes off, is repaired and comes back when both agree. This page shows what it did and what waits for a person.
 
-const KEY = [...harnessKeys.all, 'question-checker'] as const;
 const n = (v: number) => v.toLocaleString('en-US');
 
 const REPAIR: Record<string, string> = {
@@ -221,7 +220,7 @@ export function QuestionCheckerView({ data, busy, onSwitch, onBack }: { data: Qu
 
 export function QuestionCheckerPage() {
   const client = useQueryClient();
-  const { data, error, refetch } = useQuery({ queryKey: KEY, queryFn: () => harnessApi.questionChecker(), staleTime: 60_000, refetchInterval: 60_000, retry: 1 });
+  const { data, error, refetch } = useQuestionChecker();
   const done = () => client.invalidateQueries({ queryKey: KEY });
   const change = useMutation({ mutationFn: (on: boolean) => harnessApi.switchQuestionChecker(on), onSettled: done, onError: (e) => toast.error(errorMessage(e, 'Could not switch it')) });
   const back = useMutation({ mutationFn: (id: string) => harnessApi.putQuestionBack(id), onSettled: done, onError: (e) => toast.error(errorMessage(e, 'Could not save it')), onSuccess: ({ left }) => { if (left) toast.warning(`Saved, but ${left}.`, { duration: 15_000 }); else toast.success('Saved: it is in the games as it reads now'); } });
