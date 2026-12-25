@@ -43,18 +43,26 @@ function VerifyDialog({ advertiser, onClose }: { advertiser: AdsAdvertiser; onCl
       title={`Pass the business check for ${advertiser.name}?`}
       description={
         <>
-          <p>Do this once you have checked that the company is real and its category is allowed. {advertiser.name} becomes active and is told by email.</p>
           <p>
-            <b className="text-slate-900">It also releases their pilot credit</b>: the amount on the invite link they signed up with, or the default pilot credit if they came without one. It is added to their credit balance once, and is valid for a limited time (see the rate card).
+            Do this once you have checked that the company is real and its category is allowed. {advertiser.name} becomes active, can submit campaigns from then on, and is told by email
+            {advertiser.ownerEmail ? <> at <b className="text-slate-900">{advertiser.ownerEmail}</b></> : null}.
+          </p>
+          <p>
+            {advertiser.pendingPilotCreditCents > 0 ? (
+              <><b className="text-slate-900">It also releases their {usd(advertiser.pendingPilotCreditCents)} pilot credit</b>: the amount on the invite link they signed up with, or the default if they came without one.</>
+            ) : (
+              <><b className="text-slate-900">No pilot credit is released</b>: their invite link carried none.</>
+            )}{' '}
+            It is added to their credit balance once, and is valid for a limited time (see the rate card).
           </p>
         </>
       }
-      confirmLabel="Pass the check and release the credit"
+      confirmLabel={advertiser.pendingPilotCreditCents > 0 ? `Pass the check and release ${usd(advertiser.pendingPilotCreditCents)}` : 'Pass the check'}
       busy={verify.isPending}
       onClose={onClose}
       onConfirm={() =>
         verify.mutate(advertiser.id, {
-          onSuccess: () => { toast.success(`${advertiser.name} passed the business check. Their pilot credit is released.`); onClose(); },
+          onSuccess: () => { toast.success(advertiser.pendingPilotCreditCents > 0 ? `${advertiser.name} passed the business check. Their ${usd(advertiser.pendingPilotCreditCents)} pilot credit is released.` : `${advertiser.name} passed the business check.`); onClose(); },
           onError: (e) => toast.error(errorMessage(e, 'The business check was not saved. Try again.')),
         })
       }

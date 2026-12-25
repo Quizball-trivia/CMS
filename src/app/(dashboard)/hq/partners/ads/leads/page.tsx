@@ -212,11 +212,9 @@ export default function AdsLeadsPage() {
         <ProposalDialog
           lead={proposing}
           onClose={() => setProposing(null)}
-          onSent={() => {
-            // The request has been answered: move it on, unless it already was.
-            if (proposing.stage === 'new') move.mutate({ id: proposing.id, stage: 'proposal' }, { onError: (e) => toast.error(errorMessage(e, 'The proposal was sent, but the request could not be moved to “Proposal sent”. Move it by hand.')) });
-            setProposing(null);
-          }}
+          // The server moves a new request to “Proposal sent” in the same step as it stores the proposal (and to
+          // “Won” when the company accepts), so nothing more is sent from here; the lists re-read themselves.
+          onSent={() => setProposing(null)}
         />
       )}
     </AdsFrame>

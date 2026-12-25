@@ -1,9 +1,9 @@
 // QuizBall Ads, staff side (`/admin/ads`). These endpoints are not in the generated OpenAPI spec, so they go through
 // the shared `apiClient` (bearer token, 401 refresh, `ApiClientError`) with hand-written types, as `hq-api.ts` does.
 //
-// The build contract fixes the paths, the request bodies and the field names, but leaves some answers loose ("a list
-// with status, market, booked cents, balance"). Each answer is therefore read field by field here: a list may come
-// bare or under a key, a missing number is a zero or a dash, and a screen never crashes on a shape it did not expect.
+// Each answer is read field by field, by the backend's own wire names (`src/modules/ads` in quizball-backend:
+// camelCase objects, every list under its own key). A missing value becomes a zero, an empty string or null so a
+// screen never crashes, but no second spelling or wrapper is tried: a renamed field must show as a gap on the screen.
 
 import { apiClient } from '@/services/api-client';
 import type {
@@ -20,13 +20,8 @@ const strOrNull = (v: unknown): string | null => (typeof v === 'string' && v ? v
 const num = (v: unknown, fallback = 0): number => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v.trim() && Number.isFinite(Number(v)) ? Number(v) : fallback);
 const numOrNull = (v: unknown): number | null => (v == null || v === '' ? null : Number.isFinite(num(v, NaN)) ? num(v) : null);
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.map(str).filter(Boolean) : []);
-/** A list that came bare, or under one of the usual keys. */
-function list(v: unknown, ...keys: string[]): Raw[] {
-  if (Array.isArray(v)) return v.map(obj);
-  const o = obj(v);
-  for (const key of [...keys, 'items', 'rows', 'data']) if (Array.isArray(o[key])) return (o[key] as unknown[]).map(obj);
-  return [];
-}
+/** An array of objects (`[]` for anything else). List endpoints wrap theirs: `list(obj(answer).campaigns)`. */
+const list = (v: unknown): Raw[] => (Array.isArray(v) ? v.map(obj) : []);
 const oneOf = <T extends string>(v: unknown, allowed: readonly T[], fallback: T): T => (allowed.includes(v as T) ? (v as T) : fallback);
 
 function readOverview(v: unknown): AdsOverview {
@@ -48,18 +43,18 @@ function readCard(v: unknown): AdsCard | null {
 }
 
 function readLine(v: Raw): AdsCampaignLine {
-  return { id: str(v.id), placementId: str(v.placementId), placementName: strOrNull(v.placementName) ?? strOrNull(obj(v.placement).name), slots: num(v.slots, 1) };
+  return { id: str(v.id), placementId: str(v.placementId), slots: num(v.slots, 1) };
 }
 
-/** An order in review. The campaign's own fields may sit at the top or under `campaign`, as on the advertiser side. */
+/** An order in review: `{campaign, advertiser: {id, name, status}, lines, creative, priceCents}`. */
 function readQueueItem(v: Raw): AdsQueueItem {
-  const c = { ...v, ...obj(v.campaign) };
-  const advertiser = obj(v.advertiser ?? c.advertiser);
+  const c = obj(v.campaign);
+  const advertiser = obj(v.advertiser);
   return {
     id: str(c.id),
     name: str(c.name),
-    advertiser: { id: str(advertiser.id) || str(c.advertiserId), name: str(advertiser.name) || str(c.advertiserName), country: strOrNull(advertiser.country) },
-    lines: list(v.lines ?? c.lines).map(readLine),
+    advertiser: { id: str(advertiser.id), name: str(advertiser.name), status: oneOf<AdsAdvertiserStatus>(advertiser.status, ['pending', 'active', 'blocked'], 'pending') },
+    lines: list(v.lines).map(readLine),
     markets: strings(c.markets),
     weeks: strings(c.weeks),
     startsOn: strOrNull(c.startsOn),
@@ -69,7 +64,7 @@ function readQueueItem(v: Raw): AdsQueueItem {
     cashCents: numOrNull(c.cashCents),
     promiseImpressions: numOrNull(c.promiseImpressions),
     submittedAt: strOrNull(c.submittedAt),
-    creative: readCreative(v.creative ?? c.creative),
+    creative: readCreative(v.creative),
     card: readCard(c.card),
   };
 }
@@ -87,8 +82,9 @@ function readInventory(v: unknown): AdsInventory {
   };
 }
 
+/** One row of `GET /advertisers`: the company, plus `market`, `ownerEmail`, `bookedCents`, `balance` and the pilot credit still to come. */
 function readAdvertiser(v: Raw): AdsAdvertiser {
-  const balance = { ...obj(v.wallet), ...obj(v.balance) };
+  const balance = obj(v.balance);
   return {
     id: str(v.id),
     name: str(v.name),
@@ -98,8 +94,10 @@ function readAdvertiser(v: Raw): AdsAdvertiser {
     industry: strOrNull(v.industry),
     website: strOrNull(v.website),
     bookedCents: num(v.bookedCents),
-    cashCents: num(v.cashCents ?? balance.cashCents),
-    creditCents: num(v.creditCents ?? balance.creditCents),
+    ownerEmail: strOrNull(v.ownerEmail),
+    cashCents: num(balance.cashCents),
+    creditCents: num(balance.creditCents),
+    pendingPilotCreditCents: num(v.pendingPilotCreditCents),
     createdAt: strOrNull(v.createdAt),
     verifiedAt: strOrNull(v.verifiedAt),
   };
@@ -108,7 +106,7 @@ function readAdvertiser(v: Raw): AdsAdvertiser {
 function readInvite(v: Raw): AdsInvite {
   const brand = v.brand && typeof v.brand === 'object' ? obj(v.brand) : null;
   return {
-    id: str(v.id) || str(v.slug),
+    id: str(v.id),
     slug: str(v.slug),
     company: str(v.company),
     market: str(v.market),
@@ -136,11 +134,10 @@ function readLead(v: Raw): AdsLead {
 }
 
 function readTopup(v: Raw): AdsTopup {
-  const advertiser = obj(v.advertiser);
   return {
     id: str(v.id),
-    advertiserId: strOrNull(v.advertiserId) ?? strOrNull(advertiser.id),
-    advertiserName: strOrNull(v.advertiserName) ?? strOrNull(advertiser.name),
+    advertiserId: strOrNull(v.advertiserId),
+    advertiserName: strOrNull(v.advertiserName),
     amountCents: num(v.amountCents),
     method: oneOf(v.method, ['card', 'bank'] as const, 'bank'),
     status: oneOf<AdsTopupStatus>(v.status, ['pending', 'paid', 'cancelled'], 'pending'),
@@ -170,14 +167,14 @@ function readMarket(v: Raw): AdsRateMarket {
 }
 
 const BASE_KEYS = ['board', 'kickoff', 'queue', 'result', 'daily', 'home'];
-/** The cached traffic snapshot. The contract names its numbers but not where the weekly bases or its time sit. */
+/** The traffic the prices are built on: `{asOf, source, visitors7, visitors30, views7, views30, bases: {board, …}, …}`. */
 function readSnapshot(v: unknown): AdsInventorySnapshot | null {
   if (!v || typeof v !== 'object') return null;
   const o = obj(v);
-  const nested = obj(o.bases ?? o.base ?? o.weekly);
+  const nested = obj(o.bases);
   const bases: Record<string, number> = {};
   for (const key of BASE_KEYS) {
-    const value = numOrNull(nested[key] ?? o[key]);
+    const value = numOrNull(nested[key]);
     if (value !== null) bases[key] = value;
   }
   return {
@@ -186,7 +183,7 @@ function readSnapshot(v: unknown): AdsInventorySnapshot | null {
     views7: numOrNull(o.views7),
     views30: numOrNull(o.views30),
     bases,
-    readAt: strOrNull(o.asOf) ?? strOrNull(o.computedAt) ?? strOrNull(o.readAt) ?? strOrNull(o.updatedAt),
+    readAt: strOrNull(o.asOf),
     source: o.source === 'snapshot' || o.source === 'fallback' ? o.source : null,
   };
 }
@@ -198,8 +195,7 @@ function readRateCard(v: unknown): AdsRateCard {
     placements: list(o.placements).map(readPlacement),
     markets: list(o.markets).map(readMarket),
     settings: settings as AdsSettings,
-    // The snapshot is one of the settings in the database, so it may come inside them.
-    inventory: readSnapshot(o.inventory ?? settings.inventory),
+    inventory: readSnapshot(o.inventory),
   };
 }
 
@@ -208,7 +204,7 @@ export const adsApi = {
     return readOverview(await apiClient.get<unknown>(`${BASE}/overview`, undefined, signal));
   },
   async queue(signal?: AbortSignal): Promise<AdsQueueItem[]> {
-    return list(await apiClient.get<unknown>(`${BASE}/queue`, undefined, signal), 'campaigns', 'queue').map(readQueueItem);
+    return list(obj(await apiClient.get<unknown>(`${BASE}/queue`, undefined, signal)).campaigns).map(readQueueItem);
   },
   approve(campaignId: string): Promise<unknown> {
     return apiClient.post(`${BASE}/campaigns/${encodeURIComponent(campaignId)}/approve`);
@@ -220,7 +216,7 @@ export const adsApi = {
     return readInventory(await apiClient.get<unknown>(`${BASE}/inventory`, { placement }, signal));
   },
   async advertisers(signal?: AbortSignal): Promise<AdsAdvertiser[]> {
-    return list(await apiClient.get<unknown>(`${BASE}/advertisers`, undefined, signal), 'advertisers').map(readAdvertiser);
+    return list(obj(await apiClient.get<unknown>(`${BASE}/advertisers`, undefined, signal)).advertisers).map(readAdvertiser);
   },
   verifyAdvertiser(id: string): Promise<unknown> {
     return apiClient.post(`${BASE}/advertisers/${encodeURIComponent(id)}/verify`);
@@ -232,23 +228,24 @@ export const adsApi = {
     return apiClient.post(`${BASE}/advertisers/${encodeURIComponent(id)}/block`);
   },
   async invites(signal?: AbortSignal): Promise<AdsInvite[]> {
-    return list(await apiClient.get<unknown>(`${BASE}/invites`, undefined, signal), 'invites').map(readInvite);
+    return list(obj(await apiClient.get<unknown>(`${BASE}/invites`, undefined, signal)).invites).map(readInvite);
   },
   async createInvite(body: AdsInviteBody): Promise<AdsInviteCreated> {
     const o = obj(await apiClient.post<unknown>(`${BASE}/invites`, body));
     return { slug: str(o.slug), url: str(o.url) };
   },
   async leads(signal?: AbortSignal): Promise<AdsLead[]> {
-    return list(await apiClient.get<unknown>(`${BASE}/leads`, undefined, signal), 'leads').map(readLead);
+    return list(obj(await apiClient.get<unknown>(`${BASE}/leads`, undefined, signal)).leads).map(readLead);
   },
   setLeadStage(id: string, stage: AdsLeadStage): Promise<unknown> {
     return apiClient.patch(`${BASE}/leads/${encodeURIComponent(id)}`, { stage });
   },
+  /** The server also moves a `new` lead named in `leadId` to `proposal`, in the same step: no second call is needed. */
   sendProposal(body: AdsProposalBody): Promise<unknown> {
     return apiClient.post(`${BASE}/proposals`, body);
   },
   async topups(status: AdsTopupStatus, signal?: AbortSignal): Promise<AdsTopup[]> {
-    return list(await apiClient.get<unknown>(`${BASE}/topups`, { status }, signal), 'topups').map(readTopup);
+    return list(obj(await apiClient.get<unknown>(`${BASE}/topups`, { status }, signal)).topups).map(readTopup);
   },
   markTopupPaid(id: string): Promise<unknown> {
     return apiClient.post(`${BASE}/topups/${encodeURIComponent(id)}/mark-paid`);

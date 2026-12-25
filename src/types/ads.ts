@@ -43,7 +43,6 @@ export interface AdsCard {
 export interface AdsCampaignLine {
   id: string;
   placementId: string;
-  placementName: string | null;
   slots: number;
 }
 
@@ -51,7 +50,7 @@ export interface AdsCampaignLine {
 export interface AdsQueueItem {
   id: string;
   name: string;
-  advertiser: { id: string; name: string; country: string | null };
+  advertiser: { id: string; name: string; status: AdsAdvertiserStatus };
   lines: AdsCampaignLine[];
   markets: string[];
   weeks: string[];
@@ -83,9 +82,13 @@ export interface AdsAdvertiser {
   market: string | null;
   industry: string | null;
   website: string | null;
+  /** The address of the account's first owner: who hears about the business check and gets the invoices. */
+  ownerEmail: string | null;
   bookedCents: number;
   cashCents: number;
   creditCents: number;
+  /** The pilot credit passing the business check will release; 0 once the company is checked. */
+  pendingPilotCreditCents: number;
   createdAt: string | null;
   verifiedAt: string | null;
 }
@@ -97,7 +100,7 @@ export interface AdsInvite {
   market: string;
   creditCents: number;
   brand: Partial<AdsCreativeSpec> | null;
-  /** The link the company opens, when the server sends it with the list. */
+  /** The link the company opens. */
   url: string | null;
   createdAt: string | null;
   openedAt: string | null;

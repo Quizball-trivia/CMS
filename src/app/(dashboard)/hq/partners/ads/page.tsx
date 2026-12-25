@@ -55,7 +55,7 @@ function OrderCard({ order, onApprove, onReject }: { order: AdsQueueItem; onAppr
         <Fact label="Placements">
           {order.lines.length === 0
             ? '—'
-            : order.lines.map((l) => `${placementName(l.placementId, l.placementName)}${l.placementId === 'boards' ? ` (${slotsLabel(l.slots)})` : ''}`).join(', ')}
+            : order.lines.map((l) => `${placementName(l.placementId)}${l.placementId === 'boards' ? ` (${slotsLabel(l.slots)})` : ''}`).join(', ')}
         </Fact>
         <Fact label="Countries">{order.markets.length ? order.markets.map(marketName).join(', ') : '—'}</Fact>
         <Fact label="Dates">
@@ -72,10 +72,10 @@ function OrderCard({ order, onApprove, onReject }: { order: AdsQueueItem; onAppr
 
       {cardLines.length > 0 && (
         <div>
-          <div className={cn(HQ_LABEL, 'mb-1.5')}>On the card · {cardLines.map((l) => placementName(l.placementId, l.placementName)).join(', ')}</div>
+          <div className={cn(HQ_LABEL, 'mb-1.5')}>On the card · {cardLines.map((l) => placementName(l.placementId)).join(', ')}</div>
           {order.card ? (
             <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-3">
-              <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">Sponsored · {order.creative?.spec.text || order.advertiser.name}</div>
+              <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">Sponsored · {order.advertiser.name || order.creative?.spec.text}</div>
               {order.card.headline && <div className="mt-1 break-words font-display text-[15px] font-semibold text-slate-950">{order.card.headline}</div>}
               {order.card.line && <p className="mt-0.5 break-words text-[13.5px] leading-relaxed text-slate-700">{order.card.line}</p>}
               <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]">
