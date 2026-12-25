@@ -4,6 +4,7 @@
 
 import {
   Activity,
+  BadgeDollarSign,
   BarChart3,
   Bot,
   CalendarDays,
@@ -119,6 +120,7 @@ export const HQ_DEPARTMENTS: HqDepartmentInfo[] = [
     mission: 'Looks after companies that run QuizBall for their own players, and finds the next ones.',
     home: '/hq/partners',
     tools: [
+      { title: 'Ads', href: '/hq/partners/ads', icon: BadgeDollarSign, description: 'QuizBall Ads: review sponsor orders, inventory, advertisers, leads and the rate card.' },
       { title: 'Table Derby', href: '/hq/partners/table-derby', icon: ChartLine, description: 'Betsson’s Table Derby: players, matches, dailies and practice.' },
       { title: 'Freecroco', href: FREECROCO_ROOT, icon: ChartColumn, description: 'Partner overview and key numbers.', exact: true },
       { title: 'Games', href: `${FREECROCO_ROOT}/games`, icon: Gamepad, description: 'Games running for the partner.' },
