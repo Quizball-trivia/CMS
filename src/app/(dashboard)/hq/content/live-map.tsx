@@ -118,7 +118,8 @@ function MakerBody({ m, paused, now }: { m: HarnessFlowMaker; paused: boolean; n
 }
 
 const jobText = (j: HarnessFlowJob, flow: HarnessFlow) => {
-  const what = j.game ? flow.games.find((g) => g.key === j.game)?.name : flow.makers.find((m) => m.key === j.maker)?.name;
+  // Some jobs give the game's name itself.
+  const what = j.game ? flow.games.find((g) => g.key === j.game)?.name ?? j.game : flow.makers.find((m) => m.key === j.maker)?.name;
   return `${j.step}${what ? ` for ${what}` : ''}`;
 };
 

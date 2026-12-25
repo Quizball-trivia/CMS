@@ -2,13 +2,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { HarnessRefused, HarnessAgent, HarnessAnswerCheck, HarnessFootball, HarnessFootballClub, HarnessFootballClubDetail, HarnessMaker, HarnessTriedAnswer } from '@/types';
 import { AnswerChecksView, changeOf, foundOf, totalsOf } from '../content/answer-checks';
+import { TrialResult, TryInGame, trialWords } from '../content/try-in-game';
 import { TryAnswerResult, whyOf } from '../content/try-answer';
 import { ClubList, ClubView, filterClubs, Fixer, FootballView, PeopleList, SafetyCheck, Watch, yearsOf } from '../content/football';
 import { byGame, RefusedView, weeksOf } from '../content/refused';
 import { MakersView, needLook, OffDialog, stateOf } from '../content/makers';
 
 // The search asks through react-query; these tests render without a client.
-vi.mock('@/hooks', async (original) => ({ ...(await original<object>()), useHarnessFootballPeople: () => ({ data: undefined, error: null }), useTryAnswer: () => ({ mutate: vi.fn(), isPending: false, error: null, data: undefined }) }));
+const trial = vi.hoisted(() => ({ current: { mutate: vi.fn(), isPending: false, error: null, data: undefined, variables: undefined } as Record<string, unknown> }));
+vi.mock('@/hooks', async (original) => ({ ...(await original<object>()), useHarnessFootballPeople: () => ({ data: undefined, error: null }), useTryAnswer: () => ({ mutate: vi.fn(), isPending: false, error: null, data: undefined }),
+  useTrialGames: () => ({ data: { games: [{ id: 'pebble-toss', name: 'Pebble Toss', about: 'Name a pebble.' }] }, error: null }),
+  useTrialQuestions: (game: string) => ({ data: game ? { questions: [{ id: 'a', day: '2030-01-02', title: 'Mossford' }, { id: 'b', day: null, title: 'Brindle' }] } : undefined, error: null, isPending: !game }),
+  useTryInGame: () => trial.current }));
 
 beforeEach(() => { Element.prototype.scrollIntoView = vi.fn(); });
 afterEach(cleanup);
@@ -214,6 +219,30 @@ describe('trying an answer', () => {
     expect(screen.queryByText('Accepted.')).toBeNull();
     expect(screen.getByText('No footballer we know fits this text')).toBeTruthy();
     expect(screen.getByText(/still loading/)).toBeTruthy();
+  });
+});
+
+describe('trying an answer in a game', () => {
+  const question = { id: 'b', day: null, title: 'Brindle', kind: 'many' as const, total: 2, answers: ['Ollo Brindle', 'Zorb Pellin'] };
+  it('says what the game says', () => {
+    expect(trialWords({ verdict: 'accepted', means: 'Zorb Pellin', note: '' })).toEqual({ say: 'Accepted.', more: 'Taken as Zorb Pellin.', good: true });
+    expect(trialWords({ verdict: 'refused', means: null, note: '' }).more).toBe('It is not one of the answers.');
+    expect(trialWords({ verdict: 'no_data', means: 'Zorb Pellin', note: 'No numbers.' })).toEqual({ say: 'No data.', more: 'The game reads it as Zorb Pellin. No numbers.', good: null });
+    render(<TrialResult data={{ verdict: 'refused', means: null, note: '', question }} />);
+    expect(screen.getByText('All 2 answers we have')).toBeTruthy();
+  });
+  it('asks the game about the question picked, and drops the verdict when the words change', () => {
+    const mutate = vi.fn();
+    trial.current = { ...trial.current, mutate, data: { verdict: 'accepted', means: null, note: '', question }, variables: { game: 'pebble-toss', question: 'b', typed: 'Pellin' } };
+    render(<TryInGame />);
+    fireEvent.change(screen.getByLabelText('Game'), { target: { value: 'pebble-toss' } });
+    fireEvent.change(screen.getByLabelText('Question'), { target: { value: 'b' } });
+    fireEvent.change(screen.getByLabelText('A player types'), { target: { value: ' Pellin ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Try' }));
+    expect(mutate).toHaveBeenCalledWith({ game: 'pebble-toss', question: 'b', typed: 'Pellin' });
+    expect(screen.getByText('Accepted.')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('A player types'), { target: { value: 'Pell' } });
+    expect(screen.queryByText('Accepted.')).toBeNull();
   });
 });
 
