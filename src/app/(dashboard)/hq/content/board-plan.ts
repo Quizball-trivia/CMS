@@ -11,7 +11,7 @@ const BLIND = /^answer-checker-/;
 
 const RANK: Record<Worker['state'], number> = { working: 0, failed: 1, look: 2, waiting: 3, unknown: 4, hand: 5, off: 6 };
 /** Its place in a list. `held`: where it stood before its switch was moved, so that it does not run away under the pointer. */
-export const placeOf = (w: Worker, held?: ReadonlyMap<string, number>): number => (w.state === 'working' ? 0 : held?.get(w.id) ?? RANK[w.state]);
+export const placeOf = (w: Worker, held?: ReadonlyMap<string, number>): number => (w.state === 'waiting' || w.state === 'off' ? held?.get(w.id) ?? RANK[w.state] : RANK[w.state]);
 /** Pure: the agents at each step, the ones at work first, the ones switched off last. */
 export function stagesOf(team: Team, held?: ReadonlyMap<string, number>): Record<StageKey, Worker[]> {
   const out: Record<StageKey, Worker[]> = { write: [], check: [], translate: [], again: [], repair: [] };

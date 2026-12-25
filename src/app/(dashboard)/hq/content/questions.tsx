@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Check, Flag, Loader2, RotateCcw, X } from 'lucide-react';
+import { Check, Loader2, RotateCcw, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -9,7 +9,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useHarnessItemAction } from '@/hooks';
 import { formatRelative } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
-import type { HarnessItemAction, HarnessLiveItem, HarnessNeedsYouItem, HarnessQuestion } from '@/types';
+import type { HarnessItemAction, HarnessNeedsYouItem, HarnessQuestion } from '@/types';
 import { EmptyState, errorMessage, Panel, Section } from '../hq-ui';
 import { LANGUAGES } from './plain';
 
@@ -159,7 +159,7 @@ export function NeedsYou({ items, total }: { items: HarnessNeedsYouItem[]; total
       title="Not checked"
       count={Math.max(total, items.length)}
       countTone="attention"
-      description={`The checking program broke off, so nobody has judged these. HQ tries again by itself; you can also decide here.${total > items.length ? ` The newest ${items.length} of ${total}.` : ''}`}
+      description={`The checking program broke off, so nobody has judged these. HQ tries up to three times, then a person decides. You can also decide now.${total > items.length ? ` The newest ${items.length} of ${total}.` : ''}`}
       actions={items.length ? <LanguagePicker value={lang} onChange={setLang} /> : undefined}
     >
       {items.length === 0 ? (

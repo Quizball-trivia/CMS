@@ -5,7 +5,7 @@ import { ArrowRight, Loader2, X } from 'lucide-react';
 import { useHarnessAnswerChecks, useHarnessFlow, useHarnessMakers, useHqClock } from '@/hooks';
 import { formatRelative, formatTbilisi } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
-import type { HarnessAnswerCheck, HarnessFlow, HarnessFlowGame, HarnessFlowJob, HarnessFlowMaker, HarnessMaker } from '@/types';
+import type { HarnessAnswerCheck, HarnessFlow, HarnessFlowGame, HarnessFlowMaker, HarnessMaker } from '@/types';
 import { LoadErrorState, RefreshErrorBanner } from '../hq-ui';
 import { CHECK_HEALTH, foundOf } from './answer-checks';
 import { modelVersion } from './each-game';

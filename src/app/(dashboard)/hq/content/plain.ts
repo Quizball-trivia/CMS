@@ -1,7 +1,7 @@
 // Plain-language helpers for the Content tab: the tab is read by the content
 // team, not engineers, so stages, events and rates are put in their words.
 
-import type { HarnessCategoryHealth, HarnessEvent, HarnessOverview } from '@/types';
+import type { HarnessCategoryHealth, HarnessOverview } from '@/types';
 
 export const LANGUAGES: Array<{ code: string; label: string }> = [
   { code: 'en', label: 'English' },

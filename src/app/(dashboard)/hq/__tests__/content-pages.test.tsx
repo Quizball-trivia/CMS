@@ -113,15 +113,18 @@ it('lists what only a person can settle, the most pressing first, and nothing wh
   const list = needsList({
     data: overview({ show: { pack: { status: 'ready' } } as never }),
     team: team({ agents: [group('writes', [worker({ state: 'failed', name: 'Writer', failing: 'No answer came' }), worker({ id: 'b', state: 'failed', name: 'Limited', failing: 'The AI account had reached its limit' })])], programs: [group('days', [worker({ state: 'look', name: 'Reader' })]), group('facts', [worker({ state: 'failed', name: 'Crawler', group: 'facts' })])] }),
-    games: [game], checker: { counts: { person: 1 } as never }, now, watch: [{ id: 'x', title: 'Squad list', ok: false, detail: '' }, { id: 'y', title: 'Rebuild', ok: true, detail: '' }],
+    games: [game], checker: { counts: { person: 1 } as never }, now, check: { at: '', passed: false, tests: [{ id: 't', title: 'Pebbles stay round', ok: false, detail: '' }], watch: [{ id: 'x', title: 'Squad list', ok: false, detail: '' }, { id: 'y', title: 'Rebuild', ok: true, detail: '' }] },
+    makers: [{ id: 'm', name: 'Pebble gate', waits: true, connected: false, state: 'silent' } as never],
   });
   expect(list.map((x) => [x.text, x.detail, x.to])).toEqual([
     ['Moon Quiz runs out of content', '1 day left', 'games'],
     ['Writer stopped', 'No answer came', 'now'],
+    ['The safety check stopped the new football database', 'Pebbles stay round', 'football'],
     ['1 database job brought nothing new', 'Squad list', 'football'],
     ['1 program failed or brought nothing', 'Reader', 'makers'],
     ['The Monday show is ready to approve', 'Read its questions and approve them', 'show'],
     ['1 old question could not be repaired', 'Taken out of the games. A person has to look', 'checker'],
+    ['1 built job waits for your yes', 'Pebble gate', 'makers'],
   ]);
 });
 

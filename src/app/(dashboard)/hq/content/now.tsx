@@ -53,9 +53,10 @@ export function Now({ data, picture, onPicture, agent, onAgent, onPage }: NowPro
   const busy = [agents && some(agents, 'agent'), programs && some(programs, 'program')].filter(Boolean).join(' and ');
   const paused = data.settings.paused;
   // "Nobody" and "nothing" may only be said when everybody was asked.
-  const known = Boolean(flow.data && makers.data && work.data && football && checker);
+  const told = fresh && Boolean(makers.data);
+  const known = told && Boolean(flow.data && football && checker);
   const written = made && `${some(made.counts.all, 'question')} today, ${n(made.counts.live)} in the games.`;
-  const needs = needsList({ data, team, games, checker, watch: football?.check?.watch, now });
+  const needs = needsList({ data, team, games, checker, check: football?.check, makers: makers.data?.makers, now });
   return (
     <div className="space-y-8">
       <section className="hq-flow" aria-label="The way of a question">
@@ -74,7 +75,7 @@ export function Now({ data, picture, onPicture, agent, onAgent, onPage }: NowPro
           <NeedsButton needs={needs} known={known} onPage={onPage} />
         </div>
         {picture === 'steps' && (
-          <NowBoard team={team} made={made} games={flow.data ? games : null} football={football} refused={refused} checker={checker} now={now} switches={{ maker, agent: agentSwitch }} onOpen={onAgent} onPage={onPage} />
+          <NowBoard team={team} made={made} games={flow.data ? games : null} football={football} refused={refused} checker={checker} now={now} told={told} switches={{ maker, agent: agentSwitch }} onOpen={onAgent} onPage={onPage} />
         )}
         {picture === 'paths' && <LiveMap bare onCheck={(game) => onPage('judging', { game })} />}
         {picture === 'loop' && flow.data && <FlowLoop bare makers={makers.data?.makers ?? []} now={now} numbers={loopNumbers(flow.data, checks, football, refused?.days)} onMakers={() => onPage('makers')} />}

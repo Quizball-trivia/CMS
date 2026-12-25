@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { harnessKeys } from '@/hooks/use-harness';
 import { harnessApi } from '@/lib/harness-api';
@@ -19,11 +19,16 @@ export const useCountry = (market: string | null, days: number) =>
     // Other days of the same country stay on screen until the new ones are here; another country never stands in.
     placeholderData: (prev) => (prev?.code === market ? prev : undefined),
   });
-export const useCountryGame = (market: string, game: string | null, days: number) =>
-  useQuery({
+const levelsKey = (market: string, game: string) => ['country-levels', market, game];
+/** One game of a country, with the clicks on their way: also for days first opened, or a game come back to, during a save. */
+export function useCountryGame(market: string, game: string | null, days: number) {
+  const q = useQuery({
     queryKey: gameKey(market, game ?? '', days), queryFn: () => harnessApi.countryGame(market, game!, days), enabled: game !== null, staleTime: 60_000,
     placeholderData: (prev) => (prev?.code === market && prev.key === game ? prev : undefined),
   });
+  const waiting = useMutationState({ filters: { mutationKey: levelsKey(market, game ?? ''), status: 'pending' }, select: (m) => m.state.variables as LevelEdit });
+  return { ...q, data: q.data && waiting.reduce((g, w) => withLevel(g, w.keys, w.level), q.data) };
+}
 
 interface LevelEdit { keys: string[]; level: CountryLevel; /** The days on screen when it was clicked: they may change before the answer comes. */ days: number }
 /** Changes how often a country is shown a category: at once on screen, then with the server's own numbers. */
@@ -35,6 +40,7 @@ export function useCountryLevels(market: string, game: string, days: number) {
   const waiting = useRef<LevelEdit[]>([]);
   const withWaiting = (g: CountryGame) => waiting.current.reduce((x, w) => withLevel(x, w.keys, w.level), g);
   const { mutate } = useMutation({
+    mutationKey: levelsKey(market, game),
     mutationFn: (edit: LevelEdit) => harnessApi.setCountryLevels(market, game, { keys: edit.keys, level: edit.level }, edit.days),
     // One after another, in the order they were clicked: the last answer holds them all.
     scope: { id: `country-levels-${market}-${game}` },

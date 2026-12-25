@@ -131,12 +131,14 @@ export interface NowBoardProps {
   refused: Pick<HarnessRefused, 'days'> | null;
   checker: Pick<QuestionChecker, 'total' | 'asked' | 'counts' | 'on'> | null;
   now: number;
+  /** False: what everybody does this minute is not known. */
+  told: boolean;
   switches: Switches;
   onOpen: (id: string) => void;
   onPage: (page: 'football' | 'games' | 'questions' | 'refused' | 'checker', more?: Record<string, string>) => void;
 }
 
-export function NowBoard({ team, made, games: known, football, refused, checker, now, switches, onOpen, onPage }: NowBoardProps) {
+export function NowBoard({ team, made, games: known, football, refused, checker, now, told, switches, onOpen, onPage }: NowBoardProps) {
   const games = known ?? [];
   // Somebody switched a moment ago keeps the place and the part of the list it had, until the page is opened again.
   const [held, setHeld] = useState<ReadonlyMap<string, number>>(new Map());
@@ -154,7 +156,7 @@ export function NowBoard({ team, made, games: known, football, refused, checker,
       agent: { ...switches.agent, onAgent: ((a, on) => { hold(a.slug); switches.agent.onAgent(a, on); }) as Switches['agent']['onAgent'] },
     },
   };
-  const resting = (list: readonly Worker[]) => ({ ...split(list, (w) => w.state !== 'working' && (rested.get(w.id) ?? isResting(w, now))), more: (k: number) => `${k} more are resting` });
+  const resting = (list: readonly Worker[]) => ({ ...split(list, (w) => rested.get(w.id) !== false && (w.state === 'off' ? rested.has(w.id) : isResting(w, now))), more: (k: number) => `${k} more are resting` });
   const liveGames = (made?.games ?? []).filter((g) => g.live > 0).sort((a, b) => b.live - a.live);
   const week = refused ? weeksOf(refused.days) : null;
   const typed = week ? { now: sumOf(week.now), before: sumOf(week.before) } : null;
@@ -175,7 +177,7 @@ export function NowBoard({ team, made, games: known, football, refused, checker,
     <>
       <div className="px-4 pb-4 sm:px-5 xl:hidden">
         <h3 className="font-display text-[15px] font-semibold text-white">Working now</h3>
-        {busy.length > 0 ? <ul className="mt-1.5 space-y-0.5 px-2">{busy.map((w) => <Person key={w.id} w={w} {...person} />)}</ul> : <p className="mt-1 text-[13px] text-white/70">Nobody this minute.</p>}
+        {busy.length > 0 ? <ul className="mt-1.5 space-y-0.5 px-2">{busy.map((w) => <Person key={w.id} w={w} {...person} />)}</ul> : <p className="mt-1 text-[13px] text-white/70">{told ? 'Nobody this minute.' : 'Not known now.'}</p>}
       </div>
       <div className="grid px-4 pb-5 sm:px-5 xl:grid-cols-[minmax(0,1fr)_1.5rem_minmax(0,1.08fr)_1.5rem_minmax(0,1.08fr)_1.5rem_minmax(0,1.08fr)_1.5rem_minmax(0,0.92fr)] xl:grid-rows-[auto_2.5rem_auto_auto]">
         <Box title="Football database" live={anyWorking(facts)} className="xl:col-start-1 xl:row-span-3">

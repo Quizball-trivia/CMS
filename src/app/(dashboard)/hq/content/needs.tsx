@@ -3,9 +3,10 @@
 import { useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
-import type { HarnessFlow, HarnessFootballTest, HarnessOverview, QuestionChecker } from '@/types';
+import type { HarnessFlow, HarnessFootball, HarnessMaker, HarnessOverview, QuestionChecker } from '@/types';
 import { everybody, type Team } from './agents-team';
 import { waitingIdeas } from './ideas';
+import { isWaiting } from './makers';
 import type { PageKey } from './pages';
 import { seatState, stuckCount } from './plain';
 
@@ -18,7 +19,10 @@ const names = (list: ReadonlyArray<{ name: string }>) => list.slice(0, 3).map((x
 const LOW_DAYS = 7;
 
 /** Pure: the most pressing first. Empty: nothing to do. */
-export function needsList({ data, team, games, checker, watch = [], now }: { data: HarnessOverview; team: Team; games: HarnessFlow['games']; checker: Pick<QuestionChecker, 'counts'> | null; /** What the watchman saw of the football database's jobs. */ watch?: readonly HarnessFootballTest[]; now: number }): Need[] {
+export function needsList({ data, team, games, checker, check, makers = [], now }: { data: HarnessOverview; team: Team; games: HarnessFlow['games']; checker: Pick<QuestionChecker, 'counts'> | null; /** The last test of the football database, and what the watchman saw of its jobs. */ check?: HarnessFootball['check']; makers?: readonly HarnessMaker[]; now: number }): Need[] {
+  const watch = check?.watch ?? [];
+  const refused = check && !check.passed ? check.tests.filter((t) => !t.ok) : null;
+  const waits = makers.filter(isWaiting);
   const low = games.filter((g) => g.daysLeft !== null && g.daysLeft <= LOW_DAYS).sort((a, b) => a.daysLeft! - b.daysLeft!);
   // An AI account at its limit comes back by itself.
   const agents = everybody(team.agents).filter((w) => w.state === 'failed' && !/\blimit\b/i.test(w.failing ?? ''));
@@ -34,12 +38,14 @@ export function needsList({ data, team, games, checker, watch = [], now }: { dat
     ...low.map((g): Need => ({ key: `low-${g.key}`, text: `${g.name} runs out of content`, detail: g.daysLeft === 0 ? 'Today is the last day' : `${some(g.daysLeft!, 'day', 'days')} left`, to: 'games', more: { game: g.key } })),
     ...(logins.length ? [{ key: 'login', text: `${some(logins.length, 'AI account needs', 'AI accounts need')} a new login`, detail: names(logins.map((a) => ({ name: a.label }))), to: 'engine' as const }] : []),
     ...(agents.length > 2 ? [{ key: 'agents', text: `${agents.length} agents stopped`, detail: names(agents), to: 'agents' as const }] : agents.map((w): Need => ({ key: `agent-${w.id}`, text: `${w.name} stopped`, detail: w.failing ?? w.detail, to: 'now', more: { agent: w.id } }))),
+    ...(refused ? [{ key: 'gate', text: 'The safety check stopped the new football database', detail: refused.length ? names(refused.map((t) => ({ name: t.title }))) : 'The games keep the old copy', to: 'football' as const, more: { view: 'programs' } }] : []),
     ...(empty.length ? [{ key: 'empty', text: `${some(empty.length, 'database job', 'database jobs')} brought nothing new`, detail: names(empty.map((w) => ({ name: w.title }))), to: 'football' as const, more: { view: 'programs' } }] : []),
     ...(programs.length ? [{ key: 'programs', text: `${some(programs.length, 'program', 'programs')} failed or brought nothing`, detail: names(programs), to: 'makers' as const }] : []),
     ...(data.show?.pack?.status === 'ready' ? [{ key: 'show', text: 'The Monday show is ready to approve', detail: 'Read its questions and approve them', to: 'show' as const }] : []),
     ...(answered ? [{ key: 'asks', text: `${some(answered, 'answer', 'answers')} from the assistant ${answered === 1 ? 'waits' : 'wait'} for your yes`, detail: 'Tick what to do and apply it', to: 'orders' as const }] : []),
     ...(stuck ? [{ key: 'stuck', text: `${some(stuck, 'question was', 'questions were')} not checked`, detail: data.settings.paused ? 'The checking program broke off. HQ is paused' : 'HQ tries up to three times, then a person decides', to: 'questions' as const, more: { state: 'person' } }] : []),
     ...(person ? [{ key: 'person', text: `${some(person, 'old question', 'old questions')} could not be repaired`, detail: 'Taken out of the games. A person has to look', to: 'checker' as const }] : []),
+    ...(waits.length ? [{ key: 'waits', text: `${some(waits.length, 'built job waits', 'built jobs wait')} for your yes`, detail: names(waits), to: 'makers' as const }] : []),
     ...(ideas ? [{ key: 'ideas', text: `${some(ideas, 'idea waits', 'ideas wait')} for a yes or no`, detail: 'From the agents and the team', to: 'ideas' as const }] : []),
   ];
 }

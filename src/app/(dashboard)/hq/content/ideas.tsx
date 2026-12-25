@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Check, ExternalLink, Lightbulb, Loader2, Pencil, Radar, Send, X } from 'lucide-react';
+import { Check, ExternalLink, Loader2, Pencil, Radar, Send, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
