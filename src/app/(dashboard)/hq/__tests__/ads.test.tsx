@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -7,7 +7,7 @@ import type { AdsAdvertiser, AdsQueueItem, AdsRateCard } from '@/types/ads';
 const h = vi.hoisted(() => ({
   api: {
     overview: vi.fn(), queue: vi.fn(), topups: vi.fn(), advertisers: vi.fn(), rateCard: vi.fn(), saveRateCard: vi.fn(), markTopupPaid: vi.fn(),
-    creditAdvertiser: vi.fn(), unblockAdvertiser: vi.fn(), approve: vi.fn(),
+    creditAdvertiser: vi.fn(), unblockAdvertiser: vi.fn(), approve: vi.fn(), verifyAdvertiser: vi.fn(), invites: vi.fn(), createInvite: vi.fn(), leads: vi.fn(), sendProposal: vi.fn(),
   },
   toast: { success: vi.fn(), error: vi.fn(), message: vi.fn() },
 }));
@@ -16,6 +16,8 @@ vi.mock('sonner', () => ({ toast: h.toast }));
 vi.mock('next/navigation', () => ({ usePathname: () => '/hq/partners/ads' }));
 
 import AdvertisersPage from '../partners/ads/advertisers/page';
+import InvitesPage from '../partners/ads/invites/page';
+import LeadsPage from '../partners/ads/leads/page';
 import ReviewPage from '../partners/ads/page';
 import RateCardPage from '../partners/ads/rate-card/page';
 import TopupsPage from '../partners/ads/top-ups/page';
@@ -41,7 +43,13 @@ const order = (status: AdsAdvertiser['status']): AdsQueueItem => ({
 
 function show(page: ReactElement) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  return render(<QueryClientProvider client={client}>{page}</QueryClientProvider>);
+  return { client, ...render(<QueryClientProvider client={client}>{page}</QueryClientProvider>) };
+}
+/** A request that stays out until the test lets it answer. */
+function held<T>() {
+  let answer!: (value: T) => void;
+  const promise = new Promise<T>((resolve) => { answer = resolve; });
+  return { promise, answer };
 }
 
 beforeEach(() => {
@@ -164,4 +172,128 @@ it('review queue: shows the advertiser’s status, and an order from a blocked a
   show(<ReviewPage />);
   expect(await screen.findByText('Active advertiser')).toBeTruthy();
   expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Approve' }).disabled).toBe(false);
+});
+
+it('advertisers: a failed read on opening is not a fresh read: the figure is held back, the business check stays off, Retry reads again', async () => {
+  const waiting = advertiser({ status: 'pending', pendingPilotCreditCents: 10000 });
+  // A failed read is tried once more before it counts as failed: both tries fail here.
+  h.api.advertisers.mockResolvedValueOnce([waiting]).mockRejectedValueOnce(new Error('Server down')).mockRejectedValueOnce(new Error('Server down')).mockResolvedValue([{ ...waiting, pendingPilotCreditCents: 25000 }]);
+  show(<AdvertisersPage />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Pass business check' }));
+  const dialog = await screen.findByRole('dialog');
+  expect((await within(dialog).findByRole('alert', {}, { timeout: 4000 })).textContent).toMatch(/could not be read.*stays switched off/);
+  // The $100 the list still holds is an older figure: it is neither shown as the amount nor released.
+  expect(dialog.textContent).not.toMatch(/\$100/);
+  expect(within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Pass the check' }).disabled).toBe(true);
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Retry' }));
+  await waitFor(() => expect(within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Pass the check and release $250' }).disabled).toBe(false));
+  expect(within(dialog).queryByRole('alert')).toBeNull();
+});
+
+it('review queue: approval stays off when the read on opening failed, and comes back after a retry that succeeds', async () => {
+  h.api.queue.mockResolvedValueOnce([order('active')]).mockRejectedValueOnce(new Error('Server down')).mockRejectedValueOnce(new Error('Server down')).mockResolvedValueOnce([order('blocked')]);
+  show(<ReviewPage />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Approve' }));
+  const dialog = await screen.findByRole('dialog');
+  expect((await within(dialog).findByRole('alert', {}, { timeout: 4000 })).textContent).toMatch(/could not be read/);
+  expect(within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Approve the order' }).disabled).toBe(true);
+  // The retry succeeds, and shows what the stale copy hid: the company has been blocked meanwhile.
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Retry' }));
+  await waitFor(() => expect(within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Blocked advertiser: cannot approve' }).disabled).toBe(true));
+  expect(h.api.approve).not.toHaveBeenCalled();
+});
+
+it('invites: nothing can be typed while the link is being made, so success clears only what was sent', async () => {
+  h.api.invites.mockResolvedValue([]);
+  const request = held<{ slug: string; url: string }>();
+  h.api.createInvite.mockReturnValueOnce(request.promise);
+  show(<InvitesPage />);
+  const company = await screen.findByLabelText<HTMLInputElement>('Company');
+  fireEvent.change(company, { target: { value: 'Anadolu Sportswear' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Make the invite link' }));
+  await waitFor(() => expect(h.api.createInvite).toHaveBeenCalled());
+  expect(company.closest('fieldset')!.disabled).toBe(true);
+  expect(company.matches(':disabled')).toBe(true);
+  expect(screen.getByLabelText('Brand text on the board (optional)').matches(':disabled')).toBe(true);
+  await act(async () => request.answer({ slug: 'anadolu', url: 'https://ads.example/for/anadolu' }));
+  await waitFor(() => expect(company.matches(':disabled')).toBe(false));
+  expect(company.value).toBe('');
+  expect(screen.getByText('https://ads.example/for/anadolu')).toBeTruthy();
+});
+
+it('leads: a proposal cannot be sent to an account that has left the list since it was chosen', async () => {
+  const lead = { id: 'l1', advertiserId: 'a1', company: 'Anadolu', email: 'a@anadolu.example', wants: ['cup'], budget: '', notes: '', stage: 'new' as const, createdAt: null };
+  h.api.leads.mockResolvedValue([lead]);
+  h.api.advertisers.mockResolvedValue([advertiser(), advertiser({ id: 'a2', name: 'Northfield' })]);
+  const { client } = show(<LeadsPage />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Write a proposal' }));
+  const to = await screen.findByLabelText<HTMLSelectElement>('Send to (advertiser account)');
+  await waitFor(() => expect(within(to).getByRole('option', { name: 'Northfield' })).toBeTruthy());
+  fireEvent.change(to, { target: { value: 'a2' } });
+  fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'The Cup' } });
+  fireEvent.change(screen.getByLabelText('What they get, one item per row'), { target: { value: 'A weekend knockout' } });
+  fireEvent.change(screen.getByLabelText('Price, in dollars'), { target: { value: '1,500' } });
+  const send = () => screen.getByRole<HTMLButtonElement>('button', { name: /Send the \$1,500 proposal/ });
+  expect(send().disabled).toBe(false);
+  // Northfield is blocked from another session; the list is read again.
+  h.api.advertisers.mockResolvedValue([advertiser(), advertiser({ id: 'a2', name: 'Northfield', status: 'blocked' })]);
+  await act(async () => { await client.refetchQueries({ queryKey: ['ads', 'advertisers'] }); });
+  await waitFor(() => expect(send().disabled).toBe(true));
+  expect(to.value).toBe('');
+  expect(screen.getByRole('alert').textContent).toMatch(/no longer available/);
+  fireEvent.click(send());
+  expect(h.api.sendProposal).not.toHaveBeenCalled();
+  // "12,50" is not $1,250: no price, no send.
+  fireEvent.change(to, { target: { value: 'a1' } });
+  fireEvent.change(screen.getByLabelText('Price, in dollars'), { target: { value: '12,50' } });
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Send the proposal' }).disabled).toBe(true);
+  expect(screen.getByText(/point for the cents/)).toBeTruthy();
+});
+
+it('rate card: nothing can be edited while the stored card is being read or saved', async () => {
+  h.api.rateCard.mockResolvedValueOnce(card());
+  show(<RateCardPage />);
+  fireEvent.change(await waitFor(tierB), { target: { value: '26.50' } });
+  const read = held<AdsRateCard>();
+  h.api.rateCard.mockReturnValueOnce(read.promise);
+  fireEvent.click(screen.getByRole('button', { name: /Save/ }));
+  await waitFor(() => expect(tierB().disabled).toBe(true));
+  expect(screen.getByLabelText<HTMLInputElement>('Daily game partner on sale').disabled).toBe(true);
+  expect(screen.getByLabelText<HTMLInputElement>('Georgia on sale').disabled).toBe(true);
+  expect(within(screen.getByRole('group', { name: 'Tier of Georgia' })).getAllByRole<HTMLButtonElement>('button').every((b) => b.disabled)).toBe(true);
+  await act(async () => read.answer(card()));
+  await screen.findByRole('list', { name: 'What changes' });
+  expect(tierB().disabled).toBe(false);
+});
+
+it('rate card: a colleague’s save between the list and the confirmation stops the save and shows the new list', async () => {
+  const boards = card().placements[0]!;
+  h.api.rateCard.mockResolvedValueOnce(card()).mockResolvedValueOnce(card());
+  show(<RateCardPage />);
+  fireEvent.change(await waitFor(tierB), { target: { value: '26.50' } });
+  fireEvent.click(screen.getByRole('button', { name: /Save/ }));
+  await screen.findByRole('list', { name: 'What changes' });
+  // While the list is open a colleague sets tier A of the same row to $28. Confirming reads the card again.
+  const theirs = card({ placements: [{ ...boards, rates: [2800, 2400, 1400] }, card().placements[1]!] });
+  h.api.rateCard.mockResolvedValue(theirs);
+  fireEvent.click(screen.getByRole('button', { name: 'Save the rate card' }));
+  expect((await screen.findByRole('alert')).textContent).toMatch(/Nothing was saved/);
+  expect(h.api.saveRateCard).not.toHaveBeenCalled();
+  // Confirmed again against the new read: their $28 goes back as it is, with this editor's tier B.
+  h.api.saveRateCard.mockResolvedValueOnce(card({ placements: [{ ...boards, rates: [2800, 2650, 1400] }, card().placements[1]!] }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save the rate card' }));
+  await waitFor(() => expect(h.api.saveRateCard).toHaveBeenCalledWith({ placements: [{ id: 'boards', rates: [2800, 2650, 1400], enabled: true }], markets: [] }));
+  await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>('Stadium boards, tier A, dollars per 1,000 viewable impressions').value).toBe('28'));
+});
+
+it('rate card: settings that hold only the refused categories are shown, not called missing', async () => {
+  h.api.rateCard.mockResolvedValue(card({ settings: { blockedIndustries: ['gambling'] } }));
+  show(<RateCardPage />);
+  expect(await screen.findByText('gambling')).toBeTruthy();
+  expect(screen.queryByText('The server sent no settings.')).toBeNull();
+  expect(screen.queryByText('Board loop and prices')).toBeNull();
+  cleanup();
+  h.api.rateCard.mockResolvedValue(card({ settings: { blockedIndustries: [] } }));
+  show(<RateCardPage />);
+  expect(await screen.findByText('The server sent no settings.')).toBeTruthy();
 });

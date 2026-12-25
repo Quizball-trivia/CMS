@@ -18,6 +18,11 @@ describe('money', () => {
     // 19.99 * 100 is 1998.9999… in floating point: the cents are read from the text, not multiplied.
     expect(dollarsToCents('19.99')).toBe(1999);
     for (const bad of ['', 'abc', '-5', '12.345', '1e3', '12.', '.5']) expect(dollarsToCents(bad)).toBeNull();
+    // A comma is a thousands mark only. "12,50" (a decimal comma) must never become $1,250.
+    expect(dollarsToCents('1,250')).toBe(125000);
+    expect(dollarsToCents('1,250,000.5')).toBe(125000050);
+    for (const bad of ['12,50', '1,25', '1,2345', ',250', '1250,', '1,,250', '12,50.00', '1234,567']) expect(dollarsToCents(bad)).toBeNull();
+    expect(rateProblem('12,50')).toMatch(/point for the cents/);
     expect(centsToField(3200)).toBe('32');
     expect(centsToField(1250)).toBe('12.50');
   });

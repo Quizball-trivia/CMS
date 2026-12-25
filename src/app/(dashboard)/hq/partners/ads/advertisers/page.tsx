@@ -6,17 +6,19 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useAdsAdvertisers, useBlockAdvertiser, useCreditAdvertiser, useUnblockAdvertiser, useVerifyAdvertiser } from '@/hooks/use-ads';
-import { dollarsToCents, marketName, MAX_CREDIT_CENTS, safeUrl, shortDay, usd } from '@/lib/ads';
+import { AMOUNT_HINT, dollarsToCents, marketName, MAX_CREDIT_CENTS, safeUrl, shortDay, usd } from '@/lib/ads';
 import { cn } from '@/lib/utils';
 import type { AdsAdvertiser } from '@/types/ads';
 import { EmptyState, errorMessage, LoadErrorState, Panel, RefreshErrorBanner, Section } from '../../../hq-ui';
-import { AdsFrame, ConfirmDialog, Loading, Pill, SMALL_BUTTON, TD, TH } from '../ads-ui';
+import { AdsFrame, ConfirmDialog, type Freshness, Loading, Pill, SMALL_BUTTON, TD, TH, useOpeningRead } from '../ads-ui';
 
 // Every company with an advertiser account: whether it passed the business check, what it has booked and what is
 // on its balance. Four actions, each confirmed: pass the check, grant a goodwill credit, block, unblock.
 //
 // A dialog never works from the row as it was when it was opened: opening one reads the list again, the dialog
-// shows the row as it is in the list now, and a money figure is held back until that fresh read has arrived.
+// shows the row as it is in the list now, and a money figure is held back until that fresh read has succeeded.
+// A read that fails is not a fresh read: the figures stay held back, the dialog says so and offers Retry, and the
+// business check (which releases the amount shown) stays switched off.
 
 const STATUS = {
   pending: { label: 'Waiting for business check', tone: 'attention' },
@@ -41,17 +43,20 @@ type Action = 'verify' | 'credit' | 'block' | 'unblock';
 type Acting = { id: string; action: Action };
 interface DialogProps {
   advertiser: AdsAdvertiser;
-  /** The list is being read again: the figures on `advertiser` may be a moment old. */
-  checking: boolean;
+  /** Whether the list has been read successfully since this dialog opened. */
+  freshness: Freshness;
+  /** Read the list again. */
+  onRetry: () => void;
   onClose: () => void;
 }
 
-/** A money figure in a dialog: shown only once it is the freshly read one. */
-function Fresh({ checking, children }: { checking: boolean; children: ReactNode }) {
-  return checking ? <span className="text-slate-500">(reading the latest…)</span> : <>{children}</>;
+/** A money figure in a dialog: shown only once a read made after the dialog opened has succeeded. */
+function Fresh({ freshness, children }: { freshness: Freshness; children: ReactNode }) {
+  if (freshness === 'ok') return <>{children}</>;
+  return <span className="text-slate-500">{freshness === 'reading' ? '(reading the latest…)' : '(could not be read)'}</span>;
 }
 
-function VerifyDialog({ advertiser, checking, onClose }: DialogProps) {
+function VerifyDialog({ advertiser, freshness, onRetry, onClose }: DialogProps) {
   const verify = useVerifyAdvertiser();
   return (
     <ConfirmDialog
@@ -63,7 +68,9 @@ function VerifyDialog({ advertiser, checking, onClose }: DialogProps) {
             {advertiser.ownerEmail ? <> at <b className="text-slate-900">{advertiser.ownerEmail}</b></> : null}.
           </p>
           <p>
-            {advertiser.pendingPilotCreditCents > 0 ? (
+            {freshness !== 'ok' ? (
+              <><b className="text-slate-900">It also releases their pilot credit, if one is waiting</b>: the amount <Fresh freshness={freshness}>—</Fresh>.</>
+            ) : advertiser.pendingPilotCreditCents > 0 ? (
               <><b className="text-slate-900">It also releases their {usd(advertiser.pendingPilotCreditCents)} pilot credit</b>: the amount on the invite link they signed up with, or the default if they came without one.</>
             ) : (
               <><b className="text-slate-900">No pilot credit is released</b>: their invite link carried none.</>
@@ -72,10 +79,12 @@ function VerifyDialog({ advertiser, checking, onClose }: DialogProps) {
           </p>
         </>
       }
-      confirmLabel={advertiser.pendingPilotCreditCents > 0 ? `Pass the check and release ${usd(advertiser.pendingPilotCreditCents)}` : 'Pass the check'}
+      confirmLabel={freshness !== 'ok' ? 'Pass the check' : advertiser.pendingPilotCreditCents > 0 ? `Pass the check and release ${usd(advertiser.pendingPilotCreditCents)}` : 'Pass the check'}
       busy={verify.isPending}
-      // The amount on the button is released for real: wait for the fresh read before it can be pressed.
-      disabled={checking}
+      // The amount on the button is released for real: it cannot be pressed until a fresh read has succeeded.
+      freshness={freshness}
+      needsFresh
+      onRetry={onRetry}
       onClose={onClose}
       onConfirm={() =>
         verify.mutate(advertiser.id, {
@@ -87,7 +96,7 @@ function VerifyDialog({ advertiser, checking, onClose }: DialogProps) {
   );
 }
 
-function CreditDialog({ advertiser, checking, onClose }: DialogProps) {
+function CreditDialog({ advertiser, freshness, onRetry, onClose }: DialogProps) {
   const credit = useCreditAdvertiser();
   // One key for this dialog, so one grant: if the answer to the request is lost and Grant is pressed again, the
   // server sees the same key and does not credit a second time. A new dialog is a new grant with a new key.
@@ -95,7 +104,7 @@ function CreditDialog({ advertiser, checking, onClose }: DialogProps) {
   const [amount, setAmount] = useState('50');
   const [note, setNote] = useState('');
   const cents = dollarsToCents(amount);
-  const problem = cents === null ? 'Type an amount in dollars, like 50 or 12.50.' : cents <= 0 ? 'The credit has to be more than $0.' : cents > MAX_CREDIT_CENTS ? `One credit cannot be more than ${usd(MAX_CREDIT_CENTS)}.` : null;
+  const problem = cents === null ? AMOUNT_HINT : cents <= 0 ? 'The credit has to be more than $0.' : cents > MAX_CREDIT_CENTS ? `One credit cannot be more than ${usd(MAX_CREDIT_CENTS)}.` : null;
   const ready = !problem && note.trim().length >= 3;
   return (
     <ConfirmDialog
@@ -103,12 +112,14 @@ function CreditDialog({ advertiser, checking, onClose }: DialogProps) {
       description={
         <>
           <p>
-            {cents !== null && !problem ? <b className="text-slate-900">{usd(cents)}</b> : 'The amount'} is added to {advertiser.name}&apos;s credit balance, which is now <Fresh checking={checking}>{usd(advertiser.creditCents)}</Fresh>. Credit pays for orders before cash does and expires; it cannot be paid out.
+            {cents !== null && !problem ? <b className="text-slate-900">{usd(cents)}</b> : 'The amount'} is added to {advertiser.name}&apos;s credit balance, which is now <Fresh freshness={freshness}>{usd(advertiser.creditCents)}</Fresh>. Credit pays for orders before cash does and expires; it cannot be paid out.
           </p>
           <p>The note is kept with the entry on their billing page, so write why.</p>
         </>
       }
       confirmLabel={cents !== null && !problem ? `Grant ${usd(cents)} credit` : 'Grant the credit'}
+      freshness={freshness}
+      onRetry={onRetry}
       busy={credit.isPending}
       disabled={!ready}
       onClose={onClose}
@@ -135,7 +146,7 @@ function CreditDialog({ advertiser, checking, onClose }: DialogProps) {
   );
 }
 
-function BlockDialog({ advertiser, checking, onClose }: DialogProps) {
+function BlockDialog({ advertiser, freshness, onRetry, onClose }: DialogProps) {
   const block = useBlockAdvertiser();
   return (
     <ConfirmDialog
@@ -147,7 +158,7 @@ function BlockDialog({ advertiser, checking, onClose }: DialogProps) {
           </p>
           <p>
             Blocking does not move money. What they hold right now:{' '}
-            <Fresh checking={checking}>
+            <Fresh freshness={freshness}>
               {usd(advertiser.cashCents)} cash and {usd(advertiser.creditCents)} credit on their balance, and {usd(advertiser.bookedCents)} booked
             </Fresh>
             . Their orders in review stay in the review queue, where they cannot be approved while the block is on. A block can be lifted again from this screen.
@@ -155,6 +166,8 @@ function BlockDialog({ advertiser, checking, onClose }: DialogProps) {
         </>
       }
       confirmLabel="Block this advertiser"
+      freshness={freshness}
+      onRetry={onRetry}
       destructive
       busy={block.isPending}
       onClose={onClose}
@@ -168,7 +181,7 @@ function BlockDialog({ advertiser, checking, onClose }: DialogProps) {
   );
 }
 
-function UnblockDialog({ advertiser, onClose }: DialogProps) {
+function UnblockDialog({ advertiser, freshness, onRetry, onClose }: DialogProps) {
   const unblock = useUnblockAdvertiser();
   return (
     <ConfirmDialog
@@ -180,6 +193,8 @@ function UnblockDialog({ advertiser, onClose }: DialogProps) {
         </>
       }
       confirmLabel="Lift the block"
+      freshness={freshness}
+      onRetry={onRetry}
       busy={unblock.isPending}
       onClose={onClose}
       onConfirm={() =>
@@ -203,8 +218,11 @@ export default function AdsAdvertisersPage() {
   const Dialog = acting ? DIALOGS[acting.action] : null;
   const open = (id: string, action: Action) => {
     setActing({ id, action });
-    void list.refetch();
+    void opening.start();
   };
+  // Fresh only when the read started on opening has succeeded; a failed read leaves the older copy in place.
+  const opening = useOpeningRead(list);
+  const freshness = opening.freshness;
   const waiting = rows?.filter((a) => a.status === 'pending').length ?? 0;
 
   return (
@@ -296,7 +314,7 @@ export default function AdsAdvertisersPage() {
         )}
       </Section>
 
-      {acting && subject && Dialog && <Dialog key={`${acting.action}-${acting.id}`} advertiser={subject} checking={list.isFetching} onClose={() => setActing(null)} />}
+      {acting && subject && Dialog && <Dialog key={`${acting.action}-${acting.id}`} advertiser={subject} freshness={freshness} onRetry={() => void opening.start()} onClose={() => setActing(null)} />}
     </AdsFrame>
   );
 }

@@ -69,7 +69,9 @@ function InviteForm() {
 
   return (
     <Panel className="px-4 py-4 sm:px-5">
-      <form onSubmit={submit} className="grid gap-x-6 gap-y-4 lg:grid-cols-2">
+      <form onSubmit={submit}>
+        {/* Switched off while the link is being made: success clears the fields, so nothing typed meanwhile can be lost. */}
+        <fieldset disabled={create.isPending} className="grid min-w-0 gap-x-6 gap-y-4 disabled:opacity-60 lg:grid-cols-2">
         <div className="space-y-3.5">
           <div className="space-y-1.5">
             <Label htmlFor="ads-invite-company">Company</Label>
@@ -128,6 +130,7 @@ function InviteForm() {
           </button>
           <span className="text-[12.5px] text-slate-500">Nothing is sent by this: you get a link to send yourself.</span>
         </div>
+        </fieldset>
       </form>
 
       {made && (

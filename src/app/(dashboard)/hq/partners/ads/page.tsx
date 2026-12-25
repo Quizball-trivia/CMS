@@ -10,7 +10,7 @@ import { isCardPlacement, marketName, placementName, REJECT_REASONS, REVIEW_CHEC
 import { cn } from '@/lib/utils';
 import type { AdsQueueItem } from '@/types/ads';
 import { EmptyState, errorMessage, HQ_LABEL, LoadErrorState, Panel, RefreshErrorBanner, Section } from '../../hq-ui';
-import { AdsFrame, BoardPanels, ConfirmDialog, Loading, Pill, SMALL_BUTTON } from './ads-ui';
+import { AdsFrame, BoardPanels, ConfirmDialog, type Freshness, Loading, useOpeningRead, Pill, SMALL_BUTTON } from './ads-ui';
 
 // QuizBall Ads, first screen: the numbers of the business and the orders waiting for a person. Nothing an
 // advertiser books goes into the game before someone here says yes; a refusal gives the money back with the reason.
@@ -137,7 +137,7 @@ function OrderCard({ order, onApprove, onReject }: { order: AdsQueueItem; onAppr
   );
 }
 
-function ApproveDialog({ order, checking, onClose }: { order: AdsQueueItem; /** The queue is being read again. */ checking: boolean; onClose: () => void }) {
+function ApproveDialog({ order, freshness, onRetry, onClose }: { order: AdsQueueItem; /** Whether the queue has been read successfully since this dialog opened. */ freshness: Freshness; onRetry: () => void; onClose: () => void }) {
   const approve = useApproveAdsCampaign();
   const blocked = order.advertiser.status === 'blocked';
   return (
@@ -154,8 +154,12 @@ function ApproveDialog({ order, checking, onClose }: { order: AdsQueueItem; /** 
       }
       confirmLabel={blocked ? 'Blocked advertiser: cannot approve' : 'Approve the order'}
       busy={approve.isPending}
-      // Not before the fresh read is in, and never for a company that has been blocked.
-      disabled={checking || blocked}
+      // Never for a company that has been blocked, and not until a read made after this dialog opened has
+      // succeeded: after a failed read the status shown is an older one, and the company may be blocked by now.
+      disabled={blocked}
+      freshness={freshness}
+      needsFresh
+      onRetry={onRetry}
       onClose={onClose}
       onConfirm={() =>
         approve.mutate(order.id, {
@@ -219,15 +223,17 @@ function RejectDialog({ order, onClose }: { order: AdsQueueItem; onClose: () => 
 
 export default function AdsReviewPage() {
   const queue = useAdsQueue();
-  const [acting, setActing] = useState<{ id: string; action: 'approve' | 'reject' } | null>(null);
+  const [acting, setActing] = useState<{ id: string; action: 'approve' | 'reject'} | null>(null);
   const orders = queue.data;
+  const opening = useOpeningRead(queue);
   // A dialog works on the order as the queue has it now: opening one reads the queue again, so an order a colleague
   // has just decided, or an advertiser who has just been blocked, is seen before anything is sent.
   const subject = acting ? orders?.find((o) => o.id === acting.id) : undefined;
   const decide = (id: string, action: 'approve' | 'reject') => {
     setActing({ id, action });
-    void queue.refetch().then((fresh) => {
-      if (!fresh.data || fresh.data.some((o) => o.id === id)) return;
+    void opening.start().then((fresh) => {
+      // Only a read that succeeded says anything about who is still waiting.
+      if (!fresh || fresh.some((o) => o.id === id)) return;
       // A colleague decided it between this screen's last read and the click.
       setActing((now) => (now?.id === id ? null : now));
       toast.message('That order is no longer waiting: someone has already decided it.');
@@ -271,7 +277,7 @@ export default function AdsReviewPage() {
         </Panel>
       </Section>
 
-      {acting?.action === 'approve' && subject && <ApproveDialog order={subject} checking={queue.isFetching} onClose={() => setActing(null)} />}
+      {acting?.action === 'approve' && subject && <ApproveDialog order={subject} freshness={opening.freshness} onRetry={() => void opening.start()} onClose={() => setActing(null)} />}
       {acting?.action === 'reject' && subject && <RejectDialog order={subject} onClose={() => setActing(null)} />}
     </AdsFrame>
   );

@@ -54,22 +54,32 @@ function bodyOf(card: AdsRateCard, draft: Draft): AdsRateCardBody | null {
   return { placements, markets: card.markets.map((m) => ({ code: m.code, tier: draft.tiers[m.code]!, enabled: draft.marketOn[m.code]! })) };
 }
 
-function Toggle({ on, onChange, label }: { on: boolean; onChange: (on: boolean) => void; label: string }) {
+function Toggle({ on, onChange, label, disabled }: { on: boolean; onChange: (on: boolean) => void; label: string; disabled: boolean }) {
   return (
-    <label className="inline-flex cursor-pointer items-center gap-2 text-[13px] text-slate-700">
-      <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} aria-label={label} className="size-4 accent-slate-950" />
+    <label className={cn('inline-flex items-center gap-2 text-[13px] text-slate-700', disabled ? 'opacity-60' : 'cursor-pointer')}>
+      <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} disabled={disabled} aria-label={label} className="size-4 accent-slate-950" />
       {on ? 'On sale' : 'Off'}
     </label>
   );
 }
 
-/** What Save found when it read the server again: what would be sent, and how that differs from what is stored now. */
+/** What a read of the server found: what would be sent, and how that differs from what is stored at that read. */
 interface Pending {
   sending: AdsRateCardBody;
   list: RateChange[];
   /** Values being saved that someone else also changed after this screen read them. */
   elsewhere: string[];
+  /** The stored rate card changed between the list being shown and Save being confirmed: this is the new list. */
+  moved?: boolean;
 }
+
+/** The request for these edits, built from one read of the stored rate card. */
+function planFrom(opened: AdsRateCard, body: AdsRateCardBody, stored: AdsRateCard): Pending {
+  // Inside a row being saved, what was not edited here is sent as the server holds it at this read.
+  const sending = changedRows(opened, body, stored);
+  return { sending, list: rateCardChanges(stored, sending), elsewhere: changedElsewhere(opened, stored, body) };
+}
+const samePlan = (a: Pending, b: Pending) => JSON.stringify([a.sending, a.list, a.elsewhere]) === JSON.stringify([b.sending, b.list, b.elsewhere]);
 
 function Editor({ card, onSaved }: { card: AdsRateCard; /** The stored rate card is on screen: start a fresh editor from it. */ onSaved: () => void }) {
   const queryClient = useQueryClient();
@@ -85,7 +95,8 @@ function Editor({ card, onSaved }: { card: AdsRateCard; /** The stored rate card
   const changes = useMemo(() => (mine ? rateCardChanges(opened, mine) : []), [opened, mine]);
   const problems = opened.placements.reduce((a, p) => a + draft.rates[p.id]!.filter((t) => rateProblem(t)).length, 0);
   const touched = body === null || changes.length > 0;
-  const busy = checking || save.isPending;
+  const [confirming, setConfirming] = useState(false);
+  const busy = checking || confirming || save.isPending;
 
   const setRate = (id: string, tier: number, text: string) =>
     setDraft((d) => {
@@ -95,23 +106,55 @@ function Editor({ card, onSaved }: { card: AdsRateCard; /** The stored rate card
     });
   const setPlacementOn = (id: string, on: boolean) => setDraft((d) => ({ ...d, placementOn: { ...d.placementOn, [id]: on } }));
 
+  /** Someone stored the very same values in the meantime: there is nothing left to save. */
+  const alreadyStored = (stored: AdsRateCard) => {
+    queryClient.setQueryData(adsKeys.rateCard(), stored);
+    setPending(null);
+    toast.message('These values are already stored: someone saved the same changes. The screen now shows what is stored.');
+    onSaved();
+  };
+
+  /**
+   * The list was confirmed. It was drawn from a read made when Save was pressed, and a colleague may have saved
+   * since. So the stored rate card is read once more and the request is built from THAT read. If it comes out
+   * different from what was confirmed (a row being sent has changed), nothing is sent: the new list is shown with a
+   * warning, to be confirmed again. The time between this read and the write itself is not covered: only a version
+   * check on the server can close it, and the server has none yet.
+   */
+  const confirm = async (shown: Pending) => {
+    if (!body) return;
+    setConfirming(true);
+    let plan: Pending;
+    try {
+      const stored = await adsApi.rateCard();
+      plan = planFrom(opened, body, stored);
+      if (plan.list.length === 0) return alreadyStored(stored);
+    } catch (e) {
+      toast.error(errorMessage(e, 'Could not check the stored rate card, so nothing was saved. Your edits are still here: try again.'));
+      return;
+    } finally {
+      setConfirming(false);
+    }
+    if (!samePlan(plan, shown)) {
+      setPending({ ...plan, moved: true });
+      return;
+    }
+    save.mutate(plan.sending, {
+      onSuccess: () => { toast.success(`Rate card saved: ${plan.list.length} ${plan.list.length === 1 ? 'change' : 'changes'} stored. The screen shows what is stored now.`); setPending(null); onSaved(); },
+      // The editor is left exactly as it is: fix or retry without typing anything again.
+      onError: (e) => toast.error(errorMessage(e, 'The rate card was not saved. Nothing changed, and your edits are still here.')),
+    });
+  };
+
   /** Save was pressed: read what is stored now, and confirm against that, not against what this screen read earlier. */
   const review = async () => {
     if (!body) return;
     setChecking(true);
     try {
       const stored = await adsApi.rateCard();
-      // Inside a row being saved, what was not edited here is sent as the server holds it now.
-      const sending = changedRows(opened, body, stored);
-      const list = rateCardChanges(stored, sending);
-      if (list.length === 0) {
-        // Someone stored the very same values in the meantime: there is nothing left to save.
-        queryClient.setQueryData(adsKeys.rateCard(), stored);
-        toast.message('These values are already stored: someone saved the same changes. The screen now shows what is stored.');
-        onSaved();
-        return;
-      }
-      setPending({ sending, list, elsewhere: changedElsewhere(opened, stored, body) });
+      const plan = planFrom(opened, body, stored);
+      if (plan.list.length === 0) return alreadyStored(stored);
+      setPending(plan);
     } catch (e) {
       toast.error(errorMessage(e, 'Could not check the stored rate card, so nothing was saved. Your edits are still here: try again.'));
     } finally {
@@ -157,11 +200,12 @@ function Editor({ card, onSaved }: { card: AdsRateCard; /** The stored rate card
                             inputMode="decimal"
                             value={text}
                             onChange={(e) => setRate(p.id, tier, e.target.value)}
+                            disabled={busy}
                             aria-label={`${p.name}, tier ${t}, dollars per 1,000 viewable impressions`}
                             aria-invalid={!!problem}
                             aria-describedby={problem ? `${id}-problem` : undefined}
                             className={cn(
-                              'h-9 w-full rounded-lg border bg-white pl-6 pr-2.5 text-right text-sm tabular-nums text-slate-900 focus-visible:outline-2 focus-visible:outline-brand',
+                              'h-9 w-full rounded-lg border bg-white pl-6 pr-2.5 text-right text-sm tabular-nums text-slate-900 focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-60',
                               problem ? 'border-red-400 bg-red-50' : changed ? 'border-amber-400 bg-amber-50' : 'border-slate-300'
                             )}
                           />
@@ -176,7 +220,7 @@ function Editor({ card, onSaved }: { card: AdsRateCard; /** The stored rate card
                   })}
                   <td className={TD}>
                     {/* Putting a placement that is off on sale is asked about first: advertisers can pay for it from then on. */}
-                    <Toggle on={draft.placementOn[p.id]!} onChange={(on) => (on && !p.enabled ? setTurningOn(p.id) : setPlacementOn(p.id, on))} label={`${p.name} on sale`} />
+                    <Toggle on={draft.placementOn[p.id]!} onChange={(on) => (on && !p.enabled ? setTurningOn(p.id) : setPlacementOn(p.id, on))} label={`${p.name} on sale`} disabled={busy} />
                     {draft.placementOn[p.id] !== p.enabled && <p className="mt-1 text-[12px] text-amber-700">was {p.enabled ? 'on sale' : 'off'}</p>}
                   </td>
                 </tr>
@@ -209,6 +253,7 @@ function Editor({ card, onSaved }: { card: AdsRateCard; /** The stored rate card
                             key={t}
                             type="button"
                             aria-pressed={tier === i}
+                            disabled={busy}
                             onClick={() => setDraft((d) => ({ ...d, tiers: { ...d.tiers, [m.code]: i } }))}
                             className={cn('h-8 w-10 rounded-md text-[13px] font-semibold focus-visible:outline-2 focus-visible:outline-brand', tier === i ? 'bg-white text-slate-950 shadow-sm' : 'text-slate-500 hover:text-slate-950')}
                           >
@@ -219,7 +264,7 @@ function Editor({ card, onSaved }: { card: AdsRateCard; /** The stored rate card
                       {tier !== m.tier && <span className="ml-2 text-[12px] text-amber-700">was {tierLetter(m.tier)}</span>}
                     </td>
                     <td className={TD}>
-                      <Toggle on={draft.marketOn[m.code]!} onChange={(on) => setDraft((d) => ({ ...d, marketOn: { ...d.marketOn, [m.code]: on } }))} label={`${m.name} on sale`} />
+                      <Toggle on={draft.marketOn[m.code]!} onChange={(on) => setDraft((d) => ({ ...d, marketOn: { ...d.marketOn, [m.code]: on } }))} label={`${m.name} on sale`} disabled={busy} />
                     </td>
                   </tr>
                 );
@@ -276,17 +321,19 @@ function Editor({ card, onSaved }: { card: AdsRateCard; /** The stored rate card
           title={`Save ${pending.list.length} ${pending.list.length === 1 ? 'change' : 'changes'} to the rate card?`}
           description={<p>New quotes on the advertiser site use these values at once. Orders already submitted keep the price they were booked at. Only the rows listed are written; the left value is what is stored right now.</p>}
           confirmLabel="Save the rate card"
-          busy={save.isPending}
+          busy={confirming || save.isPending}
           onClose={() => setPending(null)}
-          onConfirm={() =>
-            save.mutate(pending.sending, {
-              onSuccess: () => { toast.success(`Rate card saved: ${pending.list.length} ${pending.list.length === 1 ? 'change' : 'changes'} stored. The screen shows what is stored now.`); setPending(null); onSaved(); },
-              // The editor is left exactly as it is: fix or retry without typing anything again.
-              onError: (e) => toast.error(errorMessage(e, 'The rate card was not saved. Nothing changed, and your edits are still here.')),
-            })
-          }
+          onConfirm={() => void confirm(pending)}
         >
           <div className="space-y-3">
+            {pending.moved && (
+              <p className="flex gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] leading-relaxed text-red-800" role="alert">
+                <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+                <span>
+                  <b>Nothing was saved.</b> Someone else saved the rate card while this list was open, and it touched a row you are changing. This is the list as it stands now: check it, then press Save again.
+                </span>
+              </p>
+            )}
             {pending.elsewhere.length > 0 && (
               <p className="flex gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] leading-relaxed text-amber-900" role="alert">
                 <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -325,9 +372,13 @@ function Rule({ label, children }: { label: string; children: React.ReactNode })
 
 function Rules({ settings }: { settings: AdsSettings }) {
   const { loop, shares, pricing, credits, estimate, blockedIndustries } = settings;
-  if (!loop && !shares && !pricing && !credits && !estimate) return <EmptyState>The server sent no settings.</EmptyState>;
+  const blocked = blockedIndustries && blockedIndustries.length > 0 ? blockedIndustries : null;
+  const prices = !!loop || (!!shares && shares.length > 0) || !!pricing || !!estimate;
+  const rest = !!credits || !!blocked;
+  if (!prices && !rest) return <EmptyState>The server sent no settings.</EmptyState>;
   return (
     <div className="grid items-start gap-4 lg:grid-cols-2">
+      {prices && (
       <Panel>
         <h3 className={cn(HQ_LABEL, 'px-4 pt-3.5')}>Board loop and prices</h3>
         <dl className="mt-1 divide-y divide-slate-100">
@@ -343,6 +394,8 @@ function Rules({ settings }: { settings: AdsSettings }) {
           {estimate && <Rule label="Estimates shown to advertisers">{pct(estimate.low)} to {pct(estimate.high)} of the forecast, {pct(estimate.inViewRate)} counted in view</Rule>}
         </dl>
       </Panel>
+      )}
+      {rest && (
       <Panel>
         <h3 className={cn(HQ_LABEL, 'px-4 pt-3.5')}>Credits and what is not accepted</h3>
         <dl className="mt-1 divide-y divide-slate-100">
@@ -353,9 +406,10 @@ function Rules({ settings }: { settings: AdsSettings }) {
               <Rule label="Credit is valid for">{credits.validDays} days</Rule>
             </>
           )}
-          {blockedIndustries && blockedIndustries.length > 0 && <Rule label="Categories refused at sign-up">{blockedIndustries.join(', ')}</Rule>}
+          {blocked && <Rule label="Categories refused at sign-up">{blocked.join(', ')}</Rule>}
         </dl>
       </Panel>
+      )}
     </div>
   );
 }

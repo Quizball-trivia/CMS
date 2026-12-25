@@ -16,13 +16,18 @@ export function centsToField(cents: number): string {
   return cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2);
 }
 
+/** What to tell someone whose amount could not be read. A comma is only ever a thousands mark here, never the cents. */
+export const AMOUNT_HINT = 'Type an amount in dollars, with a point for the cents: 24, 12.50 or 1,250.';
+
 /**
  * What a person typed in a dollar field, as whole cents. Null when it is not a plain amount: empty, negative,
- * letters, or more than two decimals (which would not be whole cents).
+ * letters, more than two decimals (which would not be whole cents), or commas anywhere but between groups of three
+ * digits. So "1,250.50" is $1,250.50, and "12,50" is refused: it must never be read as $1,250.
  */
 export function dollarsToCents(text: string): number | null {
-  const t = text.trim().replace(/^\$/, '').replace(/,/g, '');
-  if (!/^\d+(\.\d{1,2})?$/.test(t)) return null;
+  const typed = text.trim().replace(/^\$/, '');
+  if (!/^(\d{1,3}(,\d{3})+|\d+)(\.\d{1,2})?$/.test(typed)) return null;
+  const t = typed.replace(/,/g, '');
   const [whole, frac = ''] = t.split('.');
   const cents = Number(whole) * 100 + Number(frac.padEnd(2, '0'));
   return Number.isSafeInteger(cents) ? cents : null;
@@ -38,7 +43,7 @@ export const MAX_PROPOSAL_CENTS = 10_000_000;
 /** Why a typed rate cannot be saved, or null when it can. */
 export function rateProblem(text: string): string | null {
   const cents = dollarsToCents(text);
-  if (cents === null) return 'Type an amount in dollars, like 24 or 12.50.';
+  if (cents === null) return AMOUNT_HINT;
   if (cents <= 0) return 'A rate has to be more than $0.';
   if (cents > MAX_RATE_CENTS) return `A rate cannot be more than ${usd(MAX_RATE_CENTS)}.`;
   return null;

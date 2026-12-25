@@ -1,6 +1,6 @@
 'use client';
 
-import { type ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
@@ -99,6 +99,36 @@ export const TD = 'px-3 py-2.5 sm:px-4';
 export const FIELD = 'h-10 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50';
 export const SMALL_BUTTON = 'inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 text-[13px] font-medium text-slate-900 shadow-sm transition hover:border-slate-300 hover:bg-slate-50 disabled:opacity-40';
 
+/**
+ * Whether what a dialog shows is what the server holds now. Opening a dialog starts a new read of its list:
+ * `reading` until that read ends, `ok` when it succeeded, `failed` when it did not. After a failed read the list
+ * still holds the older copy, which must not be passed off as current.
+ */
+export type Freshness = 'reading' | 'ok' | 'failed';
+
+interface Readable<T> {
+  isFetching: boolean;
+  isError: boolean;
+  refetch: () => Promise<{ isError: boolean; data: T | undefined }>;
+}
+
+/**
+ * The read a dialog starts when it opens. `start()` reads the list again and remembers whether THAT read succeeded;
+ * `freshness` is `ok` only after it did, and goes back to `failed` if a later read of the list fails. Retry is
+ * `start` again. The promise gives the fresh list, or undefined when the read failed.
+ */
+export function useOpeningRead<T>(query: Readable<T>): { start: () => Promise<T | undefined>; freshness: Freshness } {
+  const [read, setRead] = useState<'ok' | 'failed' | null>(null);
+  const start = async () => {
+    setRead(null);
+    const result = await query.refetch();
+    setRead(result.isError ? 'failed' : 'ok');
+    return result.isError ? undefined : result.data;
+  };
+  const freshness: Freshness = query.isFetching || read === null ? 'reading' : read === 'ok' && !query.isError ? 'ok' : 'failed';
+  return { start, freshness };
+}
+
 /** Every action that moves money or tells a company something goes through this: what happens, to whom, then yes or no. */
 export function ConfirmDialog({
   title,
@@ -109,6 +139,9 @@ export function ConfirmDialog({
   disabled = false,
   onConfirm,
   onClose,
+  freshness,
+  needsFresh = false,
+  onRetry,
   children,
 }: {
   title: string;
@@ -120,8 +153,15 @@ export function ConfirmDialog({
   disabled?: boolean;
   onConfirm: () => void;
   onClose: () => void;
+  /** Set by dialogs that show or act on figures read from a list. */
+  freshness?: Freshness;
+  /** The action depends on those figures: it stays switched off until a fresh read has succeeded. */
+  needsFresh?: boolean;
+  /** Read the list again, after a failed read. */
+  onRetry?: () => void;
   children?: ReactNode;
 }) {
+  const stale = needsFresh && freshness !== undefined && freshness !== 'ok';
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
@@ -131,12 +171,24 @@ export function ConfirmDialog({
             <div className="space-y-2 text-sm leading-relaxed text-slate-600">{description}</div>
           </DialogDescription>
         </DialogHeader>
+        {freshness === 'failed' && (
+          <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] leading-relaxed text-red-800">
+            <span className="min-w-0 flex-1">
+              The latest figures could not be read, so what this screen holds may be out of date.{needsFresh ? ' This action stays switched off until they can be read.' : ''}
+            </span>
+            {onRetry && (
+              <button type="button" onClick={onRetry} className="rounded-md border border-red-200 bg-white px-3 py-1 text-xs font-semibold text-red-700 hover:bg-red-100">
+                Retry
+              </button>
+            )}
+          </div>
+        )}
         {children}
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button type="button" variant={destructive ? 'destructive' : 'default'} onClick={onConfirm} disabled={busy || disabled}>
+          <Button type="button" variant={destructive ? 'destructive' : 'default'} onClick={onConfirm} disabled={busy || disabled || stale}>
             {busy && <Loader2 className="animate-spin" aria-hidden />}
             {confirmLabel}
           </Button>

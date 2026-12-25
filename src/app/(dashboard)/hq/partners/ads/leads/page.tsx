@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useAdsAdvertisers, useAdsLeads, useSendAdsProposal, useSetAdsLeadStage } from '@/hooks/use-ads';
-import { dollarsToCents, MAX_PROPOSAL_CENTS, proposalItems, shortDay, usd, wantLabel } from '@/lib/ads';
+import { AMOUNT_HINT, dollarsToCents, MAX_PROPOSAL_CENTS, proposalItems, shortDay, usd, wantLabel } from '@/lib/ads';
 import { cn } from '@/lib/utils';
 import type { AdsLead, AdsLeadStage } from '@/types/ads';
 import { CountPill, EmptyState, errorMessage, HQ_LABEL, LoadErrorState, Panel, RefreshErrorBanner, Section } from '../../../hq-ui';
@@ -79,11 +79,19 @@ function ProposalDialog({ lead, onSent, onClose }: { lead: AdsLead; /** After th
   const [price, setPrice] = useState('');
   const items = proposalItems(rows);
   const cents = dollarsToCents(price);
-  const priceProblem = price.trim() === '' ? null : cents === null ? 'Type an amount in dollars, like 1500.' : cents <= 0 ? 'The price has to be more than $0.' : cents > MAX_PROPOSAL_CENTS ? `A proposal cannot be more than ${usd(MAX_PROPOSAL_CENTS)}.` : null;
+  const priceProblem = price.trim() === '' ? null : cents === null ? AMOUNT_HINT : cents <= 0 ? 'The price has to be more than $0.' : cents > MAX_PROPOSAL_CENTS ? `A proposal cannot be more than ${usd(MAX_PROPOSAL_CENTS)}.` : null;
   const options = (advertisers.data ?? []).filter((a) => a.status !== 'blocked');
+  // The request's own account is offered while the list loads, and if the list leaves it out, but not once the
+  // list says it is blocked.
+  const ownBlocked = (advertisers.data ?? []).some((a) => a.id === lead.advertiserId && a.status === 'blocked');
+  const ownOffered = !!lead.advertiserId && !ownBlocked && !options.some((a) => a.id === lead.advertiserId);
+  // The list is read again every minute: an account picked here can be blocked meanwhile and leave it. Only an
+  // account the select can still show may be sent to.
+  const selectable = !!advertiserId && (options.some((a) => a.id === advertiserId) || (ownOffered && advertiserId === lead.advertiserId));
+  const left = !!advertiserId && !selectable && !!advertisers.data;
   const to = options.find((a) => a.id === advertiserId);
   const busy = send.isPending;
-  const ready = !!advertiserId && title.trim().length >= 3 && items.length > 0 && cents !== null && cents > 0 && !priceProblem && !busy;
+  const ready = selectable && title.trim().length >= 3 && items.length > 0 && cents !== null && cents > 0 && !priceProblem && !busy;
 
   const submit = () => {
     if (!ready || cents === null) return;
@@ -111,10 +119,10 @@ function ProposalDialog({ lead, onSent, onClose }: { lead: AdsLead; /** After th
             {advertisers.error && !advertisers.data ? (
               <p className="text-[13px] text-red-700" role="alert">Could not load the advertiser accounts, so the proposal has nowhere to go. Close this and try again.</p>
             ) : (
-              <select id="ads-proposal-to" className={FIELD} value={advertiserId} onChange={(e) => setAdvertiserId(e.target.value)} disabled={!advertisers.data}>
+              <select id="ads-proposal-to" className={FIELD} value={selectable ? advertiserId : ''} aria-invalid={left} onChange={(e) => setAdvertiserId(e.target.value)} disabled={!advertisers.data}>
                 <option value="">{advertisers.data ? 'Choose the company’s account' : 'Loading the accounts…'}</option>
                 {/* The request's own account stays selectable while the list loads, and if the list leaves it out. */}
-                {lead.advertiserId && !options.some((a) => a.id === lead.advertiserId) && <option value={lead.advertiserId}>{lead.company} (the account that asked)</option>}
+                {ownOffered && <option value={lead.advertiserId!}>{lead.company} (the account that asked)</option>}
                 {options.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.name}
@@ -123,6 +131,7 @@ function ProposalDialog({ lead, onSent, onClose }: { lead: AdsLead; /** After th
                 ))}
               </select>
             )}
+            {left && <p className="text-[12px] text-red-700" role="alert">The account that was chosen is no longer available (it has been blocked). Choose another to send the proposal.</p>}
             {!lead.advertiserId && <p className="text-[12px] text-amber-700">This request came without an account. If the company is not in the list, send them an invite link first.</p>}
           </div>
           <div className="space-y-1.5">
