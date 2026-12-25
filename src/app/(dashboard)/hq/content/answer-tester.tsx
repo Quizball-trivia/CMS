@@ -5,7 +5,7 @@ import { ExternalLink, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { useAnswerTester, useDecideFind, useSetHarnessPolicy } from '@/hooks/use-harness';
+import { useAnswerFinds, useAnswerTester, useDecideFind, useSetHarnessPolicy } from '@/hooks/use-harness';
 import { formatTbilisi } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
 import type { HarnessAnswerFind, HarnessAnswerHunt, HarnessAnswerTester, HarnessAnswerTesterAgent } from '@/types';
@@ -50,6 +50,7 @@ export function lastTurn(hunt: HarnessAnswerHunt | null): { text: string; bad: b
   if (!hunt) return { text: 'No turn yet', bad: false };
   if (hunt.step === 'hunt') return { text: 'Answering now', bad: false };
   if (hunt.step === 'check') return { text: 'Being checked now', bad: false };
+  if (hunt.step === 'done' && hunt.questions === 0) return { text: `Nothing new to ask, ${formatTbilisi(hunt.at)}`, bad: false };
   return hunt.step === 'failed' ? { text: `Came to nothing: ${hunt.error ?? 'no reason given'}`, bad: true } : { text: formatTbilisi(hunt.at), bad: false };
 }
 
@@ -57,10 +58,11 @@ const hour = (h: number) => `${String(h).padStart(2, '0')}:00`;
 const share = (v: number) => `${Math.round(100 * v)}%`;
 
 /** Pure: what the Answer Tester does at this moment, in one line. */
-export function nowDoing(d: Pick<HarnessAnswerTester, 'on' | 'at' | 'hours' | 'agents' | 'today' | 'games'>): { text: string; tone: 'work' | 'rest' | 'off' | 'bad' } {
+export function nowDoing(d: Pick<HarnessAnswerTester, 'on' | 'at' | 'paused' | 'hours' | 'agents' | 'today' | 'games'>): { text: string; tone: 'work' | 'rest' | 'off' | 'bad' } {
   const working = d.agents.filter((a) => a.workingOn);
   if (working.length) return { text: `Working now: ${working.map((a) => a.workingOn).join(', ')}`, tone: 'work' };
   if (!d.on) return { text: 'Off', tone: 'off' };
+  if (d.paused) return { text: 'On, but all agents are paused in HQ, so nothing starts', tone: 'bad' };
   const paused = d.agents.find((a) => !a.active);
   if (paused || d.agents.length < 2) return { text: `On, but ${paused?.name ?? 'an agent'} is paused, so nothing starts`, tone: 'bad' };
   const queued = d.agents.reduce((t, a) => t + a.queued, 0);
@@ -130,14 +132,18 @@ function Find({ find, data, busy, ask, onDecide }: { find: HarnessAnswerFind; da
 
 const DOT = { work: 'animate-pulse bg-emerald-500', rest: 'bg-emerald-500', off: 'bg-slate-300', bad: 'bg-red-500' } as const;
 
-export function AnswerTesterView({ data, busy, onPolicy, onDecide }: { data: HarnessAnswerTester } & Actions) {
-  const [show, setShow] = useState<HarnessAnswerFind['state']>('waiting');
-  const [game, setGame] = useState('');
-  const [shown, setShown] = useState(30);
+const PAGE = 30;
+export interface FindsShown { state: HarnessAnswerFind['state']; game: string; limit: number }
+/** `found`: undefined while they load, null when they could not be read. */
+interface FoundProps { shows: FindsShown; found: { total: number; finds: HarnessAnswerFind[] } | null | undefined; onShow: (next: FindsShown) => void }
+
+export function AnswerTesterView({ data, shows, found, busy, onPolicy, onDecide, onShow }: { data: HarnessAnswerTester } & FoundProps & Actions) {
+  const { state: show, game } = shows;
   const [ask, setAsk] = useState<Ask | null>(null);
   const rows = byGame(data.games, data.hunts);
   const sum = (k: 'questions' | 'answers' | 'accepted' | 'right' | 'added') => rows.reduce((t, r) => t + r[k], 0);
-  const finds = data.finds.filter((f) => f.state === show && (!game || f.game === game));
+  const finds = found?.finds ?? [];
+  const left = (found?.total ?? 0) - finds.length;
   const now = nowDoing(data);
   const { today } = data;
   const flip = () => (data.on
@@ -172,20 +178,19 @@ export function AnswerTesterView({ data, busy, onPolicy, onDecide }: { data: Har
       <Section title="What it found" description="Answers a game refused, and what the second AI said about them.">
         <div className="mb-3 flex flex-wrap items-center gap-2">
           {SHOWS.map((s) => (
-            <button key={s.state} type="button" aria-pressed={show === s.state} onClick={() => { setShow(s.state); setShown(30); }} className={cn('rounded-full border px-3 py-1 text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-brand', show === s.state ? 'border-slate-950 bg-slate-950 text-white' : 'border-slate-200 text-slate-700 hover:border-slate-400')}>
+            <button key={s.state} type="button" aria-pressed={show === s.state} onClick={() => onShow({ ...shows, state: s.state, limit: PAGE })} className={cn('rounded-full border px-3 py-1 text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-brand', show === s.state ? 'border-slate-950 bg-slate-950 text-white' : 'border-slate-200 text-slate-700 hover:border-slate-400')}>
               {s.label} <span className="tabular-nums">{n(data.counts[s.state] ?? 0)}</span>
             </button>
           ))}
-          <select aria-label="Game" value={game} onChange={(e) => setGame(e.target.value)} className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-[13px] text-slate-900 focus-visible:outline-2 focus-visible:outline-brand sm:ml-auto">
+          <select aria-label="Game" value={game} onChange={(e) => onShow({ ...shows, game: e.target.value, limit: PAGE })} className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-[13px] text-slate-900 focus-visible:outline-2 focus-visible:outline-brand sm:ml-auto">
             <option value="">All games</option>
             {data.games.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
           </select>
         </div>
-        {finds.length === 0 ? <EmptyState>None.</EmptyState> : (
-          <Panel className="overflow-hidden">{finds.slice(0, shown).map((f) => <Find key={f.id} find={f} data={data} busy={busy} ask={setAsk} onDecide={onDecide} />)}</Panel>
+        {finds.length === 0 ? <EmptyState>{found === null ? 'These could not be loaded. The page tries again in a minute.' : found ? 'None.' : 'Loading…'}</EmptyState> : (
+          <Panel className="overflow-hidden">{finds.map((f) => <Find key={f.id} find={f} data={data} busy={busy} ask={setAsk} onDecide={onDecide} />)}</Panel>
         )}
-        {finds.length > shown ? <Button variant="outline" size="sm" className="mt-3" onClick={() => setShown(shown + 40)}>Show more ({n(finds.length - shown)} left)</Button>
-          : !game && (data.counts[show] ?? 0) > finds.length && <p className="mt-2 text-[13px] text-slate-600">The newest {n(finds.length)} of {n(data.counts[show] ?? 0)} are shown.</p>}
+        {left > 0 && <Button variant="outline" size="sm" className="mt-3" onClick={() => onShow({ ...shows, limit: Math.min(5000, shows.limit + 100) })}>Show more ({n(left)} left)</Button>}
       </Section>
 
       <Section title="Game by game" description="The last 14 days.">
@@ -232,6 +237,8 @@ const SAID = { added: 'Added: the game accepts it now', held: 'Kept out', undone
 
 export function AnswerTesterPage() {
   const { data, error, refetch } = useAnswerTester();
+  const [shows, setShows] = useState<FindsShown>({ state: 'waiting', game: '', limit: PAGE });
+  const found = useAnswerFinds(shows);
   const policy = useSetHarnessPolicy();
   const decide = useDecideFind();
   if (!data) return error ? <LoadErrorState error={error} fallback="Could not load the Answer Tester" onRetry={() => void refetch()} /> : <div className="flex items-center gap-2 text-sm text-slate-600"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div>;
@@ -241,6 +248,9 @@ export function AnswerTesterPage() {
       {error && <RefreshErrorBanner />}
       <AnswerTesterView
         data={data}
+        shows={shows}
+        found={found.data ?? (found.error ? null : undefined)}
+        onShow={setShows}
         busy={busy}
         onPolicy={(key, value) => policy.mutate({ key: `answer_tester.${key}`, value }, { onError: (e) => toast.error(errorMessage(e, 'Could not switch it')) })}
         onDecide={(id, action) => decide.mutate({ id, action }, { onSuccess: (r) => { if (r.note) toast.warning(r.note, { duration: 15_000 }); else toast.success(SAID[r.state]); }, onError: (e) => toast.error(errorMessage(e, 'Could not save it')) })}

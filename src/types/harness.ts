@@ -1370,6 +1370,8 @@ export interface HarnessAnswerTesterAgent {
 
 export interface HarnessAnswerTester {
   at: string;
+  /** All HQ agents are paused. */
+  paused: boolean;
   /** Georgia hours it starts new games in. */
   hours: { from: number; until: number };
   atOnce: number;
@@ -1382,7 +1384,6 @@ export interface HarnessAnswerTester {
   /** `adds`: what can be written into the game here; nothing for a game that reads the football database. */
   games: Array<{ id: string; name: string; adds: Array<'spelling' | 'answer'> }>;
   hunts: HarnessAnswerHunt[];
-  finds: HarnessAnswerFind[];
   counts: Partial<Record<HarnessAnswerFind['state'], number>>;
 }
 
