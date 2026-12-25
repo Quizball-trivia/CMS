@@ -73,7 +73,7 @@ function MadePill({ madeIn }: { madeIn: HarnessContentGame['madeIn'] }) {
 
 const DAY_BUILDER_GAMES: ReadonlySet<string> = new Set(['pistas', 'minuto']);
 
-export type ContentTab = Extract<PageKey, 'orders' | 'library' | 'ideas' | 'show' | 'days'>;
+export type ContentTab = Extract<PageKey, 'orders' | 'library' | 'ideas' | 'show' | 'days' | 'goals'>;
 
 interface Picked {
   game: string;
@@ -276,6 +276,11 @@ function GamePanel({ map, picked, onOpenTab, create, build }: { map: HarnessCont
       {game.key === 'sky-shot' && (
         <Button size="sm" variant="outline" asChild>
           <Link href="/hq/content/sky-shot">Open Sky Shot: questions, answers and days</Link>
+        </Button>
+      )}
+      {game.key === 'guess-the-goal' && (
+        <Button size="sm" variant="outline" onClick={() => onOpenTab('goals')}>
+          Open the goals: clip and drawing side by side
         </Button>
       )}
       {game.key === 'zone-match' && (
