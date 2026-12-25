@@ -27,6 +27,8 @@ const HOSTS = ['server', 'facts', 'desk', 'game', 'hand'] as const;
 
 /** Pure: built, and waiting for a person's yes. It has no working switch yet. */
 export const isWaiting = (m: HarnessMaker): boolean => Boolean(m.waits) && !m.connected && m.state === 'silent';
+/** Nothing to switch: a person runs it, or it was never started. */
+export const noSwitch = (m: HarnessMaker): boolean => m.control === 'none' || isWaiting(m);
 /** Its switch does nothing: a setting elsewhere, or its machine, does not listen to HQ. */
 export const switchDead = (m: HarnessMaker): boolean => m.control === 'own' || !m.connected;
 const neverEnded = (m: HarnessMaker) => Boolean(m.startedAt && (!m.finishedAt || m.startedAt > m.finishedAt));
@@ -80,7 +82,7 @@ export function Toggle({ on, busy, disabled, label, onChange }: { on: boolean; b
   );
 }
 
-function Fact({ label, children }: { label: string; children: React.ReactNode }) {
+export function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="grid grid-cols-[7.5rem_1fr] gap-3">
       <dt className="text-slate-500">{label}</dt>
@@ -96,15 +98,32 @@ export interface MakerActions {
   onRun: (m: HarnessMaker) => void;
 }
 
+/** The button that starts it now, or why it has none. */
+export function RunNow({ m, busy, onRun }: { m: HarnessMaker } & Pick<MakerActions, 'busy' | 'onRun'>) {
+  const canStart = m.canRun && m.isOn && m.connected && !['running', 'asked'].includes(m.state);
+  return (
+    <>
+      {isWaiting(m) && <p className="text-slate-600">Built and tested. It starts only after your yes.</p>}
+      {m.control === 'switch' && !m.connected && !isWaiting(m) && <p className="text-slate-600">{m.host === 'game' ? 'A setting of the game server keeps it off, so the switch does nothing.' : 'Its machine does not ask HQ yet, so the switch cannot stop it.'}</p>}
+      {m.control === 'own' && <p className="text-slate-600">It has a switch of its own, outside this page.</p>}
+      {m.canRun && !isWaiting(m) && (
+        <Button size="sm" variant="outline" disabled={!canStart || busy.has(m.id)} onClick={() => onRun(m)}>
+          {busy.has(m.id) || m.state === 'asked' ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Play className="mr-1.5 h-3.5 w-3.5" />}
+          {m.state === 'running' ? 'Running' : m.state === 'asked' ? 'Starting' : 'Run now'}
+        </Button>
+      )}
+    </>
+  );
+}
+
 export function MakerRow({ m, now, busy, onSwitch, onRun, startOpen = false }: { m: HarnessMaker; now: number; startOpen?: boolean } & MakerActions) {
   const [open, setOpen] = useState(startOpen);
   const s = stateOf(m, now);
   const runs = m.runs.slice(0, 10).reverse();
-  const canStart = m.canRun && m.isOn && m.connected && !['running', 'asked'].includes(m.state);
   return (
     <div className="border-b border-slate-100 last:border-b-0">
       <div className="flex items-center gap-3 px-4 py-2.5">
-        {m.control === 'none' || isWaiting(m) ? (
+        {noSwitch(m) ? (
           <span className="w-9 shrink-0" aria-hidden />
         ) : (
           <Toggle on={m.isOn} busy={busy.has(m.id)} disabled={switchDead(m)} label={`${m.name}: ${m.isOn ? 'on' : 'off'}`} onChange={(on) => onSwitch(m, on)} />
@@ -143,15 +162,7 @@ export function MakerRow({ m, now, busy, onSwitch, onRun, startOpen = false }: {
             {m.lastOkAt && m.state !== 'ok' && <Fact label="Last worked">{formatTbilisi(m.lastOkAt)}</Fact>}
             {m.switchedAt && <Fact label="Last switched">{`${m.switchedBy ?? 'Somebody'}, ${formatTbilisi(m.switchedAt)}`}</Fact>}
           </dl>
-          {isWaiting(m) && <p className="text-slate-600">Built and tested. It starts only after your yes.</p>}
-          {m.control === 'switch' && !m.connected && !isWaiting(m) && <p className="text-slate-600">{m.host === 'game' ? 'A setting of the game server keeps it off, so the switch does nothing.' : 'Its machine does not ask HQ yet, so the switch cannot stop it.'}</p>}
-          {m.control === 'own' && <p className="text-slate-600">It has a switch of its own, outside this page.</p>}
-          {m.canRun && !isWaiting(m) && (
-            <Button size="sm" variant="outline" disabled={!canStart || busy.has(m.id)} onClick={() => onRun(m)}>
-              {busy.has(m.id) || m.state === 'asked' ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Play className="mr-1.5 h-3.5 w-3.5" />}
-              {m.state === 'running' ? 'Running' : m.state === 'asked' ? 'Starting' : 'Run now'}
-            </Button>
-          )}
+          <RunNow m={m} busy={busy} onRun={onRun} />
         </div>
       )}
     </div>
@@ -230,6 +241,13 @@ export function useMakerActions(): MakerActions & { dialog: React.ReactNode } {
   };
 }
 
+/** The switch of an agent, wherever agents are shown. */
+export function useAgentSwitch(): { busy: ReadonlySet<string>; onAgent: (a: HarnessAgent, on: boolean) => void } {
+  const agent = useSwitchAgent();
+  const { busy, go } = useEach();
+  return { busy, onAgent: (a, on) => go(a.slug, agent.mutateAsync({ slug: a.slug, on }), `${a.name} is ${on ? 'on' : 'off'}`, 'Could not change the switch') };
+}
+
 export function MakersView({ makers, agents, allPaused, now, actions, agentBusy, onAgent }: { makers: HarnessMaker[]; agents: HarnessAgent[]; allPaused: boolean; now: number; actions: MakerActions; agentBusy: ReadonlySet<string>; onAgent: (a: HarnessAgent, on: boolean) => void }) {
   const look = needLook(makers);
   const waiting = makers.filter(isWaiting);
@@ -270,8 +288,7 @@ export function Makers({ agents, allPaused }: { agents: HarnessAgent[]; allPause
   const { data, error, refetch } = useHarnessMakers();
   const clock = useHqClock(10_000).getTime();
   const { dialog, ...actions } = useMakerActions();
-  const agent = useSwitchAgent();
-  const agentChanges = useEach();
+  const agentSwitch = useAgentSwitch();
   const watch = useHarnessFootballSummary().data?.check;
   if (!data) {
     return error ? (
@@ -292,8 +309,8 @@ export function Makers({ agents, allPaused }: { agents: HarnessAgent[]; allPause
         allPaused={allPaused}
         now={clock}
         actions={actions}
-        agentBusy={agentChanges.busy}
-        onAgent={(a, on) => agentChanges.go(a.slug, agent.mutateAsync({ slug: a.slug, on }), `${a.name} is ${on ? 'on' : 'off'}`, 'Could not change the switch')}
+        agentBusy={agentSwitch.busy}
+        onAgent={agentSwitch.onAgent}
       />
       {dialog}
     </div>

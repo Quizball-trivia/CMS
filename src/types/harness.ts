@@ -1420,3 +1420,36 @@ export interface QuestionChecker {
   doubts: Array<QuestionCheckerItem & { partly: boolean }>;
   repaired: Array<{ id: string; before: QuestionCheckerText; after: QuestionCheckerText; category: string | null; note: string | null; source: string | null; at: string }>;
 }
+
+// ── What the content agents do and made (HQ → Content → Agents) ─────────────
+
+export type HarnessWorkSort = 'plan' | 'write' | 'check' | 'translate';
+export interface HarnessAgentWork {
+  agent: string;
+  /** The AI of its latest run. `standIn`: another one than it is set to. */
+  model: string;
+  standIn: boolean;
+  now: Array<{ id: string; doing: string; game: string | null; since: string }>;
+  queued: number;
+  /** In the last 24 hours, the most first: "896", "questions checked". */
+  made: Array<{ sort: HarnessWorkSort; n: number; word: string }>;
+  failed: number;
+  lastAt: string | null;
+  /** Why its latest job failed; null when that one went well. */
+  failing: string | null;
+}
+/** GET /admin/harness/agents/work. An agent with nothing in 24 hours is not in it. */
+export interface HarnessAgentsWork { at: string; ageMs: number; hours: number; made: Record<HarnessWorkSort, number>; failed: number; agents: HarnessAgentWork[] }
+export interface HarnessAgentOutput {
+  id: string;
+  at: string;
+  game: string | null;
+  /** The list Good and Bad are kept in; null when it is in none. */
+  shelf: string | null;
+  verdict: string;
+  tone: 'good' | 'warn' | 'bad' | 'plain';
+  why: string;
+  item: HarnessShelfItem;
+}
+/** GET /admin/harness/agents/:slug/work, newest first. */
+export interface HarnessAgentLatest { agent: string; outputs: HarnessAgentOutput[] }

@@ -1,6 +1,6 @@
 // Data layer for the HQ Content tab (`/admin/harness`), through the shared apiClient like hq-api.ts.
 import { apiClient } from '@/services';
-import type { HarnessGameLines, HarnessGameLineDetail, HarnessShelfPage, HarnessAnswerChecks, HarnessTriedAnswer, HarnessFlow, HarnessFootball, HarnessFootballClubDetail, HarnessFootballPeople, HarnessMakers, HarnessRefused, HarnessRefusedAnswer, HarnessShowEmail, HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessComedianReaction, HarnessEngTask, HarnessEngTaskStatus, HarnessEngTasks, HarnessDayRound, HarnessDays, HarnessFeedback, HarnessFeedbackPastEmails, HarnessFeedbackRead, HarnessIdeaKind, HarnessMarket, HarnessGameChange, HarnessGameChanges, HarnessGames, HarnessReport, HarnessReports, HarnessCreateEvent, HarnessCreateRequest, HarnessItemAction, HarnessOverview, HarnessPriority, HarnessSettings, HarnessUpdateSettingsRequest, HarnessOutreach, HarnessOutreachMessage, HarnessOutreachSettings, HarnessOutreachUpdate, HarnessInvestorStatus, HarnessReplyDecision, HarnessItemMark, HarnessMarks, HarnessShelfItem, MarketMix, MarketMixLevel, QuestionChecker, QuestionPutBack } from '@/types';
+import type { HarnessAgentLatest, HarnessAgentsWork, HarnessGameLines, HarnessGameLineDetail, HarnessShelfPage, HarnessAnswerChecks, HarnessTriedAnswer, HarnessFlow, HarnessFootball, HarnessFootballClubDetail, HarnessFootballPeople, HarnessMakers, HarnessRefused, HarnessRefusedAnswer, HarnessShowEmail, HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessComedianReaction, HarnessEngTask, HarnessEngTaskStatus, HarnessEngTasks, HarnessDayRound, HarnessDays, HarnessFeedback, HarnessFeedbackPastEmails, HarnessFeedbackRead, HarnessIdeaKind, HarnessMarket, HarnessGameChange, HarnessGameChanges, HarnessGames, HarnessReport, HarnessReports, HarnessCreateEvent, HarnessCreateRequest, HarnessItemAction, HarnessOverview, HarnessPriority, HarnessSettings, HarnessUpdateSettingsRequest, HarnessOutreach, HarnessOutreachMessage, HarnessOutreachSettings, HarnessOutreachUpdate, HarnessInvestorStatus, HarnessReplyDecision, HarnessItemMark, HarnessMarks, HarnessShelfItem, MarketMix, MarketMixLevel, QuestionChecker, QuestionPutBack } from '@/types';
 
 const BASE = '/admin/harness';
 
@@ -110,6 +110,14 @@ export const harnessApi = {
   /** One of HQ's own agents: a paused one takes no new job. */
   switchAgent(slug: string, on: boolean) {
     return apiClient.put<{ slug: string; on: boolean }>(`${BASE}/agents/${encodeURIComponent(slug)}/on`, { on });
+  },
+  /** What every content agent does now, and what it made in the last 24 hours. */
+  agentsWork(): Promise<HarnessAgentsWork> {
+    return apiClient.get<HarnessAgentsWork>(`${BASE}/agents/work`);
+  },
+  /** The latest ten things one agent made. */
+  agentLatest(slug: string): Promise<HarnessAgentLatest> {
+    return apiClient.get<HarnessAgentLatest>(`${BASE}/agents/${encodeURIComponent(slug)}/work`);
   },
   /** What players get from one game on one day. */
   contentDay(game: string, day: string): Promise<HarnessContentDay> {

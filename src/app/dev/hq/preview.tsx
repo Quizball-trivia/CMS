@@ -20,7 +20,7 @@ import { contentGapsApi } from '@/lib/content-gaps-api';
 import { harnessApi } from '@/lib/harness-api';
 import { hqApi } from '@/lib/hq-api';
 import { AuthContext } from '@/providers/auth-provider';
-import type { HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessEngTask, HarnessFeedback, HarnessGameChange, HarnessGames, HarnessMaker, HarnessMakers, HarnessOverview, HarnessRefused, HarnessRefusedAnswer, HarnessReports, HqAnalytics, HqMainNumbers, HqMoney, HqPurchase, HqStripeMoney, HqTableDerby } from '@/types';
+import type { HarnessAgentLatest, HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessEngTask, HarnessFeedback, HarnessGameChange, HarnessGames, HarnessMaker, HarnessMakers, HarnessOverview, HarnessRefused, HarnessRefusedAnswer, HarnessReports, HqAnalytics, HqMainNumbers, HqMoney, HqPurchase, HqStripeMoney, HqTableDerby } from '@/types';
 
 export interface HqSnapshot {
   takenAt: string;
@@ -125,6 +125,8 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
       moved.set(String(id), { ...moved.get(String(id)), state: 'asked' });
       return { id, asked: true };
     },
+    agentsWork: () => saved('agents-work'),
+    agentLatest: async (slug: unknown) => ((await saved('agent-latest')) as Record<string, HarnessAgentLatest>)[String(slug)] ?? { agent: slug, outputs: [] },
     switchAgent: async (slug: unknown, on: unknown) => {
       snapshot.overview.agents = snapshot.overview.agents.map((a) => (a.slug === slug ? { ...a, status: on ? 'active' : 'paused' } : a));
       return { slug, on };

@@ -388,6 +388,7 @@ const marksKey = [...harnessKeys.all, 'marks'] as const;
 export function useHarnessMarks(game?: string) {
   return useQuery({ queryKey: [...marksKey, game ?? ''] as const, queryFn: () => harnessApi.marks({ game }), staleTime: 60_000, retry: false });
 }
+const agentLatestKey = [...harnessKeys.all, 'agent-latest'] as const;
 export function useSetHarnessMark(game: string, shelf: string) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -404,6 +405,7 @@ export function useSetHarnessMark(game: string, shelf: string) {
         queryClient.setQueryData<HarnessGameLineDetail>(gameLineQuery(game).queryKey, (old) => (old?.first?.shelf === list ? { ...old, first: { ...old.first, page: marked(old.first.page) } } : old));
       }
       void queryClient.invalidateQueries({ queryKey: marksKey });
+      void queryClient.invalidateQueries({ queryKey: agentLatestKey });
     },
   });
 }
@@ -456,6 +458,15 @@ export function useRunMaker() {
 }
 export function useSwitchAgent() {
   return useHarnessMutation((v: { slug: string; on: boolean }) => harnessApi.switchAgent(v.slug, v.on));
+}
+
+/** What every content agent does now and made in the last 24 hours. */
+export function useHarnessAgentsWork() {
+  return useQuery({ queryKey: [...harnessKeys.all, 'agents-work'] as const, queryFn: () => harnessApi.agentsWork(), refetchInterval: HARNESS_REFETCH_MS, retry: 1 });
+}
+/** One agent's latest work, asked for once somebody opens it. */
+export function useHarnessAgentLatest(slug: string | null) {
+  return useQuery({ queryKey: [...agentLatestKey, slug] as const, queryFn: () => harnessApi.agentLatest(slug!), enabled: slug !== null, refetchInterval: 30_000, retry: 1 });
 }
 
 /** One day of one game, fetched once a person opens it, and again when the map says the day has changed (`state`). */
