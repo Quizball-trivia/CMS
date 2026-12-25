@@ -119,7 +119,7 @@ const Big = ({ value, children, tone, over }: { value: string; children: ReactNo
   <p className="text-[12px] leading-4 text-white/75"><b className={cn(over ? 'block' : 'mr-1.5', 'font-display text-[26px] font-semibold leading-8 tabular-nums', tone === 'good' ? 'text-brand' : 'text-white')}>{value}</b>{children}</p>
 );
 
-const THREW: Record<HarnessMade['out'][number]['by'], string> = { facts: 'wrong or without proof', quality: 'dull or not clear', languages: 'bad in a language', rule: 'a repeat or broken', person: 'by a person' };
+const THREW: Record<HarnessMade['out'][number]['by'], string> = { facts: 'wrong or without proof', quality: 'dull or not clear', languages: 'bad in a language', rule: 'a repeat or broken', person: 'by a person', nobody: 'no answer came' };
 
 export interface NowBoardProps {
   team: Team;
