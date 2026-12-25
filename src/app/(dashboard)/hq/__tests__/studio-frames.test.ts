@@ -72,8 +72,8 @@ describe('the page that is loaded ahead', () => {
 
   it('is not used again when its screen broke or never came, or when the games were changed', () => {
     /** Opens a screen, and has it say this. */
-    const shown = (word: string) => {
-      const open = opening();
+    const shown = (word: string, fresh = false) => {
+      const open = opening(PATH, fresh);
       const page = pageIn(open.frame);
       says(open.frame, 'spare');
       says(open.frame, word, page.turn());
@@ -95,7 +95,12 @@ describe('the page that is loaded ahead', () => {
       outdate();
     }
     // Changed while it is open: another one is loaded ahead, and this one is gone when it is left.
-    const open = shown('ready');
+    const open = shown('ready', true);
+    // The news of the change it was loaded for: no other page is needed.
+    outdate();
+    prepareFrame(ORIGIN);
+    expect([...spares()]).toEqual([open.frame]);
+    vi.advanceTimersByTime(20_000);
     outdate();
     prepareFrame(ORIGIN);
     open.leave();
