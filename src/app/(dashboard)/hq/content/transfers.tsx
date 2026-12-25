@@ -142,8 +142,14 @@ export function Transfers() {
   const [query, setQuery] = useState<HarnessTransfersQuery>({});
   const { data, error, refetch, isPlaceholderData } = useHarnessTransfers(query);
   const now = useHqClock(60_000).getTime();
-  const scout = <TransferScout now={now} />;
-  if (!data) return error ? <LoadErrorState error={error} fallback="Could not load the transfers" onRetry={() => void refetch()} /> : <div className="flex items-center gap-2 text-sm text-slate-600"><Loader2 className="h-4 w-4 motion-safe:animate-spin" /> Loading…</div>;
+  // The key keeps it the same card when the season arrives and it moves below the title.
+  const scout = <TransferScout key="scout" now={now} />;
+  if (!data) return (
+    <div className="space-y-8">
+      {scout}
+      {error ? <LoadErrorState error={error} fallback="Could not load the transfers" onRetry={() => void refetch()} /> : <div className="flex items-center gap-2 text-sm text-slate-600"><Loader2 className="h-4 w-4 motion-safe:animate-spin" /> Loading…</div>}
+    </div>
+  );
   if (data.season === null || !data.at) return <div className="space-y-8">{scout}<EmptyState>The Transfer Watcher has not sent anything yet.</EmptyState></div>;
   // Two mornings without a word: what is shown may be behind.
   const old = now - Date.parse(data.at) > 36 * 60 * 60_000;

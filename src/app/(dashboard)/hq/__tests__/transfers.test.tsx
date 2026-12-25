@@ -103,4 +103,11 @@ describe('Transfers', () => {
     expect(await screen.findByText(/Could not load the news from the web/)).toBeTruthy();
     expect(screen.getByText('Ollo Brindle')).toBeTruthy();
   });
+
+  it('is there also when the season cannot be read', async () => {
+    h.transfers.mockRejectedValue(new Error('down'));
+    show();
+    expect(await screen.findByRole('switch', { name: 'Transfer Scout: off' })).toBeTruthy();
+    expect(await screen.findByText(/Could not load the transfers|down/)).toBeTruthy();
+  });
 });
