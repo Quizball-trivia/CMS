@@ -433,6 +433,9 @@ export function useDecideRefused() {
 export function useHarnessTransfers(query: HarnessTransfersQuery) {
   return useQuery({ queryKey: [...harnessKeys.all, 'transfers', query] as const, queryFn: () => harnessApi.transfers(query), staleTime: 60_000, retry: 1, placeholderData: (prev) => prev });
 }
+export function useHarnessTransferScout() {
+  return useQuery({ queryKey: [...harnessKeys.all, 'transfer-scout'] as const, queryFn: () => harnessApi.transferScout(), staleTime: 30_000, refetchInterval: 60_000, retry: 1 });
+}
 /** Footballers by name; asked from three letters on. */
 export function useHarnessFootballPeople(q: string) {
   return useQuery({ queryKey: [...harnessKeys.all, 'football-people', q] as const, queryFn: () => harnessApi.footballPeople(q), enabled: q.length >= 3, staleTime: 5 * 60_000, retry: 1, placeholderData: (prev) => prev });

@@ -112,6 +112,11 @@ export const AGENT_PLAN: Readonly<Record<string, AgentPlan>> = {
     steps: ['It gets an English question that passed both checks.', 'It writes it in 11 languages, with the names fans use there.', 'Our program looks that no language, year or option is missing.'],
     reads: 'The English question.', checkedBy: 'The Locale Checker.', serves: { lines: ['questions', 'days'] },
   },
+  'transfer-scout': {
+    group: 'reads', does: 'Reads the sites that write about transfers, so a footballer counts for his new club right away.',
+    steps: ['Several times a day it reads the big football sites of England, Spain, Italy, Germany, France, Turkey, Argentina, Brazil and more, and the official pages of leagues.', 'It hands in every move that is done, with the pages. Our program opens each page and looks for the footballer and the club.', 'The club, the league or two newspapers must say it. Then it goes into our football database the next morning.', 'By night it looks whether he has played for the new club. A second agent looks too, and from then on the games count him.'],
+    reads: 'Transfer news on the web, never rumours, and only sites that let an AI read them.', checkedBy: 'Our program opens every page, and a second agent on another AI looks for the match he played.', serves: TYPED,
+  },
   'locale-checker': {
     group: 'translates', does: 'Reads every translation next to the English.',
     steps: ['It reads each language next to the English.', 'It looks for a wrong meaning, wrong names and words nobody uses.', 'Languages with a fault are corrected or written again.', 'Then the question goes into the game by itself.'],
@@ -172,7 +177,7 @@ export const PROGRAM_PLAN: Readonly<Record<string, ProgramPlan>> = {
   'match-proof': answers(TTT, 'Copies the proof that a footballer played for a club from the football database to the live game.'),
   'transfer-watcher': {
     ...answers(TYPED, 'Reads every transfer of the season and looks whether the games count each footballer for his new club.'),
-    steps: ['Every morning it reads which clubs play in which league, and the lists of transfers.', 'It looks up each footballer in our database: is he there, and has he played for the new club?', 'It looks whether Tic Tac Toe counts him for the club and its league.', 'What is missing goes into the morning update of the answers. The tab Transfers shows every move.'],
+    steps: ['Every morning it reads which clubs play in which league, the lists of transfers and the news of the Transfer Scout.', 'It looks up each footballer in our database: is he there, and has he played for the new club?', 'It looks whether Tic Tac Toe counts him for the club and its league.', 'What is missing goes into the morning update of the answers. The tab Transfers shows every move.'],
   },
   'live-answer-check': answers(['football-grid', 'sky-shot', 'orshabatoba']),
   'squad-spin-lists-prod': answers(['squad-spin'], 'Adds the footballers that are missing to the answer lists. It stops itself when one night would change too much.'),
