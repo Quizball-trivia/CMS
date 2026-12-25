@@ -20,6 +20,14 @@ describe('the switches of a game', () => {
     expect(switchesOf('pistas', [policy(true)])).toEqual([]);
   });
 
+  it('each game shows its own switch, never another one', () => {
+    const all = [policy(true), policy(false, { key: 'types.on' }), policy(true, { key: 'types.partner' }), policy(40, { key: 'types.per_day' })];
+    const shown = (game: string) => switchesOf(game, all).map((s) => [s.key, s.isOn]);
+    expect(shown('daily-challenges')).toEqual([['types.on', false]]);
+    expect(shown('partner-games')).toEqual([['types.partner', true]]);
+    expect(shown('aproximado')).toEqual([[KEY, true]]);
+  });
+
   it('turns it on, and says why when it may not', async () => {
     policies = [policy(false)];
     set.mockResolvedValueOnce({});

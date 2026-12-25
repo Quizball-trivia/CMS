@@ -16,6 +16,16 @@ const SWITCHES: Readonly<Record<string, readonly GameSwitch[]>> = {
     on: 'Good, checked number questions of Kick Off are asked here too. A new one comes in within the hour; one that is corrected or taken out there leaves here in half an hour.',
     off: "Only the questions a person loaded are asked. Turned on, Kick Off's good number questions come in within half an hour. Turned off again, they leave within half an hour.",
   }],
+  'daily-challenges': [{
+    key: 'types.on', name: 'Daily questions maker',
+    on: 'Each day HQ takes some of the waiting drafts. Agents judge each one, answer it without seeing our answer, check its facts on web pages and read all 12 languages. The good ones go into the game by themselves; the others are kept under "Drafts the checkers turned down", with the reason.',
+    off: 'The waiting drafts stay where they are, and no agent works on them. Turned off after it was on, what is already in the game stays. A question somebody takes out or calls bad leaves the game at once, but players without an account may still get it until 04:00 at night (Georgia), because their set of the day is already made.',
+  }],
+  'partner-games': [{
+    key: 'types.partner', name: 'Give new daily questions to the partner games',
+    on: 'A question the Daily questions maker puts in the game also goes to the partner games that ask its kind, the next day at the latest.',
+    off: 'The partner games ask only what a person copied for them, and what was shared while this was on.',
+  }],
 };
 
 /** Pure: the switches this server knows: one it has no setting for is not shown. */
