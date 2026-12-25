@@ -45,7 +45,8 @@ export interface GoalCard {
 }
 export interface GoalBoards {
   cards: GoalCard[];
-  /** `fromClips`: of those in the game, drawn from their clip. `next`: ready to be drawn. `noClip`: no clip, or one that does not show the goal. */
-  stock: { live: number; fromClips: number; next: number; noLanguages: number; noClip: number };
+  /** `fromClips`: of those in the game, drawn from their clip. `next`: ready to be drawn. `notReady`: a language or a detail is missing. `noClip`: no clip, or one that does not show the goal. */
+  stock: { live: number; fromClips: number; next: number; notReady: number; noClip: number };
 }
-export interface GoalDecision { action: 'publish' | 'again' | 'refuse'; note?: string }
+/** `at`: that of the card the person looked at; the server refuses when the goal changed since. */
+export interface GoalDecision { action: 'publish' | 'again' | 'refuse'; at: string; note?: string }

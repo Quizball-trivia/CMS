@@ -19,7 +19,7 @@ const card = (id: string, over: Partial<GoalCard> = {}): GoalCard => ({
   id, goalId: `g-${id}`, state: 'waiting', busy: false, title: `Zed ${id} — Vexor vs Morn, 2041`, scorer: `Zed ${id}`, match: 'Vexor vs Morn', year: 2041, difficulty: 'easy', clip: 'https://media.example.org/moon.mp4', board,
   close: { drawn: 8, checked: 9 }, notes: ['The keeper is out of the picture at first'], options: [{ text: `Zed ${id}`, right: true }, { text: 'Somebody else', right: false }], funFact: 'He played in moon boots.', bonus: '', leftOut: [], sources: ['https://www.example.org/moon'], rounds: 1, reason: '', by: '', at: '2026-12-25T10:00:00.000Z', ...over,
 });
-const boards = (...cards: GoalCard[]): GoalBoards => ({ cards, stock: { live: 5, fromClips: 1, next: 39, noLanguages: 2, noClip: 77 } });
+const boards = (...cards: GoalCard[]): GoalBoards => ({ cards, stock: { live: 5, fromClips: 1, next: 39, notReady: 2, noClip: 77 } });
 const show = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><GoalsPage /></QueryClientProvider>);
 beforeEach(() => {
   h.overview.mockResolvedValue({ policies: [] });
@@ -30,7 +30,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.clearAllMocks(); });
 
 it('says how the game stands in one line', () => {
-  expect(stockLine(boards(card('A'), card('B', { state: 'draw' })))).toBe('5 goals are in the game, 1 of them drawn from the clip. 1 waits for you. 39 can be drawn next, 77 need a clip that shows the goal. 2 are not written in every language yet.');
+  expect(stockLine(boards(card('A'), card('B', { state: 'draw' })))).toBe('5 goals are in the game, 1 of them drawn from the clip. 1 waits for you. 39 can be drawn next, 77 need a clip that shows the goal. 2 are not complete yet: a language or a detail is missing.');
 });
 
 describe('a goal that waits', () => {
@@ -51,13 +51,29 @@ describe('a goal that waits', () => {
     h.goalBoards.mockResolvedValueOnce(boards(card('Quill'), card('Morn'))).mockResolvedValue(boards(card('Morn'), card('Quill', { state: 'live', by: 'Ada' })));
     h.decideGoal.mockResolvedValue({ state: 'live' });
     show();
-    fireEvent.click(await screen.findByRole('button', { name: 'Put in the game' }));
-    await waitFor(() => expect(h.decideGoal).toHaveBeenCalledWith('Quill', { action: 'publish' }));
+    const put = await screen.findByRole('button', { name: 'Put in the game' }) as HTMLButtonElement;
+    // Not before its clip is there to look at.
+    expect(put.disabled).toBe(true);
+    fireEvent.loadedMetadata(screen.getByLabelText('The clip'));
+    fireEvent.click(put);
+    await waitFor(() => expect(h.decideGoal).toHaveBeenCalledWith('Quill', { action: 'publish', at: '2026-12-25T10:00:00.000Z' }));
     expect(await screen.findByRole('article', { name: /Zed Morn/ })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /^Zed Quill/ }));
     h.undoGoal.mockRejectedValue(new Error('Only a founder can take goals out of the game.'));
     fireEvent.click(await screen.findByRole('button', { name: 'Take out of the game' }));
     await waitFor(() => expect(said.error).toHaveBeenCalledWith('Only a founder can take goals out of the game.'));
+  });
+
+  it('that changed since the page was opened is loaded again, and has to be looked at again', async () => {
+    h.goalBoards.mockResolvedValueOnce(boards(card('Quill'))).mockResolvedValue(boards(card('Quill', { at: '2026-12-25T11:00:00.000Z', rounds: 2 })));
+    h.decideGoal.mockRejectedValue(new Error('Something changed on this goal since you opened it. Look at it once more.'));
+    show();
+    const put = await screen.findByRole('button', { name: 'Put in the game' });
+    fireEvent.loadedMetadata(screen.getByLabelText('The clip'));
+    fireEvent.click(put);
+    expect((await screen.findByRole('article', { name: /Zed Quill/ })).textContent).not.toContain('drawn 2 times');
+    await waitFor(() => expect(screen.getByRole('article').textContent).toContain('drawn 2 times'));
+    expect((screen.getByRole('button', { name: 'Put in the game' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('is sent back only with a word on what is wrong, or turned down', async () => {
@@ -69,7 +85,7 @@ describe('a goal that waits', () => {
     expect(back.disabled).toBe(true);
     fireEvent.change(screen.getByLabelText('What is not right'), { target: { value: ' The cross came from the left ' } });
     fireEvent.click(back);
-    await waitFor(() => expect(h.decideGoal).toHaveBeenCalledWith('Quill', { action: 'again', note: 'The cross came from the left' }));
+    await waitFor(() => expect(h.decideGoal).toHaveBeenCalledWith('Quill', { action: 'again', at: '2026-12-25T10:00:00.000Z', note: 'The cross came from the left' }));
   });
 });
 
@@ -80,6 +96,7 @@ it('one without its goal in the clip says why, and a line nobody could prove is 
   expect(goal.textContent).toContain('Only the celebration is in the clip.');
   expect(goal.textContent).toContain('Left out: no page says so.');
   expect(within(goal).queryByRole('button', { name: 'Put in the game' })).toBeNull();
+  expect(within(goal).getByRole('button', { name: 'Draw it again' })).toBeTruthy();
 });
 
 it('says so while there is nothing, and when it cannot load', async () => {

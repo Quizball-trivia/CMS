@@ -34,7 +34,7 @@ export function stockLine({ stock, cards }: GoalBoards): string {
     `${n(stock.live)} ${stock.live === 1 ? 'goal is' : 'goals are'} in the game, ${n(stock.fromClips)} of them drawn from the clip.`,
     waiting ? `${n(waiting)} ${waiting === 1 ? 'waits' : 'wait'} for you.` : '',
     `${n(stock.next)} can be drawn next, ${n(stock.noClip)} need a clip that shows the goal.`,
-    stock.noLanguages ? `${n(stock.noLanguages)} are not written in every language yet.` : '',
+    stock.notReady ? `${n(stock.notReady)} are not complete yet: a language or a detail is missing.` : '',
   ].filter(Boolean).join(' ');
 }
 
@@ -66,8 +66,10 @@ interface Deciding { busy: boolean; onDecide: (card: GoalCard, action: 'publish'
 export function GoalReview({ card, busy, onDecide }: { card: GoalCard } & Deciding) {
   const [note, setNote] = useState('');
   const [wrong, setWrong] = useState(false);
+  // Nobody puts a goal in the game without its clip beside it.
+  const [seen, setSeen] = useState(false);
   const marks = [card.close.drawn !== null && `${card.close.drawn} by the agent that drew it`, card.close.checked !== null && `${card.close.checked} by the checker`].filter(Boolean).join(', ');
-  const redraw = card.state === 'refused' || card.state === 'dropped' || card.state === 'undone';
+  const redraw = card.state === 'refused' || card.state === 'no_clip' || card.state === 'dropped' || card.state === 'undone';
   return (
     <Panel as="article" aria-label={card.title} className="space-y-5 p-4 sm:p-5">
       <header className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
@@ -76,7 +78,7 @@ export function GoalReview({ card, busy, onDecide }: { card: GoalCard } & Decidi
       </header>
       {DOING[card.state] && <p className="text-sm text-slate-700">This goal {DOING[card.state]}{card.busy ? ' right now' : ' soon'}.</p>}
       {card.reason && <p className={cn('rounded-lg px-3 py-2 text-sm', card.state === 'no_clip' ? 'bg-amber-50 text-amber-950' : 'bg-slate-100 text-slate-800')}>{card.reason}</p>}
-      {card.board && <GoalReplay key={card.id + card.at} clip={card.clip} board={card.board} />}
+      {card.board && <GoalReplay clip={card.clip} board={card.board} onSeen={() => setSeen(true)} />}
       {!card.board && <video src={card.clip} controls muted playsInline preload="metadata" aria-label="The clip" className="aspect-video w-full max-w-2xl rounded-lg bg-slate-950 object-contain" />}
       {card.board && (marks || card.notes.length > 0) && (
         <div className="text-sm text-slate-800">
@@ -94,7 +96,7 @@ export function GoalReview({ card, busy, onDecide }: { card: GoalCard } & Decidi
       {(card.state === 'waiting' || card.state === 'live' || redraw) && (
         <footer className="space-y-3 border-t border-slate-100 pt-4">
           <div className="flex flex-wrap items-center gap-2">
-            {card.state === 'waiting' && <Button disabled={busy} onClick={() => onDecide(card, 'publish')}>Put in the game</Button>}
+            {card.state === 'waiting' && <Button disabled={busy || !seen} onClick={() => onDecide(card, 'publish')}>Put in the game</Button>}
             {card.state === 'live' && <Button variant="outline" disabled={busy} onClick={() => onDecide(card, 'undo')}>Take out of the game</Button>}
             {card.state === 'waiting' && <Button variant="outline" disabled={busy} aria-expanded={wrong} onClick={() => setWrong(!wrong)}>Not right</Button>}
             {redraw && !wrong && <Button variant="outline" disabled={busy} onClick={() => setWrong(true)}>Draw it again</Button>}
@@ -126,9 +128,9 @@ export function GoalsPage() {
   const groups = GROUPS.map((g) => ({ ...g, cards: data.cards.filter((c) => g.states.includes(c.state)) })).filter((g) => g.cards.length);
   const card = data.cards.find((c) => c.id === open) ?? groups[0]?.cards[0];
   const act: Deciding['onDecide'] = (c, action, note) => {
-    const sent = action === 'undo' ? undo.mutateAsync(c.id) : decide.mutateAsync({ id: c.id, action, ...(note ? { note } : {}) });
+    const sent = action === 'undo' ? undo.mutateAsync(c.id) : decide.mutateAsync({ id: c.id, action, at: c.at, ...(note ? { note } : {}) });
     // The next one that waits comes up by itself.
-    sent.then(() => { toast.success(`${c.scorer}: ${DONE[action]}`); setOpen(null); }, (e: unknown) => toast.error(errorMessage(e, 'That could not be saved')));
+    sent.then(() => { toast.success(`${c.scorer}: ${DONE[action]}`); setOpen(null); }, (e: unknown) => { toast.error(errorMessage(e, 'That could not be saved')); void refetch(); });
   };
   return (
     <div className="space-y-6">
@@ -156,7 +158,7 @@ export function GoalsPage() {
               </div>
             ))}
           </nav>
-          <GoalReview key={card.id} card={card} busy={decide.isPending || undo.isPending} onDecide={act} />
+          <GoalReview key={card.id + card.at} card={card} busy={decide.isPending || undo.isPending} onDecide={act} />
         </div>
       ) : <EmptyState>No goal has been drawn from its clip yet.</EmptyState>}
       <GameSwitches game="guess-the-goal" />
