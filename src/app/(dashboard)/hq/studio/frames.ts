@@ -9,9 +9,13 @@ const SILENT_MS = 6_000;
 const BLANK_MS = 10_000;
 /** Loading all the code the first time takes a while; longer than this it does not. */
 const LOADING_MS = 30_000;
+/** The Studio says that the games changed a moment after the change is in them: a page loaded in between has it already. */
+const NEWS_MS = 10_000;
 type Movable = HTMLElement & { moveBefore?: (node: Node, before: Node | null) => void };
 
 interface Page {
+  /** When it was loaded because of a change. */
+  freshAt: number | null;
   frame: HTMLIFrameElement;
   origin: string;
   /** What it was loaded with, and what it has to show. The same until it has said its first word: it cannot be told before. */
@@ -58,7 +62,7 @@ function newPage(origin: string, path: string): Page {
     if (m.type === 'error' && !page.shows) page.broken = true;
   };
   window.addEventListener('message', hear);
-  const page: Page = { frame, origin, loaded: path, want: path, hears: false, blank: false, blanks: 0, turn: null, old: false, broken: false, shows: false, drop: () => { clearTimeout(page.timer); window.removeEventListener('message', hear); frame.remove(); } };
+  const page: Page = { freshAt: null, frame, origin, loaded: path, want: path, hears: false, blank: false, blanks: 0, turn: null, old: false, broken: false, shows: false, drop: () => { clearTimeout(page.timer); window.removeEventListener('message', hear); frame.remove(); } };
   frame.addEventListener('load', () => {
     if (page.hears) return;
     page.blank = true;
@@ -115,7 +119,7 @@ function dropSpare(): void {
 
 /** The games were changed, or the Studio is closed: what is loaded is not used for another screen. */
 export function outdate(): void {
-  if (opened) opened.old = true;
+  if (opened && Date.now() - (opened.freshAt ?? 0) > NEWS_MS) opened.old = true;
   dropSpare();
 }
 
@@ -129,7 +133,11 @@ export interface Opened {
 
 /** Puts a page with this screen into `slot`: the one that waits, also when it is still loading, or a new one (always with `fresh`). */
 export function openFrame(slot: HTMLElement, o: { origin: string; path: string; fresh?: boolean }): Opened {
-  if (o.fresh) dropSpare();
+  if (o.fresh) {
+    dropSpare();
+    // The one before it may still be seen until this one is there.
+    if (opened) opened.old = true;
+  }
   let page: Page;
   if (spare?.origin === o.origin && spare.frame.isConnected) {
     page = spare;
@@ -144,6 +152,7 @@ export function openFrame(slot: HTMLElement, o: { origin: string; path: string; 
     ask(page, o.path);
     slot.append(page.frame);
   }
+  if (o.fresh) page.freshAt = Date.now();
   opened = page;
   return {
     frame: page.frame,

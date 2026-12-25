@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, Check, ChevronDown, Eye, FileText, Pencil, Search, ShieldCheck, Square, Undo2 } from 'lucide-react';
+import { ArrowUp, Check, ChevronDown, Eye, FileText, Pencil, Search, ShieldCheck, Sparkles, Square, Undo2 } from 'lucide-react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { toast } from 'sonner';
@@ -11,21 +11,36 @@ import { cn } from '@/lib/utils';
 const ICON: Record<StudioStep['kind'], typeof Eye> = { read: Search, change: Pencil, look: Eye, check: ShieldCheck, report: FileText, other: Check };
 export const complain = (e: unknown) => toast.error((e as Error).message);
 
-function Steps({ steps, working, doing }: { steps: StudioStep[]; working: boolean; doing?: string }) {
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const inWords = (s: number) => (s < 60 ? `${Math.max(1, Math.round(s))} s` : `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`);
+
+/** How long Claude has been at it, counted here: nothing has to arrive for it to go on. */
+function Elapsed({ since }: { since: string }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const tick = setInterval(() => setNow(Date.now()), 1_000); return () => clearInterval(tick); }, []);
+  const s = (now - Date.parse(since)) / 1_000;
+  return Number.isFinite(s) ? <span className="shrink-0 tabular-nums">{clock(Math.max(0, s))}</span> : null;
+}
+
+function Steps({ m, working }: { m: StudioMessage; working: boolean }) {
   const [open, setOpen] = useState(false);
-  if (!steps.length) return null;
-  const last = steps.at(-1)!;
-  const Icon = ICON[last.kind];
+  const steps = m.steps ?? [];
+  const last = steps.at(-1);
+  if (!last && !working) return null;
+  const Icon = last ? ICON[last.kind] : Sparkles;
+  const now = m.doing ?? last?.label ?? 'Thinking';
+  const done = `${steps.length} ${steps.length === 1 ? 'step' : 'steps'}${m.took ? ` in ${inWords(m.took)}` : ''}`;
   return (
     <div className="text-[12px] text-slate-500">
-      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex max-w-full items-center gap-1.5 rounded py-0.5 hover:text-slate-800">
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} disabled={!last} className="flex max-w-full items-center gap-1.5 rounded py-0.5 enabled:hover:text-slate-800">
         <Icon className={cn('size-3.5 shrink-0', working && 'animate-pulse text-brand-deep motion-reduce:animate-none')} aria-hidden />
-        <span className="truncate">{working ? (doing ? `${doing}…` : last.label) : `${steps.length} ${steps.length === 1 ? 'step' : 'steps'}`}</span>
-        <ChevronDown className={cn('size-3 shrink-0 transition', open && 'rotate-180')} aria-hidden />
+        <span className="truncate">{working ? (m.doing || !last ? `${now}…` : now) : done}</span>
+        {working && <span aria-hidden><Elapsed since={m.at} /></span>}
+        {last && <ChevronDown className={cn('size-3 shrink-0 transition', open && 'rotate-180')} aria-hidden />}
       </button>
       {open && (
         <ol className="mt-1 max-h-48 space-y-1 overflow-y-auto border-l border-slate-200 pl-3">
-          {steps.map((s, i) => { const I = ICON[s.kind]; return <li key={i} className="flex items-center gap-1.5"><I className="size-3 shrink-0" aria-hidden /><span className="truncate">{s.label}</span></li>; })}
+          {steps.map((s, i) => { const I = ICON[s.kind]; return <li key={i} className="flex items-center gap-1.5"><I className="size-3 shrink-0" aria-hidden /><span className="min-w-0 flex-1 truncate">{s.label}</span>{s.at !== undefined && <span className="shrink-0 pr-1 tabular-nums text-slate-400">{clock(s.at)}</span>}</li>; })}
         </ol>
       )}
     </div>
@@ -36,12 +51,13 @@ function Reply({ m, canUndo, onUndo }: { m: StudioMessage; canUndo: boolean; onU
   const working = m.state === 'working';
   return (
     <div className="space-y-1.5">
-      <Steps steps={m.steps ?? []} working={working} doing={m.doing} />
+      <Steps m={m} working={working} />
       {m.text ? (
         <div className={cn('studio-text text-[14px] leading-relaxed text-slate-800', m.state === 'failed' && 'text-red-700')}>
           <Markdown remarkPlugins={[remarkGfm]} components={{ a: ({ children, href }) => <a href={href} target="_blank" rel="noreferrer noopener" className="underline">{children}</a>, img: () => null }}>{m.text}</Markdown>
         </div>
-      ) : working && !m.steps?.length ? <p className="animate-pulse text-[13px] text-slate-500 motion-reduce:animate-none">Thinking…</p> : null}
+      ) : null}
+      {working && !!m.shown && <p className="inline-flex items-center gap-1.5 rounded-md bg-emerald-50 px-2 py-1 text-[12.5px] font-medium text-emerald-800"><Check className="size-3.5" aria-hidden />In the game now. Claude is still finishing.</p>}
       {m.state === 'stopped' && <p className="text-[13px] text-slate-500">Stopped.</p>}
       {m.change && (
         <div className="flex items-center gap-2 text-[12.5px]">
