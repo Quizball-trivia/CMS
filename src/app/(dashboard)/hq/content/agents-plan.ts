@@ -182,6 +182,18 @@ export const PROGRAM_PLAN: Readonly<Record<string, ProgramPlan>> = {
   'live-answer-check': answers(['football-grid', 'sky-shot', 'orshabatoba']),
   'squad-spin-lists-prod': answers(['squad-spin'], 'Adds the footballers that are missing to the answer lists. It stops itself when one night would change too much.'),
   'squad-spin-price-prod': answers(['squad-spin']),
+  'shared-player-lists-prod': {
+    ...answers(['shared-player'], 'Adds the footballers who played for both clubs and are missing from the lists.'),
+    steps: ['Every day it takes the answer list of each pair of clubs.', 'It looks in the football database for footballers who are proven at both clubs.', 'It adds the ones that are missing. It never takes anybody out and never changes a day that has begun.', 'A night with too many changes stops and waits for a person.'],
+  },
+  'auction-keeper-prod': {
+    ...answers(['auction'], 'Keeps the clubs of every footballer right, so he is in the right club and league pack, and brings in footballers who are missing.'),
+    steps: ['Every day it looks up each footballer of Auction in our football database: where does he play now?', 'It writes his new club on the card and moves his card of today to the pack of his new league.', 'It brings in known footballers who are missing, with a rating taken from men like them. They are dealt once they have a picture.', 'What is not clear waits for a person, and a day with too many changes stops by itself.'],
+  },
+  'darts-days': {
+    group: 'days', serves: ['darts501'], does: 'Makes the coming boards of Darts 501 from the football database.',
+    steps: ['It counts games and goals for every board it could make.', 'A board where a known footballer is missing, or a number is not sure, is left out.', 'The good boards go through the same checks as a board a person makes.', 'It adds new days until 45 are ready. It never changes a day that is there.'],
+  },
   'stock-alarm': { group: 'days', serves: 'daily' },
   draw: {
     group: 'days', serves: { lines: ['draw'] }, does: 'Makes each next day from checked data and keeps about a month ready.',

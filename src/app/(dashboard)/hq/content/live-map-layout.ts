@@ -157,8 +157,8 @@ export function layoutMap(flow: HarnessFlow, given: number): MapLayout {
       const m = makerOf.get(r.maker);
       if (!m) continue;
       const hand = m.run === 'person';
-      // A maker with no jobs in HQ is only known by the days it stored, game by game.
-      const on = m.steps.length ? power(m.state) : gamePower(flow, g);
+      // A maker with no jobs in HQ is only known by the days it stored, game by game. One that only adds answers stores no day.
+      const on = m.steps.length || m.onlyAnswers ? power(m.state) : gamePower(flow, g);
       for (const i of r.reads) link({ col: 'input', key: i }, { col: 'maker', key: r.maker }, hand && g.daysLeft === null ? 'still' : on, hand);
       link({ col: 'maker', key: r.maker }, { col: 'store', key: g.store }, hand && g.daysLeft === null ? 'still' : on, hand);
     }

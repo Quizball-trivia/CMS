@@ -29,6 +29,11 @@ describe('the loop', () => {
     expect(madeToday(flow, flow.games[0])).toEqual({ text: 'Scripts a person runs', byHand: true, known: true });
     expect(madeToday(flow, flow.games[1])).toEqual({ text: 'HQ daily draw', byHand: false, known: true });
     expect(madeToday(flow, flow.games[2])).toEqual({ text: 'Not known', byHand: false, known: false });
+    // Answers that come in by themselves make no new day; a game that lives on them alone fills itself.
+    const fill = { ...flowMaker('fill', 'Answer update', 'outside'), onlyAnswers: true };
+    const both = { ...flow, makers: [...flow.makers, fill] } as unknown as HarnessFlow;
+    expect(madeToday(both, game('a', 'Pebble Ten', ['hand', 'fill'], 5) as never).byHand).toBe(true);
+    expect(madeToday(both, game('b', 'Pebble Grid', ['fill'], null) as never).byHand).toBe(false);
   });
 
   it('puts ten boxes in a circle that never overlap, and breaks the wire at a step that does not run', () => {
