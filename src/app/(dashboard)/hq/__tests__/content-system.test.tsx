@@ -4,7 +4,7 @@ import type { HarnessRefused, HarnessAgent, HarnessAnswerCheck, HarnessFootball,
 import { AnswerChecksView, changeOf, foundOf, totalsOf } from '../content/answer-checks';
 import { TrialResult, TryInGame, trialWords } from '../content/try-in-game';
 import { TryAnswerResult, whyOf } from '../content/try-answer';
-import { ClubList, ClubView, filterClubs, Fixer, FootballView, PeopleList, SafetyCheck, Watch, yearsOf } from '../content/football';
+import { ClubList, ClubView, filterClubs, Fixer, FootballView, headline, PeopleList, SafetyCheck, Watch, yearsOf } from '../content/football';
 import { byGame, RefusedView, weeksOf } from '../content/refused';
 import { MakersView, needLook, OffDialog, stateOf } from '../content/makers';
 
@@ -95,9 +95,16 @@ describe('football database', () => {
 
   it('opens a club, and a fault leads to its clubs', () => {
     const onOpen = vi.fn();
-    const data: HarnessFootball = { takenAt: ago(60), totals: { people: 90, known: 45, clubs: 3, links: 100 }, clubs, faults: [{ id: 'clubs_stored_twice', title: 'Clubs stored twice', priority: 1, count: 2, countBefore: 6, cause: 'Two lists', hurts: 'Men hide', fix: 'Join them', examples: [], status: 'open', checkedAt: ago(60) }] };
+    const data: HarnessFootball = { takenAt: ago(60), totals: { people: 90, known: 50, clubs: 3, links: 100, proven: 60, provenKnown: 48 }, clubs, faults: [{ id: 'clubs_stored_twice', title: 'Clubs stored twice', priority: 1, count: 2, countBefore: 6, cause: 'Two lists', hurts: 'Men hide', fix: 'Join them', examples: [], status: 'open', checkedAt: ago(60) }] };
     render(<FootballView data={data} onOpen={onOpen} />);
-    expect(screen.getByText('50% of them')).toBeTruthy();
+    expect(screen.getByText('Footballers with proof')).toBeTruthy();
+    expect(screen.getByText('All but 12')).toBeTruthy();
+    expect(screen.getByText(/^Another 30 names stand in one list only/)).toBeTruthy();
+    // An older copy does not tell the proven ones apart.
+    expect(headline({ people: 90, known: 45 })).toEqual({ proven: 90, known: 45, names: 0 });
+    const old = render(<FootballView data={{ ...data, totals: { people: 90, known: 45, clubs: 3, links: 100 } }} onOpen={onOpen} />);
+    expect(old.container.textContent).not.toContain('Footballers with proof');
+    old.unmount();
     fireEvent.click(screen.getByRole('button', { name: /Clubs stored twice/ }));
     expect(screen.getByText(/was 6/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Show the 2 clubs' }));

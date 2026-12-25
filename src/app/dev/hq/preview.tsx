@@ -20,7 +20,7 @@ import { contentGapsApi } from '@/lib/content-gaps-api';
 import { harnessApi } from '@/lib/harness-api';
 import { hqApi } from '@/lib/hq-api';
 import { AuthContext } from '@/providers/auth-provider';
-import type { CountryGame, CountryLevel, CountryList, CountryOrder, CountryOrderBody, CountryView, HarnessAgentLatest, HarnessMade, HarnessMadeQuery, HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessEngTask, HarnessFeedback, HarnessGameChange, HarnessGames, HarnessMaker, HarnessMakers, HarnessTransfers, HarnessOverview, HarnessRefused, HarnessRefusedAnswer, HarnessReports, HqAnalytics, HqMainNumbers, HqMoney, HqPurchase, HqStripeMoney, HqTableDerby, GoalBoards, GoalCard, GoalDecision } from '@/types';
+import type { CountryGame, CountryLevel, CountryList, CountryOrder, CountryOrderBody, CountryView, HarnessAgentLatest, HarnessMade, HarnessMadeQuery, HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessEngTask, HarnessFeedback, HarnessGameChange, HarnessGames, HarnessMaker, HarnessMakers, HarnessTransfers, HarnessTransferScout, HarnessOverview, HarnessRefused, HarnessRefusedAnswer, HarnessReports, HqAnalytics, HqMainNumbers, HqMoney, HqPurchase, HqStripeMoney, HqTableDerby, GoalBoards, GoalCard, GoalDecision } from '@/types';
 
 export interface HqSnapshot {
   takenAt: string;
@@ -159,6 +159,7 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
       moved.set(String(id), { ...moved.get(String(id)), state: 'asked' });
       return { id, asked: true };
     },
+    transferScout: () => saved('transfer-scout') as Promise<HarnessTransferScout>,
     transfers: async (query: unknown) => {
       const { league, state, q } = query as { league?: string; state?: string; q?: string };
       const all = (await saved('transfers')) as HarnessTransfers;

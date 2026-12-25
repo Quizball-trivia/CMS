@@ -364,6 +364,11 @@ function TestRow({ t }: { t: HarnessFootballTest }) {
 const PAGE = 15;
 const FAULTS = 6;
 
+/** Pure: the footballers somebody saw play, how many of them the games know, and the bare names. An older copy does not tell them apart. */
+export function headline({ people = 0, known = 0, proven = people, provenKnown = known }: HarnessFootball['totals']): { proven: number; known: number; names: number } {
+  return { proven, known: provenKnown, names: Math.max(0, people - proven) };
+}
+
 export function FootballView({ data, onOpen, onPrograms }: { data: HarnessFootball; onOpen: (id: string) => void; onPrograms?: () => void }) {
   const [filter, setFilter] = useState<ClubFilter>({ text: '', country: '', show: '', sort: 'players' });
   const [shown, setShown] = useState(PAGE);
@@ -371,6 +376,7 @@ export function FootballView({ data, onOpen, onPrograms }: { data: HarnessFootba
   const clubs = useMemo(() => filterClubs(data.clubs, filter), [data.clubs, filter]);
   const countries = useMemo(() => tally(data.clubs, (c) => c.country).map(([c]) => c).sort(), [data.clubs]);
   const withGap = useMemo(() => new Map(tally(data.clubs.flatMap((c) => c.issues), (i) => i.code)), [data.clubs]);
+  const sure = headline(data.totals);
   const open = data.faults.filter((f) => f.status !== 'fixed');
   const [allFaults, setAllFaults] = useState(false);
   const empty = (data.check?.watch ?? []).filter((w) => !w.ok);
@@ -382,11 +388,12 @@ export function FootballView({ data, onOpen, onPrograms }: { data: HarnessFootba
   return (
     <div className="space-y-8">
       <Panel className="grid grid-cols-2 divide-x divide-slate-100 sm:grid-cols-4">
-        <Stat label="Footballers" value={n(data.totals.people ?? 0)} hint={`${n(data.totals.links ?? 0)} times at a club`} />
-        <Stat label="The games know" value={n(data.totals.known ?? 0)} hint={data.totals.people ? `${Math.round((100 * (data.totals.known ?? 0)) / data.totals.people)}% of them` : undefined} />
-        <Stat label="Clubs" value={n(data.totals.clubs ?? 0)} hint={`${n(data.clubs.length)} in the games`} />
-        <Stat label="Clubs with big gaps" value={n(data.clubs.filter((c) => c.health === 'red').length)} hint={`${n(data.clubs.filter((c) => c.health === 'green').length)} are good`} />
+        {data.totals.proven === undefined ? <Stat label="Footballers" value={n(sure.proven)} hint={`${n(data.totals.links ?? 0)} times at a club`} /> : <Stat label="Footballers with proof" value={n(sure.proven)} hint="In a match or in two sources" />}
+        <Stat label="The games know" value={n(sure.known)} hint={sure.known >= sure.proven ? 'All of them' : `All but ${n(sure.proven - sure.known)}`} tone={sure.known >= 0.99 * sure.proven ? 'good' : 'attention'} />
+        <Stat label="Clubs our games use" value={n(data.clubs.length)} hint={`${n(data.clubs.filter((c) => c.health === 'green').length)} are complete`} />
+        <Stat label="Clubs with big gaps" value={n(data.clubs.filter((c) => c.health === 'red').length)} hint={`${n(data.clubs.filter((c) => c.health === 'yellow').length)} more with small ones`} tone="attention" />
       </Panel>
+      {sure.names > 0 && <p className="-mt-5 max-w-3xl text-[13px] text-slate-600">Another {n(sure.names)} names stand in one list only, with no match behind them. We keep them and look for proof, but we do not count on them. So this will never be 100% of all names.</p>}
 
       {empty.length > 0 && (
         <button type="button" onClick={onPrograms} className="flex w-full items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-left text-sm text-red-900 hover:border-red-400 focus-visible:outline-2 focus-visible:outline-brand">
