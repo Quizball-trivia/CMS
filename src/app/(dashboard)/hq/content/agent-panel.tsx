@@ -12,7 +12,7 @@ import { gameName, STATE_WORD, type Worker, type WorkerState } from './agents-te
 import { Fact, noSwitch, RunNow, switchDead, Toggle, useAgentSwitch, useMakerActions } from './makers';
 import { MarkItem } from './marks';
 
-// One agent or program of HQ → Content → Agents up close: what it does now, how it works, and the latest it made.
+// One agent or program of HQ → Content → Who does what up close: what it does now, how it works, and the latest it made.
 
 const LOOK: Record<WorkerState, { dot: string; ink: string }> = {
   working: { dot: 'bg-emerald-600 motion-safe:animate-pulse', ink: 'text-emerald-800' },
@@ -36,10 +36,12 @@ export function StateWord({ state }: { state: WorkerState }) {
 export function AiBadge({ w }: { w: Worker }) {
   return <span className={cn('inline-block rounded px-1.5 py-0.5 text-[12px] font-semibold', BRAND[w.brand])}>{w.ai}</span>;
 }
-/** Pure: "Checking the facts of a question, for Kick Off". */
+/** These sentences say themselves where their questions are from. */
+const SAYS_WHERE = /question bank|Kick Off|Monday show|players are asked/;
+/** Pure: "Writing a puzzle, for Pistas". Work that says itself what it is about is left as it is. */
 export const doingText = (job: Worker['now'][number], games: HarnessFlow['games']): string => {
   const game = gameName(job.game, games);
-  return game && game !== 'Question bank' ? `${job.doing}, for ${game}` : job.doing;
+  return game && game !== 'Question bank' && !SAYS_WHERE.test(job.doing) ? `${job.doing}, for ${game}` : job.doing;
 };
 /** The card takes the focus back when its panel closes. */
 export const cardId = (id: string) => `worker-${id}`;
@@ -54,7 +56,7 @@ const Part = ({ title, note, children }: { title: string; note?: string; childre
 
 const TONE: Record<HarnessAgentOutput['tone'], string> = { good: 'bg-emerald-50 text-emerald-800', warn: 'bg-amber-50 text-amber-900', bad: 'bg-red-50 text-red-700', plain: 'bg-slate-100 text-slate-700' };
 const LINES = 4;
-function Output({ o, by, now, games }: { o: HarnessAgentOutput; by: string; now: number; games: HarnessFlow['games'] }) {
+function Output({ o, w, now, games }: { o: HarnessAgentOutput; /** Whose work it is: only a writer made the thing itself. */ w: Worker; now: number; games: HarnessFlow['games'] }) {
   const right = o.item.lines.filter((l) => l.mark === 'right');
   const lines = right.length ? right : o.item.lines;
   return (
@@ -72,7 +74,7 @@ function Output({ o, by, now, games }: { o: HarnessAgentOutput; by: string; now:
         </ul>
       )}
       {o.why && <p className="mt-1 text-[13px] leading-snug text-slate-600 [overflow-wrap:anywhere]">{o.why}</p>}
-      {o.shelf && o.game && <MarkItem game={o.game} shelf={o.shelf} item={o.item} maker={by} />}
+      {o.shelf && o.game && <MarkItem game={o.game} shelf={o.shelf} item={o.item} maker={w.group === 'writes' ? w.name : ''} />}
     </li>
   );
 }
@@ -81,7 +83,7 @@ function Outputs({ w, now, games }: { w: Worker; now: number; games: HarnessFlow
   const { data, error, refetch } = useHarnessAgentLatest(w.id);
   if (!data) return error ? <LoadErrorState error={error} fallback="Could not load its latest work" onRetry={() => void refetch()} /> : <p className="flex items-center gap-2 text-sm text-slate-600"><Loader2 className="h-4 w-4 motion-safe:animate-spin" /> Loading…</p>;
   if (data.outputs.length === 0) return <EmptyState>Nothing to show yet.</EmptyState>;
-  return <ul className="divide-y divide-slate-100">{data.outputs.map((o) => <Output key={o.id} o={o} by={w.name} now={now} games={games} />)}</ul>;
+  return <ul className="divide-y divide-slate-100">{data.outputs.map((o) => <Output key={o.id} o={o} w={w} now={now} games={games} />)}</ul>;
 }
 
 const RESULT = { ok: ['Worked', TONE.good], nothing: ['Brought nothing', TONE.warn], failed: ['Failed', TONE.bad] } as const;
@@ -127,9 +129,11 @@ function Body({ w, games, now, actions, agentSwitch }: { w: Worker; games: Harne
         {w.now.length > 0 ? (
           <ul className="space-y-1.5 text-sm text-slate-900">
             {w.now.map((j) => <li key={j.id} className="border-l-2 border-emerald-500 pl-2.5">{doingText(j, games)}{j.since && <span className="text-slate-600"> · started {formatRelative(j.since, now)}</span>}</li>)}
+            {w.detail && <li className="text-[13px] text-slate-600">{w.detail}</li>}
           </ul>
         ) : <p className={cn('text-sm', w.state === 'failed' ? 'text-red-700' : 'text-slate-700')}>{a && w.state === 'failed' ? `Its last job failed: ${w.detail}` : w.detail}.</p>}
-        {a && <p className="mt-2 text-[13px] text-slate-600">In 24 hours: {[...w.made.map((x) => `${x.n.toLocaleString()} ${x.word}`), ...(w.failed ? [`${w.failed} ${w.failed === 1 ? 'job' : 'jobs'} failed`] : [])].join(', ') || 'nothing'}.</p>}
+        {a && !w.told && <p className="mt-2 text-[13px] text-slate-600">What it made in 24 hours is not known now.</p>}
+        {a && w.told && <p className="mt-2 text-[13px] text-slate-600">In 24 hours: {[...w.made.map((x) => `${x.n.toLocaleString()} ${x.word}`), ...(w.failed ? [`${w.failed} ${w.failed === 1 ? 'job' : 'jobs'} failed`] : [])].join(', ') || 'nothing'}.</p>}
       </Part>
 
       {w.steps.length > 0 && (

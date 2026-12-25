@@ -10,6 +10,7 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 const { AGENT_PLAN, AGENT_GROUPS, PROGRAM_GROUPS, PROGRAM_PLAN } = await import('../content/agents-plan');
 const { aiName, everybody, forGame, gamesOf, teamOf } = await import('../content/agents-team');
 const { AgentsView } = await import('../content/agents-view');
+const { doingText } = await import('../content/agent-panel');
 
 // Invented games, programs and questions only; the agents' keys are HQ's own.
 const NOW = Date.now();
@@ -42,6 +43,17 @@ describe('the words', () => {
   });
   it('names an AI in full', () => {
     expect(['claude-opus-5-6', 'claude-sonnet-5-6', 'gpt-6.1-sol', 'gpt-6.1', 'other-1'].map(aiName)).toEqual(['Claude Opus 5.6', 'Claude Sonnet 5.6', 'GPT 6.1 Sol', 'GPT 6.1', 'other-1']);
+  });
+});
+
+describe('what a job is called', () => {
+  const games = flow().games;
+  it('names the game once', () => {
+    const job = (doing: string, game: string | null) => doingText({ id: 'j', doing, game, since: ago(1) }, games);
+    expect(job('Checking the facts of a puzzle', 'zorb')).toBe('Checking the facts of a puzzle, for Game zorb');
+    expect(job('Answering 20 questions from Kick Off, without seeing our answers', 'krill')).toBe('Answering 20 questions from Kick Off, without seeing our answers');
+    expect(job('Reading 20 things players are asked in Game zorb', 'zorb')).toBe('Reading 20 things players are asked in Game zorb');
+    expect(job('Looking for right answers we miss in 5 questions', null)).toBe('Looking for right answers we miss in 5 questions');
   });
 });
 
@@ -169,5 +181,31 @@ describe('the page', () => {
     expect(within(card).getByText('No news yet')).toBeTruthy();
     expect(screen.getByText(/could not be loaded/)).toBeTruthy();
     expect(screen.queryByText('Working now', { selector: 'article *' })).toBeNull();
+    expect(card.textContent).toContain('What it made is not known now');
+    expect(document.body.textContent).not.toContain('Nothing in 24 hours');
+    expect(document.body.textContent).toContain('The rest of the page is right.');
+  });
+
+  it('does not call programs fine that it could not load', async () => {
+    h.makers.mockRejectedValue(new Error('Not found'));
+    h.agentsWork.mockRejectedValue(new Error('Not found'));
+    show();
+    await screen.findByRole('button', { name: 'Fact Checker' });
+    expect(screen.getByText('The programs are not known now')).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/All programs are fine|The rest of the page is right/);
+  });
+
+  it('says that one switched off still finishes its job', async () => {
+    show({ data: overview([agent('fact-checker', { name: 'Fact Checker', status: 'paused' })]) });
+    const card = (await screen.findByRole('button', { name: 'Fact Checker' })).closest('article')!;
+    expect(card.textContent).toContain('Switched off. It finishes this first.');
+  });
+
+  it('marks as made by an agent only what it wrote itself', async () => {
+    show({ open: 'fact-checker' });
+    const good = await screen.findByRole('button', { name: 'Good' });
+    fireEvent.click(good);
+    await waitFor(() => expect(h.setMark).toHaveBeenCalled());
+    expect(h.setMark.mock.calls[0]![2]).toMatchObject({ madeBy: '' });
   });
 });

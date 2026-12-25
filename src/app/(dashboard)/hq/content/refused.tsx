@@ -11,6 +11,7 @@ import { EmptyState, HQ_LABEL, LoadErrorState, Panel, RefreshErrorBanner, Sectio
 
 // HQ → Content → Live map → Refused answers: what players typed and a game refused, read again every day. The share
 // that was right after all is the number to push down; what is proven waits here for the next load or for a person.
+// Beside them stand the right answers the Answer Hunter found before anybody typed them.
 
 const n = (v: number) => v.toLocaleString('en-US');
 const pct = (part: number, of: number) => (of ? (100 * part) / of : 0);
@@ -129,6 +130,7 @@ const SHOWS: Array<{ key: string; label: string; fits: (a: HarnessRefusedAnswer)
   { key: 'todo', label: 'Not proven yet', fits: (a) => a.state === 'held' && a.verdict !== 'wrong' },
   { key: 'ready', label: 'Waits for the next load', fits: (a) => a.state === 'ready' || (a.state === 'found' && a.verdict === 'right') },
   { key: 'added', label: 'Accepted now', fits: (a) => a.state === 'added' },
+  { key: 'hunted', label: 'Found by the Answer Hunter', fits: (a) => a.foundBy === 'hunter' && a.verdict !== 'wrong' },
   { key: 'wrong', label: 'Really wrong', fits: (a) => a.verdict === 'wrong' },
   { key: '', label: 'All', fits: () => true },
 ];
@@ -147,7 +149,8 @@ export function RefusedView({ data, nameOf, busy, onDecide }: { data: HarnessRef
   const list = inGame.filter(SHOWS.find((s) => s.key === show)!.fits);
   // The page holds only the newest of each kind: without a filter the whole number is known, else what is here.
   const { states } = data.totals;
-  const whole: Record<string, number | undefined> = { todo: states.held, ready: (states.ready ?? 0) + (states.found ?? 0), added: states.added };
+  const hunted = Object.values(data.totals.hunted ?? {}).reduce((a, b) => a + b, 0);
+  const whole: Record<string, number | undefined> = { todo: states.held, ready: (states.ready ?? 0) + (states.found ?? 0), added: states.added, hunted };
   const total = (s: (typeof SHOWS)[number]) => (s.key in whole ? (game || cause ? inGame.filter(s.fits).length : (whole[s.key] ?? 0)) : null);
   const period = weeks.days === 1 ? 'the last day' : `the last ${weeks.days} days`;
   return (
@@ -191,7 +194,7 @@ export function RefusedView({ data, nameOf, busy, onDecide }: { data: HarnessRef
       <Section title="The answers" description={`${cause ? `Only “${cause}”. ` : ''}The newest of each kind. A proven one goes into the game with the next load. Hold it if you do not agree.`}>
         <div className="flex flex-wrap items-center gap-2">
           <div role="group" aria-label="Which answers" className="flex flex-wrap gap-1.5">
-            {SHOWS.map((s) => (
+            {SHOWS.filter((s) => s.key !== 'hunted' || hunted > 0).map((s) => (
               <button key={s.key} type="button" aria-pressed={show === s.key} onClick={() => { setShow(s.key); setShown(40); }} className={cn('h-9 rounded-lg border px-3 text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-brand', show === s.key ? 'border-slate-950 bg-slate-950 text-white' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-400')}>
                 {s.label}{total(s) !== null && <span className="ml-1 tabular-nums opacity-70">{n(total(s)!)}</span>}
               </button>
@@ -217,7 +220,7 @@ export function RefusedView({ data, nameOf, busy, onDecide }: { data: HarnessRef
                 </div>
                 <div className="w-56 shrink-0 text-[13px] text-slate-600 max-md:w-auto">
                   <p className="text-slate-900">{STATE[a.state]}</p>
-                  <p>{nameOf(a.game)}, typed {a.players === 1 ? 'once' : `${n(a.players)} times`}, last on {dayLabel(a.day)}</p>
+                  <p>{nameOf(a.game)}, {a.players === 0 ? `found by the Answer Hunter on ${dayLabel(a.day)}, nobody typed it yet` : `typed ${a.players === 1 ? 'once' : `${n(a.players)} times`}, last on ${dayLabel(a.day)}`}</p>
                   {a.stateBy && <p>By {a.stateBy}, {formatTbilisi(a.stateAt)}</p>}
                 </div>
                 <div className="flex w-32 shrink-0 justify-end gap-2 max-md:w-auto">

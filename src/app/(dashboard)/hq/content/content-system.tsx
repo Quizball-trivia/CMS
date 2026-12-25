@@ -14,12 +14,13 @@ import { LiveMap } from './live-map';
 import { Makers } from './makers';
 import { QuestionCheckerPage } from './question-checker';
 import { Refused } from './refused';
+import { Transfers } from './transfers';
 
 // HQ → Content → Live map: the whole content system in one place. It opens on everybody who works here; the overview
 // explains it as one loop; the map shows what runs this minute; the other views are its parts up close.
 
 const VIEWS = [
-  { key: 'agents', label: 'Agents' },
+  { key: 'agents', label: 'Who does what' },
   { key: 'flow', label: 'Overview' },
   { key: 'games', label: 'Each game' },
   { key: 'map', label: 'Map' },
@@ -28,6 +29,7 @@ const VIEWS = [
   { key: 'questions', label: 'Question Checker' },
   { key: 'checks', label: 'Answer checks' },
   { key: 'refused', label: 'Refused answers' },
+  { key: 'transfers', label: 'Transfers' },
 ] as const;
 type View = (typeof VIEWS)[number]['key'];
 const viewOf = (v: string | null): View => VIEWS.find((x) => x.key === v)?.key ?? 'agents';
@@ -66,8 +68,8 @@ export function ContentSystem({ data }: { data: HarnessOverview }) {
     const q = new URLSearchParams(params);
     if (id) q.set(name, id);
     else q.delete(name);
-    // Back in the list, the one that was open is in view again.
-    router.push(`${pathname}?${q}`, { scroll: Boolean(id) && !over });
+    // Back in the list, the one that was open is in view again. Closing a panel is no page of its own.
+    (over && !id ? router.replace : router.push)(`${pathname}?${q}`, { scroll: Boolean(id) && !over });
   };
   return (
     <div className="space-y-5">
@@ -92,6 +94,7 @@ export function ContentSystem({ data }: { data: HarnessOverview }) {
       {view === 'checks' && <AnswerChecks game={params.get('game')} />}
       {view === 'questions' && <QuestionCheckerPage />}
       {view === 'refused' && <Refused />}
+      {view === 'transfers' && <Transfers />}
       {view === 'football' && <Football club={params.get('club')} onClub={openPage('club')} />}
       {view === 'makers' && <Makers agents={data.agents.filter((a) => departmentOfAgent(a.slug) === 'content')} allPaused={data.settings.paused} />}
     </div>

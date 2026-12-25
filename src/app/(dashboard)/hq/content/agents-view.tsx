@@ -10,7 +10,7 @@ import { EmptyState, HQ_LABEL, Panel, RefreshErrorBanner, Stat } from '../hq-ui'
 import { AgentPanel, AiBadge, cardId, doingText, StateWord } from './agent-panel';
 import { everybody, forGame, IDLE, teamOf, type Group, type Worker } from './agents-team';
 
-// HQ → Content → Agents: everybody who makes or checks what players are asked, on which AI, what each does this minute
+// HQ → Content → Who does what: everybody who makes or checks what players are asked, on which AI, what each does this minute
 // and what each made in a day. A click opens one of them (agent-panel.tsx).
 
 /** The server's word on what runs is good for this long. */
@@ -35,6 +35,7 @@ function AgentCard({ w, now, games, onOpen }: { w: Worker; now: number; games: H
       {w.now.length > 0 ? (
         <p className="mt-2 border-l-2 border-emerald-500 pl-2.5 text-[13px] leading-snug text-emerald-900">
           {doingText(w.now[0]!, games)}{w.now.length > 1 && ` (and ${w.now.length - 1} more)`}
+          {w.detail && <span className="block text-slate-600">{w.detail}</span>}
         </p>
       ) : w.detail !== IDLE ? (
         <p className={cn('mt-2 border-l-2 pl-2.5 text-[13px] leading-snug', w.state === 'failed' ? 'border-red-500 text-red-700' : 'border-slate-300 text-slate-600')}>{w.detail}</p>
@@ -42,7 +43,7 @@ function AgentCard({ w, now, games, onOpen }: { w: Worker; now: number; games: H
       <div className="mt-auto pt-4 text-[13px] text-slate-600">
         {top && <p className="font-medium text-slate-900"><b className="mr-1.5 font-display text-2xl font-semibold tabular-nums tracking-tight text-slate-950">{top.n.toLocaleString()}</b>{top.word}</p>}
         <p className="tabular-nums">
-          {top ? 'In 24 hours' : 'Nothing in 24 hours'}{w.failed > 0 && <span className="text-red-700">, {w.failed} failed</span>}. {w.lastAt ? `Last worked ${formatRelative(w.lastAt, now)}.` : 'Never worked yet.'}
+          {!w.told ? 'What it made is not known now' : top ? 'In 24 hours' : 'Nothing in 24 hours'}{w.failed > 0 && <span className="text-red-700">, {w.failed} failed</span>}. {w.lastAt ? `Last worked ${formatRelative(w.lastAt, now)}.` : 'Never worked yet.'}
         </p>
       </div>
     </Panel>
@@ -127,17 +128,17 @@ export function AgentsView({ data, open, onOpen, game, onGame }: { data: Harness
   const made = work.data?.made;
   return (
     <div className="space-y-8">
-      {!work.data ? <RefreshErrorBanner>What the agents do and made today could not be loaded. The rest of the page is right.</RefreshErrorBanner>
+      {!work.data ? <RefreshErrorBanner>What the agents do and made today could not be loaded.{flow.data && makers.data ? ' The rest of the page is right.' : ''}</RefreshErrorBanner>
         : !fresh ? <RefreshErrorBanner>Not live. The numbers are from {formatTbilisi(work.data.at)}. Trying again.</RefreshErrorBanner>
         : (flow.error || makers.error) && <RefreshErrorBanner />}
 
       <section aria-labelledby="team-today">
         <h2 id="team-today" className={cn(HQ_LABEL, 'mb-2')}>The last 24 hours{only && ', every game'}</h2>
         <Panel className="grid grid-cols-2 overflow-hidden max-sm:[&>*:nth-child(n+3)]:border-t max-sm:[&>*:nth-child(even)]:border-l sm:grid-cols-4 sm:divide-x [&>*]:border-slate-200">
-          <Stat label="Working now" value={fresh ? working(allAgents) + working(allPrograms) : '?'} tone={fresh && working(allAgents) + working(allPrograms) > 0 ? 'good' : 'neutral'} hint={fresh ? `${some(working(allAgents), 'agent')}, ${some(working(allPrograms), 'program')}` : 'Not known now'} />
+          <Stat label="Working now" value={fresh ? working(allAgents) + working(allPrograms) : '?'} tone={fresh && working(allAgents) + working(allPrograms) > 0 ? 'good' : 'neutral'} hint={!fresh ? 'Not known now' : makers.data ? `${some(working(allAgents), 'agent')}, ${some(working(allPrograms), 'program')}` : `${some(working(allAgents), 'agent')}. The programs are not known now`} />
           <Stat label="Written" value={made?.write.toLocaleString() ?? '?'} hint={made ? `${made.translate.toLocaleString()} translated` : undefined} />
-          <Stat label="Checked" value={made?.check.toLocaleString() ?? '?'} hint="Some of them twice" />
-          <Stat label="Failed jobs" value={work.data?.failed.toLocaleString() ?? '?'} tone={work.data?.failed ? 'attention' : 'neutral'} hint={look ? `${some(look, 'program')} to look at` : 'All programs are fine'} />
+          <Stat label="Checked" value={made?.check.toLocaleString() ?? '?'} hint="One question is checked several times" />
+          <Stat label="Failed jobs" value={work.data?.failed.toLocaleString() ?? '?'} tone={work.data?.failed ? 'attention' : 'neutral'} hint={!makers.data ? 'The programs are not known now' : look ? `${some(look, 'program')} to look at` : 'All programs are fine'} />
         </Panel>
       </section>
 

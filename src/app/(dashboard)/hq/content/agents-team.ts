@@ -30,6 +30,8 @@ export interface Worker {
   made: HarnessAgentWork['made'];
   failed: number;
   failing: string | null;
+  /** False when HQ could not say what was made in a day: an empty `made` then means nothing. */
+  told: boolean;
   lastAt: string | null;
   games: ReadonlySet<string>;
   agent?: HarnessAgent;
@@ -100,7 +102,7 @@ function agentWorker(a: HarnessAgent, { overview, flow, work, fresh }: TeamInput
   return {
     id: a.slug, group: plan?.group ?? 'others', name: a.name, does: plan?.does ?? a.description, steps: plan?.steps ?? [], reads: plan?.reads ?? '', checkedBy: plan?.checkedBy ?? '',
     ai: aiName(model), brand: brandOf(model), instead: mine?.standIn ? aiName(a.model) : null,
-    state, detail, now: jobs, made: mine?.made ?? [], failed: mine?.failed ?? 0, failing: mine?.failing ?? null, lastAt: mine?.lastAt ?? a.lastRunAt,
+    state, detail, now: jobs, made: mine?.made ?? [], failed: mine?.failed ?? 0, failing: mine?.failing ?? null, told: Boolean(work), lastAt: mine?.lastAt ?? a.lastRunAt,
     games: gamesOf(plan?.serves ?? [], flow?.games ?? []), agent: a,
   };
 }
@@ -121,7 +123,7 @@ function programWorker(m: HarnessMaker, { overview, flow, now }: TeamInput): Wor
     ai: used.length ? [...new Set(used.map(aiName))].join(' + ') : m.ai ? 'Uses AI' : 'No AI, a program', brand: used[0] ? brandOf(used[0]) : m.ai ? 'ai' : 'none', instead: null,
     state, detail: state === 'waiting' ? `${IDLE}. ${stateOf(m, now).text}` : stateOf(m, now).text,
     now: state === 'working' ? [{ id: m.id, doing: m.says || 'Running', game: null, since: m.startedAt ?? m.seenAt ?? '' }] : [],
-    made: [], failed: 0, failing: state === 'failed' ? m.says || stateOf(m, now).text : null, lastAt: m.finishedAt ?? m.seenAt, games: gamesOf(plan.serves, flow?.games ?? []), program: m,
+    made: [], failed: 0, failing: state === 'failed' ? m.says || stateOf(m, now).text : null, told: true, lastAt: m.finishedAt ?? m.seenAt, games: gamesOf(plan.serves, flow?.games ?? []), program: m,
   };
 }
 
@@ -130,7 +132,7 @@ function codeWorker(m: HarnessFlowMaker, { flow }: TeamInput): Worker {
   const plan = PROGRAM_PLAN[m.key];
   return {
     id: m.key, group: plan?.group ?? 'days', name: m.name, does: plan?.does ?? m.what, steps: plan?.steps ?? [], reads: '', checkedBy: '', ai: 'No AI, a program', brand: 'none', instead: null,
-    state: m.state === 'working' ? 'working' : m.state === 'off' ? 'off' : 'waiting', detail: m.state === 'working' ? 'Making new days' : m.state === 'off' ? 'Switched off' : IDLE, now: [], made: [], failed: 0, failing: null, lastAt: m.lastAt,
+    state: m.state === 'working' ? 'working' : m.state === 'off' ? 'off' : 'waiting', detail: m.state === 'working' ? 'Making new days' : m.state === 'off' ? 'Switched off' : IDLE, now: [], made: [], failed: 0, failing: null, told: true, lastAt: m.lastAt,
     games: gamesOf(plan?.serves ?? { lines: [m.key] }, flow?.games ?? []),
   };
 }

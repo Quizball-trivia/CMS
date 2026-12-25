@@ -20,7 +20,7 @@ import { contentGapsApi } from '@/lib/content-gaps-api';
 import { harnessApi } from '@/lib/harness-api';
 import { hqApi } from '@/lib/hq-api';
 import { AuthContext } from '@/providers/auth-provider';
-import type { HarnessAgentLatest, HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessEngTask, HarnessFeedback, HarnessGameChange, HarnessGames, HarnessMaker, HarnessMakers, HarnessOverview, HarnessRefused, HarnessRefusedAnswer, HarnessReports, HqAnalytics, HqMainNumbers, HqMoney, HqPurchase, HqStripeMoney, HqTableDerby } from '@/types';
+import type { HarnessAgentLatest, HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessEngTask, HarnessFeedback, HarnessGameChange, HarnessGames, HarnessMaker, HarnessMakers, HarnessTransfers, HarnessOverview, HarnessRefused, HarnessRefusedAnswer, HarnessReports, HqAnalytics, HqMainNumbers, HqMoney, HqPurchase, HqStripeMoney, HqTableDerby } from '@/types';
 
 export interface HqSnapshot {
   takenAt: string;
@@ -124,6 +124,11 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
     runMaker: async (id: unknown) => {
       moved.set(String(id), { ...moved.get(String(id)), state: 'asked' });
       return { id, asked: true };
+    },
+    transfers: async (query: unknown) => {
+      const { league, state, q } = query as { league?: string; state?: string; q?: string };
+      const all = (await saved('transfers')) as HarnessTransfers;
+      return { ...all, moves: all.moves.filter((m) => (!league || m.league === league) && (!state || m.state === state) && (!q || `${m.name} ${m.from} ${m.to}`.toLowerCase().includes(q.toLowerCase()))).slice(0, 300) };
     },
     agentsWork: () => saved('agents-work'),
     agentLatest: async (slug: unknown) => ((await saved('agent-latest')) as Record<string, HarnessAgentLatest>)[String(slug)] ?? { agent: slug, outputs: [] },

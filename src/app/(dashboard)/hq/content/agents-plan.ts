@@ -1,4 +1,4 @@
-// The words of HQ → Content → Agents: what every agent and program does and how, in plain English. What runs, how much
+// The words of HQ → Content → Who does what: what every agent and program does and how, in plain English. What runs, how much
 // and on which AI comes from HQ. An agent or program missing here is still shown, with HQ's own description. When the
 // way one works changes, change it here too.
 
@@ -30,11 +30,13 @@ export interface AgentPlan {
   serves: Serves;
 }
 
+/** Games where the player types a name. */
+const TYPED = ['football-grid', 'grid-daily', 'sky-shot', 'orshabatoba', 'pistas', 'tenable', 'darts501', 'name-chain', 'shared-player', 'squad-spin', 'daily-challenges'];
 const TEAM = 'The team, with Good and Bad. It reads the latest marks before it starts.';
 const BLIND: Pick<AgentPlan, 'does' | 'steps' | 'reads'> = {
   does: 'Answers our questions without seeing our answer.',
   steps: [
-    'It gets about 20 questions, without our answers. A few that we know are wrong are mixed in, to test it.',
+    'It gets about 20 questions, without our answers. By night, for the question bank, a few that we know are wrong are mixed in to test it.',
     'It answers each one, and looks on the web when it is not sure. It also reads the other languages.',
     'Our program compares its answers with ours and with the other checker’s.',
     'A new Kick Off question goes in only when both agree with us. An old question goes out only when both object.',
@@ -60,23 +62,23 @@ export const AGENT_PLAN: Readonly<Record<string, AgentPlan>> = {
   },
   'question-maker': {
     group: 'writes', does: 'Writes questions with four options, each proven by web pages.',
-    steps: ['It gets a category, a difficulty and the plan.', 'It reads web pages and writes up to ten questions in English.', 'Our program throws out repeats and questions that break the rules.', 'When a checker sends a question back, it fixes it.'],
+    steps: ['It gets a category, a difficulty and the plan.', 'It reads web pages and writes several questions in English.', 'Our program throws out repeats and questions that break the rules.', 'When a checker sends a question back, it fixes it.'],
     reads: 'Web pages it opens while it writes, and the questions we already have.', checkedBy: 'The Fact Checker and the Quality Judge.', serves: { lines: ['questions'] },
   },
   'kickoff-writer': {
     group: 'writes', does: 'Writes new questions for Kick Off, in all 12 languages.',
-    steps: ['Every day it gets the categories with the fewest questions.', 'It writes new ones, each with where its answer comes from.', 'Both Answer Checkers answer them without seeing our answer.', 'Only what both answer the same goes into the game.'],
+    steps: ['It gets one category at a time: the one with the fewest questions, or one the team asks for.', 'It writes new questions for it, each with where its answer comes from.', 'Both Answer Checkers answer them without seeing our answer.', 'Only what both answer the same goes into the game.'],
     reads: 'Web pages, and the Kick Off questions we already have.', checkedBy: 'Both Answer Checkers.', serves: { lines: ['kickoff'] },
   },
   'day-builder': {
     group: 'writes', does: 'Makes the next days of daily games before they run out.',
-    steps: ['Our program sees that a daily game has few days left.', 'It chooses what the next days are about, and nothing used before.', 'It writes each puzzle, with a web page behind every clue.'],
+    steps: ['Our program sees that a daily game has few days left.', 'It chooses what the next days are about, and nothing used before.', 'It writes each puzzle. Most need a web page behind every clue; Minuto takes its minutes from match records.'],
     reads: 'Web pages, records of matches, and what was used before.', checkedBy: 'The Fact Checker, then the Locale Checker.', serves: { lines: ['days'] },
   },
   'fact-checker': {
     group: 'checks', does: 'Looks up every fact again and does not trust the writer.',
-    steps: ['It gets a question with our answer.', 'It finds web pages for every fact by itself.', 'Our program opens the page and looks for the exact sentence.', 'The question passes, goes back to be fixed, or is thrown out.'],
-    reads: 'The question, and web pages it finds by itself.', checkedBy: 'Our program: the page must really say it.', serves: { lines: ['questions', 'days'] },
+    steps: ['It gets a question with our answer.', 'It finds web pages for every fact by itself.', 'For a question of the bank our program opens the page and looks for the exact sentence.', 'The question passes, goes back to be fixed, or is thrown out.'],
+    reads: 'The question, and web pages it finds by itself.', checkedBy: 'Our program, for the question bank: the page must really say it.', serves: { lines: ['questions', 'days'] },
   },
   'quality-judge': {
     group: 'checks', does: 'Decides whether a fan would enjoy the question.',
@@ -111,6 +113,11 @@ export const AGENT_PLAN: Readonly<Record<string, AgentPlan>> = {
     reads: 'Questions and puzzles that are in the games now.', checkedBy: 'The team, with Good and Bad.',
     serves: ['ranked', 'friendly', 'party-quiz', 'free-kicks', 'weekend-league', 'daily-challenges', 'partner-games', 'orshabatoba', 'sky-shot', 'pistas', 'minuto', 'buscaminas', 'tenable', 'darts501', 'conexiones', 'dato-falso', 'shared-player', 'aproximado', 'duels', 'squad-spin', 'guess-the-goal'],
   },
+  'answer-hunter': {
+    group: 'reads', does: 'Plays our games and looks for right answers we do not accept yet.',
+    steps: ['Our program gives it the questions people play most, and how many answers we know.', 'It names every right answer it can think of. For some it also looks on the web.', 'Our program asks the live game which of them it refuses.', 'Each one needs two sources from the football database, or both Answer Checkers.', 'The proven ones go into the game with the next load.'],
+    reads: 'The questions of games where players type a name, and web pages.', checkedBy: 'Our football database, and the Answer Checkers for what it does not know.', serves: TYPED,
+  },
   'question-repairer': {
     group: 'repairs', does: 'Fixes questions that the checkers took out of the game.',
     steps: ['Both Answer Checkers object to a question, so it goes out.', 'It reads what they said, looks it up and writes the question right.', 'Both Answer Checkers answer the new text without seeing our answer.', 'It comes back only when both agree.'],
@@ -139,8 +146,6 @@ export interface ProgramPlan {
   steps?: readonly string[];
 }
 const TTT = ['football-grid', 'grid-daily'];
-/** Games where the player types a name. */
-const TYPED = ['football-grid', 'grid-daily', 'sky-shot', 'orshabatoba', 'pistas', 'tenable', 'darts501', 'name-chain', 'shared-player', 'squad-spin', 'daily-challenges'];
 const answers = (serves: Serves, does?: string): ProgramPlan => ({ group: 'answers', serves, does });
 
 export const PROGRAM_PLAN: Readonly<Record<string, ProgramPlan>> = {
@@ -150,6 +155,11 @@ export const PROGRAM_PLAN: Readonly<Record<string, ProgramPlan>> = {
   'ttt-morning-live': answers(TTT, 'Finds right answers that are missing, builds a new checked list and switches it on. It stops itself when a right answer would get lost.'),
   'ttt-refusals': answers(TTT, 'Tells the game which clubs and countries a footballer never had, so a wrong answer is refused at once.'), 'ttt-pages': answers(TTT), 'ttt-difficulty': answers(TTT), 'footballer-matching': answers(TTT),
   'match-proof': answers(TTT, 'Copies the proof that a footballer played for a club from the football database to the live game.'),
+  'answer-hunter': { ...answers(TYPED, 'Chooses the questions for the Answer Hunter and proves what it finds.'), steps: ['Every morning it chooses the questions people play most.', 'It sends them to the Answer Hunter, and asks the live game which of its answers are refused.', 'It proves those with the football database. What that does not know goes to the Answer Checkers.', 'Proven ones go into the next load.'] },
+  'transfer-watcher': {
+    ...answers(TYPED, 'Reads every transfer of the season and looks whether the games count each footballer for his new club.'),
+    steps: ['Every morning it reads which clubs play in which league, and the lists of transfers.', 'It looks up each footballer in our database: is he there, and has he played for the new club?', 'It looks whether Tic Tac Toe counts him for the club and its league.', 'What is missing goes into the morning update of the answers. The tab Transfers shows every move.'],
+  },
   'live-answer-check': answers(['football-grid', 'sky-shot', 'orshabatoba']),
   'squad-spin-lists-prod': answers(['squad-spin'], 'Adds the footballers that are missing to the answer lists. It stops itself when one night would change too much.'),
   'squad-spin-price-prod': answers(['squad-spin']),
@@ -164,7 +174,11 @@ export const PROGRAM_PLAN: Readonly<Record<string, ProgramPlan>> = {
   },
   'sky-shot-builder': {
     group: 'sky', serves: ['sky-shot'], does: 'Thinks up Sky Shot questions and lists every right answer.',
-    steps: ['It thinks up a question with many right answers.', 'It lists every right answer from the web.', 'Two more AI readers look at the question and the list.', 'What both approve is stored. A person copies it to the live game.'],
+    steps: ['It thinks up a question with many right answers.', 'It lists every right answer from the web.', 'Two more AI readers look at the question and the list.', 'What both approve is stored. Twice a day the good ones are copied to the live game.'],
+  },
+  'sky-shot-live': {
+    group: 'sky', serves: ['sky-shot'], does: 'Copies approved questions to the live game, twice a day.',
+    steps: ['It takes the questions the builder approved.', 'It checks each one once more.', 'The good ones go into the live game. The others wait for a person.'],
   },
   'sky-shot-learner': { group: 'sky', serves: ['sky-shot'] }, 'sky-shot-days': { group: 'sky', serves: ['sky-shot'] },
   'kickoff-numbers': { group: 'other', serves: ['zone-match'], does: 'Counts records and totals again from match data, for new Kick Off questions.' },

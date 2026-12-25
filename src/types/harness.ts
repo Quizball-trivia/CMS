@@ -1320,8 +1320,10 @@ export interface HarnessRefusedAnswer {
   game: string;
   question: string;
   answer: string;
-  /** How many times it was typed. */
+  /** How many times it was typed; 0 when only the Answer Hunter found it. */
   players: number;
+  /** Absent from a server that does not know the Answer Hunter yet. */
+  foundBy?: 'players' | 'hunter';
   verdict: 'right' | 'wrong' | 'unsure';
   reason: string;
   cause: string;
@@ -1342,7 +1344,42 @@ export interface HarnessRefused {
   days: HarnessRefusedDay[];
   answers: HarnessRefusedAnswer[];
   causes?: HarnessRefusedCause[];
-  totals: { refused: number; judged: number; right: number; unsure: number; spentCents: number; states: Partial<Record<HarnessRefusedAnswer['state'], number>> };
+  totals: { refused: number; judged: number; right: number; unsure: number; spentCents: number; states: Partial<Record<HarnessRefusedAnswer['state'], number>>; /** Of the Answer Hunter, by where they stand. */ hunted?: Partial<Record<HarnessRefusedAnswer['state'], number>> };
+}
+
+/**
+ * GET /admin/harness/transfers. counted: the games accept him for the club and its league · missing: he has played there
+ * and a game still refuses it · waits: no match yet · unsure: we cannot see whether he has played · unknown: not in our database.
+ */
+export type HarnessTransferState = 'counted' | 'missing' | 'waits' | 'unsure' | 'unknown';
+export interface HarnessTransfer {
+  id: string;
+  name: string;
+  from: string;
+  to: string;
+  league: string | null;
+  kind: 'move' | 'loan';
+  day: string | null;
+  games: number;
+  state: HarnessTransferState;
+  /** What he is not counted for, in words. */
+  lacks: string[];
+  firstSeen: string;
+  countedAt: string | null;
+}
+export type HarnessTransferLeague = Record<HarnessTransferState, number> & { league: string | null; moves: number };
+export interface HarnessTransfers {
+  season: number | null;
+  at: string | null;
+  total: Record<HarnessTransferState, number> & { moves: number; newMoves: number; newlyCounted: number };
+  leagues: HarnessTransferLeague[];
+  /** The newest of what was asked for, not all. */
+  moves: HarnessTransfer[];
+}
+export interface HarnessTransfersQuery {
+  league?: string;
+  state?: HarnessTransferState;
+  q?: string;
 }
 
 /** GET /admin/harness/market-mix: what each country is shown more or less of in Kick Off. */

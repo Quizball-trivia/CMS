@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { harnessApi } from '@/lib/harness-api';
 import { ApiClientError } from '@/services';
 import { categoryKeys } from './use-categories';
-import type { HarnessComedianReaction, HarnessCreateEvent, HarnessCreateRequest, HarnessEngTaskStatus, HarnessIdeaKind, HarnessItemAction, HarnessMarket, HarnessPriority, HarnessUpdateSettingsRequest, HarnessOutreachUpdate, HarnessReplyDecision, HarnessGameLineDetail, HarnessGameLines, HarnessShelfPage } from '@/types';
+import type { HarnessComedianReaction, HarnessCreateEvent, HarnessCreateRequest, HarnessEngTaskStatus, HarnessIdeaKind, HarnessItemAction, HarnessMarket, HarnessPriority, HarnessUpdateSettingsRequest, HarnessOutreachUpdate, HarnessReplyDecision, HarnessGameLineDetail, HarnessGameLines, HarnessShelfPage, HarnessTransfersQuery } from '@/types';
 
 // The Content tab polls: agents work in the background.
 export const HARNESS_REFETCH_MS = 10_000;
@@ -428,6 +428,10 @@ export function useHarnessRefused() {
 }
 export function useDecideRefused() {
   return useHarnessMutation((v: { id: string; state: 'ready' | 'held' }) => harnessApi.decideRefused(v.id, v.state), { onError: (e) => toast.error(e.message || 'Could not save it') });
+}
+/** This season's transfers. The list before stays on screen while another one loads. */
+export function useHarnessTransfers(query: HarnessTransfersQuery) {
+  return useQuery({ queryKey: [...harnessKeys.all, 'transfers', query] as const, queryFn: () => harnessApi.transfers(query), staleTime: 60_000, retry: 1, placeholderData: (prev) => prev });
 }
 /** Footballers by name; asked from three letters on. */
 export function useHarnessFootballPeople(q: string) {
