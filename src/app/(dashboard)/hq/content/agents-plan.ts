@@ -188,7 +188,7 @@ export const PROGRAM_PLAN: Readonly<Record<string, ProgramPlan>> = {
   },
   'auction-keeper-prod': {
     ...answers(['auction'], 'Keeps the clubs of every footballer right, so he is in the right club and league pack, and brings in footballers who are missing.'),
-    steps: ['Every day it looks up each footballer of Auction in our football database: where does he play now?', 'It writes his new club on the card and moves his card of today to the pack of his new league.', 'It brings in known footballers who are missing, with a rating taken from men like them.', 'What is not clear waits for a person, and a day with too many changes stops by itself.'],
+    steps: ['Every day it looks up each footballer of Auction in our football database: where does he play now?', 'It writes his new club on the card and moves his card of today to the pack of his new league.', 'It brings in known footballers who are missing, with a rating taken from men like them. They are dealt once they have a picture.', 'What is not clear waits for a person, and a day with too many changes stops by itself.'],
   },
   'darts-days': {
     group: 'days', serves: ['darts501'], does: 'Makes the coming boards of Darts 501 from the football database.',
