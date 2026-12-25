@@ -186,7 +186,7 @@ export const PROGRAM_PLAN: Readonly<Record<string, ProgramPlan>> = {
     ...answers(['shared-player'], 'Adds the footballers who played for both clubs and are missing from the lists.'),
     steps: ['Every day it takes the answer list of each pair of clubs.', 'It looks in the football database for footballers who are proven at both clubs.', 'It adds the ones that are missing. It never takes anybody out and never changes a day that has begun.', 'A night with too many changes stops and waits for a person.'],
   },
-  'auction-keeper': answers(['auction'], 'Keeps the clubs of every footballer right, so he is in the right club and league pack.'),
+  'auction-keeper-prod': answers(['auction'], 'Keeps the clubs of every footballer right, so he is in the right club and league pack, and brings in footballers who are missing.'),
   'darts-days': {
     group: 'days', serves: ['darts501'], does: 'Makes the coming boards of Darts 501 from the football database.',
     steps: ['It counts games and goals for every board it could make.', 'A board where a known footballer is missing, or a number is not sure, is left out.', 'The good boards go through the same checks as a board a person makes.', 'It adds new days until 45 are ready. It never changes a day that is there.'],

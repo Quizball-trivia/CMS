@@ -73,7 +73,7 @@ export const FLOW_STEPS: readonly FlowStep[] = [
   {
     key: 'learn', title: 'Learn from refused answers', short: 'Learn', by: 'both', when: 'Every morning', state: 'partly',
     does: 'Yesterday’s refused answers are read again. An answer that two separate sources prove goes into the game, and becomes a test for good.',
-    gap: 'Tic Tac Toe loads the proven answers by itself every morning. For the other games a person still loads them.', makers: ['refused-answers', 'typed-answer-check', 'sky-shot-learner'],
+    gap: 'Tic Tac Toe and Played for Both load proven answers by themselves every day. For the other games a person still loads them.', makers: ['refused-answers', 'typed-answer-check', 'sky-shot-learner'],
   },
 ];
 

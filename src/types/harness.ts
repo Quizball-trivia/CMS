@@ -955,6 +955,8 @@ export interface HarnessFlowMaker extends FlowNamed {
   stores: string[];
   /** What a maker outside HQ says it is doing right now, when it reports that. */
   doing: string | null;
+  /** It adds answers to lists that are there and never makes a day. */
+  onlyAnswers?: true;
 }
 
 export interface HarnessFlowGame {
