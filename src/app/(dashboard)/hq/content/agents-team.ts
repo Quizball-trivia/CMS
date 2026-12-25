@@ -156,5 +156,5 @@ export const everybody = (groups: readonly Group[]): Worker[] => groups.flatMap(
 /** Pure: only who works for one game; groups with nobody left go. */
 export const forGame = (groups: readonly Group[], game: string): Group[] => groups.map((g) => ({ ...g, workers: g.workers.filter((w) => w.games.has(game)) })).filter((g) => g.workers.length > 0);
 
-/** Pure: a game as this page names it. The bank is asked about by its old game's key. */
-export const gameName = (key: string | null, games: HarnessFlow['games']): string | null => (key === null ? null : key === 'ranked' ? 'Question bank' : games.find((g) => g.key === key)?.name ?? null);
+/** Pure: a game as this page names it. The questions of the bank come under its old game's key and are written for Kick Off. */
+export const gameName = (key: string | null, games: HarnessFlow['games']): string | null => (key === null ? null : games.find((g) => g.key === (key === 'ranked' ? 'zone-match' : key))?.name ?? null);

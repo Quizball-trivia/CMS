@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, ExternalLink, Loader2, Monitor, Plus, RefreshCw, RotateCcw, Search, Send, Smartphone } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -43,9 +43,12 @@ export default function GameStudioPage() {
   // While somebody is still choosing: the page that the first game will open in.
   const origin = games && state ? state.preview : null;
   const copy = state?.games;
+  const begun = useRef<string | null>(null);
   useEffect(() => {
     if (!origin) return;
-    const first = setTimeout(() => prepareFrame(origin), 300);
+    // After a change the open game loads again first.
+    const first = setTimeout(() => prepareFrame(origin), begun.current === origin ? 8_000 : 300);
+    begun.current = origin;
     return () => { clearTimeout(first); outdate(); };
   }, [origin, copy]);
 
@@ -190,9 +193,9 @@ function Centre({ gameKey, madeName, game, games, fresh, pane, wide, onWide, loc
     for (const f of game?.flows ?? []) { const k = f.kind === 'play' ? 'Play against bots' : f.group; by.set(k, [...(by.get(k) ?? []), f]); }
     return [...by].sort(([a], [b]) => Number(b === 'Play against bots') - Number(a === 'Play against bots'));
   }, [game]);
-  // The page follows each edit by itself but keeps the match it was in; when Claude is done, the match starts over so
-  // that a changed rule is played from the beginning.
-  const changes = messages.filter((m) => m.change).map((m) => `${m.id}${m.change?.undone ? '-' : ''}`).join();
+  // Each time the game gets something new, it is opened again, so that a changed rule is played from the beginning. That
+  // can be before Claude has finished; finishing alone changes nothing in it.
+  const changes = messages.filter((m) => m.change || m.shown).map((m) => `${m.id}:${m.shown ?? 1}${m.change?.undone ? '-' : ''}`).join();
   // The changes that were there when the chat had been read are in the game already.
   const [before, setBefore] = useState<string | null>(null);
   if (chatRead && before === null) setBefore(changes);
@@ -208,7 +211,13 @@ function Centre({ gameKey, madeName, game, games, fresh, pane, wide, onWide, loc
   const still = (id: string) => picture({ game: gameKey, version: game?.version ?? '', flow: id, wide, locale });
   // The ones next to this one, so that going through them never waits.
   const near = tab === 'play' && game ? [game.flows[at - 1], game.flows[at + 1]].flatMap((f) => (f ? [still(f.id)] : [])).join(' ') : '';
-  useEffect(() => { for (const src of near.split(' ').filter(Boolean)) fetchPicture(src); }, [near]);
+  // Right after a change they would have to be taken first, while the changed game is loading.
+  const pictured = useRef(game?.version);
+  useEffect(() => {
+    const later = pictured.current !== undefined && pictured.current !== game?.version;
+    const fetchAll = setTimeout(() => { pictured.current = game?.version; for (const src of near.split(' ').filter(Boolean)) fetchPicture(src); }, later ? 60_000 : 0);
+    return () => clearTimeout(fetchAll);
+  }, [near, game?.version]);
   const step = (by: number) => { const next = game?.flows[at + by]; if (next) setFlowId(next.id); };
   const screenName = flow && (wide ? `${flow.name} (web)` : flow.name);
 

@@ -23,7 +23,7 @@ const DIFFICULTY_TONE: Record<string, string> = {
   hard: 'bg-violet-50 text-violet-700',
 };
 
-function QuestionBody({ q, lang }: { q: HarnessQuestion; lang: string }) {
+export function QuestionBody({ q, lang }: { q: HarnessQuestion; lang: string }) {
   const t = (m: Record<string, string>) => m[lang] || m.en || '';
   return (
     <div className="space-y-2">
@@ -44,7 +44,7 @@ function QuestionBody({ q, lang }: { q: HarnessQuestion; lang: string }) {
   );
 }
 
-function LanguagePicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+export function LanguagePicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (
     <div className="flex flex-wrap gap-1" role="group" aria-label="Language">
       {LANGUAGES.map((l) => (
@@ -78,7 +78,7 @@ const NOTE_ACTIONS: Record<'flag' | 'send_back', { title: string; description: s
   },
 };
 
-function NoteDialog({ action, onClose, onSubmit, pending }: { action: 'flag' | 'send_back' | null; onClose: () => void; onSubmit: (note: string) => void; pending: boolean }) {
+export function NoteDialog({ action, onClose, onSubmit, pending }: { action: 'flag' | 'send_back' | null; onClose: () => void; onSubmit: (note: string) => void; pending: boolean }) {
   const [note, setNote] = useState('');
   const cfg = action ? NOTE_ACTIONS[action] : null;
   return (
@@ -115,7 +115,7 @@ const DONE: Record<HarnessItemAction, string> = {
   flag: 'Taken out of Kickoff',
 };
 
-function useItemDecision() {
+export function useItemDecision() {
   const act = useHarnessItemAction();
   const run = (item: { id: string; version: number }, action: HarnessItemAction, note = '', after?: () => void) =>
     act.mutate(
@@ -131,7 +131,7 @@ function useItemDecision() {
   return { run, pending: act.isPending };
 }
 
-function Meta({ category, difficulty, when }: { category: string | null; difficulty: string; when: string | null }) {
+export function Meta({ category, difficulty, when }: { category: string | null; difficulty: string; when: string | null }) {
   return (
     <div className="flex flex-wrap items-center gap-2 text-[12px] text-slate-600">
       <span className="font-medium text-slate-800">{category ?? 'No category'}</span>

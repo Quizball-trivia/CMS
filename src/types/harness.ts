@@ -1523,6 +1523,12 @@ export interface HarnessMadeItem {
   item: HarnessShelfItem;
   steps: HarnessMadeStep[];
 }
+/** A question as players of one language read it, its answers in the order of the English ones. */
+export interface HarnessMadeText {
+  title: string;
+  lines: HarnessShelfItem['lines'];
+  note: string;
+}
 export interface HarnessMade {
   at: string;
   day: string;
