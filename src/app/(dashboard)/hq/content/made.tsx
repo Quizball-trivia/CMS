@@ -266,6 +266,8 @@ export function MadeList({ filter, onFilter, now, most, onAll }: { filter: MadeF
   // The marks of a question change under an open window, and the question itself can leave the list (a step further, a
   // filter): then the one that took its place is next.
   const at = open ? list.findIndex((i) => i.id === open.item.id) : -1;
+  // Where it stands now, for when it leaves the list later.
+  if (open && at >= 0 && at !== open.at) setOpen({ ...open, at });
   const shown = at >= 0 ? list[at]! : (open?.item ?? null);
   const before = at >= 0 ? at - 1 : (open?.at ?? 0) - 1;
   const after = at >= 0 ? at + 1 : (open?.at ?? 0);

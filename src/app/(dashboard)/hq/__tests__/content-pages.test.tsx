@@ -10,7 +10,7 @@ import { goTo } from './address';
 
 // The pages of HQ → Content: their addresses, the board on Now, and the questions of a day. Invented questions and games.
 
-const h = vi.hoisted(() => ({ texts: undefined as unknown, textsOf: [] as unknown[], made: undefined as unknown, asked: [] as unknown[], more: vi.fn(), overview: undefined as unknown }));
+const h = vi.hoisted(() => ({ texts: {} as Record<string, unknown>, textsOf: [] as unknown[], made: undefined as unknown, asked: [] as unknown[], more: vi.fn(), overview: undefined as unknown }));
 vi.mock('next/navigation', () => import('./address'));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('../content/questions', async (load) => ({ ...(await load<object>()), NeedsYou: () => <p>Stuck questions</p> }));
@@ -23,7 +23,7 @@ vi.mock('@/hooks', async (importOriginal) => {
     ...Object.fromEntries(Object.keys(await importOriginal<object>()).map((k) => [k, reads.test(k) ? none : idle])),
     useHarnessOverview: () => ({ ...none(), data: h.overview }),
     useHqClock: () => new Date('2026-12-25T08:00:00Z'),
-    useHarnessMadeTexts: (id: unknown) => { h.textsOf.push(id); return { ...none(), data: id ? h.texts : undefined }; },
+    useHarnessMadeTexts: (id: unknown) => { h.textsOf.push(id); return { ...none(), data: h.texts[String(id)] }; },
     useHarnessMade: (q: unknown) => { h.asked.push(q); return { ...none(), data: h.made, hasNextPage: true, fetchNextPage: h.more }; },
   };
 });
@@ -179,7 +179,8 @@ describe('the questions of a day', () => {
 
   it('reads a question of the bank in another language, and stays in it on the next one', async () => {
     const through = { id: 'bank:1', steps: ['write', 'facts', 'quality', 'languages', 'game'].map((k) => step(k as HarnessMadeStep['key'], 'done')) };
-    h.texts = { texts: { ka: { title: 'რომელი მთვარე?', lines: [{ text: 'ბლიპი', mark: 'right' }, { text: 'კრილი', mark: 'wrong' }], note: 'ასეა.' } } };
+    const ka = (title: string, right: string) => ({ texts: { ka: { title, lines: [{ text: right, mark: 'right' }, { text: 'კრილი', mark: 'wrong' }], note: 'ასეა.' } } });
+    h.texts = { 1: ka('რომელი მთვარე?', 'ბლიპი'), 2: ka('მეორე მთვარე?', 'ბლოპი') };
     h.made = made([item('bank:1', 'Moon one?', through), item('bank:2', 'Moon two?', { ...through, id: 'bank:2' }), item('round:3', 'Moon day')]);
     goTo('?tab=questions');
     await page();
@@ -191,6 +192,7 @@ describe('the questions of a day', () => {
     expect([box.getByText('ბლიპი').closest('li')!.querySelector('[aria-label="Right answer"]') !== null, Boolean(box.getByText('ასეა.'))]).toEqual([true, true]);
     fireEvent.click(box.getByRole('button', { name: 'The next question' }));
     expect(box.getByRole('button', { name: 'ka' }).getAttribute('aria-pressed')).toBe('true');
+    expect([box.getByRole('heading', { name: 'მეორე მთვარე?' }), box.getByText('ბლოპი')]).toHaveLength(2);
     fireEvent.click(box.getByRole('button', { name: 'el' }));
     expect(box.getByRole('status').textContent).toBe('Not written in Greek. This is the English one.');
     // A puzzle of a day is stored another way: no languages to pick there.
@@ -209,6 +211,22 @@ describe('the questions of a day', () => {
     act(() => goTo('?tab=questions&state=out'));
     const box = screen.getByRole('dialog');
     expect(within(box).getByRole('heading', { name: 'Moon two?' })).toBeTruthy();
+    fireEvent.click(within(box).getByRole('button', { name: 'The next question' }));
+    expect(within(box).getByRole('heading', { name: 'Moon three?' })).toBeTruthy();
+  });
+
+  it('knows where the open one stood last, not where it was opened', async () => {
+    h.made = made([item('1', 'Moon one?'), item('2', 'Moon two?'), item('3', 'Moon three?'), item('4', 'Moon four?')]);
+    goTo('?tab=questions');
+    const { default: Page } = await import('../content/page');
+    const shown = render(<Page />);
+    fireEvent.click(screen.getByRole('button', { name: 'Moon two?' }));
+    for (const left of [['2', '3', '4'], ['3', '4']]) {
+      h.made = made(left.map((id) => item(id, { 2: 'Moon two?', 3: 'Moon three?', 4: 'Moon four?' }[id]!)));
+      shown.rerender(<Page />);
+      act(() => goTo(`?tab=questions&state=${left.length === 3 ? 'live' : 'out'}`));
+    }
+    const box = screen.getByRole('dialog');
     fireEvent.click(within(box).getByRole('button', { name: 'The next question' }));
     expect(within(box).getByRole('heading', { name: 'Moon three?' })).toBeTruthy();
   });

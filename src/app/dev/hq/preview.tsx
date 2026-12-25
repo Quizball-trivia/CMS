@@ -228,7 +228,7 @@ function scheduleUninstall(): void {
 }
 
 /** HQ pages the preview can show, by the path they have in the real dashboard. */
-const PREVIEW_PATH = /^\/hq(?:\/(content-gaps|content|games|analytics|agents|feedback|engineering|revenue|studio|competitions|marketing|partners\/table-derby|partners|investors))?\/?(\?.*)?$/;
+const PREVIEW_PATH = /^\/hq(?:\/(content-gaps|content\/old|content|games|analytics|agents|feedback|engineering|revenue|studio|competitions|marketing|partners\/table-derby|partners|investors))?\/?(\?.*)?$/;
 
 /**
  * Every link out of a preview page is a full page load: an HQ page opens as its preview (/hq/games → /dev/hq/games),

@@ -9,7 +9,8 @@ import { LoadErrorState, Panel, RefreshErrorBanner, Section } from '../../hq-ui'
 import { CHECK_HEALTH, foundOf, totalsOf } from '../answer-checks';
 import { DayLine } from '../day-line';
 import { FlowLoop, STEP_STATE, type LoopNumber } from '../flow-loop';
-import { FLOW_STEPS, GAME_PLAN, RECIPES } from './full-flow-plan';
+import { FLOW_STEPS } from '../full-flow-plan';
+import { GAME_PLAN, RECIPES } from './full-flow-plan';
 import { isWaiting, needLook, stateOf } from '../makers';
 import { sumOf, weeksOf } from '../refused';
 
