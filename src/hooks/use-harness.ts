@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { infiniteQueryOptions, type InfiniteData, keepPreviousData, useInfiniteQuery, useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { infiniteQueryOptions, type InfiniteData, useInfiniteQuery, useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { harnessApi } from '@/lib/harness-api';
 import { ApiClientError } from '@/services';
@@ -458,7 +458,13 @@ export function useAnswerTester() {
   return useQuery({ queryKey: [...harnessKeys.all, 'answer-tester'] as const, queryFn: () => harnessApi.answerTester(), staleTime: 60_000, refetchInterval: 60_000, retry: 1 });
 }
 export function useAnswerFinds(query: Parameters<typeof harnessApi.answerFinds>[0]) {
-  return useQuery({ queryKey: [...harnessKeys.all, 'answer-finds', query] as const, queryFn: () => harnessApi.answerFinds(query), placeholderData: keepPreviousData, staleTime: 60_000, refetchInterval: 60_000, retry: 1 });
+  return useQuery({
+    queryKey: [...harnessKeys.all, 'answer-finds', query] as const,
+    queryFn: () => harnessApi.answerFinds(query),
+    // "Show more" keeps the rows on screen; another state or game never shows the old one's.
+    placeholderData: (before, from) => { const was = from?.queryKey.at(-1) as typeof query | undefined; return was?.state === query.state && was.game === query.game ? before : undefined; },
+    staleTime: 60_000, refetchInterval: 60_000, retry: 1,
+  });
 }
 export function useDecideFind() {
   return useHarnessMutation(({ id, action }: { id: string; action: 'add' | 'hold' | 'undo' }) => harnessApi.decideFind(id, action));
