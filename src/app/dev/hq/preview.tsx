@@ -20,7 +20,7 @@ import { contentGapsApi } from '@/lib/content-gaps-api';
 import { harnessApi } from '@/lib/harness-api';
 import { hqApi } from '@/lib/hq-api';
 import { AuthContext } from '@/providers/auth-provider';
-import type { CountryGame, CountryLevel, CountryList, CountryOrder, CountryOrderBody, CountryView, HarnessAgentLatest, HarnessMade, HarnessMadeQuery, HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessEngTask, HarnessFeedback, HarnessGameChange, HarnessGames, HarnessMaker, HarnessMakers, HarnessTransfers, HarnessOverview, HarnessRefused, HarnessRefusedAnswer, HarnessReports, HqAnalytics, HqMainNumbers, HqMoney, HqPurchase, HqStripeMoney, HqTableDerby } from '@/types';
+import type { CountryGame, CountryLevel, CountryList, CountryOrder, CountryOrderBody, CountryView, HarnessAgentLatest, HarnessMade, HarnessMadeQuery, HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessEngTask, HarnessFeedback, HarnessGameChange, HarnessGames, HarnessMaker, HarnessMakers, HarnessTransfers, HarnessOverview, HarnessRefused, HarnessRefusedAnswer, HarnessReports, HqAnalytics, HqMainNumbers, HqMoney, HqPurchase, HqStripeMoney, HqTableDerby, GoalBoards, GoalCard, GoalDecision } from '@/types';
 
 export interface HqSnapshot {
   takenAt: string;
@@ -53,6 +53,7 @@ const offline = () => Promise.reject(new Error('Not in the preview snapshot'));
 const moved = new Map<string, Partial<HarnessMaker>>();
 const decided = new Map<string, Partial<HarnessRefusedAnswer>>();
 interface SavedCountries { list: CountryList; views: Record<string, CountryView>; games: Record<string, CountryGame> }
+const goals = new Map<string, Partial<GoalCard>>();
 const levels = new Map<string, CountryLevel>();
 const ordered: Array<CountryOrder & { market: string }> = [];
 const CHANCE: Record<CountryLevel, number> = { never: 0, less: 0.4, normal: 1, more: 1.8, most: 2.6 };
@@ -96,6 +97,17 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
       saved(`games&path=${encodeURIComponent(`${String(game)}/${String(shelf)}?${new URLSearchParams(Object.entries(query as Record<string, unknown>).filter(([, v]) => v !== undefined).map(([k, v]) => [k, String(v)]))}`)}`),
     answerChecks: () => saved('checks'),
     tryAnswer: (body: unknown) => saved(`try&body=${encodeURIComponent(JSON.stringify(body))}`),
+    // Decisions on goals live here until a reload.
+    goalBoards: async () => {
+      const saw = (await saved('goal-boards')) as GoalBoards;
+      return { ...saw, cards: saw.cards.map((c) => ({ ...c, ...goals.get(c.id) })) };
+    },
+    decideGoal: async (id: unknown, body: unknown) => {
+      const { action, note } = body as GoalDecision;
+      goals.set(String(id), { state: action === 'publish' ? 'live' : action === 'again' ? 'draw' : 'refused', reason: action === 'refuse' ? note ?? '' : '', by: 'You', at: new Date().toISOString() });
+      return {};
+    },
+    undoGoal: async (id: unknown) => { goals.set(String(id), { state: 'undone', by: 'You', at: new Date().toISOString() }); return {}; },
     football: () => saved('football'),
     footballSummary: () => saved('football'),
     refused: async () => {

@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { harnessApi } from '@/lib/harness-api';
 import { ApiClientError } from '@/services';
 import { categoryKeys } from './use-categories';
-import type { HarnessComedianReaction, HarnessCreateEvent, HarnessCreateRequest, HarnessEngTaskStatus, HarnessIdeaKind, HarnessItemAction, HarnessMarket, HarnessPriority, HarnessUpdateSettingsRequest, HarnessOutreachUpdate, HarnessReplyDecision, HarnessGameLineDetail, HarnessGameLines, HarnessMade, HarnessMadeQuery, HarnessShelfPage, HarnessTransfersQuery } from '@/types';
+import type { HarnessComedianReaction, HarnessCreateEvent, HarnessCreateRequest, HarnessEngTaskStatus, HarnessIdeaKind, HarnessItemAction, HarnessMarket, HarnessPriority, HarnessUpdateSettingsRequest, HarnessOutreachUpdate, HarnessReplyDecision, HarnessGameLineDetail, HarnessGameLines, HarnessMade, HarnessMadeQuery, HarnessShelfPage, HarnessTransfersQuery, GoalDecision } from '@/types';
 
 // The Content tab polls: agents work in the background.
 export const HARNESS_REFETCH_MS = 10_000;
@@ -474,6 +474,17 @@ export function useAnswerFinds(query: Parameters<typeof harnessApi.answerFinds>[
 }
 export function useDecideFind() {
   return useHarnessMutation(({ id, action }: { id: string; action: 'add' | 'hold' | 'undo' }) => harnessApi.decideFind(id, action));
+}
+
+/** The goals the Goal maker drew from their clips. */
+export function useGoalBoards() {
+  return useQuery({ queryKey: [...harnessKeys.all, 'goal-boards'] as const, queryFn: () => harnessApi.goalBoards(), staleTime: 60_000, refetchInterval: 60_000, retry: 1 });
+}
+export function useDecideGoal() {
+  return useHarnessMutation(({ id, ...body }: GoalDecision & { id: string }) => harnessApi.decideGoal(id, body));
+}
+export function useUndoGoal() {
+  return useHarnessMutation(({ id, at }: { id: string; at: string }) => harnessApi.undoGoal(id, at));
 }
 
 /** The makers outside HQ's own agents. */
