@@ -1501,7 +1501,7 @@ export interface HarnessMade {
   /** What is at each step this minute, whatever day it was written. */
   line: Record<HarnessMadeStepKey, number>;
   /** Who threw out the day's questions. `rule`: our own program. */
-  out: Array<{ by: 'facts' | 'quality' | 'languages' | 'rule'; n: number }>;
+  out: Array<{ by: 'facts' | 'quality' | 'languages' | 'person' | 'rule'; n: number }>;
   /** The last two weeks, newest first; a day without any is left out. */
   days: Array<{ day: string; n: number; live: number; out: number }>;
   games: Array<{ key: string; name: string; n: number; live: number }>;
