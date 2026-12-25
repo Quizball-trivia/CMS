@@ -67,7 +67,7 @@ export function TryAnswer() {
   // A verdict stands only beside the words it was given for.
   const own = ask.variables?.typed === body.typed && ask.variables?.answer === body.answer;
   return (
-    <Section title="Try an answer" description="Type a name as a player would, in any language. It is read by the rules the games share. Tic Tac Toe, Tenable, Darts, the Monday show and Sky Shot have their own.">
+    <Section title="Try a name without a game" description="Type a name as a player would, in any language, to see whom the rules shared by the games take it for.">
       <Panel>
         <form
           className="grid items-end gap-3 px-4 py-3 sm:grid-cols-[1fr_1fr_auto]"

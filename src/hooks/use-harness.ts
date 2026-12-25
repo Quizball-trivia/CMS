@@ -444,6 +444,32 @@ export function useTryAnswer() {
   return useMutation({ mutationFn: (body: { typed: string; answer?: string }) => harnessApi.tryAnswer(body) });
 }
 
+export function useTrialGames() {
+  return useQuery({ queryKey: [...harnessKeys.all, 'trial-games'] as const, queryFn: () => harnessApi.trialGames(), staleTime: 60 * 60_000 });
+}
+export function useTrialQuestions(game: string, q: string) {
+  return useQuery({ queryKey: [...harnessKeys.all, 'trial-questions', game, q] as const, queryFn: () => harnessApi.trialQuestions(game, q), enabled: game !== '', staleTime: 60_000, retry: 1 });
+}
+export function useTryInGame() {
+  return useMutation({ mutationFn: ({ game, ...body }: { game: string; question: string; typed: string }) => harnessApi.tryInGame(game, body) });
+}
+
+export function useAnswerTester() {
+  return useQuery({ queryKey: [...harnessKeys.all, 'answer-tester'] as const, queryFn: () => harnessApi.answerTester(), staleTime: 60_000, refetchInterval: 60_000, retry: 1 });
+}
+export function useAnswerFinds(query: Parameters<typeof harnessApi.answerFinds>[0]) {
+  return useQuery({
+    queryKey: [...harnessKeys.all, 'answer-finds', query] as const,
+    queryFn: () => harnessApi.answerFinds(query),
+    // "Show more" keeps the rows on screen; another state or game never shows the old one's.
+    placeholderData: (before, from) => { const was = from?.queryKey.at(-1) as typeof query | undefined; return was?.state === query.state && was.game === query.game ? before : undefined; },
+    staleTime: 60_000, refetchInterval: 60_000, retry: 1,
+  });
+}
+export function useDecideFind() {
+  return useHarnessMutation(({ id, action }: { id: string; action: 'add' | 'hold' | 'undo' }) => harnessApi.decideFind(id, action));
+}
+
 /** The makers outside HQ's own agents. */
 export function useHarnessMakers() {
   return useQuery({ queryKey: [...harnessKeys.all, 'makers'] as const, queryFn: () => harnessApi.makers(), refetchInterval: HARNESS_REFETCH_MS, retry: 1 });

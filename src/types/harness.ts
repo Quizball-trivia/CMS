@@ -1298,6 +1298,95 @@ export interface HarnessTriedAnswer {
   men: Array<{ name: string; fame: number; why: 'name' | 'surname' | 'sound' | 'slip'; slips: number }>;
 }
 
+/** A game a typed answer can be tried in, by the game's own rules. */
+export interface HarnessTrialGame {
+  id: string;
+  name: string;
+  about: string;
+}
+export interface HarnessTrialTitle {
+  id: string;
+  /** Null: it can come up any day. */
+  day: string | null;
+  title: string;
+}
+export interface HarnessTrial {
+  verdict: 'accepted' | 'refused' | 'unclear' | 'no_data' | 'not_ready';
+  means: string | null;
+  note: string;
+  /** `total` null: the answers are worked out from facts. `answers`: the first of them. */
+  question: HarnessTrialTitle & { kind: 'many' | 'closed' | 'one'; total: number | null; answers: string[] };
+}
+
+/** One turn of a game with the Answer Tester. */
+export interface HarnessAnswerHunt {
+  id: string;
+  number: number;
+  game: string;
+  step: 'hunt' | 'check' | 'done' | 'failed';
+  questions: number;
+  /** Null until its answers were tried in the game. */
+  result: { answers: number; accepted: number; refused: number; right: number; added: number } | null;
+  error: string | null;
+  at: string;
+}
+/** An answer a game refused. `forms`: the spellings refused; none when the answer itself was. */
+export interface HarnessAnswerFind {
+  id: string;
+  game: string;
+  question: string;
+  day: string | null;
+  answer: string;
+  forms: string[];
+  cause: 'spelling' | 'missing' | 'unknown_name' | 'no_data' | 'not_on_list' | 'other_answer';
+  verdict: 'right' | 'wrong' | 'unsure';
+  proved: boolean;
+  source: string | null;
+  quote: string | null;
+  why: string;
+  state: 'waiting' | 'added' | 'held' | 'undone' | 'closed';
+  note: string;
+  at: string;
+  by: string | null;
+}
+export interface HarnessAnswerTesterAgent {
+  slug: string;
+  name: string;
+  model: string;
+  active: boolean;
+  /** The one it works on now, or used last; `others`: how many it may move to when that one is full. */
+  account: string | null;
+  others: number;
+  /** Used of the account's 5 hours and week, 0 to 1; null when not known now. */
+  fiveHour: number | null;
+  week: number | null;
+  workingOn: string | null;
+  since: string | null;
+  queued: number;
+  runsToday: number;
+  failedToday: number;
+  lastAt: string | null;
+}
+
+export interface HarnessAnswerTester {
+  at: string;
+  /** All HQ agents are paused. */
+  paused: boolean;
+  /** Georgia hours it starts new games in. */
+  hours: { from: number; until: number };
+  atOnce: number;
+  agents: HarnessAnswerTesterAgent[];
+  /** Since midnight in Georgia; `added` counts only what it added by itself. */
+  today: { games: number; failed: number; answers: number; accepted: number; right: number; added: number };
+  on: boolean;
+  adds: boolean;
+  perDay: number;
+  /** `adds`: what can be written into the game here; nothing for a game that reads the football database. */
+  games: Array<{ id: string; name: string; adds: Array<'spelling' | 'answer'> }>;
+  hunts: HarnessAnswerHunt[];
+  counts: Partial<Record<HarnessAnswerFind['state'], number>>;
+}
+
 export interface HarnessMakers {
   at: string;
   makers: HarnessMaker[];
