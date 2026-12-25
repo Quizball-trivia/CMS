@@ -484,7 +484,7 @@ export function useDecideGoal() {
   return useHarnessMutation(({ id, ...body }: GoalDecision & { id: string }) => harnessApi.decideGoal(id, body));
 }
 export function useUndoGoal() {
-  return useHarnessMutation((id: string) => harnessApi.undoGoal(id));
+  return useHarnessMutation(({ id, at }: { id: string; at: string }) => harnessApi.undoGoal(id, at));
 }
 
 /** The makers outside HQ's own agents. */

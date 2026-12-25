@@ -128,7 +128,7 @@ export function GoalsPage() {
   const groups = GROUPS.map((g) => ({ ...g, cards: data.cards.filter((c) => g.states.includes(c.state)) })).filter((g) => g.cards.length);
   const card = data.cards.find((c) => c.id === open) ?? groups[0]?.cards[0];
   const act: Deciding['onDecide'] = (c, action, note) => {
-    const sent = action === 'undo' ? undo.mutateAsync(c.id) : decide.mutateAsync({ id: c.id, action, at: c.at, ...(note ? { note } : {}) });
+    const sent = action === 'undo' ? undo.mutateAsync({ id: c.id, at: c.at }) : decide.mutateAsync({ id: c.id, action, at: c.at, ...(note ? { note } : {}) });
     // The next one that waits comes up by itself.
     sent.then(() => { toast.success(`${c.scorer}: ${DONE[action]}`); setOpen(null); }, (e: unknown) => { toast.error(errorMessage(e, 'That could not be saved')); void refetch(); });
   };

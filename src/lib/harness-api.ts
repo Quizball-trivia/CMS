@@ -118,8 +118,8 @@ export const harnessApi = {
   decideGoal(id: string, body: GoalDecision) {
     return apiClient.post<{ state: GoalState }>(`/admin/goal-boards/${encodeURIComponent(id)}/decide`, body);
   },
-  undoGoal(id: string) {
-    return apiClient.post<{ state: GoalState }>(`/admin/goal-boards/${encodeURIComponent(id)}/undo`, {});
+  undoGoal(id: string, at: string) {
+    return apiClient.post<{ state: GoalState }>(`/admin/goal-boards/${encodeURIComponent(id)}/undo`, { at });
   },
   /** The question bank, answered blind every night: how far it is, what it took off and what it repaired. */
   questionChecker(): Promise<QuestionChecker> {
