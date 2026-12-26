@@ -5,19 +5,23 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { departmentOfAgent } from '@/lib/hq-agents';
 import { cn } from '@/lib/utils';
 import type { HarnessOverview } from '@/types';
-import { AnswerChecks } from './answer-checks';
-import { EachGame } from './each-game';
-import { Football } from './football';
+import { AgentsView } from '../agents-view';
+import { AnswerChecks } from '../answer-checks';
+import { AnswerTesterPage } from '../answer-tester';
+import { EachGame } from '../each-game';
+import { Football } from '../football';
 import { FullFlow } from './full-flow';
 import { LiveMap } from './live-map';
-import { Makers } from './makers';
-import { QuestionCheckerPage } from './question-checker';
-import { Refused } from './refused';
+import { Makers } from '../makers';
+import { QuestionCheckerPage } from '../question-checker';
+import { Refused } from '../refused';
+import { Transfers } from '../transfers';
 
-// HQ → Content → Live map: the whole content system in one place. The overview explains it as one loop; the map
-// shows what runs this minute; the other views are its parts up close.
+// HQ → Content → Live map: the whole content system in one place. It opens on everybody who works here; the overview
+// explains it as one loop; the map shows what runs this minute; the other views are its parts up close.
 
 const VIEWS = [
+  { key: 'agents', label: 'Who does what' },
   { key: 'flow', label: 'Overview' },
   { key: 'games', label: 'Each game' },
   { key: 'map', label: 'Map' },
@@ -25,10 +29,12 @@ const VIEWS = [
   { key: 'football', label: 'Football database' },
   { key: 'questions', label: 'Question Checker' },
   { key: 'checks', label: 'Answer checks' },
+  { key: 'tester', label: 'Answer Tester' },
   { key: 'refused', label: 'Refused answers' },
+  { key: 'transfers', label: 'Transfers' },
 ] as const;
 type View = (typeof VIEWS)[number]['key'];
-const viewOf = (v: string | null): View => VIEWS.find((x) => x.key === v)?.key ?? 'flow';
+const viewOf = (v: string | null): View => VIEWS.find((x) => x.key === v)?.key ?? 'agents';
 
 export function ContentSystem({ data }: { data: HarnessOverview }) {
   const router = useRouter();
@@ -44,10 +50,11 @@ export function ContentSystem({ data }: { data: HarnessOverview }) {
   const open = (next: View) => {
     setView(next);
     const q = new URLSearchParams(params);
-    if (next === 'flow') q.delete('view');
+    if (next === 'agents') q.delete('view');
     else q.set('view', next);
     q.delete('club');
     q.delete('game');
+    q.delete('agent');
     router.replace(`${pathname}?${q}`, { scroll: false });
   };
   const openCheck = (game: string) => {
@@ -58,12 +65,13 @@ export function ContentSystem({ data }: { data: HarnessOverview }) {
     router.push(`${pathname}?${q}`, { scroll: false });
   };
   // A club and a game are pages of their own: the browser's back button returns to the list.
-  const openPage = (name: 'club' | 'game') => (id: string | null) => {
+  // An agent opens over its list, which stays where it is.
+  const openPage = (name: 'club' | 'game' | 'agent', over = false) => (id: string | null) => {
     const q = new URLSearchParams(params);
     if (id) q.set(name, id);
     else q.delete(name);
-    // Back in the list, the one that was open is in view again.
-    router.push(`${pathname}?${q}`, { scroll: Boolean(id) });
+    // Back in the list, the one that was open is in view again. Closing a panel is no page of its own.
+    (over && !id ? router.replace : router.push)(`${pathname}?${q}`, { scroll: Boolean(id) && !over });
   };
   return (
     <div className="space-y-5">
@@ -81,12 +89,15 @@ export function ContentSystem({ data }: { data: HarnessOverview }) {
           </button>
         ))}
       </div>
+      {view === 'agents' && <AgentsView data={data} open={params.get('agent')} onOpen={openPage('agent', true)} game={params.get('game')} onGame={openPage('game', true)} />}
       {view === 'games' && <EachGame game={params.get('game')} onGame={openPage('game')} />}
       {view === 'map' && <LiveMap onCheck={openCheck} />}
       {view === 'flow' && <FullFlow onMakers={() => open('makers')} onCheck={openCheck} onFaults={open} />}
       {view === 'checks' && <AnswerChecks game={params.get('game')} />}
       {view === 'questions' && <QuestionCheckerPage />}
+      {view === 'tester' && <AnswerTesterPage />}
       {view === 'refused' && <Refused />}
+      {view === 'transfers' && <Transfers />}
       {view === 'football' && <Football club={params.get('club')} onClub={openPage('club')} />}
       {view === 'makers' && <Makers agents={data.agents.filter((a) => departmentOfAgent(a.slug) === 'content')} allPaused={data.settings.paused} />}
     </div>

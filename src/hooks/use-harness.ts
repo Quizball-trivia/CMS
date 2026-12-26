@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { harnessApi } from '@/lib/harness-api';
 import { ApiClientError } from '@/services';
 import { categoryKeys } from './use-categories';
-import type { HarnessComedianReaction, HarnessCreateEvent, HarnessCreateRequest, HarnessEngTaskStatus, HarnessIdeaKind, HarnessItemAction, HarnessMarket, HarnessPriority, HarnessUpdateSettingsRequest, HarnessOutreachUpdate, HarnessReplyDecision, HarnessGameLineDetail, HarnessGameLines, HarnessShelfPage } from '@/types';
+import type { HarnessComedianReaction, HarnessCreateEvent, HarnessCreateRequest, HarnessEngTaskStatus, HarnessIdeaKind, HarnessItemAction, HarnessMarket, HarnessPriority, HarnessUpdateSettingsRequest, HarnessOutreachUpdate, HarnessReplyDecision, HarnessGameLineDetail, HarnessGameLines, HarnessMade, HarnessMadeQuery, HarnessShelfPage, HarnessTransfersQuery, GoalDecision } from '@/types';
 
 // The Content tab polls: agents work in the background.
 export const HARNESS_REFETCH_MS = 10_000;
@@ -388,6 +388,7 @@ const marksKey = [...harnessKeys.all, 'marks'] as const;
 export function useHarnessMarks(game?: string) {
   return useQuery({ queryKey: [...marksKey, game ?? ''] as const, queryFn: () => harnessApi.marks({ game }), staleTime: 60_000, retry: false });
 }
+const agentLatestKey = [...harnessKeys.all, 'agent-latest'] as const;
 export function useSetHarnessMark(game: string, shelf: string) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -404,6 +405,7 @@ export function useSetHarnessMark(game: string, shelf: string) {
         queryClient.setQueryData<HarnessGameLineDetail>(gameLineQuery(game).queryKey, (old) => (old?.first?.shelf === list ? { ...old, first: { ...old.first, page: marked(old.first.page) } } : old));
       }
       void queryClient.invalidateQueries({ queryKey: marksKey });
+      void queryClient.invalidateQueries({ queryKey: agentLatestKey });
     },
   });
 }
@@ -427,6 +429,13 @@ export function useHarnessRefused() {
 export function useDecideRefused() {
   return useHarnessMutation((v: { id: string; state: 'ready' | 'held' }) => harnessApi.decideRefused(v.id, v.state), { onError: (e) => toast.error(e.message || 'Could not save it') });
 }
+/** This season's transfers. The list before stays on screen while another one loads. */
+export function useHarnessTransfers(query: HarnessTransfersQuery) {
+  return useQuery({ queryKey: [...harnessKeys.all, 'transfers', query] as const, queryFn: () => harnessApi.transfers(query), staleTime: 60_000, retry: 1, placeholderData: (prev) => prev });
+}
+export function useHarnessTransferScout() {
+  return useQuery({ queryKey: [...harnessKeys.all, 'transfer-scout'] as const, queryFn: () => harnessApi.transferScout(), staleTime: 30_000, refetchInterval: 60_000, retry: 1 });
+}
 /** Footballers by name; asked from three letters on. */
 export function useHarnessFootballPeople(q: string) {
   return useQuery({ queryKey: [...harnessKeys.all, 'football-people', q] as const, queryFn: () => harnessApi.footballPeople(q), enabled: q.length >= 3, staleTime: 5 * 60_000, retry: 1, placeholderData: (prev) => prev });
@@ -444,6 +453,43 @@ export function useTryAnswer() {
   return useMutation({ mutationFn: (body: { typed: string; answer?: string }) => harnessApi.tryAnswer(body) });
 }
 
+export function useTrialGames() {
+  return useQuery({ queryKey: [...harnessKeys.all, 'trial-games'] as const, queryFn: () => harnessApi.trialGames(), staleTime: 60 * 60_000 });
+}
+export function useTrialQuestions(game: string, q: string) {
+  return useQuery({ queryKey: [...harnessKeys.all, 'trial-questions', game, q] as const, queryFn: () => harnessApi.trialQuestions(game, q), enabled: game !== '', staleTime: 60_000, retry: 1 });
+}
+export function useTryInGame() {
+  return useMutation({ mutationFn: ({ game, ...body }: { game: string; question: string; typed: string }) => harnessApi.tryInGame(game, body) });
+}
+
+export function useAnswerTester() {
+  return useQuery({ queryKey: [...harnessKeys.all, 'answer-tester'] as const, queryFn: () => harnessApi.answerTester(), staleTime: 60_000, refetchInterval: 60_000, retry: 1 });
+}
+export function useAnswerFinds(query: Parameters<typeof harnessApi.answerFinds>[0]) {
+  return useQuery({
+    queryKey: [...harnessKeys.all, 'answer-finds', query] as const,
+    queryFn: () => harnessApi.answerFinds(query),
+    // "Show more" keeps the rows on screen; another state or game never shows the old one's.
+    placeholderData: (before, from) => { const was = from?.queryKey.at(-1) as typeof query | undefined; return was?.state === query.state && was.game === query.game ? before : undefined; },
+    staleTime: 60_000, refetchInterval: 60_000, retry: 1,
+  });
+}
+export function useDecideFind() {
+  return useHarnessMutation(({ id, action }: { id: string; action: 'add' | 'hold' | 'undo' }) => harnessApi.decideFind(id, action));
+}
+
+/** The goals the Goal maker drew from their clips. */
+export function useGoalBoards() {
+  return useQuery({ queryKey: [...harnessKeys.all, 'goal-boards'] as const, queryFn: () => harnessApi.goalBoards(), staleTime: 60_000, refetchInterval: 60_000, retry: 1 });
+}
+export function useDecideGoal() {
+  return useHarnessMutation(({ id, ...body }: GoalDecision & { id: string }) => harnessApi.decideGoal(id, body));
+}
+export function useUndoGoal() {
+  return useHarnessMutation(({ id, at }: { id: string; at: string }) => harnessApi.undoGoal(id, at));
+}
+
 /** The makers outside HQ's own agents. */
 export function useHarnessMakers() {
   return useQuery({ queryKey: [...harnessKeys.all, 'makers'] as const, queryFn: () => harnessApi.makers(), refetchInterval: HARNESS_REFETCH_MS, retry: 1 });
@@ -456,6 +502,36 @@ export function useRunMaker() {
 }
 export function useSwitchAgent() {
   return useHarnessMutation((v: { slug: string; on: boolean }) => harnessApi.switchAgent(v.slug, v.on));
+}
+
+/** What every content agent does now and made in the last 24 hours. */
+export function useHarnessAgentsWork() {
+  return useQuery({ queryKey: [...harnessKeys.all, 'agents-work'] as const, queryFn: () => harnessApi.agentsWork(), refetchInterval: HARNESS_REFETCH_MS, retry: 1 });
+}
+/** The question bank's nightly check. */
+export const questionCheckerKey = [...harnessKeys.all, 'question-checker'] as const;
+export function useQuestionChecker() {
+  return useQuery({ queryKey: questionCheckerKey, queryFn: () => harnessApi.questionChecker(), staleTime: 60_000, refetchInterval: 60_000, retry: 1 });
+}
+/** What the agents wrote on a day. A new filter keeps the old list on screen until the new one is here. */
+export function useHarnessMade(query: Omit<HarnessMadeQuery, 'page'>) {
+  return useInfiniteQuery({
+    queryKey: [...harnessKeys.all, 'made', query.day ?? '', query.state ?? '', query.game ?? ''] as const,
+    queryFn: ({ pageParam }) => harnessApi.made({ ...query, page: pageParam }),
+    initialPageParam: 0,
+    getNextPageParam: (last: HarnessMade, pages: HarnessMade[]) => (last.items.length > 0 && pages.reduce((n, p) => n + p.items.length, 0) < last.total ? pages.length : undefined),
+    refetchInterval: 20_000,
+    placeholderData: (prev) => prev,
+    retry: 1,
+  });
+}
+/** A question in its other languages, asked for once somebody picks one. */
+export function useHarnessMadeTexts(id: string | null) {
+  return useQuery({ queryKey: [...harnessKeys.all, 'made-texts', id] as const, queryFn: () => harnessApi.madeTexts(id!), enabled: id !== null, staleTime: 5 * 60_000, retry: 1 });
+}
+/** One agent's latest work, asked for once somebody opens it. */
+export function useHarnessAgentLatest(slug: string | null) {
+  return useQuery({ queryKey: [...agentLatestKey, slug] as const, queryFn: () => harnessApi.agentLatest(slug!), enabled: slug !== null, refetchInterval: 30_000, retry: 1 });
 }
 
 /** One day of one game, fetched once a person opens it, and again when the map says the day has changed (`state`). */

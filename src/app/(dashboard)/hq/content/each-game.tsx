@@ -100,7 +100,7 @@ function MiniBars({ made }: { made: HarnessGameLine['made'] }) {
   );
 }
 
-const COLUMNS = 'grid-cols-[13rem_minmax(0,1fr)_12rem_9rem_7.5rem]';
+const COLUMNS = 'xl:grid-cols-[11rem_minmax(0,1fr)_10rem_9.5rem_6.5rem]';
 const totalOf = (g: HarnessGameLine) => g.made.reduce((t, d) => t + d.n, 0);
 
 const todayOf = (g: HarnessGameLine) => g.made[g.made.length - 1]?.n ?? 0;
@@ -110,28 +110,31 @@ export function GameListView({ data, onOpen, onPoint }: { data: HarnessGameLines
     <div className="space-y-8">
       {gameGroups(data.games).map((group) => (
         <Section key={group.key} title={group.title} count={group.games.length} countTone={group.key === 'look' ? 'attention' : 'neutral'} description={group.note}>
-          <Panel className="overflow-x-auto">
-            <div className="min-w-[62rem]">
-              <div className={cn('grid gap-x-5 border-b border-slate-200 px-4 py-2 text-[13px] font-medium text-slate-600', COLUMNS)} aria-hidden>
+          <Panel className="overflow-hidden">
+              <div className={cn('hidden gap-x-5 border-b border-slate-200 px-4 py-2 text-[13px] font-medium text-slate-600 xl:grid', COLUMNS)} aria-hidden>
                 <span>Game</span><span>How it is doing</span><span>Made by</span><span>New in 14 days</span><span className="text-right">In the game</span>
               </div>
               <ul>
                 {group.games.map((g) => (
-                  <li key={g.key} onPointerEnter={() => onPoint?.(g.key)} onFocus={() => onPoint?.(g.key)} className={cn('relative grid items-start gap-x-5 border-b border-slate-100 px-4 py-3 last:border-b-0 hover:bg-slate-50', COLUMNS)}>
+                  <li key={g.key} onPointerEnter={() => onPoint?.(g.key)} onFocus={() => onPoint?.(g.key)} className={cn('relative grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-5 gap-y-1.5 border-b border-slate-100 px-4 py-3 last:border-b-0 hover:bg-slate-50', COLUMNS)}>
                     <div className="min-w-0">
                       <button type="button" onClick={() => onOpen(g.key)} className="rounded text-left text-sm font-semibold text-slate-950 after:absolute after:inset-0 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">{g.name}</button>
-                      {g.also.length > 0 && <p className="text-[12px] leading-snug text-slate-500">Also plays in {g.also.map((x) => x.name).join(', ')}</p>}
+                      {g.also.length > 0 && (
+                        <p className="text-[12px] leading-snug text-slate-500">
+                          Same questions also in {g.also.map((x, i) => <span key={x.key}>{i > 0 && ', '}<button type="button" onClick={() => onOpen(x.key)} className="relative z-10 rounded text-left underline decoration-slate-300 underline-offset-2 hover:text-slate-950 focus-visible:outline-2 focus-visible:outline-brand">{x.name}</button></span>)}
+                        </p>
+                      )}
                     </div>
-                    <div className="min-w-0 text-[13px]">
+                    <div className="min-w-0 text-[13px] max-xl:col-span-2 max-xl:row-start-2">
                       <p className={cn('flex items-center gap-2 font-semibold', toneOf(g.status.tone).ink)}><span className={cn('h-2 w-2 shrink-0 rounded-full', toneOf(g.status.tone).dot)} aria-hidden />{g.status.label}</p>
                       <p className="mt-0.5 leading-snug text-slate-600">{g.status.says}</p>
                     </div>
-                    <div className="space-y-2">{g.makers.filter((m, _i, all) => m.run !== 'person' || all.length === 1).map((m) => <Chain key={m.key} maker={m} />)}</div>
-                    <div>
+                    <div className="space-y-2 max-xl:col-span-2">{g.makers.filter((m, _i, all) => m.run !== 'person' || all.length === 1).map((m) => <Chain key={m.key} maker={m} />)}</div>
+                    <div className="max-xl:col-span-2 max-xl:flex max-xl:items-end max-xl:gap-3">
                       <MiniBars made={g.made} />
-                      <p className="mt-1 text-[12px] tabular-nums text-slate-600">{totalOf(g) ? some(totalOf(g), g.unit) : `No new ${g.unit[1]}`}{todayOf(g) > 0 && <span className="font-semibold text-slate-950">, {n(todayOf(g))} today</span>}</p>
+                      <p className="mt-1 whitespace-nowrap text-[12px] tabular-nums text-slate-600">{totalOf(g) ? <span className="max-xl:hidden">{n(totalOf(g))}</span> : 'Nothing new'}{totalOf(g) > 0 && <span className="xl:hidden">{some(totalOf(g), g.unit)} in 14 days</span>}{todayOf(g) > 0 && <span className="font-semibold text-slate-950">, {n(todayOf(g))} today</span>}</p>
                     </div>
-                    <div className="text-right text-[13px] tabular-nums">
+                    <div className="text-right text-[13px] tabular-nums max-xl:col-start-2 max-xl:row-start-1">
                       {g.daysLeft !== null ? (
                         <><p className={cn('font-semibold', g.status.tone === 'short' ? 'text-red-700' : 'text-slate-950')}>{some(g.daysLeft, ['day', 'days'])}</p><p className="text-[12px] text-slate-600">ready</p></>
                       ) : (
@@ -141,7 +144,6 @@ export function GameListView({ data, onOpen, onPoint }: { data: HarnessGameLines
                   </li>
                 ))}
               </ul>
-            </div>
           </Panel>
         </Section>
       ))}

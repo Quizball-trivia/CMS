@@ -1,6 +1,6 @@
 // Data layer for the HQ Content tab (`/admin/harness`), through the shared apiClient like hq-api.ts.
 import { apiClient } from '@/services';
-import type { HarnessGameLines, HarnessGameLineDetail, HarnessShelfPage, HarnessAnswerChecks, HarnessTriedAnswer, HarnessFlow, HarnessFootball, HarnessFootballClubDetail, HarnessFootballPeople, HarnessMakers, HarnessRefused, HarnessRefusedAnswer, HarnessShowEmail, HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessComedianReaction, HarnessEngTask, HarnessEngTaskStatus, HarnessEngTasks, HarnessDayRound, HarnessDays, HarnessFeedback, HarnessFeedbackPastEmails, HarnessFeedbackRead, HarnessIdeaKind, HarnessMarket, HarnessGameChange, HarnessGameChanges, HarnessGames, HarnessReport, HarnessReports, HarnessCreateEvent, HarnessCreateRequest, HarnessItemAction, HarnessOverview, HarnessPriority, HarnessSettings, HarnessUpdateSettingsRequest, HarnessOutreach, HarnessOutreachMessage, HarnessOutreachSettings, HarnessOutreachUpdate, HarnessInvestorStatus, HarnessReplyDecision, HarnessItemMark, HarnessMarks, HarnessShelfItem, MarketMix, MarketMixLevel, QuestionChecker, QuestionPutBack } from '@/types';
+import type { HarnessAgentLatest, HarnessAgentsWork, HarnessMade, HarnessMadeQuery, HarnessMadeText, HarnessGameLines, HarnessGameLineDetail, HarnessShelfPage, HarnessAnswerChecks, HarnessTransfers, HarnessTransferScout, HarnessTransfersQuery, HarnessTriedAnswer, HarnessFlow, HarnessFootball, HarnessFootballClubDetail, HarnessFootballPeople, HarnessMakers, HarnessRefused, HarnessRefusedAnswer, HarnessShowEmail, HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessComedianReaction, HarnessEngTask, HarnessEngTaskStatus, HarnessEngTasks, HarnessDayRound, HarnessDays, HarnessFeedback, HarnessFeedbackPastEmails, HarnessFeedbackRead, HarnessIdeaKind, HarnessMarket, HarnessGameChange, HarnessGameChanges, HarnessGames, HarnessReport, HarnessReports, HarnessCreateEvent, HarnessCreateRequest, HarnessItemAction, HarnessOverview, HarnessPriority, HarnessSettings, HarnessUpdateSettingsRequest, HarnessOutreach, HarnessOutreachMessage, HarnessOutreachSettings, HarnessOutreachUpdate, HarnessInvestorStatus, HarnessReplyDecision, HarnessItemMark, HarnessMarks, HarnessShelfItem, QuestionChecker, QuestionPutBack, HarnessAnswerFind, HarnessAnswerTester, HarnessTrial, HarnessTrialGame, HarnessTrialTitle, CountryGame, CountryLevel, CountryList, CountryOrder, CountryOrderBody, CountryView, GoalBoards, GoalDecision, GoalState } from '@/types';
 
 const BASE = '/admin/harness';
 
@@ -27,6 +27,15 @@ export const harnessApi = {
   /** The live map: who makes each game's content, from what, and what is running now. */
   contentFlow(): Promise<HarnessFlow> {
     return apiClient.get<HarnessFlow>(`${BASE}/content/flow`);
+  },
+  /** What the agents wrote on a day, with every step each question went through. */
+  made(query: HarnessMadeQuery): Promise<HarnessMade> {
+    const params = new URLSearchParams(Object.entries(query).filter(([, v]) => v !== undefined).map(([k, v]) => [k, String(v)]));
+    return apiClient.get<HarnessMade>(`${BASE}/content/made?${params}`);
+  },
+  /** One question of the bank in every language it is written in. */
+  madeTexts(id: string): Promise<{ texts: Record<string, HarnessMadeText> }> {
+    return apiClient.get(`${BASE}/content/made/${encodeURIComponent(id)}/texts`);
   },
   /** Every game: who makes what it asks, whether that works, and how much was made lately. */
   gameLines(): Promise<HarnessGameLines> {
@@ -66,6 +75,15 @@ export const harnessApi = {
   decideRefused(id: string, state: 'ready' | 'held'): Promise<HarnessRefusedAnswer> {
     return apiClient.put<HarnessRefusedAnswer>(`${BASE}/refused/${encodeURIComponent(id)}/state`, { state });
   },
+  /** This season's transfers, and whether the games count each footballer for his new club. */
+  transfers(query: HarnessTransfersQuery): Promise<HarnessTransfers> {
+    const q = new URLSearchParams(Object.entries(query).filter(([, v]) => v) as Array<[string, string]>).toString();
+    return apiClient.get<HarnessTransfers>(`${BASE}/transfers${q ? `?${q}` : ''}`);
+  },
+  /** What the Transfer Scout read on the web. */
+  transferScout(): Promise<HarnessTransferScout> {
+    return apiClient.get<HarnessTransferScout>(`${BASE}/transfers/scout`);
+  },
   footballPeople(q: string): Promise<HarnessFootballPeople> {
     return apiClient.get<HarnessFootballPeople>(`${BASE}/football/people?q=${encodeURIComponent(q)}`);
   },
@@ -80,6 +98,37 @@ export const harnessApi = {
   tryAnswer(body: { typed: string; answer?: string }): Promise<HarnessTriedAnswer> {
     return apiClient.post<HarnessTriedAnswer>(`${BASE}/answer-checks/try`, body);
   },
+  /** The games with typed answers, the questions of one, and an answer tried on a question by that game's own rules. */
+  trialGames(): Promise<{ games: HarnessTrialGame[] }> {
+    return apiClient.get<{ games: HarnessTrialGame[] }>(`${BASE}/answer-checks/games`);
+  },
+  trialQuestions(game: string, q: string): Promise<{ questions: HarnessTrialTitle[] }> {
+    return apiClient.get<{ questions: HarnessTrialTitle[] }>(`${BASE}/answer-checks/games/${encodeURIComponent(game)}/questions${q ? `?q=${encodeURIComponent(q)}` : ''}`);
+  },
+  tryInGame(game: string, body: { question: string; typed: string }): Promise<HarnessTrial> {
+    return apiClient.post<HarnessTrial>(`${BASE}/answer-checks/games/${encodeURIComponent(game)}/try`, body);
+  },
+  /** An agent that answers our questions without seeing our answers: what the games refused, and what was added. */
+  answerTester(): Promise<HarnessAnswerTester> {
+    return apiClient.get<HarnessAnswerTester>(`${BASE}/answer-tester`);
+  },
+  answerFinds(query: { state: HarnessAnswerFind['state']; game: string; limit: number }): Promise<{ total: number; finds: HarnessAnswerFind[] }> {
+    const params = new URLSearchParams({ state: query.state, limit: String(query.limit), ...(query.game ? { game: query.game } : {}) });
+    return apiClient.get(`${BASE}/answer-tester/finds?${params}`);
+  },
+  decideFind(id: string, action: 'add' | 'hold' | 'undo') {
+    return apiClient.post<{ id: string; state: 'added' | 'held' | 'undone'; note: string }>(`${BASE}/answer-tester/finds/${encodeURIComponent(id)}`, { action });
+  },
+  /** Goals of Guess the Goal, drawn from their clips: a person looks at each one next to its clip. */
+  goalBoards(): Promise<GoalBoards> {
+    return apiClient.get<GoalBoards>('/admin/goal-boards');
+  },
+  decideGoal(id: string, body: GoalDecision) {
+    return apiClient.post<{ state: GoalState }>(`/admin/goal-boards/${encodeURIComponent(id)}/decide`, body);
+  },
+  undoGoal(id: string, at: string) {
+    return apiClient.post<{ state: GoalState }>(`/admin/goal-boards/${encodeURIComponent(id)}/undo`, { at });
+  },
   /** The question bank, answered blind every night: how far it is, what it took off and what it repaired. */
   questionChecker(): Promise<QuestionChecker> {
     return apiClient.get<QuestionChecker>('/admin/question-checker');
@@ -90,12 +139,24 @@ export const harnessApi = {
   putQuestionBack(id: string) {
     return apiClient.post<QuestionPutBack>(`/admin/question-checker/questions/${encodeURIComponent(id)}/back`, {});
   },
-  /** What each country is shown more or less of in Kick Off. */
-  marketMix(): Promise<MarketMix> {
-    return apiClient.get<MarketMix>(`${BASE}/market-mix`);
+  /** What the players of each country play, and what they are shown more or less of. */
+  countries(days: number): Promise<CountryList> {
+    return apiClient.get<CountryList>(`${BASE}/countries?days=${days}`);
   },
-  setMarketMix(body: { market: string; categoryIds: string[]; level: MarketMixLevel }): Promise<MarketMix> {
-    return apiClient.put<MarketMix>(`${BASE}/market-mix`, body);
+  country(market: string, days: number): Promise<CountryView> {
+    return apiClient.get<CountryView>(`${BASE}/countries/${market}?days=${days}`);
+  },
+  countryGame(market: string, game: string, days: number): Promise<CountryGame> {
+    return apiClient.get<CountryGame>(`${BASE}/countries/${market}/games/${game}?days=${days}`);
+  },
+  setCountryLevels(market: string, game: string, body: { keys: string[]; level: CountryLevel }, days: number): Promise<CountryGame> {
+    return apiClient.put<CountryGame>(`${BASE}/countries/${market}/games/${game}/levels?days=${days}`, body);
+  },
+  orderForCountry(market: string, body: CountryOrderBody): Promise<CountryOrder> {
+    return apiClient.post<CountryOrder>(`${BASE}/countries/${market}/orders`, body);
+  },
+  cancelCountryOrder(market: string, id: string): Promise<CountryOrder> {
+    return apiClient.post<CountryOrder>(`${BASE}/countries/${market}/orders/${id}/cancel`, {});
   },
   /** Everything that makes content outside HQ's own agents, with its switch and its last runs. */
   makers(): Promise<HarnessMakers> {
@@ -110,6 +171,14 @@ export const harnessApi = {
   /** One of HQ's own agents: a paused one takes no new job. */
   switchAgent(slug: string, on: boolean) {
     return apiClient.put<{ slug: string; on: boolean }>(`${BASE}/agents/${encodeURIComponent(slug)}/on`, { on });
+  },
+  /** What every content agent does now, and what it made in the last 24 hours. */
+  agentsWork(): Promise<HarnessAgentsWork> {
+    return apiClient.get<HarnessAgentsWork>(`${BASE}/agents/work`);
+  },
+  /** The latest ten things one agent made. */
+  agentLatest(slug: string): Promise<HarnessAgentLatest> {
+    return apiClient.get<HarnessAgentLatest>(`${BASE}/agents/${encodeURIComponent(slug)}/work`);
   },
   /** What players get from one game on one day. */
   contentDay(game: string, day: string): Promise<HarnessContentDay> {

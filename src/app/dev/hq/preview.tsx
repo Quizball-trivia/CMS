@@ -7,6 +7,7 @@ import HqDepartmentPage from '@/app/(dashboard)/hq/[department]/page';
 import HqAgentsPage from '@/app/(dashboard)/hq/agents/page';
 import HqAnalyticsPage from '@/app/(dashboard)/hq/analytics/page';
 import HqContentGapsPage from '@/app/(dashboard)/hq/content-gaps/page';
+import HqContentOldPage from '@/app/(dashboard)/hq/content/old/page';
 import HqContentPage from '@/app/(dashboard)/hq/content/page';
 import HqEngineeringPage from '@/app/(dashboard)/hq/engineering/page';
 import HqFeedbackPage from '@/app/(dashboard)/hq/feedback/page';
@@ -15,12 +16,12 @@ import HqHomePage from '@/app/(dashboard)/hq/page';
 import HqTableDerbyPage from '@/app/(dashboard)/hq/partners/table-derby/page';
 import HqRevenuePage from '@/app/(dashboard)/hq/revenue/page';
 import GameStudioPage from '@/app/(dashboard)/hq/studio/page';
-import { Header, Sidebar } from '@/components/layout';
+import { EnvironmentBanner, Header, Sidebar } from '@/components/layout';
 import { contentGapsApi } from '@/lib/content-gaps-api';
 import { harnessApi } from '@/lib/harness-api';
 import { hqApi } from '@/lib/hq-api';
 import { AuthContext } from '@/providers/auth-provider';
-import type { HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessEngTask, HarnessFeedback, HarnessGameChange, HarnessGames, HarnessMaker, HarnessMakers, HarnessOverview, HarnessRefused, HarnessRefusedAnswer, HarnessReports, HqAnalytics, HqMainNumbers, HqMoney, HqPurchase, HqStripeMoney, HqTableDerby } from '@/types';
+import type { CountryGame, CountryLevel, CountryList, CountryOrder, CountryOrderBody, CountryView, HarnessAgentLatest, HarnessMade, HarnessMadeQuery, HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessEngTask, HarnessFeedback, HarnessGameChange, HarnessGames, HarnessMaker, HarnessMakers, HarnessTransfers, HarnessTransferScout, HarnessOverview, HarnessRefused, HarnessRefusedAnswer, HarnessReports, HqAnalytics, HqMainNumbers, HqMoney, HqPurchase, HqStripeMoney, HqTableDerby, GoalBoards, GoalCard, GoalDecision } from '@/types';
 
 export interface HqSnapshot {
   takenAt: string;
@@ -52,6 +53,12 @@ type Api = Record<string, (...args: unknown[]) => Promise<unknown>>;
 const offline = () => Promise.reject(new Error('Not in the preview snapshot'));
 const moved = new Map<string, Partial<HarnessMaker>>();
 const decided = new Map<string, Partial<HarnessRefusedAnswer>>();
+interface SavedCountries { list: CountryList; views: Record<string, CountryView>; games: Record<string, CountryGame> }
+const goals = new Map<string, Partial<GoalCard>>();
+const levels = new Map<string, CountryLevel>();
+const ordered: Array<CountryOrder & { market: string }> = [];
+const CHANCE: Record<CountryLevel, number> = { never: 0, less: 0.4, normal: 1, more: 1.8, most: 2.6 };
+const withLevels = (g: CountryGame): CountryGame => ({ ...g, rows: g.rows.map((r) => { const level = levels.get(`${g.code}/${g.key}/${r.key}`) ?? r.level; return { ...r, level, by: level === r.level ? r.by : 'You', chance: r.chance === null ? null : Math.min(1, r.chance * CHANCE[level]) }; }) });
 async function saved(name: string): Promise<unknown> {
   const res = await fetch(`/dev/hq-flow?name=${name}`);
   if (!res.ok) throw new Error(`Nothing saved for ${name}`);
@@ -91,6 +98,17 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
       saved(`games&path=${encodeURIComponent(`${String(game)}/${String(shelf)}?${new URLSearchParams(Object.entries(query as Record<string, unknown>).filter(([, v]) => v !== undefined).map(([k, v]) => [k, String(v)]))}`)}`),
     answerChecks: () => saved('checks'),
     tryAnswer: (body: unknown) => saved(`try&body=${encodeURIComponent(JSON.stringify(body))}`),
+    // Decisions on goals live here until a reload.
+    goalBoards: async () => {
+      const saw = (await saved('goal-boards')) as GoalBoards;
+      return { ...saw, cards: saw.cards.map((c) => ({ ...c, ...goals.get(c.id) })) };
+    },
+    decideGoal: async (id: unknown, body: unknown) => {
+      const { action, note } = body as GoalDecision;
+      goals.set(String(id), { state: action === 'publish' ? 'live' : action === 'again' ? 'draw' : 'refused', reason: action === 'refuse' ? note ?? '' : '', by: 'You', at: new Date().toISOString() });
+      return {};
+    },
+    undoGoal: async (id: unknown) => { goals.set(String(id), { state: 'undone', by: 'You', at: new Date().toISOString() }); return {}; },
     football: () => saved('football'),
     footballSummary: () => saved('football'),
     refused: async () => {
@@ -103,11 +121,28 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
     },
     footballPeople: (q: unknown) => saved(`football-people&q=${encodeURIComponent(String(q))}`),
     footballClub: (id: unknown) => saved(`football&club=${encodeURIComponent(String(id))}`),
-    // Settings of the countries live in the small server on this computer, until it restarts.
-    marketMix: async () => saved(`games&path=${encodeURIComponent('market-mix')}`),
-    setMarketMix: async (body: unknown) => {
-      const { market, level, categoryIds } = body as { market: string; level: string; categoryIds: string[] };
-      return saved(`games&path=${encodeURIComponent(`market-mix/set?market=${market}&level=${level}&ids=${categoryIds.join(',')}`)}`);
+    // Levels and orders of the countries live here until a reload.
+    countries: async () => ((await saved('countries')) as SavedCountries).list,
+    country: async (market: unknown) => {
+      const view = ((await saved('countries')) as SavedCountries).views[String(market)];
+      return { ...view, orders: [...ordered.filter((o) => o.market === market), ...view.orders] };
+    },
+    countryGame: async (market: unknown, game: unknown) => withLevels(((await saved('countries')) as SavedCountries).games[`${String(market)}/${String(game)}`]),
+    setCountryLevels: async (market: unknown, game: unknown, body: unknown) => {
+      const { keys, level } = body as { keys: string[]; level: CountryLevel };
+      for (const key of keys) levels.set(`${String(market)}/${String(game)}/${key}`, level);
+      return withLevels(((await saved('countries')) as SavedCountries).games[`${String(market)}/${String(game)}`]);
+    },
+    orderForCountry: async (market: unknown, body: unknown) => {
+      const o = body as CountryOrderBody;
+      const order = { id: `new-${ordered.length}`, market: String(market), about: o.about, category: 'Moon cups', game: o.game === 'quiz' ? 'Quiz games' : 'Kick Off', wanted: o.count, made: 0, live: 0, out: 0, status: 'planned' as const, by: 'You, in the preview', at: new Date().toISOString() };
+      ordered.unshift(order);
+      return order;
+    },
+    cancelCountryOrder: async (_market: unknown, id: unknown) => {
+      const order = ordered.find((o) => o.id === id);
+      if (order) order.status = 'cancelled';
+      return order;
     },
     marks: async (query: unknown) => saved(`games&path=${encodeURIComponent(`marks?game=${(query as { game?: string }).game ?? ''}`)}`),
     setMark: async (game: unknown, shelf: unknown, body: unknown) => saved(`games&path=${encodeURIComponent(`marks/set?game=${game}&shelf=${shelf}&body=${encodeURIComponent(JSON.stringify(body))}`)}`),
@@ -125,6 +160,22 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
       moved.set(String(id), { ...moved.get(String(id)), state: 'asked' });
       return { id, asked: true };
     },
+    transferScout: () => saved('transfer-scout') as Promise<HarnessTransferScout>,
+    transfers: async (query: unknown) => {
+      const { league, state, q } = query as { league?: string; state?: string; q?: string };
+      const all = (await saved('transfers')) as HarnessTransfers;
+      return { ...all, moves: all.moves.filter((m) => (!league || m.league === league) && (!state || m.state === state) && (!q || `${m.name} ${m.from} ${m.to}`.toLowerCase().includes(q.toLowerCase()))).slice(0, 300) };
+    },
+    made: async (query: unknown) => {
+      const { day, state, game, page = 0 } = query as HarnessMadeQuery;
+      const all = (await saved('made')) as HarnessMade;
+      const items = all.items.filter((i) => (!day || day === all.day || i.id.endsWith(day.slice(-1))) && (!state || i.state === state) && (!game || i.game === game));
+      return { ...all, day: day ?? all.day, page, total: items.length, items: items.slice(page * 50, page * 50 + 50) };
+    },
+    madeTexts: async (id: unknown) => ({ texts: ((await saved('made-texts')) as Record<string, unknown>)[String(id)] ?? {} }),
+    questionChecker: () => saved('question-checker'),
+    agentsWork: () => saved('agents-work'),
+    agentLatest: async (slug: unknown) => ((await saved('agent-latest')) as Record<string, HarnessAgentLatest>)[String(slug)] ?? { agent: slug, outputs: [] },
     switchAgent: async (slug: unknown, on: unknown) => {
       snapshot.overview.agents = snapshot.overview.agents.map((a) => (a.slug === slug ? { ...a, status: on ? 'active' : 'paused' } : a));
       return { slug, on };
@@ -177,7 +228,7 @@ function scheduleUninstall(): void {
 }
 
 /** HQ pages the preview can show, by the path they have in the real dashboard. */
-const PREVIEW_PATH = /^\/hq(?:\/(content-gaps|content|games|analytics|agents|feedback|engineering|revenue|studio|competitions|marketing|partners\/table-derby|partners|investors))?\/?(\?.*)?$/;
+const PREVIEW_PATH = /^\/hq(?:\/(content-gaps|content\/old|content|games|analytics|agents|feedback|engineering|revenue|studio|competitions|marketing|partners\/table-derby|partners|investors))?\/?(\?.*)?$/;
 
 /**
  * Every link out of a preview page is a full page load: an HQ page opens as its preview (/hq/games → /dev/hq/games),
@@ -213,19 +264,22 @@ const ADMIN = { id: 'preview', email: 'preview@quizball.io', role: 'admin', nick
 function Frame() {
   // The page is in the path (/dev/hq/content), so a page's own tabs, which rewrite the query, stay on that page.
   const [, , , page = 'home', sub] = usePathname().split('/');
-  const Page = page === 'partners' && sub === 'table-derby' ? HqTableDerbyPage : (PAGES[page as keyof typeof PAGES] ?? HqHomePage);
+  const Page = page === 'partners' && sub === 'table-derby' ? HqTableDerbyPage : page === 'content' && sub === 'old' ? HqContentOldPage : (PAGES[page as keyof typeof PAGES] ?? HqHomePage);
   return (
-    <div className="flex min-h-screen" onClickCapture={leaveByFullLoad}>
-      <Sidebar />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <Header />
-        <main className="flex-1 p-4 md:p-6 lg:p-8">
-          <div className="mx-auto max-w-[1800px] space-y-6">
-            <Page />
-          </div>
-        </main>
+    <>
+      <EnvironmentBanner />
+      <div className="flex min-h-screen" onClickCapture={leaveByFullLoad}>
+        <Sidebar />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <Header />
+          <main className="flex-1 p-4 md:p-6 lg:p-8">
+            <div className="mx-auto max-w-[1800px] space-y-6">
+              <Page />
+            </div>
+          </main>
+        </div>
       </div>
-    </div>
+    </>
   );
 }
 

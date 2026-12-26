@@ -9,6 +9,7 @@ import { useBuildDays, useCreateHarnessIdea, useHarnessContentDay, useHarnessCon
 import { cn } from '@/lib/utils';
 import type { HarnessContentGame, HarnessContentMap, HarnessDayState, HarnessIdeaKind } from '@/types';
 import { EmptyState, errorMessage, HQ_LABEL, Panel, RefreshErrorBanner, Stat } from '../hq-ui';
+import type { PageKey } from './pages';
 
 // The front of HQ → Content: every game on the site as a row, with what it runs on, whether its content is made in
 // HQ, and its next days as a calendar. A day opens beside the table and says what players get on it.
@@ -72,7 +73,7 @@ function MadePill({ madeIn }: { madeIn: HarnessContentGame['madeIn'] }) {
 
 const DAY_BUILDER_GAMES: ReadonlySet<string> = new Set(['pistas', 'minuto']);
 
-export type ContentTab = 'runway' | 'show' | 'library' | 'plans' | 'ideas';
+export type ContentTab = Extract<PageKey, 'orders' | 'library' | 'ideas' | 'show' | 'days' | 'goals'>;
 
 interface Picked {
   game: string;
@@ -132,7 +133,7 @@ function MakeContent({ game, onOpenTab, create, build }: { game: HarnessContentG
           )}
           {game.questionBank && (
             <>
-              <Button size="sm" onClick={() => onOpenTab('plans')}>
+              <Button size="sm" onClick={() => onOpenTab('orders')}>
                 New category or questions
               </Button>
               <Button size="sm" variant="outline" onClick={() => onOpenTab('library')}>
@@ -263,7 +264,7 @@ function GamePanel({ map, picked, onOpenTab, create, build }: { map: HarnessCont
       ) : null}
       {/* The games whose days agents write round by round. */}
       {DAY_BUILDER_GAMES.has(game.key) && (
-        <Button size="sm" variant="outline" onClick={() => onOpenTab('runway')}>
+        <Button size="sm" variant="outline" onClick={() => onOpenTab('days')}>
           Open the Day Builder
         </Button>
       )}
@@ -275,6 +276,11 @@ function GamePanel({ map, picked, onOpenTab, create, build }: { map: HarnessCont
       {game.key === 'sky-shot' && (
         <Button size="sm" variant="outline" asChild>
           <Link href="/hq/content/sky-shot">Open Sky Shot: questions, answers and days</Link>
+        </Button>
+      )}
+      {game.key === 'guess-the-goal' && (
+        <Button size="sm" variant="outline" onClick={() => onOpenTab('goals')}>
+          Open the goals: clip and drawing side by side
         </Button>
       )}
       {game.key === 'zone-match' && (

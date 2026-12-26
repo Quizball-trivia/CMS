@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { CalendarDays, Loader2, Plus, Rocket } from 'lucide-react';
+import { CalendarDays, Loader2, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -309,7 +309,7 @@ export function NewCategories({ proposals, market = 'all' }: { proposals: Harnes
                     {p.proposedBy && <> · by {p.proposedBy}</>}
                   </div>
                   {p.status === 'filling' && missing.length > 0 && (
-                    <div className="text-[12px] text-amber-700">Before it can go live, add {missing.join(' and ')} under Questions.</div>
+                    <div className="text-[12px] text-amber-700">Still needs {missing.join(' and ')}</div>
                   )}
                 </div>
                 <Progress live={p.live} working={p.working} target={p.target} />
@@ -324,7 +324,7 @@ export function NewCategories({ proposals, market = 'all' }: { proposals: Harnes
                         goLive.mutate(p.id, { onSuccess: () => toast.success(`${p.name} is live in the game`), onError: (e) => toast.error(errorMessage(e, 'Could not put it live')) })
                       }
                     >
-                      <Rocket className="mr-1.5 h-4 w-4" /> Go live
+                      Go live
                     </Button>
                     <Button
                       size="sm"

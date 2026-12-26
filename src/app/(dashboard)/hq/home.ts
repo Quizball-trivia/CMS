@@ -33,7 +33,7 @@ export function needsYou(
         key: `days-${g.game}`,
         area: 'Content',
         text: `${g.label}: the Day Builder has rounds ready for ${plural(ready, 'new day', 'new days')}, and ${g.daysLeft === 1 ? '1 day is' : `${g.daysLeft} days are`} left in the game. Nothing is stored until you have read some of them and turned storing on.`,
-        href: '/hq/content?tab=runway',
+        href: '/hq/content?tab=days',
         action: 'Read the rounds',
       });
     }
@@ -54,13 +54,13 @@ export function needsYou(
       out.push({ key: 'show-none', area: 'Content', text: `There is no pack for the Monday show on ${o.show.eventDate}, and the agents are paused.`, href: '/hq/content?tab=show', action: 'Open the show' });
     }
     const stuck = o.stages.filter((s) => s.stage === 'escalated').reduce((n, s) => n + s.count, 0);
-    if (stuck > 0) out.push({ key: 'stuck', area: 'Content', text: `${plural(stuck, 'question is', 'questions are')} stuck after several tries and ${stuck === 1 ? 'needs' : 'need'} a decision.`, href: '/hq/content?tab=today', action: 'Decide' });
+    if (stuck > 0) out.push({ key: 'stuck', area: 'Content', text: `${plural(stuck, 'question is', 'questions are')} stuck after several tries and ${stuck === 1 ? 'needs' : 'need'} a decision.`, href: '/hq/content?tab=questions&state=person', action: 'Decide' });
     const answered = o.asks.filter((a) => a.status === 'answered').length;
-    if (answered > 0) out.push({ key: 'asks', area: 'Content', text: `${plural(answered, 'answer', 'answers')} from Ask HQ ${answered === 1 ? 'is' : 'are'} waiting for you to apply or dismiss.`, href: '/hq/content?tab=today', action: 'Open Ask HQ' });
+    if (answered > 0) out.push({ key: 'asks', area: 'Content', text: `${plural(answered, 'answer', 'answers')} from Ask HQ ${answered === 1 ? 'is' : 'are'} waiting for you to apply or dismiss.`, href: '/hq/content?tab=orders', action: 'Open Ask HQ' });
     const short = o.runway.filter((r) => r.daysLeft < 14);
     if (short.length) {
       const names = short.slice(0, 4).map((r) => `${r.label} (${plural(r.daysLeft, 'day', 'days')})`).join(', ');
-      out.push({ key: 'runway', area: 'Content', text: `${plural(short.length, 'daily game runs', 'daily games run')} out of content within two weeks: ${names}${short.length > 4 ? ' and more' : ''}.`, href: '/hq/content?tab=runway', action: 'See the runway' });
+      out.push({ key: 'runway', area: 'Content', text: `${plural(short.length, 'daily game runs', 'daily games run')} out of content within two weeks: ${names}${short.length > 4 ? ' and more' : ''}.`, href: '/hq/content?tab=days', action: 'See the runway' });
     }
   }
   if (heldFixes && heldFixes > 0) {

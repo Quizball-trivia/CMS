@@ -32,6 +32,13 @@ describe('the list of games', () => {
     expect(groups[1].games[0].also.map((x) => x.key)).toEqual(['e']);
   });
 
+  it('opens a game named under another one by itself', () => {
+    const open = vi.fn();
+    render(<GameListView data={{ at: AT, paused: false, games: [game('a', 'ok'), game('e', 'quiet', { sameAs: 'a' })] }} onOpen={open} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Game e' }));
+    expect(open.mock.calls).toEqual([['e']]);
+  });
+
   it('says how many were made today, warms a game up when it is pointed at, and opens it', () => {
     const [open, point] = [vi.fn(), vi.fn()];
     render(<GameListView data={{ at: AT, paused: false, games: [game('a', 'ok')] }} onOpen={open} onPoint={point} />);

@@ -2,13 +2,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { HarnessRefused, HarnessAgent, HarnessAnswerCheck, HarnessFootball, HarnessFootballClub, HarnessFootballClubDetail, HarnessMaker, HarnessTriedAnswer } from '@/types';
 import { AnswerChecksView, changeOf, foundOf, totalsOf } from '../content/answer-checks';
+import { TrialResult, TryInGame, trialWords } from '../content/try-in-game';
 import { TryAnswerResult, whyOf } from '../content/try-answer';
-import { ClubList, ClubView, filterClubs, Fixer, FootballView, PeopleList, SafetyCheck, Watch, yearsOf } from '../content/football';
+import { ClubList, ClubView, filterClubs, Fixer, FootballView, headline, PeopleList, SafetyCheck, Watch, yearsOf } from '../content/football';
 import { byGame, RefusedView, weeksOf } from '../content/refused';
 import { MakersView, needLook, OffDialog, stateOf } from '../content/makers';
 
 // The search asks through react-query; these tests render without a client.
-vi.mock('@/hooks', async (original) => ({ ...(await original<object>()), useHarnessFootballPeople: () => ({ data: undefined, error: null }), useTryAnswer: () => ({ mutate: vi.fn(), isPending: false, error: null, data: undefined }) }));
+const trial = vi.hoisted(() => ({ current: { mutate: vi.fn(), isPending: false, error: null, data: undefined, variables: undefined } as Record<string, unknown> }));
+vi.mock('@/hooks', async (original) => ({ ...(await original<object>()), useHarnessFootballPeople: () => ({ data: undefined, error: null }), useTryAnswer: () => ({ mutate: vi.fn(), isPending: false, error: null, data: undefined }),
+  useTrialGames: () => ({ data: { games: [{ id: 'pebble-toss', name: 'Pebble Toss', about: 'Name a pebble.' }] }, error: null }),
+  useTrialQuestions: (game: string) => ({ data: game ? { questions: [{ id: 'a', day: '2030-01-02', title: 'Mossford' }, { id: 'b', day: null, title: 'Brindle' }] } : undefined, error: null, isPending: !game }),
+  useTryInGame: () => trial.current }));
 
 beforeEach(() => { Element.prototype.scrollIntoView = vi.fn(); });
 afterEach(cleanup);
@@ -90,9 +95,16 @@ describe('football database', () => {
 
   it('opens a club, and a fault leads to its clubs', () => {
     const onOpen = vi.fn();
-    const data: HarnessFootball = { takenAt: ago(60), totals: { people: 90, known: 45, clubs: 3, links: 100 }, clubs, faults: [{ id: 'clubs_stored_twice', title: 'Clubs stored twice', priority: 1, count: 2, countBefore: 6, cause: 'Two lists', hurts: 'Men hide', fix: 'Join them', examples: [], status: 'open', checkedAt: ago(60) }] };
+    const data: HarnessFootball = { takenAt: ago(60), totals: { people: 90, known: 50, clubs: 3, links: 100, proven: 60, provenKnown: 48 }, clubs, faults: [{ id: 'clubs_stored_twice', title: 'Clubs stored twice', priority: 1, count: 2, countBefore: 6, cause: 'Two lists', hurts: 'Men hide', fix: 'Join them', examples: [], status: 'open', checkedAt: ago(60) }] };
     render(<FootballView data={data} onOpen={onOpen} />);
-    expect(screen.getByText('50% of them')).toBeTruthy();
+    expect(screen.getByText('Footballers with proof')).toBeTruthy();
+    expect(screen.getByText('All but 12')).toBeTruthy();
+    expect(screen.getByText(/^Another 30 names stand in one source only/)).toBeTruthy();
+    // An older copy does not tell the proven ones apart.
+    expect(headline({ people: 90, known: 45 })).toEqual({ proven: 90, known: 45, names: 0 });
+    const old = render(<FootballView data={{ ...data, totals: { people: 90, known: 45, clubs: 3, links: 100 } }} onOpen={onOpen} />);
+    expect(old.container.textContent).not.toContain('Footballers with proof');
+    old.unmount();
     fireEvent.click(screen.getByRole('button', { name: /Clubs stored twice/ }));
     expect(screen.getByText(/was 6/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Show the 2 clubs' }));
@@ -106,7 +118,9 @@ describe('football database', () => {
     const check = { at: ago(60), passed: false, tests: [test('one', true), test('two', false)], watch: [], counts: { clubs_stored_twice: 2 } };
     const { container } = render(<SafetyCheck check={check} days={[{ at: ago(60), passed: false }, { at: ago(1500), passed: true }]} />);
     expect(screen.getByText(/1 of 2 tests failed/)).toBeTruthy();
-    expect([...container.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Test twoDetail two', 'Test oneDetail one']);
+    expect([...container.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Test twoDetail two', 'Show the 1 that passed']);
+    fireEvent.click(screen.getByRole('button', { name: 'Show the 1 that passed' }));
+    expect(screen.getByText('Detail one')).toBeTruthy();
     cleanup();
     const fault = { id: 'clubs_stored_twice', title: 'Clubs stored twice', priority: 1, count: 9, countBefore: null, cause: '', hurts: '', fix: '', examples: [], status: 'fixing' as const, checkedAt: ago(60) };
     render(<FootballView data={{ takenAt: ago(60), totals: {}, clubs, faults: [fault], check }} onOpen={vi.fn()} />);
@@ -214,6 +228,30 @@ describe('trying an answer', () => {
     expect(screen.queryByText('Accepted.')).toBeNull();
     expect(screen.getByText('No footballer we know fits this text')).toBeTruthy();
     expect(screen.getByText(/still loading/)).toBeTruthy();
+  });
+});
+
+describe('trying an answer in a game', () => {
+  const question = { id: 'b', day: null, title: 'Brindle', kind: 'many' as const, total: 2, answers: ['Ollo Brindle', 'Zorb Pellin'] };
+  it('says what the game says', () => {
+    expect(trialWords({ verdict: 'accepted', means: 'Zorb Pellin', note: '' })).toEqual({ say: 'Accepted.', more: 'Taken as Zorb Pellin.', good: true });
+    expect(trialWords({ verdict: 'refused', means: null, note: '' }).more).toBe('It is not one of the answers.');
+    expect(trialWords({ verdict: 'no_data', means: 'Zorb Pellin', note: 'No numbers.' })).toEqual({ say: 'No data.', more: 'The game reads it as Zorb Pellin. No numbers.', good: null });
+    render(<TrialResult data={{ verdict: 'refused', means: null, note: '', question }} />);
+    expect(screen.getByText('All 2 answers we have')).toBeTruthy();
+  });
+  it('asks the game about the question picked, and drops the verdict when the words change', () => {
+    const mutate = vi.fn();
+    trial.current = { ...trial.current, mutate, data: { verdict: 'accepted', means: null, note: '', question }, variables: { game: 'pebble-toss', question: 'b', typed: 'Pellin' } };
+    render(<TryInGame />);
+    fireEvent.change(screen.getByLabelText('Game'), { target: { value: 'pebble-toss' } });
+    fireEvent.change(screen.getByLabelText('Question'), { target: { value: 'b' } });
+    fireEvent.change(screen.getByLabelText('A player types'), { target: { value: ' Pellin ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Try' }));
+    expect(mutate).toHaveBeenCalledWith({ game: 'pebble-toss', question: 'b', typed: 'Pellin' });
+    expect(screen.getByText('Accepted.')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('A player types'), { target: { value: 'Pell' } });
+    expect(screen.queryByText('Accepted.')).toBeNull();
   });
 });
 

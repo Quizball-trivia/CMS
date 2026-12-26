@@ -55,65 +55,94 @@ export function Picture({ src, before = null, eager }: { src: string; before?: s
   );
 }
 
-/** One flow, big enough to play: its picture at once, and the running game in its place as soon as that is there. Another `run` starts it over, another `changed` in a new page. */
+/** A page and what it shows. `fresh`: the game has new code since the last one. */
+interface Wanted { screen: string; src: string; fresh: boolean }
+
+/** One running page, over the one before it. It takes its place once it is there. */
+function Page({ origin, src, fresh, seen, name, onReady }: { origin: string; src: string; fresh: boolean; seen: boolean; name: string; onReady: (error?: string) => void }) {
+  const slot = useRef<HTMLDivElement>(null);
+  const opened = useRef<Opened | null>(null);
+  const isFresh = useRef(fresh);
+  // Before the page is painted, and above all before the slot is gone: a page that was taken out loads again.
+  useLayoutEffect(() => {
+    if (!slot.current) return;
+    const mine = openFrame(slot.current, { origin, path: src, fresh: isFresh.current });
+    opened.current = mine;
+    return () => { mine.leave(); opened.current = null; };
+  }, [origin, src]);
+  useEffect(() => { if (opened.current) opened.current.frame.title = name; }, [name, src]);
+  const hear = useCallback((m: GameMessage, from: MessageEventSource | null) => {
+    const mine = opened.current;
+    if (!mine || !from || from !== mine.frame.contentWindow || !mine.about(m)) return;
+    // Two frames later it is on the screen as well.
+    if (m.type === 'ready') requestAnimationFrame(() => requestAnimationFrame(() => { if (opened.current === mine) onReady(); }));
+    if (m.type === 'error') onReady(m.message ?? 'Something broke on this screen.');
+  }, [onReady]);
+  useGameMessages(origin, hear);
+  return <div ref={slot} inert={!seen} aria-hidden={!seen || undefined} className={cn('absolute inset-0 overflow-hidden rounded-[inherit]', !seen && 'pointer-events-none opacity-0')} />;
+}
+
+/**
+ * One flow, big enough to play: its picture at once, and the running game in its place as soon as that is there. Another
+ * `run` starts it over. Another `changed` loads the new game behind the one that is open, which stays until then.
+ */
 export function Player({ origin, picture, cover, flow, locale, wide, run, changed }: { origin: string; picture: string; /** Seen until then: the game's picture in the list. */ cover: string; flow: StudioFlow; locale: string; wide: boolean; run: number; changed: string }) {
   const [box, size] = useSize();
   const src = `${flow.path}&locale=${locale}`;
-  const screen = `${src}|${run}|${changed}`;
-  const [live, setLive] = useState<string | null>(null);
+  const place = `${origin}|${src}|${run}`;
+  const screen = `${place}|${changed}`;
+  const [pages, setPages] = useState<Wanted[]>([]);
   const [slow, setSlow] = useState<string | null>(null);
   const [there, setThere] = useState<{ screen: string; error?: string } | null>(null);
-  const ready = there?.screen === screen;
-  const waiting = slow === screen && !ready;
-  const slot = useRef<HTMLDivElement>(null);
-  const opened = useRef<Opened | null>(null);
   const first = useRef(true);
+  /** The last page that was there. It stays until another one is. */
+  const playable = useRef<string | null>(null);
+  /** The state of the game's code that the last page was loaded with. */
+  const loaded = useRef(changed);
   const real = wide ? DESKTOP : PHONE;
   // On a phone the game has the whole width: a phone drawn inside a phone only makes it smaller.
   const edge = size.w < 480 ? 0 : 9;
   const scale = size.w ? Math.min(1, size.w / (real.w + 2 * edge), size.h / (real.h + 2 * edge)) : 0;
+  // The one that is wanted now, and the last one that was there on this same screen.
+  const here = pages.filter((p) => p.screen.startsWith(`${place}|`));
+  const before = there && there.screen !== screen ? here.find((p) => p.screen === there.screen) : undefined;
+  const live = here.find((p) => p.screen === screen);
+  const ready = there?.screen === screen;
+  const seen = ready || before !== undefined;
+  const waiting = slow === screen && !ready;
+  // Behind a running game nobody sees it, and a new one would have to be taken first.
+  const [behind, setBehind] = useState(picture);
+  if (!seen && behind !== picture) setBehind(picture);
   useEffect(() => {
     // Going through the screens quickly opens only the one it stops at.
-    const [open, wait] = [setTimeout(() => setLive(screen), first.current ? 0 : 150), setTimeout(() => setSlow(screen), 700)];
+    const open = setTimeout(() => {
+      const fresh = loaded.current !== changed;
+      loaded.current = changed;
+      setPages((now) => [...now.filter((p) => p.screen === playable.current && p.screen !== screen && p.screen.startsWith(`${place}|`)), { screen, src, fresh }]);
+    }, first.current ? 0 : 150);
+    const wait = setTimeout(() => setSlow(screen), 700);
     first.current = false;
     return () => { clearTimeout(open); clearTimeout(wait); };
-  }, [screen]);
-  const shown = live === screen && scale > 0;
-  const played = useRef(changed);
-  // Before the page is painted, and above all before the slot is gone: a page that was taken out loads again.
-  useLayoutEffect(() => {
-    if (!shown || !slot.current) return;
-    const mine = openFrame(slot.current, { origin, path: src, fresh: played.current !== changed });
-    played.current = changed;
-    opened.current = mine;
-    return () => { mine.leave(); opened.current = null; setThere(null); };
-  }, [shown, origin, src, screen, changed]);
-  useEffect(() => { if (opened.current) opened.current.frame.title = flow.name; }, [shown, screen, flow.name]);
-  const hear = useCallback((m: GameMessage, from: MessageEventSource | null) => {
-    if (!from || from !== opened.current?.frame.contentWindow) return;
-    const mine = opened.current;
-    if (!mine.about(m)) return;
-    // Two frames later it is on the screen as well.
-    if (m.type === 'ready') requestAnimationFrame(() => requestAnimationFrame(() => { if (opened.current === mine) setThere((now) => now ?? { screen }); }));
-    if (m.type === 'error') setThere({ screen, error: m.message ?? 'Something broke on this screen.' });
-  }, [screen]);
-  useGameMessages(origin, hear);
+  }, [screen, place, src, changed]);
   const inner = edge ? (wide ? 'rounded-lg' : 'rounded-[37px]') : '';
+  const shown = [before, live].filter((p) => p !== undefined);
   return (
     <div ref={box} className="relative grid min-h-0 flex-1 place-items-center overflow-hidden">
       {scale > 0 && (
         <div style={{ width: (real.w + 2 * edge) * scale, height: (real.h + 2 * edge) * scale }}>
           <div className={cn('relative origin-top-left overflow-hidden border-slate-950 bg-slate-950', edge > 0 && 'shadow-[0_24px_48px_-24px_rgb(15_23_42/0.55)]', edge > 0 && (wide ? 'rounded-2xl' : 'rounded-[46px]'))} style={{ width: real.w + 2 * edge, height: real.h + 2 * edge, borderWidth: edge, transform: `scale(${scale})` }}>
-            <div ref={slot} className={cn('size-full overflow-hidden', inner)} />
+            <div className={cn('relative size-full overflow-hidden', inner)}>
+              {shown.map((p) => <Page key={p.screen} origin={origin} src={p.src} fresh={p.fresh} seen={p === before || ready} name={flow.name} onReady={(error) => { playable.current = p.screen; setThere((now) => (now?.screen === p.screen && !error ? now : { screen: p.screen, error })); }} />)}
+            </div>
             {/* It goes away softly, and is back at once: behind it the page of the next screen is still empty. */}
-            <div aria-hidden className={cn('pointer-events-none absolute inset-0 z-10 overflow-hidden', inner, ready && [FADE, 'opacity-0'])}>
-              <Picture src={picture} before={cover} eager />
+            <div aria-hidden className={cn('pointer-events-none absolute inset-0 z-10 overflow-hidden', inner, seen && [FADE, 'opacity-0'])}>
+              <Picture src={behind} before={cover} eager />
               <span className={cn('absolute inset-0 bg-slate-950/15', FADE, waiting ? 'opacity-100' : 'opacity-0')} />
             </div>
           </div>
         </div>
       )}
-      <p role="status" aria-hidden={!waiting} className={cn('pointer-events-none absolute inset-x-0 bottom-6 z-10 mx-auto w-fit rounded-full bg-slate-950/85 px-4 py-2 text-[13px] font-medium text-white', FADE, waiting ? 'opacity-100' : 'opacity-0')}>{flow.kind === 'play' ? 'Loading the live game…' : 'Loading the live screen…'}</p>
+      <p role="status" aria-hidden={!waiting} className={cn('pointer-events-none absolute inset-x-0 bottom-6 z-10 mx-auto w-fit rounded-full bg-slate-950/85 px-4 py-2 text-[13px] font-medium text-white', FADE, waiting ? 'opacity-100' : 'opacity-0')}>{before ? 'Putting the change in…' : flow.kind === 'play' ? 'Loading the live game…' : 'Loading the live screen…'}</p>
       {ready && there.error && <p role="alert" className="absolute inset-x-3 bottom-3 z-20 mx-auto max-w-lg rounded-lg bg-red-600 px-3 py-2 text-[13px] text-white shadow-lg">This screen has a problem: {there.error.slice(0, 200)}</p>}
     </div>
   );

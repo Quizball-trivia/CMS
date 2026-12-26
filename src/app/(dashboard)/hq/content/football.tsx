@@ -137,13 +137,13 @@ function FaultRow({ f, counted, clubs, next, onClubs }: { f: HarnessFootballFaul
   const moved = f.countBefore !== null && f.countBefore !== f.count ? `was ${n(f.countBefore)}` : '';
   return (
     <div className="border-b border-slate-100 last:border-b-0">
-      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center gap-4 px-4 py-2.5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center gap-x-4 px-4 py-2.5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand max-sm:flex-wrap">
         <span className="w-[4.5rem] shrink-0 text-right font-display text-lg font-semibold tabular-nums text-slate-950">{n(f.count)}</span>
         <span className="min-w-0 flex-1">
           <span className={cn('block text-sm font-semibold', done ? 'text-slate-500' : 'text-slate-950')}>{f.title}</span>
           <span className="block truncate text-[13px] text-slate-600">{counted ? f.hurts : `Not counted again since ${formatTbilisi(f.checkedAt)}`}</span>
         </span>
-        <span className={cn('shrink-0 text-right text-[13px] max-sm:hidden', done ? 'text-emerald-700' : f.status === 'fixing' ? 'text-sky-700' : f.priority === 1 ? 'text-red-700' : 'text-slate-500')}>
+        <span className={cn('shrink-0 text-right text-[13px] max-sm:order-last max-sm:w-full max-sm:pl-[5.5rem] max-sm:text-left', done ? 'text-emerald-700' : f.status === 'fixing' ? 'text-sky-700' : f.priority === 1 ? 'text-red-700' : 'text-slate-500')}>
           {done ? 'Fixed' : f.status === 'fixing' ? 'Fix ready, not switched on' : f.status === 'accepted' ? 'Left as it is' : f.priority === 1 ? 'Fix first' : f.priority === 2 ? 'Next' : 'Later'}
           {moved && <span className="text-slate-500">, {moved}</span>}
           {next !== undefined && next !== f.count && <span className={cn('block', next < f.count ? 'text-emerald-700' : 'text-amber-800')}>{n(next)} in the new copy</span>}
@@ -253,12 +253,13 @@ function FindFootballer({ onOpen }: { onOpen: (id: string) => void }) {
 export function SafetyCheck({ check, days }: { check: NonNullable<HarnessFootball['check']>; days: Array<{ at: string; passed: boolean }> }) {
   const tests = [...check.tests].sort((a, b) => Number(a.ok) - Number(b.ok));
   const failed = tests.filter((t) => !t.ok).length;
+  const [all, setAll] = useState(false);
   return (
-    <Section title="Safety check" description="Every new copy of the database is tested first. The games get it only when every test passes. Until then they keep the old one.">
+    <Section title="Safety check" description="The games get a new copy only when every test passes.">
       <Panel className="overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-slate-100 px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
           <p className="text-sm">
-            <span className={cn('font-semibold', check.passed ? 'text-emerald-700' : 'text-red-700')}>{check.passed ? 'The last copy passed' : `The last copy was stopped: ${failed} of ${tests.length} tests failed`}</span>
+            <span className={cn('font-semibold', check.passed ? 'text-emerald-700' : 'text-red-700')}>{check.passed ? `The last copy passed all ${tests.length} tests` : `The last copy was stopped: ${failed} of ${tests.length} tests failed`}</span>
             <span className="text-slate-600">, {formatTbilisi(check.at)}</span>
           </p>
           {days.length > 1 && (
@@ -267,7 +268,8 @@ export function SafetyCheck({ check, days }: { check: NonNullable<HarnessFootbal
             </ol>
           )}
         </div>
-        {tests.map((t) => <TestRow key={t.id} t={t} />)}
+        <div className="border-t border-slate-100">{tests.filter((t) => all || !t.ok).map((t) => <TestRow key={t.id} t={t} />)}</div>
+        {tests.length > failed && <button type="button" aria-expanded={all} onClick={() => setAll(!all)} className="w-full border-t border-slate-100 px-4 py-2.5 text-left text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">{all ? 'Hide' : 'Show'} the {tests.length - failed} that passed</button>}
       </Panel>
     </Section>
   );
@@ -283,7 +285,7 @@ export function Fixer({ nights, titles }: { nights: readonly HarnessFootballFixe
   const samples = last.samples.filter((s) => s.result === result);
   const dollars = (cents: number) => `$${(cents / 100).toFixed(2)}`;
   return (
-    <Section title="Gap fixer" description="Every night it takes the gaps players meet most and looks for proof in two separate sources. What it cannot prove, it leaves alone.">
+    <Section title="Gap fixer" description="It takes the gaps players meet most and looks for proof in two separate sources. What it cannot prove, it leaves alone.">
       <Panel className="overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-b border-slate-100 px-4 py-3 text-sm">
           <p><span className="font-semibold text-slate-950">{n(total('fixed'))} proven, {n(total('held'))} left alone</span><span className="text-slate-600">, {formatTbilisi(last.at)}</span></p>
@@ -316,6 +318,19 @@ export function Fixer({ nights, titles }: { nights: readonly HarnessFootballFixe
   );
 }
 /** What the watchman found: a job that says "done" but brought nothing is a job that did not run. */
+/** What the programs brought, whether a new copy may be used, and what the gap fixer proposed. */
+export function FactsChecks() {
+  const { data } = useHarnessFootball();
+  if (!data) return null;
+  return (
+    <>
+      {data.check && data.check.watch.length > 0 && <Watch jobs={data.check.watch} at={data.check.at} />}
+      {data.check && <SafetyCheck check={data.check} days={data.checks ?? []} />}
+      {data.fixes && data.fixes.length > 0 && <Fixer nights={data.fixes} titles={new Map(data.faults.map((f) => [f.id, f.title]))} />}
+    </>
+  );
+}
+
 export function Watch({ jobs, at }: { jobs: readonly HarnessFootballTest[]; at: string }) {
   const stopped = jobs.filter((w) => !w.ok);
   const [all, setAll] = useState(false);
@@ -346,16 +361,25 @@ function TestRow({ t }: { t: HarnessFootballTest }) {
   );
 }
 
-const PAGE = 60;
+const PAGE = 15;
+const FAULTS = 6;
 
-export function FootballView({ data, onOpen }: { data: HarnessFootball; onOpen: (id: string) => void }) {
+/** Pure: the footballers somebody saw play, how many of them the games know, and the bare names. An older copy does not tell them apart. */
+export function headline({ people = 0, known = 0, proven = people, provenKnown = known }: HarnessFootball['totals']): { proven: number; known: number; names: number } {
+  return { proven, known: provenKnown, names: Math.max(0, people - proven) };
+}
+
+export function FootballView({ data, onOpen, onPrograms }: { data: HarnessFootball; onOpen: (id: string) => void; onPrograms?: () => void }) {
   const [filter, setFilter] = useState<ClubFilter>({ text: '', country: '', show: '', sort: 'players' });
   const [shown, setShown] = useState(PAGE);
   const set = (part: Partial<ClubFilter>) => { setFilter({ ...filter, ...part }); setShown(PAGE); };
   const clubs = useMemo(() => filterClubs(data.clubs, filter), [data.clubs, filter]);
   const countries = useMemo(() => tally(data.clubs, (c) => c.country).map(([c]) => c).sort(), [data.clubs]);
   const withGap = useMemo(() => new Map(tally(data.clubs.flatMap((c) => c.issues), (i) => i.code)), [data.clubs]);
+  const sure = headline(data.totals);
   const open = data.faults.filter((f) => f.status !== 'fixed');
+  const [allFaults, setAllFaults] = useState(false);
+  const empty = (data.check?.watch ?? []).filter((w) => !w.ok);
   const showGap = (f: HarnessFootballFault) => Object.keys(ISSUE).find((code) => ISSUE[code].fault === f.id && withGap.has(code)) ?? null;
   const goTo = (code: string) => {
     set({ show: code, text: '', country: '' });
@@ -364,47 +388,52 @@ export function FootballView({ data, onOpen }: { data: HarnessFootball; onOpen: 
   return (
     <div className="space-y-8">
       <Panel className="grid grid-cols-2 divide-x divide-slate-100 sm:grid-cols-4">
-        <Stat label="Footballers" value={n(data.totals.people ?? 0)} hint={`${n(data.totals.links ?? 0)} times at a club`} />
-        <Stat label="The games know" value={n(data.totals.known ?? 0)} hint={data.totals.people ? `${Math.round((100 * (data.totals.known ?? 0)) / data.totals.people)}% of them` : undefined} />
-        <Stat label="Clubs" value={n(data.totals.clubs ?? 0)} hint={`${n(data.clubs.length)} that our games use, below`} />
-        <Stat label="Clubs with big gaps" value={n(data.clubs.filter((c) => c.health === 'red').length)} hint={`${n(data.clubs.filter((c) => c.health === 'green').length)} are good`} />
+        {data.totals.proven === undefined ? <Stat label="Footballers" value={n(sure.proven)} hint={`${n(data.totals.links ?? 0)} times at a club`} /> : <Stat label="Footballers with proof" value={n(sure.proven)} hint="In a match or in two sources" />}
+        <Stat label="The games know" value={n(sure.known)} hint={sure.known >= sure.proven ? 'All of them' : `All but ${n(sure.proven - sure.known)}`} tone={sure.known >= 0.99 * sure.proven ? 'good' : 'attention'} />
+        <Stat label="Clubs our games use" value={n(data.clubs.length)} hint={`${n(data.clubs.filter((c) => c.health === 'green').length)} are complete`} />
+        <Stat label="Clubs with big gaps" value={n(data.clubs.filter((c) => c.health === 'red').length)} hint={`${n(data.clubs.filter((c) => c.health === 'yellow').length)} more with small ones`} tone="attention" />
       </Panel>
+      {sure.names > 0 && <p className="-mt-5 max-w-3xl text-[13px] text-slate-600">Another {n(sure.names)} names stand in one source only. Tic Tac Toe takes them when that source shows games at the club. Questions and exact numbers wait for a second one. Some of these names will never get one, so not every name can have proof.</p>}
 
-      <FindFootballer onOpen={onOpen} />
-
-      {data.check && <SafetyCheck check={data.check} days={data.checks ?? []} />}
-
-      {data.fixes && data.fixes.length > 0 && <Fixer nights={data.fixes} titles={new Map(data.faults.map((f) => [f.id, f.title]))} />}
+      {empty.length > 0 && (
+        <button type="button" onClick={onPrograms} className="flex w-full items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-left text-sm text-red-900 hover:border-red-400 focus-visible:outline-2 focus-visible:outline-brand">
+          <span className="min-w-0 flex-1"><b className="font-semibold">{empty.length} of {data.check!.watch.length} jobs brought nothing new:</b> {empty.map((w) => w.title).join(', ')}.</span>
+          <ChevronRight className="h-4 w-4 shrink-0" aria-hidden />
+        </button>
+      )}
 
       {data.faults.length > 0 && (
         <Section title="Missing or wrong" count={open.length} countTone="attention" description="Counted again every night, so a fix shows as a falling number.">
           <Panel className="overflow-hidden">
-            {data.faults.map((f) => {
+            {(allFaults ? data.faults : data.faults.slice(0, FAULTS)).map((f) => {
               const code = showGap(f);
               return <FaultRow key={f.id} f={f} counted={!data.takenAt || f.checkedAt >= data.takenAt} clubs={code ? (withGap.get(code) ?? 0) : 0} next={data.check?.counts?.[f.id]} onClubs={code ? () => goTo(code) : null} />;
             })}
+            {data.faults.length > FAULTS && <button type="button" aria-expanded={allFaults} onClick={() => setAllFaults(!allFaults)} className="w-full px-4 py-2.5 text-left text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">{allFaults ? 'Show fewer' : `Show all ${data.faults.length}`}</button>}
           </Panel>
         </Section>
       )}
 
+      <FindFootballer onOpen={onOpen} />
+
       <div id="football-clubs" className="scroll-mt-20">
         <Section title="Clubs" description={`${n(clubs.length)} of ${n(data.clubs.length)}. Click a club to see its footballers.`}>
           <div className="flex flex-wrap items-center gap-2">
-            <label className="relative">
+            <label className="relative max-sm:w-full">
               <span className="sr-only">Find a club</span>
               <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" aria-hidden />
-              <input value={filter.text} onChange={(e) => set({ text: e.target.value })} placeholder="Find a club" className={cn(FIELD, 'w-60 pl-9')} />
+              <input value={filter.text} onChange={(e) => set({ text: e.target.value })} placeholder="Find a club" className={cn(FIELD, 'w-60 pl-9 max-sm:w-full')} />
             </label>
-            <select aria-label="Country" value={filter.country} onChange={(e) => set({ country: e.target.value })} className={FIELD}>
+            <select aria-label="Country" value={filter.country} onChange={(e) => set({ country: e.target.value })} className={cn(FIELD, 'max-sm:min-w-0 max-sm:flex-1 max-sm:basis-[45%]')}>
               <option value="">All countries</option>
               {countries.map((c) => <option key={c}>{c}</option>)}
             </select>
-            <select aria-label="Gaps" value={filter.show} onChange={(e) => set({ show: e.target.value })} className={FIELD}>
+            <select aria-label="Gaps" value={filter.show} onChange={(e) => set({ show: e.target.value })} className={cn(FIELD, 'max-sm:min-w-0 max-sm:flex-1 max-sm:basis-[45%]')}>
               <option value="">All clubs</option>
               {(['red', 'yellow', 'green'] as const).map((h) => <option key={h} value={h}>{HEALTH[h].label}</option>)}
               {Object.entries(ISSUE).filter(([code]) => withGap.has(code)).map(([code, i]) => <option key={code} value={code}>{i.label}</option>)}
             </select>
-            <select aria-label="Order" value={filter.sort} onChange={(e) => set({ sort: e.target.value as ClubFilter['sort'] })} className={FIELD}>
+            <select aria-label="Order" value={filter.sort} onChange={(e) => set({ sort: e.target.value as ClubFilter['sort'] })} className={cn(FIELD, 'max-sm:min-w-0 max-sm:flex-1 max-sm:basis-[45%]')}>
               <option value="players">Most footballers first</option>
               <option value="now">Thinnest squad now first</option>
               <option value="name">By name</option>
@@ -414,6 +443,9 @@ export function FootballView({ data, onOpen }: { data: HarnessFootball; onOpen: 
             <EmptyState>No club fits.</EmptyState>
           ) : (
             <Panel className="overflow-hidden">
+              <div aria-hidden className="hidden items-center gap-4 border-b border-slate-200 px-4 py-2 text-[12px] font-medium text-slate-600 md:flex">
+                <span className="w-2" /><span className="w-56">Club</span><span className="w-24 text-right">Footballers</span><span className="w-24 text-right max-lg:hidden">There now</span><span className="w-24 max-lg:hidden">By decade</span><span className="flex-1">Biggest gap</span><span className="w-4" />
+              </div>
               {clubs.slice(0, shown).map((c) => {
                 const issue = c.issues.find((i) => i.code === filter.show) ?? c.issues[0];
                 return (
@@ -422,18 +454,19 @@ export function FootballView({ data, onOpen }: { data: HarnessFootball; onOpen: 
                     <span className="w-56 min-w-0 shrink-0 max-md:w-auto max-md:flex-1">
                       <span className="block truncate text-sm font-semibold text-slate-950">{c.name}</span>
                       <span className="block truncate text-[13px] text-slate-600">{[c.country, yearsOf(c.from, c.to, false)].filter(Boolean).join(', ')}</span>
+                      {issue && <span className="block text-[13px] leading-snug text-slate-600 md:hidden">{ISSUE[issue.code]?.say(issue.n) ?? issue.code}</span>}
                     </span>
-                    <span className="w-24 shrink-0 text-right text-[13px] text-slate-600"><span className="text-sm font-semibold tabular-nums text-slate-950">{n(c.players)}</span> men</span>
-                    <span className="w-24 shrink-0 text-right text-[13px] tabular-nums text-slate-600 max-lg:hidden">{c.current === null ? '' : `${n(c.current)} now`}</span>
+                    <span className="shrink-0 text-right text-[13px] text-slate-600 md:w-24"><span className="text-sm font-semibold tabular-nums text-slate-950">{n(c.players)}</span><span className="sr-only"> footballers</span></span>
+                    <span className="w-24 shrink-0 text-right text-[13px] tabular-nums text-slate-600 max-lg:hidden">{c.current === null ? '–' : n(c.current)}</span>
                     <span className="w-24 shrink-0 max-lg:hidden"><Decades decades={c.decades} /></span>
                     <span className="min-w-0 flex-1 truncate text-[13px] text-slate-600 max-md:hidden">{issue ? (ISSUE[issue.code]?.say(issue.n) ?? issue.code) : 'Nothing missing that we know of'}</span>
                     <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden />
                   </button>
                 );
               })}
+              {clubs.length > shown && <button type="button" onClick={() => setShown(shown + 60)} className="w-full px-4 py-2.5 text-left text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">Show more, {n(clubs.length - shown)} left</button>}
             </Panel>
           )}
-          {clubs.length > shown && <Button variant="outline" size="sm" onClick={() => setShown(shown + PAGE * 2)}>Show more ({n(clubs.length - shown)} left)</Button>}
         </Section>
       </div>
     </div>
@@ -517,7 +550,7 @@ export function ClubView({ club, onBack }: { club: HarnessFootballClubDetail; on
           <label className="relative">
             <span className="sr-only">Find a footballer</span>
             <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" aria-hidden />
-            <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Find a footballer" className={cn(FIELD, 'w-60 pl-9')} />
+            <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Find a footballer" className={cn(FIELD, 'w-60 pl-9 max-sm:w-full')} />
           </label>
           <select aria-label="Position" value={position} onChange={(e) => setPosition(e.target.value)} className={FIELD}>
             <option value="">All positions</option>
@@ -583,7 +616,7 @@ function Club({ id, onBack }: { id: string; onBack: () => void }) {
   );
 }
 
-export function Football({ club, onClub }: { club: string | null; onClub: (id: string | null) => void }) {
+export function Football({ club, onClub, onPrograms }: { club: string | null; onClub: (id: string | null) => void; onPrograms?: () => void }) {
   const { data, error, refetch } = useHarnessFootball();
   const clock = useHqClock(60_000).getTime();
   const last = useRef(club);
@@ -596,14 +629,14 @@ export function Football({ club, onClub }: { club: string | null; onClub: (id: s
     <>
       {club && <Club key={club} id={club} onBack={() => onClub(null)} />}
       <div hidden={Boolean(club)}>
-        <ClubList data={data} error={error} now={clock} onRetry={() => void refetch()} onClub={onClub} />
+        <ClubList data={data} error={error} now={clock} onRetry={() => void refetch()} onClub={onClub} onPrograms={onPrograms} />
       </div>
     </>
   );
 }
 
 const OLD_MS = 2 * 86_400_000;
-export function ClubList({ data, error, now, onRetry, onClub }: { data: HarnessFootball | undefined; error: Error | null; now: number; onRetry: () => void; onClub: (id: string) => void }) {
+export function ClubList({ data, error, now, onRetry, onClub, onPrograms }: { data: HarnessFootball | undefined; error: Error | null; now: number; onRetry: () => void; onClub: (id: string) => void; onPrograms?: () => void }) {
   if (!data) return error ? <LoadErrorState error={error} fallback="Could not load the football database" onRetry={onRetry} /> : <Loading />;
   if (!data.takenAt) return <EmptyState>The football database has not sent its copy yet. It comes every night.</EmptyState>;
   return (
@@ -612,9 +645,9 @@ export function ClubList({ data, error, now, onRetry, onClub }: { data: HarnessF
       {now - Date.parse(data.takenAt) > OLD_MS ? (
         <p role="alert" className="text-[13px] font-medium text-red-700">This copy is old: {formatTbilisi(data.takenAt)}. A new one should come every night.</p>
       ) : (
-        <p className="text-[13px] text-slate-600">Copy of {formatTbilisi(data.takenAt)}.</p>
+        <p className="text-[13px] text-slate-600">Counted {formatTbilisi(data.takenAt)}, after the night’s rebuild.</p>
       )}
-      <FootballView data={data} onOpen={onClub} />
+      <FootballView data={data} onOpen={onClub} onPrograms={onPrograms} />
     </div>
   );
 }

@@ -426,7 +426,7 @@ export default function SkyShotHqPage() {
   return (
     <div className={HQ_PAGE}>
       <PageHeader
-        eyebrow={<Link href="/hq/content?tab=runway" className="hover:underline">Content</Link>}
+        eyebrow={<Link href="/hq/content?tab=days" className="hover:underline">Content</Link>}
         title="Sky Shot"
         description="Questions with many right answers. Every answer a player could give should be in the list; the ones that are not are decided by a model and come here to be checked."
       />

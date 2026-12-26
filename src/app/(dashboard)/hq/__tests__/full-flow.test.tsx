@@ -2,9 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { HarnessFlow, HarnessMaker } from '@/types';
 import { runsByStep } from '../content/day-line';
-import { ringOf, wireRuns } from '../content/flow-loop';
-import { FLOW_STEPS, GAME_PLAN, REPAIRS } from '../content/full-flow-plan';
-import { allFaults, FullFlowView, loopNumbers, madeToday, needsYou, pathOfGame } from '../content/full-flow';
+import { FlowLoop, ringOf, wireOf, wireRuns } from '../content/flow-loop';
+import { PROGRAM_PLAN } from '../content/agents-plan';
+import { FLOW_STEPS, REPAIRS } from '../content/full-flow-plan';
+import { loopNumbers, madeToday, Steps } from '../content/full-flow';
 
 afterEach(cleanup);
 
@@ -23,13 +24,17 @@ const check = (id: string, boxes: string[], health: string, refused: { judged: n
 const checks = { games: [check('ten-room', ['tenable'], 'good'), check('ten-daily', ['tenable'], 'weak', { judged: 200, wrong: 9 })], causes: [{ title: 'Nine readers', where: '', fix: 'One reader', state: 'fixing' }] } as never;
 const fault = (id: string, count: number, status: string, priority = 1, countBefore: number | null = null) => ({ id, title: id, priority, count, countBefore, cause: '', hurts: '', fix: '', examples: [], status, checkedAt: '' });
 const football = { totals: { people: 200, known: 150 }, faults: [fault('small', 3, 'open', 2), fault('twice', 40, 'open', 1, 90), fault('gone', 0, 'fixed'), fault('known', 7, 'accepted')] } as never;
-const nothing = { onMakers: vi.fn(), onCheck: vi.fn(), onFaults: vi.fn() };
 
-describe('overview', () => {
+describe('the loop', () => {
   it('says who makes a game, and that a script needs a person', () => {
     expect(madeToday(flow, flow.games[0])).toEqual({ text: 'Scripts a person runs', byHand: true, known: true });
     expect(madeToday(flow, flow.games[1])).toEqual({ text: 'HQ daily draw', byHand: false, known: true });
     expect(madeToday(flow, flow.games[2])).toEqual({ text: 'Not known', byHand: false, known: false });
+    // Answers that come in by themselves make no new day; a game that lives on them alone fills itself.
+    const fill = { ...flowMaker('fill', 'Answer update', 'outside'), onlyAnswers: true };
+    const both = { ...flow, makers: [...flow.makers, fill] } as unknown as HarnessFlow;
+    expect(madeToday(both, game('a', 'Pebble Ten', ['hand', 'fill'], 5) as never).byHand).toBe(true);
+    expect(madeToday(both, game('b', 'Pebble Grid', ['fill'], null) as never).byHand).toBe(false);
   });
 
   it('puts ten boxes in a circle that never overlap, and breaks the wire at a step that does not run', () => {
@@ -47,72 +52,52 @@ describe('overview', () => {
     for (const r of REPAIRS) for (const s of r.steps) expect(keys.has(s.at)).toBe(true);
   });
 
+  it('has a step for every program with a plan', () => {
+    const inLoop = FLOW_STEPS.flatMap((s) => s.makers);
+    // Quiz pages are for search engines; the other two are HQ's own and report as agents do.
+    const elsewhere = ['quiz-pages', 'draw', 'share'];
+    expect(Object.keys(PROGRAM_PLAN).filter((id) => !elsewhere.includes(id) && !inLoop.includes(id))).toEqual([]);
+    expect(new Set(inLoop).size).toBe(inLoop.length);
+  });
+
   it('leaves out a number that has not come instead of showing zero', () => {
     expect(loopNumbers(flow, null, null).map((x) => x.label)).toEqual(['Steps that run', 'Games that fill themselves']);
     const all = loopNumbers(flow, checks, football);
     expect(all.map((x) => x.value).slice(1)).toEqual(['1 of 3', '4.5%', '75%']);
   });
 
-  it('gathers the faults of both sources, worst first, without the ones we live with', () => {
-    expect(allFaults(checks, football).map((f) => [f.title, f.state, f.detail])).toEqual([
-      ['Nine readers', 'fixing', 'One reader'], ['twice', 'open', '40 now, 90 before'], ['gone', 'live', '0 now'], ['small', 'open', '3 now'],
-    ]);
-  });
-
-  it('draws the path of one game and says what is not known', () => {
-    const path = pathOfGame(flow, flow.games[0], (checks as { games: never[] }).games);
-    expect(path.map((b) => b.title)).toEqual(['Facts come from', 'Read as', 'Made by', 'Kept in', 'Answers judged']);
-    expect(path[0].lines).toEqual(['Not known']);
-    expect(path[2].lines).toEqual(['Scripts a person runs']);
-    expect(path[3].lines).toEqual(['calendar', '5 days left']);
-    expect(path[4].lines).toHaveLength(2);
-  });
-
-  it('opens a step with its jobs, follows a case, and leads to makers, checks and faults', () => {
-    const go = { onMakers: vi.fn(), onCheck: vi.fn(), onFaults: vi.fn() };
-    render(<FullFlowView flow={flow} makers={[alarm]} checks={checks} football={football} now={NOW} {...go} />);
+  it('opens a step with its jobs, follows a case, and leads to the switches', () => {
+    const onMakers = vi.fn();
+    render(<FlowLoop makers={[alarm]} now={NOW} numbers={loopNumbers(flow, checks, football)} onMakers={onMakers} />);
     const loop = within(screen.getByRole('region', { name: 'The loop' }));
     fireEvent.click(loop.getByRole('button', { name: /^Publish and keep stock/ }));
     fireEvent.click(loop.getByRole('button', { name: /Low content alarm: Failed/ }));
-    expect(go.onMakers).toHaveBeenCalled();
+    expect(onMakers).toHaveBeenCalled();
     fireEvent.click(loop.getByRole('button', { name: 'A right answer was refused' }));
     expect(loop.getByText('The answer is kept with its question')).toBeTruthy();
     fireEvent.click(loop.getByRole('button', { name: 'Close' }));
     expect(loop.getByText('Steps that run')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /^twice/ }));
-    expect(go.onFaults).toHaveBeenCalledWith('football');
-    fireEvent.click(screen.getByRole('button', { name: /Pebble Ten: how its answers/ }));
-    expect(go.onCheck).toHaveBeenCalledWith('ten-daily');
-    expect(screen.getByText(/^1 of 3 games still wait/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Pebble Ten' }));
-    expect(screen.getByText('Known faults')).toBeTruthy();
   });
 
-  it('lists what only a person can settle: low content, failed jobs, the new database, jobs that wait', () => {
-    const waiting = { ...alarm, id: 'pebble-gate', name: 'Pebble gate', state: 'silent', connected: false, waits: true } as HarnessMaker;
-    const check = (passed: boolean, small: number) => ({ ...(football as object), check: { at: '', passed, tests: [{ id: 't', title: 'Pebbles stay round', ok: passed, detail: '' }], watch: [], counts: { small } } }) as never;
-    expect(needsYou(flow, [], null).map((n) => n.text)).toEqual(['Pebble Ten runs out of content']);
-    expect(needsYou(flow, [alarm, waiting], check(true, 1)).map((n) => n.text)).toEqual([
-      'Pebble Ten runs out of content', '1 job failed or brought nothing', 'A better football database waits for your yes', '1 built job waits for your yes',
-    ]);
-    // Nothing gets better: there is nothing to say yes to. A failed test names itself.
-    expect(needsYou(flow, [], check(true, 3))).toHaveLength(1);
-    expect(needsYou(flow, [], check(false, 1))[1]).toMatchObject({ detail: 'Pebbles stay round', to: 'football' });
+  it('draws a wire from the edge of one box to the edge of the next', () => {
+    expect(wireOf({ x: 100, y: 50 }, { x: 500, y: 50 })).toMatchObject({ x: 500 - 92, y: 50, angle: 0 });
+    expect(wireOf({ x: 100, y: 400 }, { x: 100, y: 50 })).toMatchObject({ x: 100, y: 92, angle: -90 });
   });
 
-  it('does not hide a game that has no recipe', () => {
-    render(<FullFlowView flow={flow} makers={[]} checks={null} football={null} now={NOW} {...nothing} />);
-    expect(GAME_PLAN['pebble-new']).toBeUndefined();
-    expect(within(screen.getByRole('table')).getByText('Pebble New')).toBeTruthy();
-    expect(screen.getByText('No recipe yet')).toBeTruthy();
+  it('says every step in words, with its jobs', () => {
+    render(<Steps makers={[alarm]} now={NOW} onMakers={vi.fn()} />);
+    expect(screen.getAllByRole('listitem').length).toBeGreaterThanOrEqual(FLOW_STEPS.length);
+    expect(screen.getByRole('button', { name: /Low content alarm/ })).toBeTruthy();
   });
+
 });
 
 describe('the last 24 hours', () => {
   it('shows each run at its step, oldest first, and nothing older than a day', () => {
     const run = (hours: number, result: string) => ({ at: new Date(NOW - hours * 3_600_000).toISOString(), result, says: '' });
     const job = (id: string, runs: unknown[]) => ({ ...alarm, id, name: id, runs }) as unknown as HarnessMaker;
-    const lanes = runsByStep([job('stock-alarm', [run(2, 'failed'), run(12, 'ok'), run(30, 'ok')]), job('career-store', [run(6, 'ok')]), job('not-in-the-loop', [run(1, 'ok')])], NOW);
-    expect(lanes.map((l) => [l.key, l.runs.map((r) => r.result)])).toEqual([['database', ['ok']], ['publish', ['ok', 'failed']]]);
+    const lanes = runsByStep([job('stock-alarm', [run(2, 'failed'), run(12, 'ok'), run(30, 'ok')]), job('career-store', [run(6, 'ok')]), job('not-in-the-loop', [run(1, 'ok')]), job('pebble-staging', [run(1, 'failed')])], NOW);
+    // A job nobody gave a step is still shown; a copy for tests is not.
+    expect(lanes.map((l) => [l.key, l.runs.map((r) => r.result)])).toEqual([['database', ['ok']], ['publish', ['ok', 'failed']], ['other', ['ok']]]);
   });
 });

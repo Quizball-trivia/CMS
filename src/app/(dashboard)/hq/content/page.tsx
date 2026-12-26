@@ -2,286 +2,217 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { Loader2, Pause, Play } from 'lucide-react';
+import { usePathname, useSearchParams } from 'next/navigation';
+import { ArrowRight, ChevronDown, Loader2, Pause, Play } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { useCreateHarnessIdea, useHarnessOverview, useSetHarnessPolicy, useUpdateHarnessSettings, useHqClock } from '@/hooks';
-import { formatRelative } from '@/lib/hq-time';
-import { DEPARTMENT_LOOK } from '@/lib/hq-departments';
+import { useCreateHarnessIdea, useHarnessMade, useHarnessOverview, useHqClock, useSetHarnessPolicy, useUpdateHarnessSettings } from '@/hooks';
+import { departmentOfAgent } from '@/lib/hq-agents';
 import { cn } from '@/lib/utils';
 import type { HarnessMarket, HarnessOverview, HarnessReleaseStatus } from '@/types';
-import { EmptyState, errorMessage, HQ_LABEL, HQ_PAGE, LoadErrorState, PageHeader, Panel, RefreshErrorBanner, Section } from '../hq-ui';
+import { errorMessage, LoadErrorState, Panel, RefreshErrorBanner } from '../hq-ui';
+import { NOT_CONTENT } from './agents-plan';
+import { AgentsView, FactsPrograms } from './agents-view';
+import { AnswerChecks } from './answer-checks';
+import { AnswerTesterPage } from './answer-tester';
 import { AskHq } from './ask';
-import { EngineRoom } from './engine';
-import { EMPTY_IDEA, Ideas, IdeasSummary, waitingByMarket, waitingIdeas, type IdeaComposer, type IdeaDraft } from './ideas';
-import { inScope, isMarket, MarketNote, marketName, MarketSwitcher, type MarketScope } from './markets';
-import { agentsNow, flow, plainEvent, stuckCount } from './plain';
-import { JustLive, NeedsYou } from './questions';
-import { ContentSystem } from './content-system';
 import { Countries } from './countries';
 import { DayBuilder } from './day-builder';
+import { EachGame } from './each-game';
+import { EngineRoom } from './engine';
+import { Football } from './football';
 import { GameMap } from './game-map';
-import { RankedRunway } from './ranked-runway';
-import { Runway } from './runway';
-import { Seats } from './seats';
-import { Show, ShowSummary } from './show';
+import { GoalsPage } from './goals';
+import { EMPTY_IDEA, Ideas, waitingByMarket, waitingIdeas, type IdeaComposer, type IdeaDraft } from './ideas';
+import { DayBars, dayName, FILTERS, MadeFilters, MadeList, todayInGeorgia, type MadeFilter } from './made';
+import { Makers } from './makers';
+import { inScope, isMarket, MarketNote, MarketSwitcher, type MarketScope } from './markets';
+import { Now } from './now';
+import { addressOf, AGENT_PAGES, FOOTBALL_VIEWS, HAS_MARKET, MAIN_PAGES, isDay, MORE_PAGES, pageLabel, pageOf, PICTURES, type PageKey } from './pages';
+import { stuckCount } from './plain';
 import { Events, NewCategories } from './plans';
+import { QuestionCheckerPage } from './question-checker';
+import { NeedsYou } from './questions';
+import { RankedRunway } from './ranked-runway';
+import { Refused } from './refused';
+import { Runway } from './runway';
+import { LiveCheck } from './live-check';
+import { Seats } from './seats';
+import { Show } from './show';
 import { CategoryBoard, Orders, QuietCategories } from './steering';
+import { Transfers } from './transfers';
 
-// HQ → Content, for the content team: what the agents are doing in plain
-// words, what needs a person, and the controls that steer the agents
-// (priority, direction, orders, flags). The engine room is collapsed.
+// HQ → Content, for the content team: what the agents do now and what they made (Now, Questions), every game, every
+// country and the football data. All the rest is under More.
 
 function releaseStatus(o: HarnessOverview): HarnessReleaseStatus {
   return o.policies.find((p) => p.key === 'classic.release_status')?.value === 'published' ? 'published' : 'draft';
 }
 
-function Controls({ data }: { data: HarnessOverview }) {
+function PauseAll({ data }: { data: HarnessOverview }) {
+  const [asking, setAsking] = useState(false);
   const update = useUpdateHarnessSettings();
-  const setPolicy = useSetHarnessPolicy();
   const paused = data.settings.paused;
-  const toggle = () =>
+  const set = (pause: boolean) =>
     update.mutate(
-      { paused: !paused, pausedReason: paused ? null : 'Paused from the CMS' },
+      { paused: pause, pausedReason: pause ? 'Paused from the CMS' : null },
       {
-        onSuccess: () => toast.success(paused ? 'Agents switched on' : 'Agents paused'),
+        onSuccess: () => toast.success(pause ? 'Agents paused' : 'Agents switched on'),
         onError: (e) => toast.error(errorMessage(e, 'Could not change the pause switch')),
       }
     );
   return (
     <>
-      <div className="flex items-center gap-2 text-sm text-white/70">
-        <span>New questions go</span>
-        <Select
-          value={releaseStatus(data)}
-          onValueChange={(v) =>
-            setPolicy.mutate(
-              { key: 'classic.release_status', value: v },
-              {
-                onSuccess: () => toast.success(v === 'published' ? 'New questions now go straight into Kickoff' : 'New questions now wait in the draft queue'),
-                onError: (e) => toast.error(errorMessage(e, 'Could not change where new questions go')),
-              }
-            )
-          }
-          disabled={setPolicy.isPending}
-        >
-          <SelectTrigger id="harness-release-status" className="h-9 w-[200px] border-white/15 bg-white/10 text-white" aria-label="Where new questions go">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="draft">to the draft queue</SelectItem>
-            <SelectItem value="published">straight into Kickoff</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-      <Button onClick={toggle} disabled={update.isPending} className={paused ? 'bg-brand text-ink hover:bg-brand/90' : 'border border-white/15 bg-white/10 text-white hover:bg-white/20'}>
-        {update.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : paused ? <Play className="mr-2 h-4 w-4" /> : <Pause className="mr-2 h-4 w-4" />}
-        {paused ? 'Switch agents on' : 'Pause agents'}
+      <Button variant={paused ? 'default' : 'outline'} onClick={() => (paused ? set(false) : setAsking(true))} disabled={update.isPending}>
+        {update.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
+        {paused ? 'Start all agents' : 'Pause all'}
       </Button>
+      <Dialog open={asking} onOpenChange={setAsking}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Pause all agents?</DialogTitle>
+            <DialogDescription>What they are on now is finished first, then nothing new starts. The programs that fill the football database go on. Each agent keeps its own switch as it is.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAsking(false)}>Let them work</Button>
+            <Button onClick={() => { setAsking(false); set(true); }}>Pause all</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }
 
-const NOW_TONE: Record<string, [string, string]> = {
-  working: ['text-emerald-700', 'animate-pulse bg-emerald-500'],
-  paused: ['text-amber-700', 'bg-amber-500'],
-  waiting: ['text-amber-700', 'bg-amber-500'],
-  idle: ['text-slate-700', 'bg-slate-400'],
-};
-
-function StatusLine({ data }: { data: HarnessOverview }) {
-  const stuck = stuckCount(data);
-  const now = agentsNow(data, useHqClock().getTime());
-  const parts: Array<{ n: number; text: string; tone: string }> = [
-    { n: data.today.live, text: 'new questions in Kickoff today', tone: 'text-emerald-700' },
-    { n: data.classic.totalShortage, text: `still missing in ${data.classic.shortCategories} categories`, tone: data.classic.totalShortage ? 'text-amber-700' : 'text-emerald-700' },
-    { n: stuck, text: stuck === 1 ? 'question needs you' : 'questions need you', tone: stuck ? 'text-red-700' : 'text-slate-700' },
-  ];
+function WhereNewGo({ data }: { data: HarnessOverview }) {
+  const setPolicy = useSetHarnessPolicy();
   return (
-    <Panel className="flex flex-wrap items-center gap-x-6 gap-y-2 px-5 py-4">
-      <span className={cn('inline-flex items-center gap-2 text-sm font-semibold', NOW_TONE[now.tone][0])}>
-        <span className={cn('h-2.5 w-2.5 rounded-full', NOW_TONE[now.tone][1])} aria-hidden />
-        {now.headline}
-      </span>
-      {parts.map((p) => (
-        <span key={p.text} className="text-[15px] text-slate-700">
-          <b className={cn('text-xl tabular-nums', p.tone)}>{p.n.toLocaleString()}</b> {p.text}
-        </span>
-      ))}
-      {now.detail && <p className="w-full text-[13px] text-slate-600">{now.detail}</p>}
-    </Panel>
-  );
-}
-
-function Flow({ data }: { data: HarnessOverview }) {
-  const steps = flow(data);
-  return (
-    <Section title="How questions move" description="Every question goes through these steps. Numbers are what is in each step right now.">
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-        {steps.map((s, i) => (
-          <Panel key={s.key} className={cn('relative px-4 py-3', s.key === 'live' && 'border-emerald-200 bg-emerald-50')}>
-            <div className={HQ_LABEL}>
-              {i + 1}. {s.label}
-            </div>
-            <div className={cn('mt-1 text-2xl font-semibold tabular-nums', s.key === 'live' ? 'text-emerald-700' : 'text-slate-950')}>{s.count}</div>
-            <div className="mt-0.5 text-[12px] leading-snug text-slate-600">{s.hint}</div>
-          </Panel>
-        ))}
-      </div>
-    </Section>
-  );
-}
-
-function Activity({ data }: { data: HarnessOverview }) {
-  const lines = data.events.map((e) => ({ e, p: plainEvent(e) })).filter((x) => x.p) as Array<{ e: HarnessOverview['events'][number]; p: NonNullable<ReturnType<typeof plainEvent>> }>;
-  return (
-    <Section title="What the agents are doing">
-      <Panel className="divide-y divide-slate-100">
-        {lines.length === 0 ? (
-          <EmptyState className="px-4 py-3">No activity yet.</EmptyState>
-        ) : (
-          lines.slice(0, 20).map(({ e, p }) => (
-            <div key={e.id} className="flex items-baseline gap-3 px-4 py-2 text-sm">
-              <span className="w-20 shrink-0 text-[12px] text-slate-500">{formatRelative(e.createdAt)}</span>
-              <span className={cn('min-w-0 flex-1', p.tone === 'good' ? 'text-emerald-800' : p.tone === 'attention' ? 'text-amber-800' : 'text-slate-800')}>{p.text}</span>
-            </div>
-          ))
-        )}
-      </Panel>
-    </Section>
-  );
-}
-
-const TEAM_LABEL: Record<string, [string, string]> = {
-  sensing: ['Sensing', 'Notice what is happening'],
-  suggesting: ['Suggesting', 'Turn it into proposals for you'],
-  making: ['Making', 'Create the content'],
-  checking: ['Checking', 'A different AI checks every piece'],
-  localization: ['Localizing', 'Make it native in each language'],
-  foundation: ['Looking after', 'Keep what is live true and fair'],
-  live: ['Live', 'Run things as they happen'],
-};
-
-/** The agents as a team, in plain words. The technical view (accounts, fallbacks) is in the Engine room. */
-function Team({ data }: { data: HarnessOverview }) {
-  const teams = Object.keys(TEAM_LABEL).filter((t) => data.agents.some((a) => a.team === t));
-  // The pause switch stops every agent, whatever its own setting.
-  const working = (a: HarnessOverview['agents'][number]) => a.status === 'active' && !data.settings.paused;
-  return (
-    <div className="space-y-6">
-      {teams.map((t) => (
-        <Section key={t} title={TEAM_LABEL[t][0]} description={TEAM_LABEL[t][1]}>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {data.agents.filter((a) => a.team === t).map((a) => (
-              <Panel key={a.slug} className="space-y-1 p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-medium text-slate-900">{a.name}</span>
-                  <span className={cn('rounded px-1.5 py-0.5 text-[12px] font-medium', working(a) ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600')}>
-                    {working(a) ? 'Working' : 'Paused'}
-                  </span>
-                </div>
-                <p className="text-[13px] text-slate-600">{a.description}</p>
-                {a.altModel && <p className="text-[12px] text-slate-500">When its own AI is busy or used up, it works on {a.altProvider === 'claude' ? 'Claude' : 'Codex'} instead.</p>}
-                <p className="text-[12px] tabular-nums text-slate-500">
-                  {a.runsToday} runs today{a.lastRunAt ? ` · last ${formatRelative(a.lastRunAt)}` : ''}
-                </p>
-              </Panel>
-            ))}
-          </div>
-        </Section>
-      ))}
-      <p className="text-[13px] text-slate-600">A checker never runs on the AI model that wrote what it checks, so no agent marks its own work.</p>
+    <div className="flex items-center gap-2 text-[13px] text-slate-600">
+      New questions go
+      <Select
+        value={releaseStatus(data)}
+        onValueChange={(v) =>
+          setPolicy.mutate(
+            { key: 'classic.release_status', value: v },
+            {
+              onSuccess: () => toast.success(v === 'published' ? 'New questions now go straight into the games' : 'New questions now wait in the draft queue'),
+              onError: (e) => toast.error(errorMessage(e, 'Could not change where new questions go')),
+            }
+          )
+        }
+        disabled={setPolicy.isPending}
+      >
+        <SelectTrigger id="harness-release-status" className="h-9 w-[200px]" aria-label="Where new questions go">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="published">straight into the games</SelectItem>
+          <SelectItem value="draft">to the draft queue</SelectItem>
+        </SelectContent>
+      </Select>
     </div>
   );
 }
 
-const TABS = [
-  { key: 'games', label: 'Games' },
-  { key: 'map', label: 'Live map' },
-  { key: 'today', label: 'Today' },
-  { key: 'runway', label: 'Runway' },
-  { key: 'show', label: 'Monday show' },
-  { key: 'library', label: 'Library' },
-  { key: 'countries', label: 'Countries' },
-  { key: 'ideas', label: 'Ideas' },
-  { key: 'plans', label: 'In progress' },
-  { key: 'agents', label: 'Agents' },
-  { key: 'engine', label: 'Engine room' },
-] as const;
-type TabKey = (typeof TABS)[number]['key'];
-const isTab = (v: string | null): v is TabKey => TABS.some((t) => t.key === v);
+const LINK = 'rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand';
 
-/** On Today, when a market is picked: what HQ has for it, and the way to add more. */
-function MarketToday({ data, market, onIdeas, onLibrary }: { data: HarnessOverview; market: HarnessMarket; onIdeas: () => void; onLibrary: () => void }) {
-  const only: MarketScope = { market, withEveryone: false };
-  // Every category made for the market counts, also one nobody played lately; only the played ones have a shortage.
-  const made = data.allCategories.filter((c) => inScope(only, c.market)).length;
-  const cats = data.classic.categories.filter((c) => inScope(only, c.market));
-  const short = cats.reduce((n, c) => n + c.shortage, 0);
-  const events = data.contentEvents.filter((e) => e.status === 'open' && inScope(only, e.market)).length;
-  const filling = data.proposals.filter((p) => p.status === 'filling' && inScope(only, p.market)).length;
-  const ideas = waitingIdeas(data.ideas, only).length;
-  const emptiest = [...cats].filter((c) => c.shortage > 0).sort((a, b) => b.shortage - a.shortage).slice(0, 4);
-  const stats: Array<[number, string]> = [
-    [made, made === 1 ? 'category of its own' : 'categories of its own'],
-    [short, 'questions short in them'],
-    [filling, filling === 1 ? 'new category being filled' : 'new categories being filled'],
-    [events, events === 1 ? 'event coming' : 'events coming'],
-    [ideas, ideas === 1 ? 'idea waiting' : 'ideas waiting'],
-  ];
+/** All switches is a part of Agents. */
+const mainOf = (page: PageKey): PageKey => (page === 'makers' ? 'agents' : page);
+function PageRow({ page, onPage, badges }: { page: PageKey; onPage: (page: PageKey) => void; badges: Partial<Record<PageKey, number>> }) {
+  const inMore = MORE_PAGES.some((g) => g.pages.some((p) => p.key === page));
   return (
-    <Panel className="space-y-3 border-orange-200 px-5 py-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-display text-lg font-semibold text-slate-950">{marketName(market)}</h2>
-        <div className="flex gap-2">
-          <Button size="sm" variant="outline" onClick={onLibrary}>
-            Its categories
-          </Button>
-          <Button size="sm" onClick={onIdeas}>
-            Launch something for {marketName(market)}
-          </Button>
+    <nav aria-label="Content pages" className="-mx-1 flex min-w-0 flex-1 flex-wrap items-center gap-1 px-1">
+      {MAIN_PAGES.map((p) => (
+        <button key={p.key} type="button" aria-current={mainOf(page) === p.key ? 'page' : undefined} onClick={() => onPage(p.key)} className={cn(LINK, 'shrink-0', mainOf(page) === p.key ? 'bg-slate-950 text-white' : 'text-slate-700 hover:bg-slate-200/70 hover:text-slate-950')}>
+          {p.label}
+        </button>
+      ))}
+      <DropdownMenu>
+        <DropdownMenuTrigger aria-current={inMore ? 'page' : undefined} className={cn(LINK, 'inline-flex shrink-0 items-center gap-1', inMore ? 'bg-slate-950 text-white' : 'text-slate-700 hover:bg-slate-200/70 hover:text-slate-950')}>
+          {inMore ? pageLabel(page) : 'More'}<ChevronDown className="h-4 w-4" aria-hidden />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-[min(46rem,calc(100vw-2rem))] p-2">
+          <div className="grid gap-2 sm:grid-cols-3">
+            {MORE_PAGES.map((g) => (
+              <div key={g.title}>
+                <DropdownMenuLabel className="text-[12px] font-medium text-slate-500">{g.title}</DropdownMenuLabel>
+                {g.pages.map((p) => (
+                  <DropdownMenuItem key={p.key} onSelect={() => onPage(p.key)} className={cn('flex-col items-start gap-0 rounded-md', page === p.key && 'bg-slate-100')}>
+                    <span className="flex items-center gap-1.5 text-sm font-medium text-slate-950">{p.label}{(badges[p.key] ?? 0) > 0 && <span className="rounded-full bg-amber-100 px-1.5 text-[11px] font-semibold leading-4 text-amber-900">{badges[p.key]}</span>}</span>
+                    <span className="text-[12px] leading-snug text-slate-600">{p.note}</span>
+                  </DropdownMenuItem>
+                ))}
+              </div>
+            ))}
+          </div>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <Link href="/hq/content/old" className={cn(LINK, 'shrink-0 text-slate-700 underline decoration-slate-300 underline-offset-4 hover:bg-slate-200/70 hover:text-slate-950')}>Old view</Link>
+    </nav>
+  );
+}
+
+function Parts<K extends string>({ parts, on, onPick, label }: { parts: ReadonlyArray<{ key: K; label: string }>; on: K; onPick: (key: K) => void; label: string }) {
+  return (
+    <div role="group" aria-label={label} className="flex w-fit flex-wrap gap-0.5 rounded-lg bg-slate-200/70 p-0.5">
+      {parts.map((p) => (
+        <button key={p.key} type="button" aria-pressed={on === p.key} onClick={() => onPick(p.key)} className={cn('h-8 rounded-md px-3 text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-brand', on === p.key ? 'bg-white text-slate-950 shadow-sm' : 'text-slate-600 hover:text-slate-950')}>{p.label}</button>
+      ))}
+    </div>
+  );
+}
+
+const STATES = FILTERS.flatMap((f) => f.key ?? []);
+function Questions({ data, filter, onFilter }: { data: HarnessOverview; filter: MadeFilter; onFilter: (next: MadeFilter) => void }) {
+  const now = useHqClock(10_000).getTime();
+  const today = todayInGeorgia(now);
+  const day = filter.day ?? today;
+  const list = useHarnessMade({ ...filter, day: filter.day });
+  const made = list.data?.pages[0];
+  const stuck = stuckCount(data);
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+        <div>
+          <h2 className="font-display text-xl font-semibold text-slate-950">What the agents wrote</h2>
+          <p className="mt-0.5 text-sm text-slate-600">Click a day, then a question, to see its answer and everyone who worked on it.</p>
         </div>
+        <WhereNewGo data={data} />
       </div>
-      <div className="flex flex-wrap gap-x-6 gap-y-1">
-        {stats.map(([n, text]) => (
-          <span key={text} className="text-[15px] text-slate-700">
-            <b className="text-xl tabular-nums text-slate-950">{n.toLocaleString()}</b> {text}
-          </span>
-        ))}
-      </div>
-      {made === 0 ? (
-        <p className="text-sm text-amber-800">Nothing is made for {marketName(market)} yet. Its players see the same categories as everyone else.</p>
-      ) : (
-        emptiest.length > 0 && (
-          <p className="text-sm text-slate-700">
-            Emptiest: {emptiest.map((c) => `${c.name} (${c.pool} of ${c.needed})`).join(' · ')}
-          </p>
-        )
-      )}
-      <MarketNote market={market} />
-    </Panel>
+      <Panel className="px-3 pb-3 pt-3.5">
+        {made ? <DayBars days={made.days} day={day} today={today} onDay={(d) => onFilter({ ...filter, day: d === today ? undefined : d })} /> : <p className="flex h-32 items-center justify-center text-sm text-slate-600">{list.error ? 'The days could not be loaded.' : 'Loading…'}</p>}
+        <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 px-1 text-[12px] text-slate-600">
+          {([['bg-emerald-600', 'in a game'], ['bg-sky-400', 'on its way'], ['bg-red-400', 'thrown out']] as const).map(([dot, text]) => <span key={text} className="flex items-center gap-1.5"><span className={cn('h-2.5 w-2.5 rounded-sm', dot)} aria-hidden />{text}</span>)}
+        </p>
+      </Panel>
+      {stuck > 0 && (filter.state === 'person' ? <NeedsYou items={data.needsYou} total={stuck} /> : (
+        <button type="button" onClick={() => onFilter({ state: 'person' })} className="flex w-full items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-left text-sm text-amber-950 hover:border-amber-400 focus-visible:outline-2 focus-visible:outline-brand">
+          <span className="min-w-0 flex-1"><b className="font-semibold">{stuck.toLocaleString('en-US')} {stuck === 1 ? 'question was' : 'questions were'} not checked,</b> from any day. The checking program broke off. {data.settings.paused ? 'HQ is paused, so it does not try again now.' : 'HQ tries up to three times, then a person decides.'}</span>
+          <ArrowRight className="h-4 w-4 shrink-0" aria-hidden />
+        </button>
+      ))}
+      <section aria-labelledby="made-day" className="space-y-3">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5">
+          <h3 id="made-day" className="font-display text-lg font-semibold text-slate-950">{dayName(day, today)}</h3>
+          <MadeFilters data={made} filter={filter} onFilter={onFilter} />
+        </div>
+        <MadeList filter={filter} onFilter={onFilter} now={now} />
+      </section>
+    </div>
   );
 }
 
 export default function HqContentPage() {
   const { data, error, isLoading, refetch } = useHarnessOverview();
-  const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const fromUrl = params.get('tab');
-  const [tab, setTabState] = useState<TabKey>(isTab(fromUrl) ? fromUrl : 'games');
-  // The address wins when it changes under the page (the sidebar link, back and forward).
-  const [seenUrl, setSeenUrl] = useState(fromUrl);
-  if (fromUrl !== seenUrl) {
-    setSeenUrl(fromUrl);
-    setTabState(isTab(fromUrl) ? fromUrl : 'games');
-  }
+  const { page, view } = pageOf(params);
   const marketFromUrl = params.get('market');
   const market: HarnessMarket = isMarket(marketFromUrl) ? marketFromUrl : 'all';
   const [withEveryone, setWithEveryone] = useState(false);
-  // Kept here, not in the Ideas tab: an idea half written survives a look at the Library.
+  // Kept here, not on the Ideas page: an idea half written survives a look at another page.
   // Sending lives here too: the page knows one is on its way (no second send), and clears the draft when it lands.
   const [ideaDraft, setIdeaDraft] = useState<IdeaDraft>(EMPTY_IDEA);
   const createIdea = useCreateHarnessIdea();
@@ -298,33 +229,43 @@ export default function HqContentPage() {
         onError: (e) => toast.error(errorMessage(e, 'Could not send the idea')),
       }),
   };
+  // Once opened these two stay mounted (only hidden), so a message being written there survives a look at another page.
+  const [opened, setOpened] = useState<ReadonlySet<PageKey>>(new Set([page]));
+  if (!opened.has(page)) setOpened(new Set([...opened, page]));
   const scope: MarketScope = { market, withEveryone };
-  const address = (t: TabKey, m: HarnessMarket) => {
-    const q = new URLSearchParams();
-    if (t !== 'games') q.set('tab', t);
-    if (m !== 'all') q.set('market', m);
-    const text = q.toString();
-    return text ? `${pathname}?${text}` : pathname;
+  // The address changes in the browser alone: no trip to the server between two pages. `over`: opened over the page.
+  const go = (next: PageKey, more: Record<string, string | null | undefined> = {}, { over = false, replace = false } = {}) => {
+    window.history[replace ? 'replaceState' : 'pushState'](null, '', addressOf(pathname, next, more));
+    if (!over) window.scrollTo?.({ top: 0 });
   };
-  // The tab and the market are in the address, so a link opens the same view.
-  const setTab = (next: TabKey) => {
-    setTabState(next);
-    router.replace(address(next, market));
-  };
+  const keep = Object.fromEntries(['view', 'game', 'club', 'state', 'day', 'market', 'agent', 'country'].map((k) => [k, params.get(k)]));
+  const goPage = (next: PageKey, more?: Record<string, string>) => go(next, more);
   const setScope = (next: MarketScope) => {
     setWithEveryone(next.withEveryone);
-    if (next.market !== market) router.replace(address(tab, next.market));
+    if (next.market !== market) go(page, { ...keep, market: next.market === 'all' ? null : next.market }, { over: true, replace: true });
   };
+  // Closing a panel is no page of its own; opening one is, so "back" closes it.
+  const openOver = (name: 'agent' | 'game') => (id: string | null) => go(page, { ...keep, [name]: id }, { over: true, replace: id === null });
+
+  const picture = PICTURES.find((p) => p.key === view)?.key ?? 'steps';
+  const part = FOOTBALL_VIEWS.find((p) => p.key === view)?.key ?? 'clubs';
+  const state = STATES.find((s) => s === params.get('state'));
+  const day = isDay(params.get('day')) ? params.get('day')! : undefined;
 
   return (
-    <div className={HQ_PAGE}>
-      <PageHeader
-        eyebrow="Department · led by Tato"
-        glow={DEPARTMENT_LOOK.content.hex}
-        title="Content"
-        description="Agents keep the game's content full, checked and translated. You steer: what goes first, what it should be about, and what isn't good enough."
-        actions={data ? <Controls data={data} /> : undefined}
-      />
+    <div className="hq-content mx-auto w-full max-w-[88rem] space-y-6 pb-16">
+      <header className="flex flex-wrap items-center gap-x-6 gap-y-2">
+        <h1 className="font-display text-[26px] font-semibold tracking-tight text-slate-950">Content</h1>
+        <div className="order-last w-full min-w-0 lg:order-none lg:w-auto lg:flex-1">
+          <PageRow page={page} onPage={goPage} badges={data ? { ideas: waitingIdeas(data.ideas, { market: 'all', withEveryone: true }).length, orders: data.asks.filter((a) => a.status === 'answered').length, show: Number(data.show?.pack?.status === 'ready') } : {}} />
+        </div>
+        {data && (
+          <div className="ml-auto flex gap-2">
+            {page !== 'orders' && page !== 'countries' && <Button variant="outline" className="max-sm:px-3 sm:max-[86rem]:hidden" onClick={() => goPage('orders')}><span>Ask<span className="max-sm:sr-only"> for questions</span></span></Button>}
+            <PauseAll data={data} />
+          </div>
+        )}
+      </header>
 
       {error && !data ? (
         <LoadErrorState error={error} fallback="Could not load the content agents" onRetry={() => void refetch()} />
@@ -338,126 +279,85 @@ export default function HqContentPage() {
           {error && <RefreshErrorBanner />}
           {data.settings.paused && (
             <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-              <b>Agents are paused.</b> {data.settings.pausedReason ?? ''} Nothing new starts until someone switches them on.
+              <b>All agents are paused.</b> {data.settings.pausedReason ?? ''} Nothing new starts until someone presses Start.
             </div>
           )}
-
           {/* Markets belong to the question bank's categories: the games and their days are the same for everyone. */}
-          {tab !== 'games' && tab !== 'map' && tab !== 'countries' && <MarketSwitcher scope={scope} onChange={setScope} counts={waitingByMarket(data.ideas)} />}
+          {HAS_MARKET.has(page) && <MarketSwitcher scope={scope} onChange={setScope} counts={waitingByMarket(data.ideas)} />}
 
-          <div role="tablist" aria-label="Content sections" className="flex gap-1 overflow-x-auto border-b border-slate-200">
-            {TABS.map((t) => {
-              const badge =
-                t.key === 'runway' ? data.runway.filter((r) => r.daysLeft < 14).length : t.key === 'show' ? Number(data.show?.pack?.status === 'ready') : t.key === 'plans' ? data.requests.filter((r) => r.status === 'open' && inScope(scope, r.market)).length : t.key === 'ideas' ? waitingIdeas(data.ideas, scope).length : 0;
-              return (
-                <button
-                  key={t.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === t.key}
-                  onClick={() => setTab(t.key)}
-                  className={cn(
-                    '-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium',
-                    tab === t.key ? 'border-slate-900 text-slate-950' : 'border-transparent text-slate-600 hover:text-slate-900'
-                  )}
-                >
-                  {t.label}
-                  {badge > 0 && (
-                    <span className={cn('ml-1.5 rounded-full px-1.5 py-0.5 text-[11px] font-semibold', t.key === 'runway' ? 'bg-red-50 text-red-700' : t.key === 'show' || t.key === 'ideas' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-700')}>
-                      {badge}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Steering in plain words lives with the day's picture; the other tabs start straight at their own content.
-              It stays mounted (only hidden) on them, so a message being typed or sent is never lost by switching tabs. */}
-          <div hidden={tab !== 'today'}>
-            <AskHq asks={data.asks} paused={data.settings.paused} />
-          </div>
-
-          {/* Kept mounted (only hidden) on the other tabs, so a request being written for a game survives a look at the Library.
-              From here every tab opens for all markets: the games have no market, and what is asked here is for everyone. */}
-          <div hidden={tab !== 'games'}>
-            <GameMap
-              onOpenTab={(next) => {
-                setTabState(next);
-                router.replace(address(next, 'all'));
-              }}
-            />
-          </div>
-          {tab === 'map' && <ContentSystem data={data} />}
-          {tab === 'today' && (
+          {page === 'now' && <Now data={data} picture={picture} onPicture={(p) => go('now', { view: p === 'steps' ? null : p }, { over: true, replace: true })} agent={params.get('agent')} onAgent={openOver('agent')} onPage={goPage} />}
+          {page === 'questions' && <Questions data={data} filter={{ day, state, game: params.get('game') ?? undefined }} onFilter={(f) => go('questions', { day: f.day, state: f.state, game: f.game }, { over: true, replace: true })} />}
+          {page === 'games' && <EachGame game={params.get('game')} onGame={(game) => go('games', { game })} />}
+          {page === 'countries' && <Countries code={params.get('country')} game={params.get('game')} onOpen={(country, game) => go('countries', { country, game }, { over: true })} />}
+          {page === 'football' && (
             <>
-              {market !== 'all' && <MarketToday data={data} market={market} onIdeas={() => setTab('ideas')} onLibrary={() => setTab('library')} />}
-              <StatusLine data={data} />
-              <IdeasSummary ideas={data.ideas} scope={scope} onOpen={() => setTab('ideas')} />
-              <Runway rows={data.runway} />
-              {/* `show` is missing only while the backend is a version behind this page. */}
-              {data.show && <ShowSummary show={data.show} paused={data.settings.paused} onOpen={() => setTab('show')} />}
-              <Flow data={data} />
-              {data.needsYou.length > 0 && <NeedsYou items={data.needsYou} total={stuckCount(data)} />}
-              <JustLive items={data.recentLive} />
-              <Activity data={data} />
+              <Parts parts={FOOTBALL_VIEWS} on={part} label="Football data" onPick={(v) => go('football', { view: v === 'clubs' ? null : v }, { over: true })} />
+              {part === 'clubs' && <Football club={params.get('club')} onClub={(club) => go('football', { club })} onPrograms={() => go('football', { view: 'programs' }, { over: true })} />}
+              {part === 'transfers' && <Transfers />}
+              {part === 'programs' && <FactsPrograms data={data} agent={params.get('agent')} onAgent={openOver('agent')} />}
             </>
           )}
-          {tab === 'runway' && (
+          {(page === 'refused' || page === 'judging') && <LiveCheck data={data} />}
+          {page === 'refused' && <Refused />}
+          {page === 'checker' && <QuestionCheckerPage />}
+          {page === 'tester' && <AnswerTesterPage />}
+          {page === 'goals' && <GoalsPage />}
+          {page === 'judging' && <AnswerChecks game={params.get('game')} />}
+          {(page === 'agents' || page === 'makers') && <Parts parts={AGENT_PAGES} on={page} label="Agents" onPick={(key) => go(key, {}, { over: true })} />}
+          {page === 'agents' && <AgentsView data={data} open={params.get('agent')} onOpen={openOver('agent')} game={params.get('game')} onGame={openOver('game')} />}
+          {page === 'makers' && <Makers agents={data.agents.filter((a) => departmentOfAgent(a.slug) === 'content' && !NOT_CONTENT.test(a.slug))} allPaused={data.settings.paused} />}
+          {page === 'engine' && (
             <>
-              <RankedRunway />
-              <Runway rows={data.runway} expanded />
-              <DayBuilder allPaused={data.settings.paused} />
-              <p className="text-sm text-slate-600">
-                Sky Shot is written and checked on its own page:{' '}
-                <Link href="/hq/content/sky-shot" className="font-medium text-slate-950 underline underline-offset-2">Sky Shot questions</Link>.
-              </p>
-            </>
-          )}
-          {tab === 'show' && (data.show ? <Show show={data.show} paused={data.settings.paused} /> : <p className="text-sm text-slate-600">The Monday show is not available yet.</p>)}
-          {tab === 'library' && (
-            <>
-              <MarketNote market={market} />
-              <CategoryBoard
-                categories={data.classic.categories.filter((c) => inScope(scope, c.market))}
-                direction={data.direction}
-                market={market}
-                hasCategories={data.allCategories.some((c) => inScope(scope, c.market))}
-                onSuggest={() => setTab('ideas')}
-              />
-              <QuietCategories categories={data.allCategories.filter((c) => inScope(scope, c.market) && !data.classic.categories.some((h) => h.categoryId === c.id))} market={market} />
-            </>
-          )}
-          {tab === 'countries' && <Countries />}
-          {tab === 'ideas' && (
-            <>
-              <MarketNote market={market} />
-              <Ideas ideas={data.ideas} scope={scope} scouting={data.scouting} paused={data.settings.paused} composer={composer} />
-            </>
-          )}
-          {tab === 'plans' && (
-            <>
-              <MarketNote market={market} />
-              {/* The same scope for what can be ordered as for what is listed: an order never lands out of sight. */}
-              <Orders requests={data.requests.filter((r) => inScope(scope, r.market))} categories={data.allCategories.filter((c) => inScope(scope, c.market))} market={market} />
-              <Events events={data.contentEvents.filter((e) => inScope(scope, e.market))} categories={data.allCategories} market={market} />
-              <NewCategories proposals={data.proposals.filter((p) => inScope(scope, p.market))} market={market} />
-            </>
-          )}
-          {tab === 'agents' && (
-            <>
+              <LiveCheck data={data} />
               <Seats data={data} />
-              <Team data={data} />
-            </>
-          )}
-          {tab === 'engine' && (
-            <>
               <p className="text-sm text-slate-600">
                 For whoever looks after the system: {data.today.runs} runs today{data.today.failed ? `, ${data.today.failed} failed` : ''}.
               </p>
               <EngineRoom data={data} />
             </>
           )}
+          {opened.has('orders') && (
+            <div hidden={page !== 'orders'} className="space-y-9">
+              <AskHq asks={data.asks} paused={data.settings.paused} />
+              <MarketNote market={market} />
+              {/* The same scope for what can be ordered as for what is listed: an order never lands out of sight. */}
+              <Orders requests={data.requests.filter((r) => inScope(scope, r.market))} categories={data.allCategories.filter((c) => inScope(scope, c.market))} market={market} />
+              <Events events={data.contentEvents.filter((e) => inScope(scope, e.market))} categories={data.allCategories} market={market} />
+              <NewCategories proposals={data.proposals.filter((p) => inScope(scope, p.market))} market={market} />
+            </div>
+          )}
+          {page === 'ideas' && (
+            <>
+              <MarketNote market={market} />
+              <Ideas ideas={data.ideas} scope={scope} scouting={data.scouting} paused={data.settings.paused} composer={composer} />
+            </>
+          )}
+          {opened.has('days') && (
+            <div hidden={page !== 'days'} className="space-y-9">
+              <Runway rows={data.runway} expanded />
+              <DayBuilder allPaused={data.settings.paused} />
+              <GameMap onOpenTab={goPage} />
+              <p className="text-sm text-slate-600">
+                Sky Shot is written and checked on its own page:{' '}
+                <Link href="/hq/content/sky-shot" className="font-medium text-slate-950 underline underline-offset-2">Sky Shot questions</Link>.
+              </p>
+            </div>
+          )}
+          {page === 'library' && (
+            <>
+              <RankedRunway />
+              <MarketNote market={market} />
+              <CategoryBoard
+                categories={data.classic.categories.filter((c) => inScope(scope, c.market))}
+                direction={data.direction}
+                market={market}
+                hasCategories={data.allCategories.some((c) => inScope(scope, c.market))}
+                onSuggest={() => go('ideas', { market: market === 'all' ? null : market })}
+              />
+              <QuietCategories categories={data.allCategories.filter((c) => inScope(scope, c.market) && !data.classic.categories.some((h) => h.categoryId === c.id))} market={market} />
+            </>
+          )}
+          {page === 'show' && (data.show ? <Show show={data.show} paused={data.settings.paused} /> : <p className="text-sm text-slate-600">The Monday show is not available yet.</p>)}
         </>
       )}
     </div>

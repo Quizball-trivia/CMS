@@ -203,6 +203,36 @@ describe('Game Studio', () => {
     expect(client.undo).toHaveBeenCalledWith('chess', 'm');
   });
 
+  it('opens the changed game once, as soon as it can be tried, and keeps the one before it until then', async () => {
+    await open();
+    const old = await screen.findByTitle('Play a match') as HTMLIFrameElement;
+    const ready = (frame: HTMLIFrameElement) => act(() => { window.dispatchEvent(new MessageEvent('message', { data: { source: 'qb-studio', type: 'ready' }, origin: PREVIEW, source: frame.contentWindow })); });
+    const frames = () => screen.queryAllByTitle('Play a match') as HTMLIFrameElement[];
+    ready(old);
+    await new Promise((r) => setTimeout(r, 60));
+    const says = (message: object) => act(() => emit({ type: 'message', game: 'chess', message: { id: 'm', role: 'claude', text: '', at: new Date(Date.now() - 65_000).toISOString(), state: 'working', steps: [{ kind: 'change', label: 'Changed Board', at: 12 }], ...message } }));
+    says({ doing: 'Writing the change' });
+    expect(screen.getByText('Writing the change…')).toBeTruthy();
+    expect(screen.getByText(/^1:0\d$/)).toBeTruthy();
+    says({ shown: 1 });
+    expect(screen.getByText(/In the game now/)).toBeTruthy();
+    await waitFor(() => expect(frames()).toHaveLength(2));
+    const fresh = frames().find((f) => f !== old)!;
+    expect([old.parentElement!.className, fresh.parentElement!.className].map((c) => c.includes('opacity-0'))).toEqual([false, true]);
+    // More of it before the first one is there: the game that can be played stays.
+    for (const shown of [2, 3, 4]) { says({ shown }); await new Promise((r) => setTimeout(r, 200)); }
+    expect(frames()).toHaveLength(2);
+    expect(frames()[0]).toBe(old);
+    expect(fresh.isConnected).toBe(false);
+    const last = frames()[1];
+    ready(last);
+    await waitFor(() => expect(frames()).toEqual([last]));
+    says({ shown: 4, state: 'done', text: 'Done.', took: 83, change: { files: [] } });
+    expect(screen.getByText('1 step in 1 min 23 s')).toBeTruthy();
+    await new Promise((r) => setTimeout(r, 250));
+    expect(frames()).toEqual([last]);
+  });
+
   it('keeps what was typed when it could not be sent', async () => {
     client.send.mockRejectedValue(new Error('Claude is still working.'));
     await open();
