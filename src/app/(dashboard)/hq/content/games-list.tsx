@@ -102,7 +102,7 @@ function FillNow({ game }: { game: Pick<HarnessGameLine, 'key' | 'name'> }) {
 
 /** The same two buttons on the page of one game. */
 export function GameActions({ game }: { game: HarnessGameLine }) {
-  const desk = useDesk().data;
+  const { data: desk, error, refetch } = useDesk();
   const [asking, setAsking] = useState(false);
   const at = desk?.games[game.key];
   if (!desk || !at) return null;
@@ -110,7 +110,7 @@ export function GameActions({ game }: { game: HarnessGameLine }) {
     <div className="flex flex-wrap items-center gap-2">
       {daysState(game, at.keeps)?.low && fillsWith(game, at.keeps)?.alone && <FillNow game={game} />}
       <Button size="sm" onClick={() => setAsking(true)}><Plus className="h-4 w-4" aria-hidden />Ask for content</Button>
-      {asking && <AskForContent desk={desk} start={{ game: game.key }} onClose={() => setAsking(false)} />}
+      {asking && <AskForContent desk={desk} start={{ game: game.key }} onClose={() => setAsking(false)} onReadAgain={error ? () => void refetch() : undefined} />}
     </div>
   );
 }
@@ -187,7 +187,7 @@ export function GamesDesk({ data, now, onOpen, onPoint }: { data: HarnessGameLin
         {desk && desk.asked.length > 0 && <Section title="What we asked for"><AskedList asked={desk.asked} desk={desk} now={now} /></Section>}
       </GameListView>
       <GameNeeds games={data.games} onOpen={onOpen} />
-      {asking && desk && <AskForContent desk={desk} start={asking} onClose={() => setAsking(null)} />}
+      {asking && desk && <AskForContent desk={desk} start={asking} onClose={() => setAsking(null)} onReadAgain={error ? () => void refetch() : undefined} />}
     </div>
   );
 }

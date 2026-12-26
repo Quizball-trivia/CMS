@@ -132,6 +132,7 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
     },
     // What is asked for lives here until a reload.
     desk: async () => { const desk = (await saved('desk')) as ContentDesk; return { ...desk, asked: [...asked, ...desk.asked] }; },
+    countryAsked: async (market: unknown) => { const desk = (await saved('desk')) as ContentDesk; const mine = [...asked, ...desk.asked].filter((a) => a.market === market); return { asked: mine, peopleLately: mine.some((a) => a.kind === 'people' && a.status !== 'cancelled') }; },
     askCategories: async () => {
       const { games } = (await saved('countries')) as SavedCountries;
       return { categories: (games['tr/zone-match']?.rows ?? []).filter((r) => !r.worldCup).map((r) => ({ id: r.key, name: r.name, home: r.home, only: false, questions: r.questions })) };

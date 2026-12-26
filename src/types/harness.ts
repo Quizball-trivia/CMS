@@ -1674,7 +1674,40 @@ export interface CountryView {
   games: Array<{ key: string; name: string; people: number; plays: number; share: number; everyone: number; steer: 'category' | null; why: string; changed: number }>;
   orders: CountryOrder[];
   /** The categories about this country. */
-  own: Array<{ id: string; name: string; questions: number; inKickOff: boolean }>;
+  own: Array<{ id: string; name: string; questions: number; /** Null: could not be read. */ inKickOff: boolean | null }>;
+  /** What there is about it in each game. Null: everywhere else, or it could not be read. Not there: the server is older. */
+  local?: CountryLocal | null;
+}
+/** `open`: Kick Off offers it. `filling`: too few questions there yet. `bank`: in use, but not in Kick Off. `off`: switched off. */
+export interface CountryCategory {
+  id: string;
+  name: string;
+  state: 'open' | 'filling' | 'bank' | 'off';
+  /** In Kick Off, and in the question bank. */
+  questions: number;
+  bank: number;
+  /** What it lacks before Kick Off can open it. */
+  /** `checked` false: Kick Off has none of its questions yet and takes only those that pass its checks, so `questions` is the least it needs. */
+  needs: { checked: boolean; questions: number; numbers: number; picture: boolean; names: boolean };
+  /** Whether an order from this country can go to it. Null: could not be read. */
+  takes: Record<'kick-off' | 'quiz', boolean> | null;
+}
+export interface CountryLocal {
+  /** When it was read. `old`: it could not be read again since. */
+  at: string;
+  old: boolean;
+  days: number;
+  /** How many countries, and national teams, it stands for. */
+  countries: number;
+  teams: number;
+  /** Null: could not be read. */
+  categories: CountryCategory[] | null;
+  /** Its categories in each quiz game, with the questions that game can deal. Null: could not be read. */
+  quiz: Record<'free-kicks' | 'party-quiz' | 'daily-challenges', Array<{ id: string; name: string; questions: number }> | null>;
+  boards: number;
+  packs: Array<{ name: string; footballers: number; /** Also for people who play in its language. */ languages: boolean }>;
+  /** How many of the next `days` days have something about it. */
+  ahead: Record<'grid-daily' | 'tenable' | 'football-race' | 'shared-player', number>;
 }
 interface CountryCounts { offered: number; picked: number; banned: number; answered: number; correct: number; plays: number }
 export interface CountryRow extends CountryCounts {
@@ -1691,6 +1724,8 @@ export interface CountryRow extends CountryCounts {
   everyone: CountryCounts;
   /** 'card': the one World Cup card, in every match. 'part': a category whose questions it can bring. */
   worldCup?: 'card' | 'part' | null;
+  /** Whether an order for questions from this country can go to it. Null or not there: not known. */
+  orderable?: boolean | null;
 }
 /** GET /admin/harness/countries/:market/games/:game. `offered`: how many categories one match offers. */
 export interface CountryGame { at: string; code: string; key: string; name: string; days: number; counted: number; steer: 'category' | null; offered: number | null; rows: CountryRow[] }
@@ -1730,6 +1765,8 @@ export interface AskedContent {
 }
 /** GET /admin/harness/content/desk. `keeps`: how many days HQ keeps ready by itself; null when it does not fill the game's days. */
 export interface ContentDesk { games: Record<string, { name: string; offer: ContentOffer; keeps: number | null }>; markets: Array<{ code: string; name: string }>; asked: AskedContent[] }
+/** GET /admin/harness/countries/:market/asked. `peopleLately`: footballers were asked for in the last 14 days, also when the list stops before them. */
+export interface CountryAsked { asked: AskedContent[]; peopleLately: boolean }
 export interface AskContentBody { game: string; market: string | null; amount: number; about?: string; categoryId?: string; difficulty?: 'easy' | 'medium' | 'hard' | 'mixed' }
 export interface AskCategory { id: string; name: string; home: string | null; only: boolean; questions: number }
 

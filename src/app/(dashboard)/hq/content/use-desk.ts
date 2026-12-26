@@ -9,8 +9,10 @@ import { errorMessage } from '../hq-ui';
 const KEY = [...harnessKeys.all, 'desk'] as const;
 export const isRunning = (a: Pick<AskedContent, 'status'>): boolean => a.status === 'planned' || a.status === 'writing';
 
-/** What can be asked for in every game, and what was asked for. What is on its way moves by itself. */
-export const useDesk = () => useQuery({ queryKey: KEY, queryFn: () => harnessApi.desk(), staleTime: 30_000, retry: 1, refetchInterval: (q) => (q.state.data?.asked.some(isRunning) ? 30_000 : false) });
+/** What can be asked for in every game, and what was asked for. What is on its way moves by itself, unless the page does not `follow` it. */
+export const useDesk = (follow = true) => useQuery({ queryKey: KEY, queryFn: () => harnessApi.desk(), staleTime: 30_000, retry: 1, refetchInterval: (q) => (follow && q.state.data?.asked.some(isRunning) ? 30_000 : false) });
+/** What was asked for one country: read when it is opened and after an order. */
+export const useCountryAsked = (market: string | null) => useQuery({ queryKey: [...KEY, 'asked', market], queryFn: () => harnessApi.countryAsked(market!), enabled: market !== null, staleTime: 30_000, retry: 1, refetchOnWindowFocus: false });
 export const useAskCategories = (order: 'kick-off' | 'quiz' | null) => useQuery({ queryKey: [...KEY, 'categories', order], queryFn: () => harnessApi.askCategories(order!), enabled: order !== null, staleTime: 5 * 60_000 });
 
 export function useAskForContent() {
@@ -22,7 +24,8 @@ export function useAskForContent() {
     ask: useMutation({
       mutationFn: (body: AskContentBody) => harnessApi.askForContent(body),
       onSuccess: (a) => { toast.success(a.kind === 'days' ? 'Asked. The new days are played from three days on.' : 'Asked. The agents make it next.'); again(); },
-      onError: (e) => { toast.error(errorMessage(e, 'It was not sent. Ask again.')); },
+      // Refused because something changed since: the choices are read again.
+      onError: (e) => { toast.error(errorMessage(e, 'It was not sent. Ask again.')); void client.invalidateQueries({ queryKey: KEY }); },
     }),
     cancel: useMutation({ mutationFn: (id: string) => harnessApi.cancelAsked(id), onSuccess: again }),
   };

@@ -1,22 +1,23 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CountryGame, CountryRow, CountryView } from '@/types';
+import type { AskedContent, ContentDesk, CountryCategory, CountryGame, CountryLocal, CountryRow, CountryView } from '@/types';
 
-const h = vi.hoisted(() => ({ countries: vi.fn(), country: vi.fn(), countryGame: vi.fn(), setCountryLevels: vi.fn(), desk: vi.fn(), askCategories: vi.fn(), askForContent: vi.fn(), cancelAsked: vi.fn() }));
+const h = vi.hoisted(() => ({ countries: vi.fn(), country: vi.fn(), countryGame: vi.fn(), setCountryLevels: vi.fn(), desk: vi.fn(), countryAsked: vi.fn(), askCategories: vi.fn(), askForContent: vi.fn(), cancelAsked: vi.fn() }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock('@/lib/harness-api', () => ({ harnessApi: h }));
 vi.mock('@/lib/sky-shot-api', () => ({ skyShotApi: {} }));
 vi.mock('@/services', () => ({ apiClient: {} }));
 vi.mock('sonner', () => ({ toast }));
 const { Countries } = await import('../content/countries');
+const { aboutRows, footballOf, hasLocal, ideasFor, inSentence, isNation, likedMore, whyClosed } = await import('../content/countries-local');
 const { against, inOrder, likingOf, ofHundred, usualChance, withLevel } = await import('../content/countries-plan');
 
 // Invented countries and categories.
 const AT = '2026-12-25T10:00:00Z';
 const none = { offered: 0, picked: 0, banned: 0, answered: 0, correct: 0, plays: 0 };
 const row = (key: string, name: string, over: Partial<CountryRow> = {}): CountryRow => ({
-  key, name, home: null, questions: 40, level: 'normal', by: null, setAt: null, chance: 0.36, people: 50, worldCup: null,
+  key, name, home: null, questions: 40, level: 'normal', by: null, setAt: null, chance: 0.36, people: 50, worldCup: null, orderable: true,
   ...none, offered: 200, picked: 50, answered: 100, correct: 60, everyone: { ...none, offered: 1000, picked: 250, answered: 900, correct: 500 }, ...over,
 });
 const kickOff = (over: Partial<CountryGame> = {}): CountryGame => ({
@@ -35,7 +36,7 @@ const view = (code: string, name: string, over: Partial<CountryView> = {}): Coun
   at: AT, code, name, days: 28, counted: 28, people: 300, share: 0.3,
   games: [game('zone-match', 'Kick Off', 0.6, { steer: 'category', changed: 1 }), game('chain', 'Name Chain', 0.4)], orders: [], own: [], ...over,
 });
-const list = { at: AT, days: 28, counted: 28, countries: [{ code: 'aa', name: 'Moonland', people: 300, share: 0.75, changed: 1, orders: 0 }, { code: 'bb', name: 'Starland', people: 100, share: 0.25, changed: 0, orders: 0 }] };
+const list = { at: AT, days: 28, counted: 28, countries: [{ code: 'aa', name: 'Moonland', countries: ['AA'], people: 300, share: 0.75, changed: 1, orders: 0 }, { code: 'bb', name: 'Starland', countries: ['BB', 'BC'], people: 100, share: 0.25, changed: 0, orders: 0 }] };
 
 const questions = { kind: 'questions', order: 'kick-off', unit: ['question', 'questions'], amounts: [10, 20, 40], words: true, markets: null, says: 'Agents write them.' };
 const desk = (asked: object[] = []) => ({ games: { 'zone-match': { name: 'Kick Off', keeps: null, offer: questions } }, markets: [{ code: 'aa', name: 'Moonland' }, { code: 'bb', name: 'Starland' }], asked });
@@ -50,6 +51,7 @@ beforeEach(() => {
   for (const f of [...Object.values(h), onOpen, toast.success, toast.error]) f.mockReset();
   h.countries.mockResolvedValue(list);
   h.desk.mockResolvedValue(desk());
+  h.countryAsked.mockResolvedValue({ asked: [], peopleLately: false });
   h.askCategories.mockResolvedValue({ categories: [{ id: 'moon', name: 'Moon League', home: 'aa', only: false }] });
   h.country.mockImplementation((code: string) => Promise.resolve(view(code, code === 'aa' ? 'Moonland' : 'Starland')));
   h.countryGame.mockImplementation((code: string) => Promise.resolve(kickOff({ code })));
@@ -158,7 +160,7 @@ describe('showing a country more or less of a category', () => {
     h.country.mockResolvedValue(view('aa', 'Moonland', { counted: 0, people: 0, share: 0, games: [game('zone-match', 'Kick Off', 0, { steer: 'category', everyone: 0 })] }));
     show();
     expect(await screen.findByText(/The first numbers come tonight/)).toBeTruthy();
-    expect(screen.queryByText(/0 people|0%/)).toBeNull();
+    expect(screen.queryByText(/\b0 people|\b0%/)).toBeNull();
     expect(await screen.findByRole('button', { name: /^Kick Off/ })).toBeTruthy();
   });
 
@@ -193,9 +195,17 @@ describe('content asked for a country', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
+  it('offers more questions only where an order from here is taken', async () => {
+    h.countryGame.mockResolvedValue(kickOff({ rows: [row('moon', 'Moon League'), row('sun', 'Sun League', { orderable: false }), row('dust', 'Dust Derby', { orderable: null })] }));
+    show();
+    expect(await screen.findByRole('button', { name: 'Make more questions: Moon League' })).toBeTruthy();
+    expect(screen.queryAllByRole('button', { name: /^Make more questions/ })).toHaveLength(1);
+  });
+
   it('shows only what was asked for this country', async () => {
     const one = { id: 'o1', kind: 'questions', game: 'zone-match', market: 'aa', about: 'Moon keepers', category: 'Moon League', unit: ['question', 'questions'], wanted: 20, made: 12, ready: 9, out: 2, days: [], plain: 0, status: 'writing', by: 'Tester', at: AT };
-    h.desk.mockResolvedValue(desk([one, { ...one, id: 'o2', market: 'bb', about: 'Star keepers' }]));
+    h.desk.mockResolvedValue(desk([{ ...one, id: 'o2', market: 'bb', about: 'Star keepers' }]));
+    h.countryAsked.mockImplementation((market: string) => Promise.resolve({ asked: market === 'aa' ? [one] : [], peopleLately: false }));
     show();
     expect((await screen.findByText('Moon keepers')).closest('li')!.textContent).toContain('Kick Off · Moon League');
     expect(screen.queryByText('Star keepers')).toBeNull();
@@ -224,5 +234,353 @@ describe('the counting', () => {
     expect([ofHundred(0.341), ofHundred(0.001), ofHundred(0)]).toEqual(['34', 'under 1', '0']);
     expect(usualChance(kickOff())).toBe(0.36);
     expect(usualChance({ rows: [row('a', 'A', { chance: null })] })).toBeNull();
+  });
+});
+
+// What each game has about Moonland, invented like the rest.
+const needs = { checked: true, questions: 0, numbers: 0, picture: false, names: false };
+const takes = { 'kick-off': true, quiz: true };
+const closed = (name: string, over: Partial<CountryCategory> = {}): CountryCategory => ({ id: name, name, state: 'off', questions: 0, bank: 0, needs, takes: { 'kick-off': false, quiz: false }, ...over });
+const local = (over: Partial<CountryLocal> = {}): CountryLocal => ({
+  at: AT, old: false, days: 30, countries: 1, teams: 1, boards: 12, packs: [{ name: 'Moon walkers', footballers: 120, languages: false }], ahead: { 'grid-daily': 0, tenable: 4, 'football-race': 1, 'shared-player': 0 },
+  categories: [
+    { id: 'moon', name: 'Moon League', state: 'open', questions: 40, bank: 60, needs, takes },
+    closed('Crater Rovers', { bank: 23, needs: { ...needs, checked: false, picture: true, names: true } }),
+  ],
+  quiz: { 'free-kicks': [{ id: 'moon', name: 'Moon League', questions: 60 }, { id: 'rovers', name: 'Crater Rovers', questions: 23 }], 'party-quiz': [{ id: 'moon', name: 'Moon League', questions: 60 }], 'daily-challenges': [] },
+  ...over,
+});
+const days = (markets: Array<{ market: string; left: number | null }>) => ({ kind: 'days', order: null, unit: ['day', 'days'], amounts: [1, 3], words: false, markets, says: 'A day about a country.' });
+const fullDesk = () => ({
+  ...desk(),
+  games: {
+    'zone-match': { name: 'Kick Off', keeps: null, offer: questions }, 'party-quiz': { name: 'Party Quiz', keeps: null, offer: { ...questions, order: 'quiz' } },
+    pistas: { name: 'Who Am I?', keeps: null, offer: { ...questions, kind: 'people', order: null, unit: ['footballer', 'footballers'], amounts: [5, 10] } },
+    'grid-daily': { name: 'Tic Tac Toe', keeps: null, offer: days([{ market: 'aa', left: 7 }]) }, tenable: { name: 'Top 10', keeps: null, offer: days([]) },
+    'football-race': { name: 'Horserace', keeps: null, offer: days([{ market: 'aa', left: null }]) }, 'shared-player': { name: 'Played for Both', keeps: null, offer: days([{ market: 'bb', left: null }]) },
+  },
+}) as unknown as ContentDesk;
+const moon = (over: Partial<CountryLocal> = {}, name = 'Moonland') => view('aa', name, { local: local(over), own: [{ id: 'moon', name: 'Moon League', questions: 60, inKickOff: true }] });
+const nobody = { asked: [], peopleLately: false };
+const wished = (over: Partial<AskedContent> = {}) => ({ id: 'o', kind: 'questions', game: 'zone-match', market: 'aa', about: null, category: 'Sun League', unit: ['question', 'questions'], days: [], plain: 0, made: 0, out: 0, by: 'Tester', status: 'writing', at: AT, wanted: 20, ready: 0, ...over }) as unknown as AskedContent;
+
+describe('what each game has about the country', () => {
+  const table = (v: CountryView, game: CountryGame = kickOff(), asked: AskedContent[] | null | undefined = []) => new Map(aboutRows(v, fullDesk(), game, asked).map((r) => [r.key, r]));
+  const rows = (over: Partial<CountryLocal> = {}, name?: string) => table(moon(over, name));
+
+  it('says good, a little or nothing, and asks only for what can be made', () => {
+    const r = rows();
+    expect(Object.fromEntries([...r].map(([k, x]) => [k, x.much]))).toEqual({ 'zone-match': 'little', 'football-grid': 'little', auction: 'good', tenable: 'good', 'football-race': 'little', 'shared-player': 'nothing', pistas: 'unknown', quiz: 'little' });
+    expect(r.get('zone-match')!.says).toBe('1 category about Moonland, 40 questions.');
+    expect(r.get('zone-match')!.also).toEqual(['Crater Rovers (23 questions): not open yet. It needs a picture and a name in every language. Its questions still have to pass the checks of Kick Off.']);
+    expect(r.get('football-grid')!.also).toEqual(['Daily puzzle: none in the next 30 days, 7 boards can be used.']);
+    expect(r.get('football-race')!.ask).toEqual({ game: 'football-race', amount: 1 });
+    // Nothing is left for these two, so there is no button that ends in a refusal.
+    expect([r.get('tenable')!.ask, r.get('shared-player')!.ask, r.get('auction')!.ask]).toEqual([null, null, null]);
+    expect(r.get('auction')!.link?.href).toBe('/auction/packs');
+  });
+
+  it('shows the planned days of the daily puzzle when no ordinary board is left', () => {
+    const grid = (daily: number) => rows({ boards: 0, ahead: { ...local().ahead, 'grid-daily': daily } }).get('football-grid')!;
+    expect(grid(4)).toMatchObject({ much: 'little', says: 'No board about Moonland can be played now.', also: ['Daily puzzle: on 4 of the next 30 days, 7 boards can be used.'] });
+    expect(grid(0)).toMatchObject({ much: 'nothing', also: [] });
+  });
+
+  it('says that no list is left only when that is known, and says when HQ stores no days', () => {
+    const empty = moon({ ahead: { 'grid-daily': 0, tenable: 0, 'football-race': 0, 'shared-player': 0 } });
+    const full = fullDesk();
+    const stopped = 'HQ does not store days for this game now.';
+    const off = { ...days([]), kind: null, says: stopped };
+    const of = (d: Parameters<typeof aboutRows>[1], key = 'tenable') => aboutRows(empty, d, kickOff(), []).find((r) => r.key === key)!;
+    expect(of(full)).toMatchObject({ says: 'Nothing in the next 30 days. No list about Moonland is left to use.', also: [], ask: null });
+    const halted = { games: { ...full.games, tenable: { ...full.games.tenable!, offer: off }, 'grid-daily': { ...full.games['grid-daily']!, offer: off } } } as unknown as ContentDesk;
+    expect(of(halted)).toMatchObject({ says: 'Nothing in the next 30 days.', also: [stopped], ask: null });
+    expect(of(halted, 'football-grid').also).toEqual([`Daily puzzle: none in the next 30 days. ${stopped}`]);
+    // Not read again since, or not at all: what is left is not known.
+    for (const d of [{ ...full, old: true }, null]) expect(of(d)).toMatchObject({ says: 'Nothing in the next 30 days.', also: [] });
+    expect(of({ ...full, old: true }, 'football-grid').also).toEqual(['Daily puzzle: none in the next 30 days.']);
+  });
+
+  it('puts questions into a category its people like when none of its own takes them', () => {
+    const liked = kickOff({ rows: [row('spain', 'Spain', { home: 'bb', picked: 120 }), row('full', 'Comet Cup', { picked: 110, orderable: false }), row('mars', 'Mars Legends', { home: 'bb', picked: 105 }), row('part', 'Galaxy Cup of 3020', { worldCup: 'part', picked: 100 }), row('sun', 'Sun League', { picked: 90 })] });
+    const first = table(moon({ categories: [closed('Crater Rovers')] }), liked).get('zone-match')!;
+    // Footballers from Moonland do not belong in what is about another country or the World Cup, and Comet Cup takes no orders from here.
+    expect([first.much, first.ask]).toEqual(['nothing', { game: 'zone-match', about: 'Sun League: footballers and clubs from Moonland, their big matches and records', category: { id: 'sun', name: 'Sun League' } }]);
+    // With nothing known to be taken, the person chooses in the window.
+    const none = table(moon({ categories: [] }), kickOff({ rows: [row('sun', 'Sun League', { picked: 90, orderable: null })] })).get('zone-match')!;
+    expect(none.ask).toEqual({ game: 'zone-match', about: 'Footballers and clubs from Moonland, their big matches and records' });
+    expect(isNation('Spain') && isNation('England') && !isNation('Sun League')).toBe(true);
+  });
+
+  it('counts for each quiz game only what that game can deal', () => {
+    const quiz = rows().get('quiz')!;
+    expect(quiz.says).toBe('Questions about Moonland: 83 in Free Kicks and 60 in Party Quiz.');
+    expect(quiz.also).toEqual(['Nothing in Daily challenges.']);
+    expect(quiz.has.map((c) => c.name)).toEqual(['Moon League', 'Crater Rovers']);
+    const lot = [{ id: 'moon', name: 'Moon League', questions: 150 }];
+    expect(rows({ quiz: { 'free-kicks': lot, 'party-quiz': lot, 'daily-challenges': lot } }).get('quiz')!.much).toBe('good');
+    expect(rows({ quiz: { 'free-kicks': [], 'party-quiz': [], 'daily-challenges': [] } }).get('quiz')!).toMatchObject({ much: 'nothing', says: 'Nothing about Moonland in Free Kicks, Party Quiz and Daily challenges.' });
+  });
+
+  it('never calls something nothing that could not be read', () => {
+    const r = rows({ categories: null, quiz: { 'free-kicks': null, 'party-quiz': null, 'daily-challenges': null } });
+    expect([r.get('zone-match')!.much, r.get('quiz')!.much, r.get('zone-match')!.ask, r.get('quiz')!.ask]).toEqual(['unread', 'unread', null, null]);
+    expect(r.get('quiz')!.says).toBe('This could not be read just now.');
+    // One of three is known to be empty, the others are not known.
+    expect(rows({ quiz: { 'free-kicks': [], 'party-quiz': null, 'daily-challenges': null } }).get('quiz')!).toMatchObject({ much: 'unread', says: 'Nothing about Moonland in Free Kicks.', also: ['Party Quiz and Daily challenges could not be read just now.'] });
+    expect(table(moon(), kickOff(), null).get('pistas')!.also).toEqual(['What was asked for could not be read just now.']);
+    expect(table(moon(), kickOff(), [wished({ game: 'pistas', category: null, wanted: 5, ready: 2 })]).get('pistas')!.also).toEqual(['Asked for Moonland: 5, ready: 2.']);
+    const noDesk = aboutRows(moon(), null, kickOff(), []);
+    expect(noDesk).toHaveLength(8);
+    expect(noDesk.every((x) => x.ask === null)).toBe(true);
+  });
+
+  it('knows for each game whether something is about the country, and when it does not know', () => {
+    expect([hasLocal(local(), 'football-grid'), hasLocal(local(), 'grid-daily'), hasLocal(local(), 'chain')]).toEqual([true, false, undefined]);
+    expect([hasLocal(null, 'football-grid'), hasLocal(undefined, 'football-grid')]).toEqual([null, undefined]);
+    // An old read still says what there is, not that there is nothing.
+    expect([hasLocal(local({ old: true }), 'football-grid'), hasLocal(local({ old: true }), 'grid-daily')]).toEqual([true, null]);
+  });
+
+  it('says of an Auction pack when it can come up, and to whom', () => {
+    expect(rows().get('auction')!.says).toBe('“Moon walkers”, 120 footballers. One of the packs that can come up when everybody at the table is from Moonland.');
+    const nordic = { countries: 5, teams: 5, packs: [{ name: 'North', footballers: 30, languages: true }] };
+    expect(rows(nordic, 'Nordic countries').get('auction')!).toMatchObject({ much: 'little', says: '“North”, 30 footballers. One of the packs that can come up when everybody at the table is from the Nordic countries or plays in their language.' });
+  });
+
+  it('writes a group of countries in plural', () => {
+    expect([inSentence('Turkey'), inSentence('Arab countries'), inSentence('Rest of Latin America')]).toEqual(['Turkey', 'the Arab countries', 'the rest of Latin America']);
+    expect(footballOf('Moonland', { countries: 1, teams: 1 })).toBe('Football in Moonland: its clubs, its league and its national team');
+    expect(footballOf('the Isles', { countries: 1, teams: 4 })).toBe('Football in the Isles: its clubs, its league and its national teams');
+    expect(rows({ countries: 5, teams: 5 }, 'Nordic countries').get('zone-match')!.ask!.about).toBe('Football in the Nordic countries: their clubs, leagues and national teams');
+    expect(rows({ countries: 5, teams: 5 }).get('football-race')!.says).toBe('One of their national teams runs on 1 of the next 30 days.');
+    expect(rows().get('football-race')!.says).toBe('Its national team runs on 1 of the next 30 days.');
+  });
+
+  it('says everything a closed category waits for, those that lack the same together', () => {
+    expect(whyClosed([closed('Dust Derby', { state: 'filling', questions: 12, bank: 40, needs: { checked: true, questions: 18, numbers: 5, picture: true, names: false } })]))
+      .toEqual(['Dust Derby (12 questions): not open yet. It needs 18 more questions, 5 questions with a number as the answer and a picture.']);
+    // Nothing in Kick Off yet: how many of its questions pass the checks is not known, so it never says that none are missing.
+    const unchecked = { ...needs, checked: false };
+    expect(whyClosed([closed('A', { bank: 40, needs: unchecked }), closed('B', { bank: 1, needs: { ...unchecked, questions: 29 } }), closed('C', { state: 'bank', bank: 31, needs: unchecked })])).toEqual([
+      'A (40 questions) and C (31 questions): not open yet. Their questions still have to pass the checks of Kick Off.',
+      'B (1 question): not open yet. It needs at least 29 more questions. Its questions still have to pass the checks of Kick Off.',
+    ]);
+  });
+
+  it('is left out for an older server and for everywhere else', () => {
+    expect(aboutRows(view('aa', 'Moonland'), fullDesk(), kickOff(), [])).toEqual([]);
+    expect(ideasFor(view('aa', 'Moonland', { local: null }), fullDesk(), kickOff(), nobody, 0)).toEqual([]);
+  });
+});
+
+describe('ideas', () => {
+  const NOW = Date.parse(AT);
+  const game = kickOff({ rows: [
+    row('sun', 'Sun League', { picked: 90 }), row('dust', 'Dust Derby', { questions: 12 }), row('ice', 'Ice Cup', { correct: 20 }), row('a', 'A'), row('b', 'B'), row('c', 'C', { questions: 12, level: 'never' }),
+  ] });
+  const keysOf = (g: CountryGame, asked: AskedContent[] = [], now = NOW, v = moon(), peopleLately = false) => ideasFor(v, fullDesk(), g, { asked, peopleLately }, now).map((i) => i.key);
+
+  it('takes one of each kind first, each with its window filled in', () => {
+    const ideas = ideasFor(moon(), fullDesk(), game, nobody, NOW);
+    expect(ideas.map((i) => i.key)).toEqual(['liked-sun', 'day-football-grid', 'few-dust', 'hard-ice', 'people']);
+    expect(ideas[0]).toMatchObject({ why: 'People here pick Sun League 45 of 100 times. Everywhere it is 25.', ask: { game: 'zone-match', amount: 20, category: { id: 'sun', name: 'Sun League' } } });
+    expect(ideas[3]).toMatchObject({ why: 'People here get 80 of 100 wrong. Everywhere it is 44.', ask: { difficulty: 'easy' } });
+  });
+
+  it('never offers a category that takes no order from here', () => {
+    for (const orderable of [false, null, undefined]) expect(keysOf({ ...game, rows: game.rows.map((r) => ({ ...r, orderable })) })).toEqual(['day-football-grid', 'people']);
+  });
+
+  it('asks for footballers from here only in a category that is about no country', () => {
+    const few = (over: Partial<CountryRow>) => ideasFor(moon(), fullDesk(), kickOff({ rows: [row('x', 'Dust Derby', { questions: 12, ...over }), row('a', 'A'), row('b', 'B')] }), nobody, NOW).find((i) => i.key === 'few-x')!.title;
+    expect([few({}), few({ home: 'bb' }), few({ worldCup: 'part' })]).toEqual(['Dust Derby, with footballers from Moonland', 'More for Dust Derby', 'More for Dust Derby']);
+  });
+
+  it('takes nothing from fewer than 100 offers or answers here', () => {
+    const at = (offered: number) => likedMore({ rows: [row('sun', 'Sun League', { offered, picked: offered / 2 })] }).length;
+    expect([at(99), at(100)]).toEqual([0, 1]);
+    const hard = (answered: number) => keysOf(kickOff({ rows: [row('ice', 'Ice Cup', { answered, correct: 10 })] })).includes('hard-ice');
+    expect([hard(99), hard(100)]).toEqual([false, true]);
+  });
+
+  it('says nothing is missing from an old read, and nothing about Kick Off when it could not be read', () => {
+    expect(keysOf(game, [], NOW, moon({ categories: null }))).toEqual(['day-football-grid', 'people']);
+    expect(keysOf(game, [], NOW, moon({ old: true }))).toEqual(['liked-sun', 'few-dust', 'hard-ice', 'people']);
+  });
+
+  it('leaves out what was asked for in the last two weeks, and never has more than six', () => {
+    expect(keysOf(game, [wished(), wished({ game: 'grid-daily', category: null })])).toEqual(['few-dust', 'hard-ice', 'people']);
+    // The list may stop before a wish for footballers; the server says it apart.
+    expect(keysOf(game, [], NOW, moon(), true)).not.toContain('people');
+    expect(keysOf(game, [wished()], NOW + 15 * 86_400_000)).toContain('liked-sun');
+    expect(keysOf(game, [wished({ status: 'cancelled' })])).toContain('liked-sun');
+    expect(keysOf(kickOff({ rows: Array.from({ length: 20 }, (_, i) => row(`r${i}`, `League ${i}`, { picked: 100 })) }))).toHaveLength(6);
+  });
+});
+
+describe('the page about a country', () => {
+  beforeEach(() => {
+    h.desk.mockResolvedValue(fullDesk());
+    h.country.mockResolvedValue(moon());
+    h.countryGame.mockResolvedValue(kickOff({ rows: [row('ice', 'Ice Cup', { correct: 20 })] }));
+  });
+  const about = () => screen.findByRole('heading', { name: 'About Moonland, by game' });
+  type Window = ReturnType<typeof within>;
+  /** The window, opened from the idea of easier questions in the Ice Cup. */
+  const easy = async (): Promise<Window> => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Ask for 20 easy ones: Easier questions in Ice Cup' }));
+    return within(await screen.findByRole('dialog', { name: 'Ask for content' }));
+  };
+  const make = (dialog: Window) => dialog.getByRole('button', { name: 'Make 20 questions' }) as HTMLButtonElement;
+  const topic = (dialog: Window) => dialog.getByLabelText('What should it be about?') as HTMLTextAreaElement;
+
+  it('opens the window filled in, and sends nothing before the person does', async () => {
+    h.askForContent.mockResolvedValue({});
+    show();
+    expect(await about()).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Ask for 20 easy ones: Easier questions in Ice Cup' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Ask for content' }));
+    expect(h.askForContent).not.toHaveBeenCalled();
+    expect(dialog.getByRole('button', { name: 'Easy' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(dialog.getByRole('button', { name: 'Make 20 questions' }));
+    await waitFor(() => expect(h.askForContent).toHaveBeenCalledWith({ game: 'zone-match', market: 'aa', about: 'Ice Cup: famous players and big matches everybody knows', difficulty: 'easy', amount: 20, categoryId: 'ice' }));
+  });
+
+  it('gives no ideas when what was asked for could not be read, and says so', async () => {
+    h.countryAsked.mockRejectedValue(new Error(''));
+    show();
+    expect(await screen.findByText(/What was asked for Moonland could not be read just now, so there are no ideas/, {}, { timeout: 4000 })).toBeTruthy();
+    expect(await about()).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Ideas' })).toBeNull();
+    expect(screen.queryByText(/Nobody has asked/)).toBeNull();
+  });
+
+  it('still shows what each game has when the list of what can be asked for is down', async () => {
+    h.desk.mockRejectedValue(new Error('No connection'));
+    show();
+    await waitFor(async () => expect(await about()).toBeTruthy(), { timeout: 4000 });
+    expect(screen.queryByRole('button', { name: /^Ask for/ })).toBeNull();
+  });
+
+  it('takes the ideas away and turns every button that asks off when the choices could not be read again', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><Countries code="aa" game={null} onOpen={onOpen} /></QueryClientProvider>);
+    expect(await screen.findByRole('heading', { name: 'Ideas' })).toBeTruthy();
+    h.desk.mockRejectedValue(new Error('No connection'));
+    void client.invalidateQueries();
+    expect(await screen.findByText('What can be asked for could not be read just now, so nothing can be asked for here.', {}, { timeout: 4000 })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Ideas' })).toBeNull();
+    const asks = () => screen.getAllByRole('button', { name: /^(Ask for|Make more)/ }) as HTMLButtonElement[];
+    expect(asks().length).toBeGreaterThan(3);
+    expect(asks().every((b) => b.disabled)).toBe(true);
+    h.desk.mockResolvedValue(fullDesk());
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(asks().some((b) => b.disabled)).toBe(false));
+  });
+
+  it('sends nothing from an open window while the choices could not be read again', async () => {
+    h.askCategories.mockResolvedValue({ categories: [{ id: 'ice', name: 'Ice Cup', home: 'aa', only: true }] });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><Countries code="aa" game={null} onOpen={onOpen} /></QueryClientProvider>);
+    const dialog = await easy();
+    await waitFor(() => expect(make(dialog).disabled).toBe(false));
+    h.desk.mockRejectedValue(new Error('No connection'));
+    void client.invalidateQueries();
+    expect((await dialog.findByRole('alert', {}, { timeout: 4000 })).textContent).toBe('What can be asked for could not be read just now. Retry');
+    expect(make(dialog).disabled).toBe(true);
+    h.desk.mockResolvedValue(fullDesk());
+    fireEvent.click(dialog.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(make(dialog).disabled).toBe(false));
+  });
+
+  it('sends nothing while the categories could not be read', async () => {
+    h.askCategories.mockRejectedValue(new Error('No connection'));
+    show();
+    const dialog = await easy();
+    expect((await dialog.findByRole('alert')).textContent).toBe('The categories could not be read just now. Retry');
+    expect(make(dialog).disabled).toBe(true);
+    h.askCategories.mockResolvedValue({ categories: [{ id: 'ice', name: 'Ice Cup', home: 'aa', only: true }] });
+    fireEvent.click(dialog.getByRole('button', { name: 'Retry' }));
+    await dialog.findByRole('option', { name: 'Ice Cup' });
+    await waitFor(() => expect(make(dialog).disabled).toBe(false));
+    expect(dialog.queryByRole('alert')).toBeNull();
+  });
+
+  it('takes a category that is not for the country chosen next away, and waits for another one', async () => {
+    h.askCategories.mockResolvedValue({ categories: [{ id: 'ice', name: 'Ice Cup', home: 'aa', only: true }, { id: 'star', name: 'Star League', home: 'bb', only: false }] });
+    h.askForContent.mockRejectedValue(new Error('Star League is not in Kick Off.'));
+    show();
+    const dialog = await easy();
+    await dialog.findByRole('option', { name: 'Star League' });
+    expect(make(dialog).disabled).toBe(false);
+    fireEvent.change(dialog.getByLabelText('For'), { target: { value: 'bb' } });
+    expect(dialog.getByText('The category you had is not for Starland. Choose another one.')).toBeTruthy();
+    expect([make(dialog).disabled, dialog.queryByRole('option', { name: 'Ice Cup' })]).toEqual([true, null]);
+    fireEvent.change(dialog.getByLabelText('Category'), { target: { value: 'star' } });
+    // What was written about the Ice Cup went with it.
+    expect([topic(dialog).value, make(dialog).disabled]).toEqual(['', true]);
+    fireEvent.change(topic(dialog), { target: { value: 'Star keepers' } });
+    fireEvent.click(make(dialog));
+    await waitFor(() => expect(h.askForContent).toHaveBeenCalledWith({ game: 'zone-match', market: 'bb', about: 'Star keepers', difficulty: 'easy', amount: 20, categoryId: 'star' }));
+    // Refused all the same: the window says why.
+    expect((await dialog.findByRole('alert')).textContent).toBe('Star League is not in Kick Off.');
+  });
+
+  it('keeps the words of the person when the country and the category change', async () => {
+    h.askCategories.mockResolvedValue({ categories: [{ id: 'ice', name: 'Ice Cup', home: 'aa', only: false }, { id: 'star', name: 'Star League', home: 'bb', only: false }] });
+    h.askForContent.mockResolvedValue({});
+    show();
+    const dialog = await easy();
+    await dialog.findByRole('option', { name: 'Star League' });
+    fireEvent.change(topic(dialog), { target: { value: 'Late goals' } });
+    fireEvent.change(dialog.getByLabelText('For'), { target: { value: 'bb' } });
+    fireEvent.change(dialog.getByLabelText('Category'), { target: { value: 'star' } });
+    fireEvent.click(make(dialog));
+    await waitFor(() => expect(h.askForContent).toHaveBeenCalledWith({ game: 'zone-match', market: 'bb', about: 'Late goals', difficulty: 'easy', amount: 20, categoryId: 'star' }));
+  });
+
+  it('takes the topic away with its category alone, and keeps one that named no category', async () => {
+    h.askCategories.mockResolvedValue({ categories: [{ id: 'ice', name: 'Ice Cup', home: 'aa', only: false }, { id: 'moon', name: 'Moon League', home: 'aa', only: false }] });
+    show();
+    const first = await easy();
+    await first.findByRole('option', { name: 'Moon League' });
+    fireEvent.change(first.getByLabelText('Category'), { target: { value: 'moon' } });
+    expect([topic(first).value, make(first).disabled]).toEqual(['', true]);
+    fireEvent.click(first.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Ask for questions: Kick Off' }));
+    const next = within(await screen.findByRole('dialog', { name: 'Ask for content' }));
+    const brought = topic(next).value;
+    expect(brought).toContain('Moonland');
+    fireEvent.change(next.getByLabelText('Category'), { target: { value: 'moon' } });
+    expect(topic(next).value).toBe(brought);
+    fireEvent.change(next.getByLabelText('For'), { target: { value: 'bb' } });
+    expect(topic(next).value).toBe('');
+  });
+
+  it('reads what was asked for once, not again and again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      h.countryAsked.mockResolvedValue({ asked: [wished()], peopleLately: false });
+      h.desk.mockResolvedValue({ ...fullDesk(), asked: [wished()] });
+      show();
+      expect(await screen.findByRole('heading', { name: 'Asked for Moonland' })).toBeTruthy();
+      await vi.advanceTimersByTimeAsync(95_000);
+      expect([h.countryAsked.mock.calls.length, h.desk.mock.calls.length]).toEqual([1, 1]);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('says so when what the games have could not be read, or not again', async () => {
+    const games = [game('football-grid', 'Tic Tac Toe', 0.6), game('chain', 'Name Chain', 0.4)];
+    h.country.mockResolvedValue(view('aa', 'Moonland', { local: null, games }));
+    show();
+    expect(await screen.findByText(/What each game has about Moonland could not be read/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Tic Tac Toe/ }).textContent).toContain('Could not be read');
+    expect(screen.getByRole('button', { name: /^Name Chain/ }).textContent).toContain('Same for everyone');
+    cleanup();
+    h.country.mockResolvedValue({ ...moon({ old: true }), games });
+    show();
+    expect(await screen.findByText(/It could not be read again since/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Tic Tac Toe/ }).textContent).toContain('Some is about them');
   });
 });
