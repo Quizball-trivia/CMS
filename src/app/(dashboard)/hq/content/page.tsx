@@ -165,7 +165,7 @@ function Parts<K extends string>({ parts, on, onPick, label }: { parts: Readonly
 }
 
 const STATES = FILTERS.flatMap((f) => f.key ?? []);
-function Questions({ data, filter, onFilter }: { data: HarnessOverview; filter: MadeFilter; onFilter: (next: MadeFilter) => void }) {
+function Questions({ data, filter, onFilter, onGame }: { data: HarnessOverview; filter: MadeFilter; onFilter: (next: MadeFilter) => void; onGame: (game: string) => void }) {
   const now = useHqClock(10_000).getTime();
   const today = todayInGeorgia(now);
   const day = filter.day ?? today;
@@ -198,7 +198,7 @@ function Questions({ data, filter, onFilter }: { data: HarnessOverview; filter: 
           <h3 id="made-day" className="font-display text-lg font-semibold text-slate-950">{dayName(day, today)}</h3>
           <MadeFilters data={made} filter={filter} onFilter={onFilter} />
         </div>
-        <MadeList filter={filter} onFilter={onFilter} now={now} />
+        <MadeList filter={filter} onFilter={onFilter} now={now} onGame={onGame} />
       </section>
     </div>
   );
@@ -286,7 +286,7 @@ export default function HqContentPage() {
           {HAS_MARKET.has(page) && <MarketSwitcher scope={scope} onChange={setScope} counts={waitingByMarket(data.ideas)} />}
 
           {page === 'now' && <Now data={data} picture={picture} onPicture={(p) => go('now', { view: p === 'steps' ? null : p }, { over: true, replace: true })} agent={params.get('agent')} onAgent={openOver('agent')} onPage={goPage} />}
-          {page === 'questions' && <Questions data={data} filter={{ day, state, game: params.get('game') ?? undefined }} onFilter={(f) => go('questions', { day: f.day, state: f.state, game: f.game }, { over: true, replace: true })} />}
+          {page === 'questions' && <Questions data={data} filter={{ day, state, game: params.get('game') ?? undefined }} onFilter={(f) => go('questions', { day: f.day, state: f.state, game: f.game }, { over: true, replace: true })} onGame={(game) => go('games', { game })} />}
           {page === 'games' && <EachGame game={params.get('game')} onGame={(game) => go('games', { game })} />}
           {page === 'countries' && <Countries code={params.get('country')} game={params.get('game')} onOpen={(country, game) => go('countries', { country, game }, { over: true })} />}
           {page === 'football' && (

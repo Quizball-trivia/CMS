@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
 import type { HarnessMade, HarnessMadeItem, HarnessMadeState, HarnessMadeStep, HarnessMadeStepKey } from '@/types';
 import { EmptyState, errorMessage, Panel, RefreshErrorBanner } from '../hq-ui';
 import { aiName } from './agents-team';
+import { FilledGameList, FilledStrip, useOtherGames, type FilledGame } from './filled';
 import { MarkItem } from './marks';
 import { LANGUAGES } from './plain';
 import { LanguagePicker } from './questions';
@@ -215,15 +216,17 @@ export function DayBars({ days, day, today, onDay }: { days: HarnessMade['days']
 export interface MadeFilter { day?: string; state?: HarnessMadeState; game?: string }
 
 /** Which game: at the head of its column on a wide screen, with the other filters on a small one. */
-function GameSelect({ games, filter, onFilter, className }: { games: HarnessMade['games']; filter: MadeFilter; onFilter: (next: MadeFilter) => void; className?: string }) {
+function GameSelect({ games, others, filter, onFilter, className }: { games: HarnessMade['games']; others: { filled: FilledGame[]; quiet: FilledGame[] }; filter: MadeFilter; onFilter: (next: MadeFilter) => void; className?: string }) {
   const { game } = filter;
   return (
     <span className={cn('relative inline-flex min-w-0 items-center focus-within:outline-2 focus-within:outline-brand', className)}>
       <select aria-label="Game" value={game ?? ''} onChange={(e) => onFilter({ ...filter, game: e.target.value || undefined })} className="w-full min-w-0 cursor-pointer appearance-none truncate bg-transparent pr-7 outline-none">
         <option value="">Every game</option>
-        {/* Another day may have nothing of the chosen game. */}
-        {game && !games.some((g) => g.key === game) && <option value={game}>{game.replaceAll('-', ' ')} (0)</option>}
-        {games.map((g) => <option key={g.key} value={g.key}>{g.name} ({n(g.n)})</option>)}
+        {/* Chosen before the other games were read. */}
+        {game && ![...games, ...others.filled, ...others.quiet].some((g) => g.key === game) && <option value={game}>{game.replaceAll('-', ' ')} (0)</option>}
+        {games.length > 0 && <optgroup label="Written by agents">{games.map((g) => <option key={g.key} value={g.key}>{g.name} ({n(g.n)})</option>)}</optgroup>}
+        {others.filled.length > 0 && <optgroup label="Filled by a program">{others.filled.map((g) => <option key={g.key} value={g.key}>{g.name} ({n(g.n)} {g.unit[g.n === 1 ? 0 : 1]})</option>)}</optgroup>}
+        {others.quiet.length > 0 && <optgroup label="Nothing new that day">{others.quiet.map((g) => <option key={g.key} value={g.key}>{g.name}</option>)}</optgroup>}
       </select>
       <ChevronDown className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-slate-500" aria-hidden />
     </span>
@@ -231,6 +234,7 @@ function GameSelect({ games, filter, onFilter, className }: { games: HarnessMade
 }
 
 export function MadeFilters({ data, filter, onFilter }: { data: HarnessMade | undefined; filter: MadeFilter; onFilter: (next: MadeFilter) => void }) {
+  const others = useOtherGames(data);
   return (
     <div className="flex flex-wrap items-center gap-2">
       <div role="group" aria-label="Which questions" className="flex flex-wrap gap-1.5">
@@ -245,16 +249,17 @@ export function MadeFilters({ data, filter, onFilter }: { data: HarnessMade | un
           );
         })}
       </div>
-      <GameSelect games={data?.games ?? []} filter={filter} onFilter={onFilter} className="h-9 rounded-lg border border-slate-200 bg-white pl-2.5 text-[13px] text-slate-900 xl:hidden" />
+      <GameSelect games={data?.games ?? []} others={others} filter={filter} onFilter={onFilter} className="h-9 rounded-lg border border-slate-200 bg-white pl-2.5 text-[13px] text-slate-900 xl:hidden" />
     </div>
   );
 }
 
-/** `most`: only the first ones, with a way to the rest (`onAll`). */
-export function MadeList({ filter, onFilter, now, most, onAll }: { filter: MadeFilter; onFilter: (next: MadeFilter) => void; now: number; most?: number; onAll?: () => void }) {
+/** `most`: only the first ones, with a way to the rest (`onAll`). `onGame`: opens the page of a game. */
+export function MadeList({ filter, onFilter, now, most, onAll, onGame }: { filter: MadeFilter; onFilter: (next: MadeFilter) => void; now: number; most?: number; onAll?: () => void; onGame: (game: string) => void }) {
   const { data, error, refetch, hasNextPage, fetchNextPage, isFetchingNextPage, isPlaceholderData } = useHarnessMade(filter);
   const [open, setOpen] = useState<{ item: HarnessMadeItem; at: number } | null>(null);
   const [lang, setLang] = useState('en');
+  const others = useOtherGames(data?.pages[0]);
   if (!data) {
     return error ? <RefreshErrorBanner>{errorMessage(error, 'The questions could not be loaded.')} <button type="button" onClick={() => void refetch()} className="font-semibold underline">Try again</button></RefreshErrorBanner>
       : <p className="flex items-center gap-2 py-6 text-sm text-slate-600"><Loader2 className="h-4 w-4 motion-safe:animate-spin" /> Loading…</p>;
@@ -263,6 +268,9 @@ export function MadeList({ filter, onFilter, now, most, onAll }: { filter: MadeF
   // A page read a moment later can hold a question the page before it had already.
   const list = [...new Map(items.map((i) => [i.id, i])).values()].slice(0, most);
   const total = data.pages[0]!.total;
+  const { day } = data.pages[0]!;
+  const today = todayInGeorgia(now);
+  const byProgram = [...others.filled, ...others.quiet].find((g) => g.key === filter.game);
   // The marks of a question change under an open window, and the question itself can leave the list (a step further, a
   // filter): then the one that took its place is next.
   const at = open ? list.findIndex((i) => i.id === open.item.id) : -1;
@@ -280,12 +288,13 @@ export function MadeList({ filter, onFilter, now, most, onAll }: { filter: MadeF
       <Panel className={cn('overflow-hidden transition-opacity', isPlaceholderData && 'opacity-60')}>
         <div className={cn('hidden items-center gap-x-3 border-b border-slate-200 px-4 py-1.5 text-[12px] font-medium text-slate-600 xl:grid', COLUMNS)}>
           <span aria-hidden>At</span><span aria-hidden>Question</span>
-          <GameSelect games={data.pages[0]!.games} filter={filter} onFilter={onFilter} className={cn('-ml-2 h-7 rounded-md pl-2 hover:bg-slate-100', filter.game ? 'bg-slate-100 font-semibold text-slate-950' : 'text-slate-700')} />
-          {STEPS.map((s) => <span key={s.key} aria-hidden className="text-center">{s.label}</span>)}
+          <GameSelect games={data.pages[0]!.games} others={others} filter={filter} onFilter={onFilter} className={cn('-ml-2 h-7 rounded-md pl-2 hover:bg-slate-100', filter.game ? 'bg-slate-100 font-semibold text-slate-950' : 'text-slate-700')} />
+          {!byProgram && STEPS.map((s) => <span key={s.key} aria-hidden className="text-center">{s.label}</span>)}
         </div>
-        {list.length === 0 ? <EmptyState className="px-4 py-5">{filter.state || filter.game ? 'None like this on that day.' : 'The agents wrote nothing on that day.'}</EmptyState>
+        {byProgram ? <FilledGameList key={byProgram.key} game={byProgram.key} added={byProgram.n} when={day === today ? 'today' : `on ${dayName(day, today)}`} now={now} most={most} onGame={onGame} />
+          : list.length === 0 ? <EmptyState className="px-4 py-5">{filter.state || filter.game ? 'None like this on that day.' : 'The agents wrote nothing on that day.'}</EmptyState>
           : <ul>{list.map((i, k) => <Row key={i.id} i={i} onOpen={() => go(k)} />)}</ul>}
-        {most !== undefined ? (
+        {byProgram ? null : most !== undefined ? (
           total > list.length && <button type="button" onClick={onAll} className="w-full border-t border-slate-200 px-4 py-3 text-left text-sm font-medium text-slate-950 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">See all {n(total)}</button>
         ) : hasNextPage && (
           <button type="button" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()} className="flex w-full items-center gap-2 border-t border-slate-200 px-4 py-3 text-left text-sm font-medium text-slate-950 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">
@@ -293,6 +302,7 @@ export function MadeList({ filter, onFilter, now, most, onAll }: { filter: MadeF
           </button>
         )}
       </Panel>
+      {!filter.game && !filter.state && <FilledStrip games={others.filled} onPick={(game) => onFilter({ ...filter, game })} />}
       <MadeWindow
         item={shown} now={now} lang={lang} onLang={setLang} place={at >= 0 ? `${n(at + 1)} of ${n(most === undefined ? total : list.length)}` : ''}
         onBack={open && list[before] ? () => go(before) : undefined} onNext={open && list[after] ? () => go(after) : undefined}
