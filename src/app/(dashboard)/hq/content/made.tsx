@@ -7,9 +7,9 @@ import { useHarnessMade, useHarnessMadeTexts } from '@/hooks';
 import { formatRelative, formatTbilisi, HQ_TIMEZONE } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
 import type { HarnessMade, HarnessMadeItem, HarnessMadeState, HarnessMadeStep, HarnessMadeStepKey } from '@/types';
-import { EmptyState, errorMessage, Panel, RefreshErrorBanner } from '../hq-ui';
+import { EmptyState, errorMessage, LoadErrorState, Panel, RefreshErrorBanner } from '../hq-ui';
 import { aiName } from './agents-team';
-import { FilledGameList, FilledStrip, useOtherGames, type FilledGame } from './filled';
+import { FilledGameList, FilledStrip, Loading, useOtherGames, type OtherGames } from './filled';
 import { MarkItem } from './marks';
 import { LANGUAGES } from './plain';
 import { LanguagePicker } from './questions';
@@ -216,17 +216,17 @@ export function DayBars({ days, day, today, onDay }: { days: HarnessMade['days']
 export interface MadeFilter { day?: string; state?: HarnessMadeState; game?: string }
 
 /** Which game: at the head of its column on a wide screen, with the other filters on a small one. */
-function GameSelect({ games, others, filter, onFilter, className }: { games: HarnessMade['games']; others: { filled: FilledGame[]; quiet: FilledGame[] }; filter: MadeFilter; onFilter: (next: MadeFilter) => void; className?: string }) {
+function GameSelect({ games, others, filter, onFilter, className }: { games: HarnessMade['games']; others: OtherGames; filter: MadeFilter; onFilter: (next: MadeFilter) => void; className?: string }) {
   const { game } = filter;
   return (
     <span className={cn('relative inline-flex min-w-0 items-center focus-within:outline-2 focus-within:outline-brand', className)}>
-      <select aria-label="Game" value={game ?? ''} onChange={(e) => onFilter({ ...filter, game: e.target.value || undefined })} className="w-full min-w-0 cursor-pointer appearance-none truncate bg-transparent pr-7 outline-none">
+      <select aria-label="Game" value={game ?? ''} onChange={(e) => { const next = e.target.value || undefined; onFilter({ ...filter, game: next, ...([...others.filled, ...others.quiet].some((g) => g.key === next) && { state: undefined }) }); }} className="w-full min-w-0 cursor-pointer appearance-none truncate bg-transparent pr-7 outline-none">
         <option value="">Every game</option>
         {/* Chosen before the other games were read. */}
         {game && ![...games, ...others.filled, ...others.quiet].some((g) => g.key === game) && <option value={game}>{game.replaceAll('-', ' ')} (0)</option>}
         {games.length > 0 && <optgroup label="Written by agents">{games.map((g) => <option key={g.key} value={g.key}>{g.name} ({n(g.n)})</option>)}</optgroup>}
-        {others.filled.length > 0 && <optgroup label="Filled by a program">{others.filled.map((g) => <option key={g.key} value={g.key}>{g.name} ({n(g.n)} {g.unit[g.n === 1 ? 0 : 1]})</option>)}</optgroup>}
-        {others.quiet.length > 0 && <optgroup label="Nothing new that day">{others.quiet.map((g) => <option key={g.key} value={g.key}>{g.name}</option>)}</optgroup>}
+        {others.filled.length > 0 && <optgroup label="Also added that day">{others.filled.map((g) => <option key={g.key} value={g.key}>{g.name} ({n(g.n ?? 0)} {g.unit[g.n === 1 ? 0 : 1]})</option>)}</optgroup>}
+        {others.quiet.length > 0 && <optgroup label="Other games">{others.quiet.map((g) => <option key={g.key} value={g.key}>{g.name}</option>)}</optgroup>}
       </select>
       <ChevronDown className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-slate-500" aria-hidden />
     </span>
@@ -235,9 +235,11 @@ function GameSelect({ games, others, filter, onFilter, className }: { games: Har
 
 export function MadeFilters({ data, filter, onFilter }: { data: HarnessMade | undefined; filter: MadeFilter; onFilter: (next: MadeFilter) => void }) {
   const others = useOtherGames(data);
+  // How far a question is, is known only of what the agents write.
+  const steps = ![...others.filled, ...others.quiet].some((g) => g.key === filter.game);
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <div role="group" aria-label="Which questions" className="flex flex-wrap gap-1.5">
+      {steps && <div role="group" aria-label="Which questions" className="flex flex-wrap gap-1.5">
         {FILTERS.map((f) => {
           const count = data?.counts[f.key ?? 'all'];
           const on = (filter.state ?? null) === f.key;
@@ -248,7 +250,7 @@ export function MadeFilters({ data, filter, onFilter }: { data: HarnessMade | un
             </button>
           );
         })}
-      </div>
+      </div>}
       <GameSelect games={data?.games ?? []} others={others} filter={filter} onFilter={onFilter} className="h-9 rounded-lg border border-slate-200 bg-white pl-2.5 text-[13px] text-slate-900 xl:hidden" />
     </div>
   );
@@ -292,6 +294,7 @@ export function MadeList({ filter, onFilter, now, most, onAll, onGame }: { filte
           {!byProgram && STEPS.map((s) => <span key={s.key} aria-hidden className="text-center">{s.label}</span>)}
         </div>
         {byProgram ? <FilledGameList key={byProgram.key} game={byProgram.key} added={byProgram.n} when={day === today ? 'today' : `on ${dayName(day, today)}`} now={now} most={most} onGame={onGame} />
+          : filter.game && !others.known && !data.pages[0]!.games.some((g) => g.key === filter.game) ? (others.error ? <LoadErrorState error={others.error} fallback="This game could not be loaded" onRetry={others.retry} /> : <Loading />)
           : list.length === 0 ? <EmptyState className="px-4 py-5">{filter.state || filter.game ? 'None like this on that day.' : 'The agents wrote nothing on that day.'}</EmptyState>
           : <ul>{list.map((i, k) => <Row key={i.id} i={i} onOpen={() => go(k)} />)}</ul>}
         {byProgram ? null : most !== undefined ? (
