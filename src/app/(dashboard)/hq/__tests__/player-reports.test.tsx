@@ -48,7 +48,7 @@ describe('what players reported', () => {
     expect(hooks.at).toHaveBeenCalledWith('game-a', 'room');
     expect(hooks.mutate.mock.calls[0][0]).toEqual({ itemId: 'q1', mark: 'bad', reasons: ['wrong'], title: 'Who wore the Marrow Bay shirt?' });
     fireEvent.click(screen.getByRole('button', { name: 'It is fine' }));
-    expect(hooks.fine.mock.calls[0][0]).toEqual({ game: 'game-a', shelf: 'room', itemId: 'q1' });
+    expect(hooks.fine.mock.calls[0][0]).toEqual({ game: 'game-a', shelf: 'room', itemId: 'q1', ownMark: false });
     expect(hooks.reread).not.toHaveBeenCalled();
     hooks.fine.mock.calls[0][1].onSuccess();
     expect(hooks.refetch).toHaveBeenCalledOnce();
@@ -67,13 +67,11 @@ describe('what players reported', () => {
     }
   });
 
-  it('takes the person’s own Bad mark back before it closes a line that was called wrong', () => {
+  it('asks to take the person’s own Bad mark back when it closes a line that was called wrong', () => {
     show([item({ state: 'out' })]);
     fireEvent.click(screen.getByRole('button', { name: 'It is fine' }));
-    expect(hooks.mutate.mock.calls[0][0]).toEqual({ itemId: 'q1', mark: null });
-    expect(hooks.fine).not.toHaveBeenCalled();
-    hooks.mutate.mock.calls[0][1].onSuccess();
-    expect(hooks.fine.mock.calls[0][0]).toEqual({ game: 'game-a', shelf: 'room', itemId: 'q1' });
+    expect(hooks.fine.mock.calls[0][0]).toEqual({ game: 'game-a', shelf: 'room', itemId: 'q1', ownMark: true });
+    expect(hooks.mutate).not.toHaveBeenCalled();
   });
 
   it('reaches every page, and goes back when the last one empties', () => {
