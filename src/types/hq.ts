@@ -73,19 +73,3 @@ export interface HqMainNumbers {
   noCountry: number;
 }
 
-export type HqPosthog =
-  | { connected: false }
-  | {
-      connected: true;
-      engine?: 'clickhouse';
-      generatedAt?: string;
-      source?: 'own' | 'posthog';
-      visitorsByDay: Array<{ date: string; visitors: number; pageviews: number }>;
-      topCountries: Array<{ country: string; visitors: number }>;
-      topReferrers: Array<{ source: string; visitors: number }>;
-      topPages: Array<{ path: string; views: number }>;
-      funnel: { visitors: number; signups: number; firstMatch: number };
-      error?: undefined;
-    }
-  /** Configured, but query failed this time. */
-  | { connected: true; error: string };

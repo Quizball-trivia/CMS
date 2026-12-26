@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 
-/** Retired legacy journey list — superseded by unified Persons (`/analytics/persons`). */
+/** Retired legacy journey list: players are looked up in Players (`/users`). */
 export default function LegacyPersonsRedirectPage() {
-  redirect('/analytics/persons');
+  redirect('/users');
 }

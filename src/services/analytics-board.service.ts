@@ -1,6 +1,6 @@
 import { apiClient, ApiClientError } from './api-client';
 import type {
-  PersonDetail, PersonDetailKind, PersonEventsPage, PersonKind, PersonsPage, TileResult, TilesBatchResult, TileValue,
+  PersonDetail, PersonDetailKind, PersonEventsPage, TileResult, TilesBatchResult, TileValue,
 } from '@/lib/analytics/types';
 
 const NUMERIC = /^-?\d+(?:\.\d+)?$/;
@@ -68,19 +68,6 @@ export const analyticsBoardService = {
       }
       return { tiles, missing, errors };
     }
-  },
-  persons(
-    params: { kind: PersonKind; search?: string; hideInternal: boolean; sort: 'newest' | 'oldest'; limit: number; offset: number },
-    signal?: AbortSignal,
-  ) {
-    return apiClient.get<PersonsPage>('/admin/analytics/persons', {
-      kind: params.kind,
-      ...(params.search ? { search: params.search } : {}),
-      hideInternal: String(params.hideInternal),
-      sort: params.sort,
-      limit: params.limit,
-      offset: params.offset,
-    }, signal);
   },
   person(kind: PersonDetailKind, id: string, signal?: AbortSignal) {
     return apiClient.get<PersonDetail>(`/admin/analytics/persons/${kind}/${encodeURIComponent(id)}`, undefined, signal);
