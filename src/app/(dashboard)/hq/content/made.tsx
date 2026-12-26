@@ -20,8 +20,8 @@ import { LanguagePicker } from './questions';
 const n = (v: number) => v.toLocaleString('en-US');
 const STEPS: ReadonlyArray<{ key: HarnessMadeStepKey; label: string; long: string }> = [
   { key: 'write', label: 'Written', long: 'Written' },
-  { key: 'facts', label: 'Facts', long: 'Facts checked' },
   { key: 'quality', label: 'Quality', long: 'Quality judged' },
+  { key: 'facts', label: 'Facts', long: 'Facts checked' },
   { key: 'languages', label: 'Languages', long: 'In 12 languages' },
   { key: 'game', label: 'In game', long: 'In the game' },
 ];
