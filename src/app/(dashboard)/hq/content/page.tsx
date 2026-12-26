@@ -37,6 +37,7 @@ import { Events, NewCategories } from './plans';
 import { QuestionCheckerPage } from './question-checker';
 import { NeedsYou } from './questions';
 import { RankedRunway } from './ranked-runway';
+import { PlayerReports } from './player-reports';
 import { Refused } from './refused';
 import { Runway } from './runway';
 import { LiveCheck } from './live-check';
@@ -298,6 +299,7 @@ export default function HqContentPage() {
             </>
           )}
           {(page === 'refused' || page === 'judging') && <LiveCheck data={data} />}
+          {page === 'refused' && <PlayerReports />}
           {page === 'refused' && <Refused />}
           {page === 'checker' && <QuestionCheckerPage />}
           {page === 'tester' && <AnswerTesterPage />}

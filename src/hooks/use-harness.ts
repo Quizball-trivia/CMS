@@ -405,6 +405,8 @@ export function useSetHarnessMark(game: string, shelf: string) {
         queryClient.setQueryData<HarnessGameLineDetail>(gameLineQuery(game).queryKey, (old) => (old?.first?.shelf === list ? { ...old, first: { ...old.first, page: marked(old.first.page) } } : old));
       }
       void queryClient.invalidateQueries({ queryKey: marksKey });
+      // A mark settles what players reported, and moves it to another page of that list.
+      void queryClient.invalidateQueries({ queryKey: [...harnessKeys.all, 'player-reports'] });
       void queryClient.invalidateQueries({ queryKey: agentLatestKey });
     },
   });
@@ -428,6 +430,13 @@ export function useHarnessRefused() {
 }
 export function useDecideRefused() {
   return useHarnessMutation((v: { id: string; state: 'ready' | 'held' }) => harnessApi.decideRefused(v.id, v.state), { onError: (e) => toast.error(e.message || 'Could not save it') });
+}
+/** What players reported. The page before stays on screen while the next one loads. */
+export function useHarnessPlayerReports(page: number, on: boolean) {
+  return useQuery({ queryKey: [...harnessKeys.all, 'player-reports', page] as const, queryFn: () => harnessApi.playerReports(page), enabled: on, staleTime: 60_000, retry: 1, placeholderData: (prev) => prev });
+}
+export function usePlayerReportFine() {
+  return useHarnessMutation((v: { game: string; shelf: string; itemId: string }) => harnessApi.playerReportFine(v), { onError: (e) => toast.error(e.message || 'Could not save it') });
 }
 /** This season's transfers. The list before stays on screen while another one loads. */
 export function useHarnessTransfers(query: HarnessTransfersQuery) {
