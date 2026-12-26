@@ -67,6 +67,8 @@ export interface HqShortVideo {
 export interface ShortAsk {
   id: number;
   what: string;
+  /** The title of the Short or the video it is about. */
+  about: string | null;
   text: string | null;
   by: string;
   at: string;

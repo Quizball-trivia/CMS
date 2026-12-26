@@ -7,11 +7,22 @@ import { useCommentShort, useDecideShort, usePostedShort, useShortFile, useTakeB
 import { formatRelative } from '@/lib/hq-time';
 import { shortsApi } from '@/lib/shorts-api';
 import { cn } from '@/lib/utils';
-import type { HqShort, ShortComment, ShortState } from '@/types';
+import type { HqShort, ShortAnswer, ShortComment, ShortState } from '@/types';
 import { errorMessage, Panel } from '../../hq-ui';
 
-/** The click is saved, but the maker did not answer while the person waited. */
-export const LATER = 'Saved. The maker does it as soon as it can.';
+/** Says what the maker answered to a click. Awaited, not given to mutate() as callbacks: those are lost when the card moves to another
+ * list before the answer is here. → 'done'; 'later': saved, but the maker did not answer in time; null: refused, and said so. */
+export async function answered(click: Promise<ShortAnswer>, failed: string, done?: string): Promise<'done' | 'later' | null> {
+  try {
+    const { waiting } = await click;
+    if (waiting) toast.success('Saved. The maker does it as soon as it can.');
+    else if (done) toast.success(done);
+    return waiting ? 'later' : 'done';
+  } catch (e) {
+    toast.error(errorMessage(e, failed));
+    return null;
+  }
+}
 
 const QUIET = 'inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-[13px] font-medium text-slate-700 transition hover:border-slate-300 hover:text-slate-950 disabled:opacity-40';
 const MAIN = 'inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand-deep px-3.5 text-[13px] font-semibold text-white transition hover:brightness-110 disabled:opacity-40';
@@ -100,7 +111,7 @@ function Posted({ short }: { short: HqShort }) {
   const [url, setUrl] = useState(short.postedUrl ?? '');
   const save = (e: React.FormEvent) => {
     e.preventDefault();
-    posted.mutate({ id: short.id, url: url.trim() }, { onSuccess: (r) => toast.success(r.waiting ? LATER : url.trim() ? 'Marked as posted' : 'Marked as not posted'), onError: (err) => toast.error(errorMessage(err, 'Could not save')) });
+    void answered(posted.mutateAsync({ id: short.id, url: url.trim() }), 'Could not save', url.trim() ? 'Marked as posted' : 'Marked as not posted');
   };
   return (
     <form onSubmit={save} className="flex items-end gap-2">
@@ -142,14 +153,15 @@ export function ShortCard({ short: s }: { short: HqShort }) {
       setSaving(false);
     }
   };
-  const set = (state: ShortState, then?: () => void) =>
-    decide.mutate({ id: s.id, version: s.version, state }, { onSuccess: (r) => (r.waiting ? toast.success(LATER) : then?.()), onError: (e) => toast.error(errorMessage(e, 'Could not save')) });
-  const send = (e: React.FormEvent) => {
+  const set = (state: ShortState) => answered(decide.mutateAsync({ id: s.id, version: s.version, state }), 'Could not save');
+  const approve = async () => {
+    if ((await set('approved')) === 'done') await download(s.version);
+  };
+  const send = async (e: React.FormEvent) => {
     e.preventDefault();
-    comment.mutate(
-      { id: s.id, version: s.version, text: text.trim() },
-      { onSuccess: (r) => { setText(''); setOld(null); if (r.waiting) toast.success(LATER); }, onError: (err) => toast.error(errorMessage(err, 'Could not send it')) }
-    );
+    if (!(await answered(comment.mutateAsync({ id: s.id, version: s.version, text: text.trim() }), 'Could not send it'))) return;
+    setText('');
+    setOld(null);
   };
 
   return (
@@ -206,15 +218,15 @@ export function ShortCard({ short: s }: { short: HqShort }) {
                 <Download className="size-4" aria-hidden /> Download v{shown}
               </button>
             ) : waiting ? (
-              <button type="button" className={QUIET} disabled={takeBack.isPending} onClick={() => takeBack.mutate(s.id, { onSuccess: (r) => r.waiting && toast.success(LATER), onError: (e) => toast.error(errorMessage(e, 'Could not take it back')) })}>
+              <button type="button" className={QUIET} disabled={takeBack.isPending} onClick={() => void answered(takeBack.mutateAsync(s.id), 'Could not take it back')}>
                 <Undo2 className="size-4" aria-hidden /> Take the comment back
               </button>
             ) : s.state === 'check' ? (
               <>
-                <button type="button" className={MAIN} disabled={decide.isPending || saving || s.step !== null} onClick={() => set('approved', () => void download(s.version))}>
+                <button type="button" className={MAIN} disabled={decide.isPending || saving || s.step !== null} onClick={() => void approve()}>
                   <Download className="size-4" aria-hidden /> Approve and download
                 </button>
-                <button type="button" className={QUIET} disabled={decide.isPending} onClick={() => set('unused')}>
+                <button type="button" className={QUIET} disabled={decide.isPending} onClick={() => void set('unused')}>
                   Not using
                 </button>
               </>
@@ -225,7 +237,7 @@ export function ShortCard({ short: s }: { short: HqShort }) {
                     <Download className="size-4" aria-hidden /> Download
                   </button>
                 )}
-                <button type="button" className={QUIET} disabled={decide.isPending} onClick={() => set('check')}>
+                <button type="button" className={QUIET} disabled={decide.isPending} onClick={() => void set('check')}>
                   <Undo2 className="size-4" aria-hidden /> Open again
                 </button>
               </>

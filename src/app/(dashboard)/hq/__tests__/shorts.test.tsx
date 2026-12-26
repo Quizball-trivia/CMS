@@ -1,9 +1,10 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { toast } from 'sonner';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { HqShort, HqShorts, HqShortVideo, ShortAsk } from '@/types';
 
 const h = vi.hoisted(() => ({ data: undefined as unknown, add: vi.fn(), comment: vi.fn(), decide: vi.fn(), names: vi.fn(), file: vi.fn(async () => 'http://files.test/s.mp4') }));
-const mutation = (mutate: unknown = vi.fn()) => ({ mutate, isPending: false });
+const mutation = (sent = vi.fn()) => ({ mutateAsync: async (v: unknown) => (await sent(v)) ?? { waiting: false }, isPending: false });
 vi.mock('@/hooks', () => ({
   useShorts: () => ({ data: h.data, error: null, refetch: vi.fn() }),
   useAddShortVideo: () => mutation(h.add),
@@ -60,29 +61,35 @@ it('still takes links while YouTube wants a pause', () => {
   expect(h.add).toHaveBeenCalledOnce();
 });
 
-it('approves the version on the screen, then downloads it', async () => {
+it('approves the version on the screen, then downloads it, also when the card has moved in the meantime', async () => {
   const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+  let answer: (a: { waiting: boolean }) => void = () => undefined;
+  h.decide.mockReturnValue(new Promise((r) => { answer = r; }));
   show([short()]);
   fireEvent.click(screen.getByRole('button', { name: 'Approve and download' }));
   expect(h.decide.mock.calls[0][0]).toEqual({ id: 's1', version: 2, state: 'approved' });
   expect(click).not.toHaveBeenCalled();
-  h.decide.mock.calls[0][1].onSuccess({ waiting: false });
+  cleanup();
+  answer({ waiting: false });
   await waitFor(() => expect(click).toHaveBeenCalled());
   expect(h.file).toHaveBeenCalledWith('s1', 2, true);
 });
 
-it('does not download what the maker has not approved yet', () => {
+it('does not download what the maker has not approved yet, or refused', async () => {
+  h.decide.mockResolvedValueOnce({ waiting: true }).mockRejectedValueOnce(new Error('There is a newer version'));
   show([short()]);
   fireEvent.click(screen.getByRole('button', { name: 'Approve and download' }));
-  h.decide.mock.calls[0][1].onSuccess({ waiting: true });
+  await waitFor(() => expect(toast.success).toHaveBeenCalledWith(expect.stringMatching(/^Saved/)));
+  fireEvent.click(screen.getByRole('button', { name: 'Approve and download' }));
+  await waitFor(() => expect(toast.error).toHaveBeenCalled());
   expect(h.file).not.toHaveBeenCalled();
 });
 
 it('shows what waits for the maker, and what it refused later', () => {
-  const ask = (over: Partial<ShortAsk>): ShortAsk => ({ id: 1, what: 'comment', text: 'shorter', by: 'Ana', at: '2026-12-25T08:00:00Z', refused: null, ...over });
+  const ask = (over: Partial<ShortAsk>): ShortAsk => ({ id: 1, what: 'comment', about: 'A made-up title', text: 'shorter', by: 'Ana', at: '2026-12-25T08:00:00Z', refused: null, ...over });
   show([], [], null, [ask({}), ask({ id: 2, what: 'decide', text: 'approved', refused: 'There is a newer version' })]);
   const list = within(screen.getByRole('list', { name: 'Asked for' }));
-  expect(list.getByText(/Change “shorter”/).textContent).toContain('Waiting for the maker');
+  expect(list.getByText(/Change “shorter”/).textContent).toContain('on A made-up title. Waiting for the maker');
   expect(list.getByText(/Mark as approved/).textContent).toContain('Not done: There is a newer version');
 });
 

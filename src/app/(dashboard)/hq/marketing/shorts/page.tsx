@@ -2,14 +2,13 @@
 
 import { useState } from 'react';
 import { Clapperboard, Loader2 } from 'lucide-react';
-import { toast } from 'sonner';
 import { useAddShortVideo, useShorts, useShortSettings } from '@/hooks';
 import { DEPARTMENT_LOOK } from '@/lib/hq-departments';
 import { formatRelative, formatTbilisi } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
 import type { HqShort, HqShorts, ShortAsk } from '@/types';
-import { EmptyState, errorMessage, Hero, HeroStat, HQ_PAGE, LoadErrorState, ON_HERO, Panel, RefreshErrorBanner, Section } from '../../hq-ui';
-import { LATER, ShortCard } from './short-card';
+import { EmptyState, Hero, HeroStat, HQ_PAGE, LoadErrorState, ON_HERO, Panel, RefreshErrorBanner, Section } from '../../hq-ui';
+import { answered, ShortCard } from './short-card';
 import { VideoList } from './videos';
 
 // The Shorts Maker's page. The videos come from the YouTube watch, or from a link somebody pastes; the maker cuts Shorts out of
@@ -21,15 +20,11 @@ function PasteVideo({ closedUntil }: { closedUntil: string | null }) {
   const add = useAddShortVideo();
   const [url, setUrl] = useState('');
   const [note, setNote] = useState('');
-  const send = (e: React.FormEvent) => {
+  const send = async (e: React.FormEvent) => {
     e.preventDefault();
-    add.mutate(
-      { url: url.trim(), note: note.trim() || undefined },
-      {
-        onSuccess: (r) => { setUrl(''); setNote(''); toast.success(r.waiting ? LATER : 'The maker has the video. Its Shorts appear here one by one.'); },
-        onError: (err) => toast.error(errorMessage(err, 'Could not take this video')),
-      }
-    );
+    if (!(await answered(add.mutateAsync({ url: url.trim(), note: note.trim() || undefined }), 'Could not take this video', 'The maker has the video. Its Shorts appear here one by one.'))) return;
+    setUrl('');
+    setNote('');
   };
   return (
     <Panel className="p-4 sm:p-5">
@@ -59,7 +54,7 @@ function PasteVideo({ closedUntil }: { closedUntil: string | null }) {
 function AutoSwitch({ maker }: { maker: HqShorts['maker'] }) {
   const settings = useShortSettings();
   return (
-    <button type="button" role="switch" aria-checked={maker.auto} disabled={settings.isPending} onClick={() => settings.mutate({ auto: !maker.auto }, { onSuccess: (r) => r.waiting && toast.success(LATER), onError: (e) => toast.error(errorMessage(e, 'Could not change it')) })} className={ON_HERO}>
+    <button type="button" role="switch" aria-checked={maker.auto} disabled={settings.isPending} onClick={() => void answered(settings.mutateAsync({ auto: !maker.auto }), 'Could not change it')} className={ON_HERO}>
       <span className={cn('relative h-5 w-9 rounded-full transition', maker.auto ? 'bg-brand' : 'bg-white/25')} aria-hidden>
         <span className={cn('absolute top-0.5 size-4 rounded-full bg-white transition-all', maker.auto ? 'left-[18px]' : 'left-0.5')} />
       </span>
@@ -78,7 +73,7 @@ function Asks({ asks }: { asks: ShortAsk[] }) {
     <ul className="space-y-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm" aria-label="Asked for" aria-live="polite">
       {asks.map((a) => (
         <li key={a.id} className={a.refused ? 'text-amber-900' : 'text-slate-700'}>
-          <span className="font-medium">{a.by}:</span> {ASKED[a.what] ?? a.what} {a.what === 'decide' ? STATE[a.text ?? ''] : a.text && `“${a.text}”`}
+          <span className="font-medium">{a.by}:</span> {ASKED[a.what] ?? a.what} {a.what === 'decide' ? STATE[a.text ?? ''] : a.text && `“${a.text}”`}{a.about && <span className="text-slate-500"> on {a.about}</span>}
           <span className={a.refused ? undefined : 'text-slate-500'}>{a.refused ? `. Not done: ${a.refused}` : '. Waiting for the maker'}</span>
         </li>
       ))}

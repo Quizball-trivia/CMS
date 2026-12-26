@@ -2,12 +2,11 @@
 
 import { useState } from 'react';
 import { Loader2 } from 'lucide-react';
-import { toast } from 'sonner';
 import { useAddShortVideo, useShortCreator, useShortFace, useShortNames } from '@/hooks';
 import { cn } from '@/lib/utils';
 import type { HqShortVideo } from '@/types';
-import { errorMessage, Panel, Section } from '../../hq-ui';
-import { LATER } from './short-card';
+import { Panel, Section } from '../../hq-ui';
+import { answered } from './short-card';
 
 const SMALL = 'inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-[13px] font-medium text-slate-700 transition hover:border-slate-300 hover:text-slate-950 disabled:opacity-40';
 const link = (id: string) => `https://www.youtube.com/watch?v=${encodeURIComponent(id)}`;
@@ -41,9 +40,9 @@ function Names({ video }: { video: HqShortVideo }) {
   return (
     <form
       className="flex flex-wrap items-end gap-3"
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault();
-        save.mutate({ videoId: video.id, names }, { onSuccess: (r) => { setEdits({}); toast.success(r.waiting ? LATER : 'Saved. The Shorts you have not approved yet get these names.'); }, onError: (err) => toast.error(errorMessage(err, 'Could not save the names')) });
+        if (await answered(save.mutateAsync({ videoId: video.id, names }), 'Could not save the names', 'Saved. The Shorts you have not approved yet get these names.')) setEdits({});
       }}
     >
       {people.map((p) => (
@@ -66,7 +65,7 @@ function Row({ video: v }: { video: HqShortVideo }) {
   const add = useAddShortVideo();
   const creator = useShortCreator();
   const s = status(v);
-  const start = (force?: boolean) => add.mutate({ url: link(v.id), force }, { onSuccess: (r) => r.waiting && toast.success(LATER), onError: (e) => toast.error(errorMessage(e, 'Could not start it')) });
+  const start = (force?: boolean) => void answered(add.mutateAsync({ url: link(v.id), force }), 'Could not start it');
   const unnamed = v.state === 'done' && !!v.people?.length && !v.people.some((p) => v.names?.[p.id] ?? p.name);
   const [open, setOpen] = useState(false);
   return (
@@ -89,7 +88,7 @@ function Row({ video: v }: { video: HqShortVideo }) {
           {!v.blocked && v.state === 'refused' && v.canTry && <button type="button" className={SMALL} disabled={add.isPending} onClick={() => start(true)}>It is QuizBall, make them</button>}
           {!!v.people?.length && !unnamed && !v.blocked && <button type="button" className={SMALL} aria-expanded={open} onClick={() => setOpen((x) => !x)}>Names</button>}
           {v.channel && (v.blocked || v.shorts > 0 || v.state === 'done' || v.state === 'found') && (
-            <button type="button" className={SMALL} disabled={creator.isPending} title={v.blocked ? `Use videos of ${v.channel} again` : `Stop using videos of ${v.channel} and hide their Shorts`} onClick={() => creator.mutate({ channel: v.channel!, blocked: !v.blocked }, { onSuccess: (r) => r.waiting && toast.success(LATER), onError: (e) => toast.error(errorMessage(e, 'Could not save')) })}>
+            <button type="button" className={SMALL} disabled={creator.isPending} title={v.blocked ? `Use videos of ${v.channel} again` : `Stop using videos of ${v.channel} and hide their Shorts`} onClick={() => void answered(creator.mutateAsync({ channel: v.channel!, blocked: !v.blocked }), 'Could not save')}>
               {v.blocked ? 'Use them again' : 'Stop using creator'}
             </button>
           )}
