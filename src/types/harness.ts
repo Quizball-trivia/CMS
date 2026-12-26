@@ -1452,11 +1452,41 @@ export interface HarnessRefusedCause {
   added: number;
   ready: number;
 }
+/** One question players reported, and what became of it. */
+export interface HarnessReportedItem {
+  game: string;
+  shelf: string;
+  itemId: string;
+  kinds: string[];
+  players: number;
+  state: 'waiting' | 'asked' | 'out' | 'fine' | 'person' | 'gone';
+  /** Empty until somebody looked it up. */
+  title: string;
+  said: string;
+  lastAt: string;
+  /** The latest few. */
+  comments: string[];
+}
+export interface HarnessPlayerReports {
+  on: boolean;
+  week: number;
+  players: number;
+  answersWaiting: number;
+  oldTaken: number;
+  states: Partial<Record<HarnessReportedItem['state'], number>>;
+  spentCents: number;
+  dayCents: number;
+  items: HarnessReportedItem[];
+  /** About a whole game: no question was found. */
+  loose: Array<{ game: string; place: string; context: string; round: number | null; kind: string; typed: string | null; comment: string | null; at: string }>;
+}
 export interface HarnessRefused {
   days: HarnessRefusedDay[];
   answers: HarnessRefusedAnswer[];
   causes?: HarnessRefusedCause[];
   totals: { refused: number; judged: number; right: number; unsure: number; spentCents: number; states: Partial<Record<HarnessRefusedAnswer['state'], number>> };
+  /** Missing on a server that does not take reports yet. */
+  reports?: HarnessPlayerReports | null;
 }
 
 /**
