@@ -63,8 +63,23 @@ export interface HqShortVideo {
   blocked: boolean;
 }
 
+/** A click the maker has not taken yet, or refused after the person was gone. */
+export interface ShortAsk {
+  id: number;
+  what: string;
+  text: string | null;
+  by: string;
+  at: string;
+  refused: string | null;
+}
+/** waiting: saved, the maker does it later. */
+export interface ShortAnswer {
+  waiting: boolean;
+}
+
 export interface HqShorts {
-  maker: { on: boolean; auto: boolean; perDay: number; searchedAt: string | null; searchProblem: string | null; youtubeClosedUntil: string | null; waiting: number; /** Clicks the maker has not taken yet. */ asked: number };
+  maker: { on: boolean; auto: boolean; perDay: number; searchedAt: string | null; searchProblem: string | null; youtubeClosedUntil: string | null; waiting: number };
   videos: HqShortVideo[];
   shorts: HqShort[];
+  asks: ShortAsk[];
 }

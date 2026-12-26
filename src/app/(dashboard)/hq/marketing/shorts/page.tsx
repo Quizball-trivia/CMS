@@ -7,9 +7,9 @@ import { useAddShortVideo, useShorts, useShortSettings } from '@/hooks';
 import { DEPARTMENT_LOOK } from '@/lib/hq-departments';
 import { formatRelative, formatTbilisi } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
-import type { HqShort, HqShorts } from '@/types';
+import type { HqShort, HqShorts, ShortAsk } from '@/types';
 import { EmptyState, errorMessage, Hero, HeroStat, HQ_PAGE, LoadErrorState, ON_HERO, Panel, RefreshErrorBanner, Section } from '../../hq-ui';
-import { ShortCard } from './short-card';
+import { LATER, ShortCard } from './short-card';
 import { VideoList } from './videos';
 
 // The Shorts Maker's page. The videos come from the YouTube watch, or from a link somebody pastes; the maker cuts Shorts out of
@@ -26,7 +26,7 @@ function PasteVideo({ closedUntil }: { closedUntil: string | null }) {
     add.mutate(
       { url: url.trim(), note: note.trim() || undefined },
       {
-        onSuccess: () => { setUrl(''); setNote(''); toast.success('The maker has the video. Its Shorts appear here one by one.'); },
+        onSuccess: (r) => { setUrl(''); setNote(''); toast.success(r.waiting ? LATER : 'The maker has the video. Its Shorts appear here one by one.'); },
         onError: (err) => toast.error(errorMessage(err, 'Could not take this video')),
       }
     );
@@ -38,13 +38,13 @@ function PasteVideo({ closedUntil }: { closedUntil: string | null }) {
         <div className="grid gap-3 lg:grid-cols-[minmax(0,5fr)_minmax(0,4fr)_auto] lg:items-end">
           <label>
             <span className="mb-1 block text-sm font-medium text-slate-900">YouTube link</span>
-            <input className={FIELD} value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://www.youtube.com/watch?v=…" inputMode="url" maxLength={300} required />
+            <input className={FIELD} value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://www.youtube.com/watch?v=…" inputMode="url" maxLength={300} disabled={add.isPending} required />
           </label>
           <label>
             <span className="mb-1 block text-sm font-medium text-slate-900">
               What do you want from it? <span className="font-normal text-slate-500">Optional</span>
             </span>
-            <input className={FIELD} value={note} onChange={(e) => setNote(e.target.value)} placeholder="The part where he loses in the last second" maxLength={500} />
+            <input className={FIELD} value={note} onChange={(e) => setNote(e.target.value)} placeholder="The part where he loses in the last second" maxLength={500} disabled={add.isPending} />
           </label>
           <button type="submit" disabled={!url.trim() || add.isPending} className="inline-flex h-[42px] items-center justify-center gap-2 rounded-lg bg-slate-950 px-5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-40">
             {add.isPending && <Loader2 className="size-4 animate-spin" aria-hidden />}
@@ -59,12 +59,30 @@ function PasteVideo({ closedUntil }: { closedUntil: string | null }) {
 function AutoSwitch({ maker }: { maker: HqShorts['maker'] }) {
   const settings = useShortSettings();
   return (
-    <button type="button" role="switch" aria-checked={maker.auto} disabled={settings.isPending} onClick={() => settings.mutate({ auto: !maker.auto }, { onError: (e) => toast.error(errorMessage(e, 'Could not change it')) })} className={ON_HERO}>
+    <button type="button" role="switch" aria-checked={maker.auto} disabled={settings.isPending} onClick={() => settings.mutate({ auto: !maker.auto }, { onSuccess: (r) => r.waiting && toast.success(LATER), onError: (e) => toast.error(errorMessage(e, 'Could not change it')) })} className={ON_HERO}>
       <span className={cn('relative h-5 w-9 rounded-full transition', maker.auto ? 'bg-brand' : 'bg-white/25')} aria-hidden>
         <span className={cn('absolute top-0.5 size-4 rounded-full bg-white transition-all', maker.auto ? 'left-[18px]' : 'left-0.5')} />
       </span>
       Makes Shorts by itself
     </button>
+  );
+}
+
+const ASKED: Record<string, string> = { videos: 'Shorts from', comment: 'Change', 'take-back': 'Take a comment back', decide: 'Mark as', posted: 'Posted at', names: 'Name tags', settings: 'Makes Shorts by itself', creators: 'Use of the creator' };
+const STATE: Record<string, string> = { approved: 'approved', unused: 'not using', check: 'open again' };
+
+/** What the maker has not done yet, and what it could not do after the person was gone. */
+function Asks({ asks }: { asks: ShortAsk[] }) {
+  if (!asks.length) return null;
+  return (
+    <ul className="space-y-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm" aria-label="Asked for" aria-live="polite">
+      {asks.map((a) => (
+        <li key={a.id} className={a.refused ? 'text-amber-900' : 'text-slate-700'}>
+          <span className="font-medium">{a.by}:</span> {ASKED[a.what] ?? a.what} {a.what === 'decide' ? STATE[a.text ?? ''] : a.text && `“${a.text}”`}
+          <span className={a.refused ? undefined : 'text-slate-500'}>{a.refused ? `. Not done: ${a.refused}` : '. Waiting for the maker'}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -113,11 +131,7 @@ export default function ShortsPage() {
           {d && !d.maker.on && (
             <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">The computer that makes the Shorts is off. What you ask for waits and starts when it is back.</p>
           )}
-          {d?.maker.on && d.maker.asked > 0 && (
-            <p className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700" aria-live="polite">
-              <Loader2 className="size-4 animate-spin" aria-hidden /> The maker is taking what you asked for.
-            </p>
-          )}
+          {d && <Asks asks={d.asks} />}
           {d?.maker.searchProblem && <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">{d.maker.searchProblem}</p>}
           <Section title="Make Shorts from a video">
             <PasteVideo closedUntil={d?.maker.youtubeClosedUntil ?? null} />

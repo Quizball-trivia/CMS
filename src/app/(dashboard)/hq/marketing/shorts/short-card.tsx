@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, Download, Loader2, Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useCommentShort, useDecideShort, usePostedShort, useShortFile, useTakeBackComment } from '@/hooks';
@@ -9,6 +9,9 @@ import { shortsApi } from '@/lib/shorts-api';
 import { cn } from '@/lib/utils';
 import type { HqShort, ShortComment, ShortState } from '@/types';
 import { errorMessage, Panel } from '../../hq-ui';
+
+/** The click is saved, but the maker did not answer while the person waited. */
+export const LATER = 'Saved. The maker does it as soon as it can.';
 
 const QUIET = 'inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-[13px] font-medium text-slate-700 transition hover:border-slate-300 hover:text-slate-950 disabled:opacity-40';
 const MAIN = 'inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand-deep px-3.5 text-[13px] font-semibold text-white transition hover:brightness-110 disabled:opacity-40';
@@ -35,15 +38,27 @@ function CopyText({ label, text, big }: { label: string; text: string; big?: boo
 }
 
 function Player({ id, version, title }: { id: string; version: number; title: string }) {
-  const file = useShortFile(id, version);
+  const box = useRef<HTMLDivElement>(null);
+  // Only what is on the screen asks for its link: there can be a hundred cards.
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    if (!box.current) return;
+    const watch = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setNear(true); watch.disconnect(); } }, { rootMargin: '300px' });
+    watch.observe(box.current);
+    return () => watch.disconnect();
+  }, []);
+  const file = useShortFile(id, version, near);
+  // The link that did not play: a used-up one, most of the time.
+  const [dead, setDead] = useState<string | null>(null);
+  const failed = file.error || (!!file.data && file.data === dead && !file.isFetching);
   return (
-    <div className="relative aspect-[9/16] w-full overflow-hidden rounded-xl bg-[#071013]">
-      {file.data ? (
+    <div ref={box} className="relative aspect-[9/16] w-full overflow-hidden rounded-xl bg-[#071013]">
+      {file.data && file.data !== dead ? (
         // Its own key: a new version starts from the beginning. No captions exist: the Shorts are made without subtitles.
-        <video key={file.data} src={file.data} controls playsInline preload="metadata" aria-label={title} className="size-full" />
+        <video key={file.data} src={file.data} controls playsInline preload="metadata" onError={() => { setDead(file.data); if (Date.now() - file.dataUpdatedAt > 5 * 60_000) void file.refetch(); }} aria-label={title} className="size-full" />
       ) : (
         <div className="grid size-full place-items-center p-4 text-center text-[13px] text-white/70">
-          {file.error ? (
+          {failed ? (
             <button type="button" className="underline underline-offset-4" onClick={() => void file.refetch()}>
               The video did not load. Try again
             </button>
@@ -85,7 +100,7 @@ function Posted({ short }: { short: HqShort }) {
   const [url, setUrl] = useState(short.postedUrl ?? '');
   const save = (e: React.FormEvent) => {
     e.preventDefault();
-    posted.mutate({ id: short.id, url: url.trim() }, { onSuccess: () => toast.success(url.trim() ? 'Marked as posted' : 'Marked as not posted'), onError: (err) => toast.error(errorMessage(err, 'Could not save')) });
+    posted.mutate({ id: short.id, url: url.trim() }, { onSuccess: (r) => toast.success(r.waiting ? LATER : url.trim() ? 'Marked as posted' : 'Marked as not posted'), onError: (err) => toast.error(errorMessage(err, 'Could not save')) });
   };
   return (
     <form onSubmit={save} className="flex items-end gap-2">
@@ -111,7 +126,9 @@ export function ShortCard({ short: s }: { short: HqShort }) {
   const isOld = shown !== s.version;
   const waiting = s.comments.some((c) => c.state === 'waiting');
 
+  const [saving, setSaving] = useState(false);
   const download = async (version: number) => {
+    setSaving(true);
     try {
       const a = document.createElement('a');
       a.href = await shortsApi.file(s.id, version, true);
@@ -121,15 +138,17 @@ export function ShortCard({ short: s }: { short: HqShort }) {
       a.remove();
     } catch (e) {
       toast.error(errorMessage(e, 'Could not download it'));
+    } finally {
+      setSaving(false);
     }
   };
   const set = (state: ShortState, then?: () => void) =>
-    decide.mutate({ id: s.id, version: s.version, state }, { onSuccess: then, onError: (e) => toast.error(errorMessage(e, 'Could not save')) });
+    decide.mutate({ id: s.id, version: s.version, state }, { onSuccess: (r) => (r.waiting ? toast.success(LATER) : then?.()), onError: (e) => toast.error(errorMessage(e, 'Could not save')) });
   const send = (e: React.FormEvent) => {
     e.preventDefault();
     comment.mutate(
       { id: s.id, version: s.version, text: text.trim() },
-      { onSuccess: () => { setText(''); setOld(null); }, onError: (err) => toast.error(errorMessage(err, 'Could not send it')) }
+      { onSuccess: (r) => { setText(''); setOld(null); if (r.waiting) toast.success(LATER); }, onError: (err) => toast.error(errorMessage(err, 'Could not send it')) }
     );
   };
 
@@ -173,7 +192,7 @@ export function ShortCard({ short: s }: { short: HqShort }) {
             <form onSubmit={send} className="flex items-end gap-2">
               <label className="min-w-0 flex-1">
                 <span className="mb-1 block text-[12px] font-medium text-slate-600">Ask for a change</span>
-                <textarea value={text} onChange={(e) => setText(e.target.value)} rows={2} maxLength={1000} placeholder="Start at the question, and end on his reaction" className="w-full resize-y rounded-lg border border-slate-200 px-3 py-2 text-[13px] leading-relaxed placeholder:text-slate-400 focus:border-slate-400 focus:outline-none" />
+                <textarea value={text} onChange={(e) => setText(e.target.value)} rows={2} maxLength={1000} disabled={comment.isPending} placeholder="Start at the question, and end on his reaction" className="w-full resize-y rounded-lg border border-slate-200 px-3 py-2 text-[13px] leading-relaxed placeholder:text-slate-400 focus:border-slate-400 focus:outline-none" />
               </label>
               <button type="submit" disabled={text.trim().length < 3 || comment.isPending} className={QUIET}>
                 Send
@@ -183,16 +202,16 @@ export function ShortCard({ short: s }: { short: HqShort }) {
           {s.state === 'approved' && <Posted key={s.postedUrl ?? ''} short={s} />}
           <div className="flex flex-wrap items-center gap-2">
             {isOld ? (
-              <button type="button" className={QUIET} onClick={() => void download(shown)}>
+              <button type="button" className={QUIET} disabled={saving} onClick={() => void download(shown)}>
                 <Download className="size-4" aria-hidden /> Download v{shown}
               </button>
             ) : waiting ? (
-              <button type="button" className={QUIET} disabled={takeBack.isPending} onClick={() => takeBack.mutate(s.id, { onError: (e) => toast.error(errorMessage(e, 'Could not take it back')) })}>
+              <button type="button" className={QUIET} disabled={takeBack.isPending} onClick={() => takeBack.mutate(s.id, { onSuccess: (r) => r.waiting && toast.success(LATER), onError: (e) => toast.error(errorMessage(e, 'Could not take it back')) })}>
                 <Undo2 className="size-4" aria-hidden /> Take the comment back
               </button>
             ) : s.state === 'check' ? (
               <>
-                <button type="button" className={MAIN} disabled={decide.isPending || s.step !== null} onClick={() => set('approved', () => void download(s.version))}>
+                <button type="button" className={MAIN} disabled={decide.isPending || saving || s.step !== null} onClick={() => set('approved', () => void download(s.version))}>
                   <Download className="size-4" aria-hidden /> Approve and download
                 </button>
                 <button type="button" className={QUIET} disabled={decide.isPending} onClick={() => set('unused')}>
@@ -202,7 +221,7 @@ export function ShortCard({ short: s }: { short: HqShort }) {
             ) : (
               <>
                 {s.state === 'approved' && (
-                  <button type="button" className={MAIN} onClick={() => void download(s.version)}>
+                  <button type="button" className={MAIN} disabled={saving} onClick={() => void download(s.version)}>
                     <Download className="size-4" aria-hidden /> Download
                   </button>
                 )}

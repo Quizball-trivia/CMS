@@ -7,6 +7,7 @@ import { useAddShortVideo, useShortCreator, useShortFace, useShortNames } from '
 import { cn } from '@/lib/utils';
 import type { HqShortVideo } from '@/types';
 import { errorMessage, Panel, Section } from '../../hq-ui';
+import { LATER } from './short-card';
 
 const SMALL = 'inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-[13px] font-medium text-slate-700 transition hover:border-slate-300 hover:text-slate-950 disabled:opacity-40';
 const link = (id: string) => `https://www.youtube.com/watch?v=${encodeURIComponent(id)}`;
@@ -42,7 +43,7 @@ function Names({ video }: { video: HqShortVideo }) {
       className="flex flex-wrap items-end gap-3"
       onSubmit={(e) => {
         e.preventDefault();
-        save.mutate({ videoId: video.id, names }, { onSuccess: () => { setEdits({}); toast.success('Saved. The Shorts you have not approved yet get these names.'); }, onError: (err) => toast.error(errorMessage(err, 'Could not save the names')) });
+        save.mutate({ videoId: video.id, names }, { onSuccess: (r) => { setEdits({}); toast.success(r.waiting ? LATER : 'Saved. The Shorts you have not approved yet get these names.'); }, onError: (err) => toast.error(errorMessage(err, 'Could not save the names')) });
       }}
     >
       {people.map((p) => (
@@ -50,7 +51,7 @@ function Names({ video }: { video: HqShortVideo }) {
           <Face videoId={video.id} id={p.id} looks={p.looks} />
           <span>
             <span className="block text-[12px] text-slate-600">Name on the Short</span>
-            <input aria-label={`Name of: ${p.looks}`} value={names[p.id]} maxLength={24} placeholder="No name tag" onChange={(e) => setEdits((x) => ({ ...x, [p.id]: e.target.value }))} className="h-8 w-40 rounded-lg border border-slate-200 px-2.5 text-[13px] placeholder:text-slate-400 focus:border-slate-400 focus:outline-none" />
+            <input aria-label={`Name of: ${p.looks}`} value={names[p.id]} maxLength={24} disabled={save.isPending} placeholder="No name tag" onChange={(e) => setEdits((x) => ({ ...x, [p.id]: e.target.value }))} className="h-8 w-40 rounded-lg border border-slate-200 px-2.5 text-[13px] placeholder:text-slate-400 focus:border-slate-400 focus:outline-none" />
           </span>
         </label>
       ))}
@@ -65,7 +66,7 @@ function Row({ video: v }: { video: HqShortVideo }) {
   const add = useAddShortVideo();
   const creator = useShortCreator();
   const s = status(v);
-  const start = (force?: boolean) => add.mutate({ url: link(v.id), force }, { onError: (e) => toast.error(errorMessage(e, 'Could not start it')) });
+  const start = (force?: boolean) => add.mutate({ url: link(v.id), force }, { onSuccess: (r) => r.waiting && toast.success(LATER), onError: (e) => toast.error(errorMessage(e, 'Could not start it')) });
   const unnamed = v.state === 'done' && !!v.people?.length && !v.people.some((p) => v.names?.[p.id] ?? p.name);
   const [open, setOpen] = useState(false);
   return (
@@ -88,7 +89,7 @@ function Row({ video: v }: { video: HqShortVideo }) {
           {!v.blocked && v.state === 'refused' && v.canTry && <button type="button" className={SMALL} disabled={add.isPending} onClick={() => start(true)}>It is QuizBall, make them</button>}
           {!!v.people?.length && !unnamed && !v.blocked && <button type="button" className={SMALL} aria-expanded={open} onClick={() => setOpen((x) => !x)}>Names</button>}
           {v.channel && (v.blocked || v.shorts > 0 || v.state === 'done' || v.state === 'found') && (
-            <button type="button" className={SMALL} disabled={creator.isPending} title={v.blocked ? `Use videos of ${v.channel} again` : `Stop using videos of ${v.channel} and hide their Shorts`} onClick={() => creator.mutate({ channel: v.channel!, blocked: !v.blocked }, { onError: (e) => toast.error(errorMessage(e, 'Could not save')) })}>
+            <button type="button" className={SMALL} disabled={creator.isPending} title={v.blocked ? `Use videos of ${v.channel} again` : `Stop using videos of ${v.channel} and hide their Shorts`} onClick={() => creator.mutate({ channel: v.channel!, blocked: !v.blocked }, { onSuccess: (r) => r.waiting && toast.success(LATER), onError: (e) => toast.error(errorMessage(e, 'Could not save')) })}>
               {v.blocked ? 'Use them again' : 'Stop using creator'}
             </button>
           )}

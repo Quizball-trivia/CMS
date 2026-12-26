@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { HqShort, HqShorts, HqShortVideo } from '@/types';
+import type { HqShort, HqShorts, HqShortVideo, ShortAsk } from '@/types';
 
 const h = vi.hoisted(() => ({ data: undefined as unknown, add: vi.fn(), comment: vi.fn(), decide: vi.fn(), names: vi.fn(), file: vi.fn(async () => 'http://files.test/s.mp4') }));
 const mutation = (mutate: unknown = vi.fn()) => ({ mutate, isPending: false });
@@ -19,6 +19,11 @@ vi.mock('@/hooks', () => ({
 }));
 vi.mock('@/lib/shorts-api', () => ({ shortsApi: { file: h.file } }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.stubGlobal('IntersectionObserver', class {
+  constructor(private seen: (e: Array<{ isIntersecting: boolean }>) => void) {}
+  observe() { this.seen([{ isIntersecting: true }]); }
+  disconnect() {}
+});
 const { default: ShortsPage } = await import('../marketing/shorts/page');
 
 const short = (over: Partial<HqShort> = {}): HqShort => ({
@@ -29,8 +34,8 @@ const video = (over: Partial<HqShortVideo> = {}): HqShortVideo => ({
   id: 'abcdefghijk', title: 'Two friends play', channel: 'Made-up channel', duration: 700, views: 59000, by: 'person', addedAt: '2026-12-25T07:00:00Z', state: 'done', doing: null, problem: null, note: null, canTry: null,
   people: [{ id: 'p1', looks: 'red hat', name: null }], names: { p1: 'Ana' }, shorts: 1, blocked: false, ...over,
 });
-const show = (shorts: HqShort[], videos = [video()], closed: string | null = null) => {
-  h.data = { maker: { on: true, auto: false, perDay: 2, searchedAt: null, searchProblem: null, youtubeClosedUntil: closed, waiting: 0, asked: 0 }, videos, shorts } satisfies HqShorts;
+const show = (shorts: HqShort[], videos = [video()], closed: string | null = null, asks: ShortAsk[] = []) => {
+  h.data = { maker: { on: true, auto: false, perDay: 2, searchedAt: null, searchProblem: null, youtubeClosedUntil: closed, waiting: 0 }, videos, shorts, asks } satisfies HqShorts;
   render(<ShortsPage />);
 };
 
@@ -61,9 +66,24 @@ it('approves the version on the screen, then downloads it', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Approve and download' }));
   expect(h.decide.mock.calls[0][0]).toEqual({ id: 's1', version: 2, state: 'approved' });
   expect(click).not.toHaveBeenCalled();
-  h.decide.mock.calls[0][1].onSuccess();
+  h.decide.mock.calls[0][1].onSuccess({ waiting: false });
   await waitFor(() => expect(click).toHaveBeenCalled());
   expect(h.file).toHaveBeenCalledWith('s1', 2, true);
+});
+
+it('does not download what the maker has not approved yet', () => {
+  show([short()]);
+  fireEvent.click(screen.getByRole('button', { name: 'Approve and download' }));
+  h.decide.mock.calls[0][1].onSuccess({ waiting: true });
+  expect(h.file).not.toHaveBeenCalled();
+});
+
+it('shows what waits for the maker, and what it refused later', () => {
+  const ask = (over: Partial<ShortAsk>): ShortAsk => ({ id: 1, what: 'comment', text: 'shorter', by: 'Ana', at: '2026-12-25T08:00:00Z', refused: null, ...over });
+  show([], [], null, [ask({}), ask({ id: 2, what: 'decide', text: 'approved', refused: 'There is a newer version' })]);
+  const list = within(screen.getByRole('list', { name: 'Asked for' }));
+  expect(list.getByText(/Change “shorter”/).textContent).toContain('Waiting for the maker');
+  expect(list.getByText(/Mark as approved/).textContent).toContain('Not done: There is a newer version');
 });
 
 it('sends a comment about the version on the screen', () => {
