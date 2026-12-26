@@ -31,7 +31,7 @@ function Reported({ item, name, onSettled }: { item: HarnessReportedItem; name: 
   const fine = usePlayerReportFine();
   const busy = wrong.isPending || fine.isPending;
   const failed = (e: unknown) => void toast.error(errorMessage(e, 'Could not save it'));
-  const callFine = () => fine.mutate({ game: item.game, shelf: item.shelf, itemId: item.itemId, ownMark: item.canMark && item.state === 'out' }, { onSuccess: onSettled });
+  const callFine = () => fine.mutate({ game: item.game, shelf: item.shelf, itemId: item.itemId }, { onSuccess: onSettled });
   return (
     <li className="flex items-start gap-4 px-4 py-3 max-md:flex-col max-md:gap-2">
       <div className="min-w-0 flex-1 text-[13px] text-slate-600">

@@ -435,12 +435,8 @@ export function useDecideRefused() {
 export function useHarnessPlayerReports(page: number, on: boolean) {
   return useQuery({ queryKey: [...harnessKeys.all, 'player-reports', page] as const, queryFn: () => harnessApi.playerReports(page), enabled: on, staleTime: 60_000, retry: 1, placeholderData: (prev) => prev });
 }
-/** The person's own Bad mark would keep the item out of the game: it goes back first, in one step a closed page cannot cut in two. */
 export function usePlayerReportFine() {
-  return useHarnessMutation(async ({ ownMark, ...v }: { game: string; shelf: string; itemId: string; ownMark: boolean }) => {
-    if (ownMark) await harnessApi.setMark(v.game, v.shelf, { itemId: v.itemId, mark: null });
-    return harnessApi.playerReportFine(v);
-  }, { onError: (e) => toast.error(e.message || 'Could not save it') });
+  return useHarnessMutation((v: { game: string; shelf: string; itemId: string }) => harnessApi.playerReportFine(v), { onError: (e) => toast.error(e.message || 'Could not save it') });
 }
 /** This season's transfers. The list before stays on screen while another one loads. */
 export function useHarnessTransfers(query: HarnessTransfersQuery) {
