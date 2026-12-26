@@ -200,10 +200,11 @@ const SHOWS: Array<{ key: string; label: string; fits: (a: HarnessRefusedAnswer)
 interface ViewProps {
   data: HarnessRefused; nameOf: (game: string) => string; busy: string | null; onDecide: (id: string, state: 'ready' | 'held') => void;
   game: string; onGame: (game: string) => void;
-  /** The answers of the chosen game, once they are here. */
+  /** The answers of the chosen game: null while they load, or when they could not be loaded. */
   ofGame?: HarnessRefused | null;
+  failed?: boolean;
 }
-export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame = null }: ViewProps) {
+export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame = null, failed = false }: ViewProps) {
   const [show, setShow] = useState(() => SHOWS.find((s) => s.key && data.answers.some(s.fits))?.key ?? '');
   const [cause, setCause] = useState('');
   const [shown, setShown] = useState(40);
@@ -212,6 +213,10 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
   const days = useMemo(() => byDay(data.days.filter((d) => !game || d.game === game)), [data.days, game]);
   const games = useMemo(() => byGame(weeks.now).filter((g) => g.refused > 0 || g.judged > 0), [weeks]);
   const now = sumOf(weeks.now);
+  const paid = sumOf(weeks.now.filter((d) => !game || d.game === game)).spentCents;
+  // The list of all games may lack this game's answers: its own is waited for.
+  const waits = game !== '' && !ofGame;
+  const full = (state: string) => (ofGame ?? data).answers.filter((a) => a.state === state).length >= LIST_FULL;
   const before = weeks.before.length ? sumOf(weeks.before) : null;
   const inGame = (ofGame ?? data).answers.filter((a) => (!game || a.game === game) && (!cause || a.cause === cause));
   const list = inGame.filter(SHOWS.find((s) => s.key === show)!.fits);
@@ -222,7 +227,10 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
   const total = (s: (typeof SHOWS)[number]) => {
     if (!['open', 'unsure', 'added'].includes(s.key)) return null;
     const known = whole[s.key], here = inGame.filter(s.fits).length;
-    return known === undefined ? `${n(here)}${here >= LIST_FULL ? '+' : ''}` : n(known);
+    if (known !== undefined) return n(known);
+    // Cut off before anything was picked out of it: how many more there are is not known.
+    const more = s.key === 'added' ? full('added') : full('found') || full('ready') || full('held');
+    return waits || (more && here === 0) ? null : `${n(here)}${more ? '+' : ''}`;
   };
   const last = data.days.filter((d) => d.day === data.days[0]?.day && !nothing(d));
   const sample = data.checks?.[0]?.sample;
@@ -264,7 +272,7 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
         {uncollected.length > 0 && <p className="text-[13px] text-slate-600">Not collected yet: {uncollected.map((g) => `${nameOf(g.game)} (${g.why.replace(/\.$/, '')})`).join(', ')}.</p>}
       </Section>
 
-      <Section title="By day" description={`Newest first${game ? `, ${nameOf(game)}` : ''}. Paid in the last ${weeks.days} days: $${(now.spentCents / 100).toFixed(2)}.`}>
+      <Section title="By day" description={`Newest first${game ? `, ${nameOf(game)}` : ''}. Paid in the last ${weeks.days} days: $${(paid / 100).toFixed(2)}.`}>
         <Panel className="overflow-x-auto">
           <table className="w-full min-w-[40rem] text-left text-[13px]">
             <thead><tr className={HEAD}><th>Day</th>{FIVE}</tr></thead>
@@ -303,7 +311,9 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
             {[...new Set(data.days.filter((d) => !nothing(d)).map((d) => d.game))].map((g) => [g, nameOf(g)] as const).sort((a, b) => a[1].localeCompare(b[1])).map(([g, label]) => <option key={g} value={g}>{label}</option>)}
           </select>
         </div>
-        {list.length === 0 ? (
+        {waits ? (
+          failed ? <EmptyState>These answers could not be loaded. Try again in a minute.</EmptyState> : <p role="status" className="flex items-center gap-2 text-sm text-slate-600"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</p>
+        ) : list.length === 0 ? (
           <EmptyState>None here.</EmptyState>
         ) : (
           <Panel className="overflow-hidden">
@@ -330,7 +340,7 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
             ))}
           </Panel>
         )}
-        {list.length > shown && <Button variant="outline" size="sm" onClick={() => setShown(shown + 80)}>Show more ({n(list.length - shown)} left)</Button>}
+        {!waits && list.length > shown && <Button variant="outline" size="sm" onClick={() => setShown(shown + 80)}>Show more ({n(list.length - shown)} left)</Button>}
       </Section>
     </div>
   );
@@ -348,8 +358,8 @@ export function Refused() {
   const nameOf = (game: string) => names.get(game) ?? game.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase());
   return (
     <div className="space-y-4">
-      {(error || ofGame.isError) && <RefreshErrorBanner />}
-      <RefusedView data={data} game={game} onGame={setGame} ofGame={game ? ofGame.data : null} nameOf={nameOf} busy={decide.isPending ? decide.variables.id : null} onDecide={(id, state) => decide.mutate({ id, state })} />
+      {(error || (ofGame.isError && ofGame.data)) && <RefreshErrorBanner />}
+      <RefusedView data={data} game={game} onGame={setGame} ofGame={game ? ofGame.data : null} failed={ofGame.isError} nameOf={nameOf} busy={decide.isPending ? decide.variables.id : null} onDecide={(id, state) => decide.mutate({ id, state })} />
     </div>
   );
 }

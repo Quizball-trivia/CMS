@@ -319,6 +319,22 @@ describe('refused answers', () => {
     expect(screen.queryByText('Zorb Pellin')).toBeNull();
   });
 
+  it('never calls a game empty while its own answers are not here, and calls a cut-off list no count', () => {
+    const view = (over: object) => render(<RefusedView game="pebble-toss" onGame={vi.fn()} data={data} nameOf={(g) => g} busy={null} onDecide={vi.fn()} {...over} />);
+    view({});
+    expect(screen.getByRole('status').textContent).toContain('Loading');
+    expect(screen.queryByText('None here.')).toBeNull();
+    cleanup();
+    view({ failed: true });
+    expect(screen.getByText(/could not be loaded/)).toBeTruthy();
+    cleanup();
+    // The newest 400 held ones are all unsure: older right ones may be behind them.
+    const held = Array.from({ length: 400 }, (_, i) => ({ ...answer, id: String(i).padStart(16, '0'), game: 'pebble-toss', verdict: 'unsure', state: 'held' }));
+    view({ ofGame: { ...data, answers: held } });
+    expect(screen.getByRole('button', { name: /still open/ }).textContent).toBe('Wrongly refused, still open');
+    expect(screen.getByRole('button', { name: /Not sure yet/ }).textContent).toBe('Not sure yet400+');
+  });
+
   it('says how sure the random check is', () => {
     expect(range(0, 0)).toBeNull();
     expect(range(0, 100)!.map((v) => Number(v.toFixed(1)))).toEqual([0, 3.7]);
