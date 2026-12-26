@@ -35,7 +35,7 @@ function Cell({ need }: { need?: HarnessGameNeed }) {
 export function GameNeeds({ games, onOpen }: { games: readonly HarnessGameLine[]; onOpen: (game: string) => void }) {
   const rows = needRows(games);
   if (rows.length === 0) return null;
-  const whole = rows.filter((g) => lacks(g).length === 0).length;
+  const whole = rows.filter((g) => NEEDS.every((x) => g.needs!.some((l) => l.key === x.key && l.state !== 'missing'))).length;
   const gaps = NEEDS.map((x) => ({ ...x, n: rows.filter((g) => lacks(g).some((l) => l.key === x.key)).length })).filter((x) => x.n > 0);
   return (
     <Section title="Does every game have what it needs?" description={`${whole} of ${rows.length} have everything.${gaps.length ? ` Missing: ${gaps.map((x) => `${x.miss} in ${x.n}`).join(', ')}.` : ''} A new game appears here by itself.`}>
