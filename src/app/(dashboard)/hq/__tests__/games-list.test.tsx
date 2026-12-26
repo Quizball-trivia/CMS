@@ -61,10 +61,11 @@ describe('the table of games', () => {
     expect(fillsWith(game('a', { daysLeft: 3 }), 30)).toEqual({ alone: true, says: 'Keeps 30 days ready' });
     expect(fillsWith(game('a', { daysLeft: 3 }), null)).toEqual({ alone: false, says: 'A person loads it' });
     expect(fillsWith(game('a'), null)).toEqual({ alone: true, says: 'New ones by itself' });
-    expect(fillsWith(game('a', { makers: [maker({ run: 'person' }), maker({ state: 'off' })] }), null)).toEqual({ alone: false, says: 'A person loads it' });
+    expect(fillsWith(game('a', { makers: [maker({ run: 'person' }), maker({ state: 'off' })] }), null)).toEqual({ alone: false, says: 'Its maker is paused' });
+    expect(fillsWith(game('a', { makers: [maker({ key: 'hand', run: 'person' }), maker({ state: 'off' })] }), null)).toEqual({ alone: false, says: 'A person loads it' });
     // Not read yet is not the same as nobody.
     expect(fillsWith(game('a', { daysLeft: 3 }), undefined)).toBeNull();
-    expect(fillsWith(game('a', { daysLeft: 3, makers: [maker({ state: 'off' })] }), 30)).toEqual({ alone: false, says: 'Its maker is paused' });
+    expect(fillsWith(game('a', { daysLeft: 3, makers: [maker({ state: 'off' })] }), null)).toEqual({ alone: false, says: 'Its maker is paused' });
     expect(fillsWith(game('a', { daysLeft: 3, makers: [maker({ run: 'person' })] }), 30)).toEqual({ alone: true, says: 'Keeps 30 days ready' });
     expect(fillsWith(game('a', { makers: [maker({ onlyAnswers: true })] }), null)).toEqual({ alone: false, says: 'Only new answers by itself' });
     expect(fillsWith(game('a', { makers: [maker({ key: 'show' })] }), null)).toEqual({ alone: true, says: 'Made by itself, you approve' });
@@ -179,8 +180,8 @@ describe('asking for content', () => {
     expect(running.textContent).toContain('9 of 20 in the game, 1 being checked, 2 thrown out');
     const done = screen.getByText('3 days about Moonland').closest('li')!;
     expect(done.textContent).toContain('4 Jan, 6 Jan, 8 Jan. 1 of them ordinary: nothing about Moonland was left');
-    expect(within(done).queryByRole('button', { name: 'Cancel' })).toBeNull();
-    fireEvent.click(within(running).getByRole('button', { name: 'Cancel' }));
+    expect(within(done).queryByRole('button', { name: /^Cancel/ })).toBeNull();
+    fireEvent.click(within(running).getByRole('button', { name: 'Cancel: Moon keepers' }));
     await waitFor(() => expect(h.cancelAsked).toHaveBeenCalledWith('w1'));
   });
 });
@@ -198,8 +199,9 @@ describe('what the window offers', () => {
   });
 
   it('does not call it finished when no more was found', () => {
-    expect(statusOf({ status: 'done', ready: 4, wanted: 10 })).toBe('No more found');
-    expect(statusOf({ status: 'done', ready: 10, wanted: 10 })).toBe('Finished');
+    expect(statusOf({ kind: 'people', status: 'done', ready: 4, wanted: 10 })).toBe('No more found');
+    expect(statusOf({ kind: 'questions', status: 'done', ready: 4, wanted: 10 })).toBe('Finished');
+    expect(statusOf({ kind: 'days', status: 'done', ready: 10, wanted: 10 })).toBe('Finished');
     expect(askedTitle(asked({ kind: 'days', wanted: 1, unit: ['day', 'days'] }), 'Moonland')).toBe('1 day about Moonland');
   });
 });

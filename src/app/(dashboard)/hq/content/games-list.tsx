@@ -42,18 +42,16 @@ export function daysState(g: Pick<HarnessGameLine, 'daysLeft'>, keeps: Keeps): {
 const ASKS_FIRST: ReadonlySet<string> = new Set(['show', 'goals']);
 /** Pure: who puts new content into a game, in one line. `alone`: nobody has to do anything. Null: not known yet. */
 export function fillsWith(g: Pick<HarnessGameLine, 'makers' | 'daysLeft'>, keeps: Keeps): { alone: boolean; says: string } | null {
-  const running = g.makers.filter((m) => m.run !== 'person' && m.state !== 'off');
-  const makers = running.filter((m) => !m.onlyAnswers);
-  if (g.daysLeft !== null) {
-    if (keeps === undefined) return null;
-    if (!keeps) return { alone: false, says: 'A person loads it' };
-    // A game with no maker of its own gets its days from the server.
-    const paused = makers.length === 0 && g.makers.some((m) => m.run !== 'person' && !m.onlyAnswers);
-    return paused ? { alone: false, says: 'Its maker is paused' } : { alone: true, says: `Keeps ${keeps} days ready` };
-  }
+  const own = g.makers.filter((m) => m.run !== 'person' && !m.onlyAnswers);
+  const makers = own.filter((m) => m.state !== 'off');
+  const paused = own.length > 0 && makers.length === 0 && !g.makers.some((m) => m.key === 'hand');
+  if (g.daysLeft !== null && keeps === undefined) return null;
+  if (paused) return { alone: false, says: 'Its maker is paused' };
+  // A game with no maker of its own gets its days from the server.
+  if (g.daysLeft !== null) return keeps ? { alone: true, says: `Keeps ${keeps} days ready` } : { alone: false, says: 'A person loads it' };
   if (makers.some((m) => !ASKS_FIRST.has(m.key))) return { alone: true, says: 'New ones by itself' };
   if (makers.length) return { alone: true, says: 'Made by itself, you approve' };
-  return { alone: false, says: running.length ? 'Only new answers by itself' : 'A person loads it' };
+  return { alone: false, says: g.makers.some((m) => m.onlyAnswers && m.state !== 'off') ? 'Only new answers by itself' : 'A person loads it' };
 }
 
 /** Pure: the games by kind, what needs a look first, then the ones that run out first; a game that only plays another one's questions stands under it. */
@@ -109,7 +107,7 @@ export function GameActions({ game }: { game: HarnessGameLine }) {
   if (!desk || !at) return null;
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {daysState(game, at.keeps)?.low && <FillNow game={game} />}
+      {daysState(game, at.keeps)?.low && fillsWith(game, at.keeps)?.alone && <FillNow game={game} />}
       <Button size="sm" onClick={() => setAsking(true)}><Plus className="h-4 w-4" aria-hidden />Ask for content</Button>
       {asking && <AskForContent desk={desk} start={{ game: game.key }} onClose={() => setAsking(false)} />}
     </div>
@@ -141,10 +139,10 @@ function Row({ g, desk, onOpen, onPoint, onAsk }: { g: ListedGame; desk?: Conten
       </p>
       <div className="flex items-end gap-2.5">
         <MiniBars made={g.made} />
-        <p className="whitespace-nowrap text-[12px] leading-tight tabular-nums text-slate-600">{totalOf(g) > 0 ? <b className="block text-[13px] font-semibold text-slate-950">{n(totalOf(g))}</b> : 'none'}<span className="lg:hidden"> in 14 days</span>{totalOf(g) > 0 && <span className="block">{todayOf(g) > 0 ? `${n(todayOf(g))} today` : 'none today'}</span>}</p>
+        <p className="whitespace-nowrap text-[12px] leading-tight tabular-nums text-slate-600">{totalOf(g) > 0 ? <b className="block text-[13px] font-semibold text-slate-950">{n(totalOf(g))}</b> : 'none'}<span className="lg:sr-only"> in 14 days</span>{totalOf(g) > 0 && <span className="block">{todayOf(g) > 0 ? `${n(todayOf(g))} today` : 'none today'}</span>}</p>
       </div>
       <div className="relative z-10 flex gap-2 max-lg:col-span-2 lg:justify-end">
-        {daysState(g, keeps)?.low && <FillNow game={g} />}
+        {daysState(g, keeps)?.low && fills?.alone && <FillNow game={g} />}
         {canAsk && <Button size="sm" variant="outline" onClick={() => onAsk(canAsk.key)} aria-label={`Ask for content in ${canAsk.name}`}>Ask</Button>}
       </div>
     </li>

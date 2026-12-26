@@ -18,7 +18,12 @@ export function useAskForContent() {
   // Nobody waits for the lists to be read again.
   const again = () => { void client.invalidateQueries({ queryKey: KEY }); void client.invalidateQueries({ queryKey: [...harnessKeys.all, 'countries'] }); };
   return {
-    ask: useMutation({ mutationFn: (body: AskContentBody) => harnessApi.askForContent(body), onSuccess: again }),
+    // Said here, so it is also heard when the window was closed meanwhile.
+    ask: useMutation({
+      mutationFn: (body: AskContentBody) => harnessApi.askForContent(body),
+      onSuccess: (a) => { toast.success(a.kind === 'days' ? 'Asked. The new days are played from three days on.' : 'Asked. The agents make it next.'); again(); },
+      onError: (e) => { toast.error(errorMessage(e, 'It was not sent. Ask again.')); },
+    }),
     cancel: useMutation({ mutationFn: (id: string) => harnessApi.cancelAsked(id), onSuccess: again }),
   };
 }

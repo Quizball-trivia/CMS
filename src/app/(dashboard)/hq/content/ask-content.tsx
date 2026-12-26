@@ -95,8 +95,7 @@ export function AskForContent({ desk, start, onClose }: { desk: ContentDesk; sta
   const ready = offer.kind !== null && many > 0 && needs === null && !ask.isPending;
   const send = () =>
     ask.mutate({ game, market: place?.code ?? null, amount: many, ...(offer.words && { about: about.trim() }), ...(offer.kind === 'questions' && { difficulty, ...(picked && { categoryId: picked }) }) }, {
-      onSuccess: () => { toast.success(offer.kind === 'days' ? 'Asked. The new days are played from three days on.' : 'Asked. The agents start within a few minutes.'); onClose(); },
-      onError: (e) => toast.error(errorMessage(e, 'It was not sent. Try again.')),
+      onSuccess: onClose,
     });
   const option = (m: { code: string; name: string; left: number | null }) => <option key={m.code} value={m.code}>{m.name}{m.left !== null && ` (${m.left} ${m.left === 1 ? 'day' : 'days'} possible)`}</option>;
   return (
@@ -125,7 +124,7 @@ export function AskForContent({ desk, start, onClose }: { desk: ContentDesk; sta
             )}
           </div>
           <p className="rounded-lg bg-slate-50 px-3 py-2.5 text-[13px] leading-relaxed text-slate-700">
-            {offer.says}{missing && offer.kind !== null && ` There is nothing about ${desk.markets.find((m) => m.code === market)?.name ?? 'this country'} in this game yet.`}
+            {offer.says}{missing && offer.kind !== null && ` Nothing about ${desk.markets.find((m) => m.code === market)?.name ?? 'this country'} is left for this game.`}
             {LEVELS.has(game) && !(start.market && start.market === market) && <> To show a category more or less often in one country, <Link href={`/hq/content?tab=countries${market ? `&country=${market}` : ''}`} className="font-medium text-sky-700 underline underline-offset-2">open Countries</Link>.</>}
           </p>
           {offer.words && (
@@ -170,7 +169,7 @@ const shortDay = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateStrin
 /** Pure: made, not in the game yet. */
 const onWay = (a: Pick<AskedContent, 'made' | 'ready' | 'out'>): number => Math.max(0, a.made - a.ready - a.out);
 /** Pure: how far it is, in two or three words. */
-export const statusOf = (a: Pick<AskedContent, 'status' | 'ready' | 'wanted'>): string => (a.status === 'done' && a.ready < a.wanted ? 'No more found' : STATUS[a.status][0]);
+export const statusOf = (a: Pick<AskedContent, 'kind' | 'status' | 'ready' | 'wanted'>): string => (a.kind !== 'questions' && a.status === 'done' && a.ready < a.wanted ? 'No more found' : STATUS[a.status][0]);
 /** Pure: what was asked for, in one line a person reads. */
 export const askedTitle = (a: AskedContent, country: string | null): string => (a.kind === 'days' ? `${a.wanted} ${a.unit[a.wanted === 1 ? 0 : 1]} about ${country ?? 'a country'}` : a.about);
 
@@ -194,11 +193,11 @@ export function AskedList({ asked, desk, now, hideCountry = false }: { asked: re
                   <span className="bg-emerald-600" style={{ width: `${(100 * a.ready) / Math.max(1, a.wanted)}%` }} />
                   <span className="bg-sky-300" style={{ width: `${(100 * onWay(a)) / Math.max(1, a.wanted)}%` }} />
                 </div>
-                <p className="mt-1 text-[13px] tabular-nums text-slate-700">{a.ready} of {a.wanted} {a.kind === 'people' ? 'ready' : 'in the game'}{onWay(a) > 0 && <span className="text-sky-800">, {onWay(a)} being checked</span>}{a.out > 0 && <span className="text-slate-600">, {a.out} thrown out</span>}{a.days.length > 0 && <span className="text-slate-600">: {a.days.slice(0, 5).map(shortDay).join(', ')}</span>}{a.plain > 0 && <span className="text-amber-800">. {a.plain === a.wanted ? 'Ordinary' : `${a.plain} of them ordinary`}: nothing about {country ?? 'the country'} was left</span>}</p>
+                <p className="mt-1 text-[13px] tabular-nums text-slate-700">{a.ready} of {a.wanted} {a.kind === 'people' ? 'ready' : 'in the game'}{onWay(a) > 0 && <span className="text-sky-800">, {onWay(a)} {a.kind === 'days' ? 'on the way' : 'being checked'}</span>}{a.out > 0 && <span className="text-slate-600">, {a.out} thrown out</span>}{a.days.length > 0 && <span className="text-slate-600">: {a.days.slice(0, 5).map(shortDay).join(', ')}</span>}{a.plain > 0 && <span className="text-amber-800">. {a.plain === a.wanted ? 'Ordinary' : `${a.plain} of them ordinary`}: nothing about {country ?? 'the country'} was left</span>}</p>
               </div>
               <div className="flex items-center justify-between gap-2 text-[13px]">
                 <span className={cn('font-medium', STATUS[a.status][1])}>{statusOf(a)}</span>
-                {isRunning(a) && <button type="button" disabled={cancel.isPending} onClick={() => cancel.mutate(a.id, { onSuccess: () => toast.success('Cancelled. What is made already stays.'), onError: (e) => toast.error(errorMessage(e, 'Could not cancel it')) })} className="rounded px-1 py-1 text-slate-600 underline underline-offset-2 hover:text-slate-950 focus-visible:outline-2 focus-visible:outline-brand">Cancel</button>}
+                {isRunning(a) && <button type="button" aria-label={`Cancel: ${askedTitle(a, country)}`} disabled={cancel.isPending} onClick={() => cancel.mutate(a.id, { onSuccess: () => toast.success('Cancelled. What is made already stays.'), onError: (e) => toast.error(errorMessage(e, 'Could not cancel it')) })} className="rounded px-1 py-1 text-slate-600 underline underline-offset-2 hover:text-slate-950 focus-visible:outline-2 focus-visible:outline-brand">Cancel</button>}
               </div>
             </li>
           );
