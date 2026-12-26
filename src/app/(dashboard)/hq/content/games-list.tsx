@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { ContentDesk, HarnessGameGroup, HarnessGameLine, HarnessGameLines } from '@/types';
 import { LoadErrorState, Panel, Section } from '../hq-ui';
+import { GameNeeds } from './game-needs';
 import { AskedList, AskForContent, type AskStart } from './ask-content';
 import { useDesk, useFillNow } from './use-desk';
 
@@ -185,6 +186,7 @@ export function GamesDesk({ data, now, onOpen, onPoint }: { data: HarnessGameLin
       <GameListView data={data} desk={desk} onOpen={onOpen} onPoint={onPoint} onAsk={(game) => setAsking({ game })}>
         {desk && desk.asked.length > 0 && <Section title="What we asked for"><AskedList asked={desk.asked} desk={desk} now={now} /></Section>}
       </GameListView>
+      <GameNeeds games={data.games} onOpen={onOpen} />
       {asking && desk && <AskForContent desk={desk} start={asking} onClose={() => setAsking(null)} />}
     </div>
   );
