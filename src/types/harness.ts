@@ -210,6 +210,22 @@ export interface HarnessAccount {
   maxParallel?: number;
   running?: number;
   runsToday?: number;
+  /** Only on the subscription that also checks players' answers while they play. */
+  liveChecks?: LiveChecks | null;
+}
+
+/** What a memory check and a web search are: the model answers from what it knows or from our stored page, or looks on the web. Counted per UTC day. */
+export interface LiveChecks {
+  memory: number;
+  searches: number;
+  /** Whether it takes checks now; if not, why and until when. */
+  open: boolean;
+  why: 'limit' | 'login' | null;
+  until: string | null;
+  running: number;
+  games: Array<{ game: string; memory: number; searches: number }>;
+  /** The last seven days that had checks, newest first. */
+  days: Array<{ day: string; memory: number; searches: number }>;
 }
 
 export interface HarnessAgent {

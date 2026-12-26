@@ -39,6 +39,7 @@ import { NeedsYou } from './questions';
 import { RankedRunway } from './ranked-runway';
 import { Refused } from './refused';
 import { Runway } from './runway';
+import { LiveCheck } from './live-check';
 import { Seats } from './seats';
 import { Show } from './show';
 import { CategoryBoard, Orders, QuietCategories } from './steering';
@@ -296,6 +297,7 @@ export default function HqContentPage() {
               {part === 'programs' && <FactsPrograms data={data} agent={params.get('agent')} onAgent={openOver('agent')} />}
             </>
           )}
+          {(page === 'refused' || page === 'judging') && <LiveCheck data={data} />}
           {page === 'refused' && <Refused />}
           {page === 'checker' && <QuestionCheckerPage />}
           {page === 'tester' && <AnswerTesterPage />}
@@ -306,6 +308,7 @@ export default function HqContentPage() {
           {page === 'makers' && <Makers agents={data.agents.filter((a) => departmentOfAgent(a.slug) === 'content' && !NOT_CONTENT.test(a.slug))} allPaused={data.settings.paused} />}
           {page === 'engine' && (
             <>
+              <LiveCheck data={data} />
               <Seats data={data} />
               <p className="text-sm text-slate-600">
                 For whoever looks after the system: {data.today.runs} runs today{data.today.failed ? `, ${data.today.failed} failed` : ''}.
