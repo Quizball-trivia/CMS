@@ -1,6 +1,6 @@
 import { apiClient } from '@/services';
 import { analyticsBoardService } from '@/services/analytics-board.service';
-import type { HqShorts, ShortAnswer, ShortNetwork, ShortState, ShortVisits } from '@/types';
+import type { HqShorts, ShortAnswer, ShortNetwork, ShortsLooked, ShortState, ShortVisits } from '@/types';
 
 const BASE = '/admin/harness/shorts';
 const at = (...parts: string[]) => `${BASE}/${parts.map(encodeURIComponent).join('/')}`;
@@ -30,7 +30,7 @@ export const shortsApi = {
   decide(id: string, version: number, state: ShortState) {
     return apiClient.post<ShortAnswer>(at(id, 'decide'), { version, state });
   },
-  post(id: string, version: number, networks: ShortNetwork[], now: boolean, looked: boolean) {
+  post(id: string, version: number, networks: ShortNetwork[], now: boolean, looked: ShortsLooked) {
     return apiClient.post<ShortAnswer>(at(id, 'post'), { version, networks, now, looked });
   },
   unpost(id: string) {

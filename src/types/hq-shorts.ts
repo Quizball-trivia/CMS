@@ -32,7 +32,12 @@ export interface ShortPost {
   byHand: boolean;
   /** Does not wait for a posting time. */
   now: boolean;
+  /** The network has it and has not said yet whether it is out: the maker asks again by itself. */
+  settling: boolean;
 }
+
+/** Where a person has seen that a Short is not out, after an unclear try, and when that try was: it never counts for a later one. */
+export type ShortsLooked = Partial<Record<ShortNetwork, string>>;
 
 export interface ShortAccount {
   network: ShortNetwork;

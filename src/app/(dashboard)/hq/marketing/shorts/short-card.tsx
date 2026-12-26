@@ -143,7 +143,7 @@ export function ShortCard({ short: s, social }: { short: HqShort; social?: Short
   const targets = sure(social, s);
   const approveAndPost = async () => {
     // The maker does what is asked in the order it was asked, and posts nothing that is not approved.
-    if (await set('approved')) await answered(post.mutateAsync({ id: s.id, version: s.version, networks: targets, now: false, looked: false }), 'It is approved, but not in the line');
+    if (await set('approved')) await answered(post.mutateAsync({ id: s.id, version: s.version, networks: targets, now: false, looked: {} }), 'It is approved, but not in the line');
   };
   const send = async (e: React.FormEvent) => {
     e.preventDefault();

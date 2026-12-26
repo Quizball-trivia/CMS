@@ -142,7 +142,7 @@ it('says why a video was refused, and a person may overrule it', () => {
 
 const account = (network: ShortAccount['network'], over: Partial<ShortAccount> = {}): ShortAccount => ({ network, byItself: network !== 'tiktok', connected: network !== 'tiktok', name: 'Made-up account', problem: null, link: `https://quizball.io/?utm_source=${network}`, ...over });
 const social = (over: Partial<ShortsSocial> = {}): ShortsSocial => ({ on: true, times: ['13:00', '19:00'], accounts: [account('youtube'), account('instagram'), account('facebook', { connected: false }), account('tiktok')], totals: { youtube: { posts: 0 }, instagram: { posts: 0 }, facebook: { posts: 0 }, tiktok: { posts: 0 } }, days: [], ...over });
-const posted = (over: Partial<ShortPost> = {}): ShortPost => ({ state: 'posted', at: '2026-12-25T09:00:00Z', by: 'Ana', url: 'https://www.youtube.com/shorts/abc', problem: null, stats: { views: 1200 }, statsAt: null, byHand: false, now: false, ...over });
+const posted = (over: Partial<ShortPost> = {}): ShortPost => ({ state: 'posted', at: '2026-12-25T09:00:00Z', by: 'Ana', url: 'https://www.youtube.com/shorts/abc', problem: null, stats: { views: 1200 }, statsAt: null, byHand: false, now: false, settling: false, ...over });
 
 it('approves and puts it in the line of every connected account, and only when it was approved', async () => {
   h.decide.mockRejectedValueOnce(new Error('There is a newer version')).mockResolvedValueOnce({ waiting: false });
@@ -151,14 +151,14 @@ it('approves and puts it in the line of every connected account, and only when i
   await waitFor(() => expect(toast.error).toHaveBeenCalled());
   expect(h.post).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Approve and post' }));
-  await waitFor(() => expect(h.post).toHaveBeenCalledWith({ id: 's1', version: 2, networks: ['youtube', 'instagram'], now: false, looked: false }));
+  await waitFor(() => expect(h.post).toHaveBeenCalledWith({ id: 's1', version: 2, networks: ['youtube', 'instagram'], now: false, looked: {} }));
 });
 
 it('approves and posts also when the maker is slow, and leaves out where it may be out already', async () => {
   h.decide.mockResolvedValueOnce({ waiting: true });
   show([short({ posts: { youtube: posted({ state: 'unsure', url: null, stats: null }) } })], undefined, null, [], social());
   fireEvent.click(screen.getByRole('button', { name: 'Approve and post' }));
-  await waitFor(() => expect(h.post).toHaveBeenCalledWith({ id: 's1', version: 2, networks: ['instagram'], now: false, looked: false }));
+  await waitFor(() => expect(h.post).toHaveBeenCalledWith({ id: 's1', version: 2, networks: ['instagram'], now: false, looked: {} }));
 });
 
 it('offers no posting while no account is connected', () => {
@@ -171,11 +171,28 @@ it('never ticks a network by itself where the Short may be out already', () => {
   show([short({ state: 'approved', posts: { youtube: posted({ state: 'unsure', url: null, stats: null, problem: 'No clear answer' }) } })], undefined, null, [], social());
   expect((screen.getByRole('checkbox', { name: 'YouTube' }) as HTMLInputElement).checked).toBe(false);
   fireEvent.click(screen.getByRole('button', { name: 'Post now' }));
-  expect(h.post.mock.calls[0][0]).toEqual({ id: 's1', version: 2, networks: ['instagram'], now: true, looked: false });
+  expect(h.post.mock.calls[0][0]).toEqual({ id: 's1', version: 2, networks: ['instagram'], now: true, looked: {} });
   fireEvent.click(screen.getByRole('checkbox', { name: 'YouTube' }));
   fireEvent.click(screen.getByRole('button', { name: 'Post now' }));
-  expect(h.post.mock.calls[1][0]).toMatchObject({ networks: ['youtube', 'instagram'], looked: true });
+  expect(h.post.mock.calls[1][0]).toMatchObject({ networks: ['youtube', 'instagram'], looked: { youtube: '2026-12-25T09:00:00Z' } });
   expect((screen.getByRole('checkbox', { name: 'YouTube' }) as HTMLInputElement).checked).toBe(false);
+});
+
+it('offers no second try while the network is still looking at the first', () => {
+  show([short({ state: 'approved', posts: { youtube: posted({ state: 'unsure', stats: null, problem: 'It is still looking at it', settling: true }) } })], undefined, null, [], social());
+  expect(screen.queryByRole('checkbox', { name: 'YouTube' })).toBeNull();
+  expect(screen.queryByText(/post it again/)).toBeNull();
+});
+
+it('forgets a tick when the Short was tried again since', () => {
+  const at = (when: string) => [short({ state: 'approved' as const, posts: { youtube: posted({ state: 'unsure', url: null, stats: null, problem: 'No clear answer', at: when }) } })];
+  const { rerender } = show(at('2026-12-25T09:00:00Z'), undefined, null, [], social());
+  const ticked = () => (screen.getByRole('checkbox', { name: 'YouTube' }) as HTMLInputElement).checked;
+  fireEvent.click(screen.getByRole('checkbox', { name: 'YouTube' }));
+  expect(ticked()).toBe(true);
+  h.data = page(at('2026-12-25T10:00:00Z'), [video()], null, [], social());
+  rerender(<ShortsPage />);
+  expect(ticked()).toBe(false);
 });
 
 it('takes the link of a post a person made, and knows whose it is', () => {

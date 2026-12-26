@@ -18,17 +18,19 @@ export function PostBox({ short: s, social }: { short: HqShort; social: ShortsSo
   const [url, setUrl] = useState('');
   const posts = s.posts ?? {};
   const open = s.state === 'approved' ? ready(social, s) : [];
-  // What gave no clear answer is never chosen for a person: it may be out already.
-  const [again, setAgain] = useState<ShortNetwork[]>([]);
-  const chosen = open.filter((n) => (posts[n]?.state === 'unsure' ? again.includes(n) : !left.includes(n)));
-  const toggle = (n: ShortNetwork) => (posts[n]?.state === 'unsure' ? setAgain : setLeft)((v) => (v.includes(n) ? v.filter((x) => x !== n) : [...v, n]));
+  // What gave no clear answer is never chosen for a person: it may be out already. A tick is for that one try, not for a later one.
+  const [again, setAgain] = useState<string[]>([]);
+  const tried = (n: ShortNetwork) => `${n} ${posts[n]?.at}`;
+  const chosen = open.filter((n) => (posts[n]?.state === 'unsure' ? again.includes(tried(n)) : !left.includes(n)));
+  const flip = <T,>(list: T[], x: T) => (list.includes(x) ? list.filter((y) => y !== x) : [...list, x]);
+  const toggle = (n: ShortNetwork) => (posts[n]?.state === 'unsure' ? setAgain((v) => flip(v, tried(n))) : setLeft((v) => flip(v, n)));
   const queued = NETWORKS.filter((n) => posts[n]?.state === 'queued');
   const line = queued.filter((n) => !posts[n]?.now);
   const next = queued.filter((n) => posts[n]?.now);
   const send = (now: boolean) => {
     // A tick after looking counts once.
     setAgain([]);
-    return answered(post.mutateAsync({ id: s.id, version: s.version, networks: chosen, now, looked: chosen.some((n) => posts[n]?.state === 'unsure') }), 'Could not post it', now ? 'It is going out now' : 'It is in the line');
+    return answered(post.mutateAsync({ id: s.id, version: s.version, networks: chosen, now, looked: Object.fromEntries(chosen.flatMap((n) => (posts[n]?.state === 'unsure' ? [[n, posts[n].at]] : []))) }), 'Could not post it', now ? 'It is going out now' : 'It is in the line');
   };
   const net = networkOf(url);
   const byHand = async (e: React.FormEvent) => {
@@ -55,7 +57,8 @@ export function PostBox({ short: s, social }: { short: HqShort; social: ShortsSo
               </>
             )}
             {p.state === 'failed' && <span className="text-red-700">Not posted: {p.problem}</span>}
-            {p.state === 'unsure' && <span className="text-amber-800">{p.problem}. Look at our {NAME[n]}: if it is there, paste its link below. If not, tick {NAME[n]} and post it again.</span>}
+            {p.state === 'unsure' && p.settling && <span className="text-slate-700">{p.problem}.</span>}
+            {p.state === 'unsure' && !p.settling && <span className="text-amber-800">{p.problem}. Look at our {NAME[n]}: if it is there, paste its link below. If not, tick {NAME[n]} and post it again.</span>}
           </div>
         );
       })}
