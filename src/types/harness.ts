@@ -1457,6 +1457,18 @@ export interface HarnessRefusedChecks {
   sample?: { days: number; read: number; wrong: HarnessRefusedShare; open: HarnessRefusedShare } | null;
   /** Games whose refused answers nobody collects yet. */
   notCollected?: Array<{ game: string; why: string }>;
+  /** What went into the games by itself last night. */
+  loads?: HarnessRefusedLoads | null;
+}
+export interface HarnessRefusedLoads {
+  on: boolean;
+  spellings: number;
+  facts: number;
+  undone: number;
+  /** Proven, for another night. */
+  waiting: number;
+  note: string;
+  items: Array<{ answer: string; means: string; game: string; state: 'in' | 'undone' | 'left out'; why: string }>;
 }
 export interface HarnessRefusedShare { share: number; low: number; high: number }
 export interface HarnessRefusedAnswer {

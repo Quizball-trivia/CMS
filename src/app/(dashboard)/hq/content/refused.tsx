@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { useDecideRefused, useHarnessAnswerChecks, useHarnessRefused, useHarnessRefusedOf } from '@/hooks';
 import { formatTbilisi } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
-import type { HarnessRefused, HarnessRefusedAnswer, HarnessRefusedChecks, HarnessRefusedDay } from '@/types';
+import type { HarnessRefused, HarnessRefusedAnswer, HarnessRefusedChecks, HarnessRefusedDay, HarnessRefusedLoads } from '@/types';
 import { EmptyState, HQ_LABEL, LoadErrorState, Panel, RefreshErrorBanner, Section, Stat } from '../hq-ui';
 
 // HQ → Content → Refused answers: every answer a player typed and a game refused is read again. How many were right
@@ -140,6 +140,35 @@ function Checks({ checks: c }: { checks: HarnessRefusedChecks }) {
     <Panel as="section" aria-label="Checks on the checking"><dl className="divide-y divide-slate-100">
       {lines.map(([what, count, bad]) => <div key={what} className="flex justify-between gap-4 px-4 py-2 text-[13px]"><dt className="text-slate-700">{what}</dt><dd className={cn('shrink-0 tabular-nums', bad ? 'font-semibold text-amber-700' : 'text-slate-900')}>{count}</dd></div>)}
     </dl></Panel>
+  );
+}
+
+const LOADED = { in: 'In the games now', undone: 'Taken back', 'left out': 'Left out' } as const;
+/** Pure: last night's loading in one sentence. */
+export function loadLine(l: HarnessRefusedLoads): string {
+  const put = l.spellings + l.facts;
+  const what = [l.spellings && `${n(l.spellings)} ${l.spellings === 1 ? 'spelling' : 'spellings'}`, l.facts && `${n(l.facts)} Tic Tac Toe ${l.facts === 1 ? 'fact' : 'facts'}`].filter(Boolean).join(' and ');
+  if (!l.on) return `Switched off. ${n(l.waiting)} proven ${l.waiting === 1 ? 'fix waits' : 'fixes wait'}.`;
+  return [put ? `${what} went in.` : 'Nothing went in.', l.undone ? `${n(l.undone)} taken back by itself.` : '', l.waiting ? `${n(l.waiting)} more wait for the next night.` : '', l.note].filter(Boolean).join(' ');
+}
+function Loads({ loads, nameOf }: { loads: HarnessRefusedLoads; nameOf: (game: string) => string }) {
+  return (
+    <Panel as="section" aria-label="Fixes that went in by themselves" className="px-4 py-3 text-[13px] text-slate-700">
+      <p className={loads.undone ? 'font-semibold text-amber-800' : 'text-slate-900'}>{loadLine(loads)}</p>
+      {loads.items.length > 0 && (
+        <details className="mt-2">
+          <summary className="cursor-pointer rounded text-slate-600 focus-visible:outline-2 focus-visible:outline-brand">Show {n(loads.items.length)}</summary>
+          <ul className="mt-1 divide-y divide-slate-100">
+            {loads.items.map((i, at) => (
+              <li key={`${i.game}|${i.answer}|${at}`} className="flex justify-between gap-4 py-1.5">
+                <span><span className="font-semibold text-slate-950">{i.answer}</span> means {i.means} · {nameOf(i.game)}{i.why && <span className="block text-slate-600">{i.why}</span>}</span>
+                <span className={cn('shrink-0', i.state === 'in' ? 'text-emerald-700' : 'text-amber-800')}>{LOADED[i.state]}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </Panel>
   );
 }
 
@@ -280,6 +309,8 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
         </Panel>
         {days.length > 7 && !allDays && <Button variant="outline" size="sm" onClick={() => setAllDays(true)}>Show all {days.length} days</Button>}
       </Section>
+
+      {data.checks?.[0]?.loads && <Section title="Fixes that went in by themselves" description={`On ${dayLabel(data.checks[0].day)}. At most 100 a night, each tried on the real games before and after.`}><Loads loads={data.checks[0].loads} nameOf={nameOf} /></Section>}
 
       {data.checks?.[0] && <Section title="Is the checking itself right?" description={`On ${dayLabel(data.checks[0].day)}. Each of these should be 0.`}><Checks checks={data.checks[0]} /></Section>}
 
