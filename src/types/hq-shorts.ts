@@ -50,6 +50,8 @@ export interface ShortsSocial {
   /** "19:00", Georgian time. One Short goes out at each. */
   times: string[];
   accounts: ShortAccount[];
+  /** Of all posts. A figure no network has given yet is not there. */
+  totals: Record<ShortNetwork, { posts: number } & Partial<Record<'views' | 'reach' | 'likes' | 'comments' | 'shares', number>>>;
   /** Views won on each day, by network. */
   days: Array<{ day: string } & Partial<Record<ShortNetwork, number>>>;
 }

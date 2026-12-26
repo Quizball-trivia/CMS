@@ -8,7 +8,7 @@ import { useShorts, useShortSettings, useShortVisits } from '@/hooks';
 import { DEPARTMENT_LOOK } from '@/lib/hq-departments';
 import { formatTbilisi } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
-import type { HqShort, ShortNetwork, ShortsSocial, ShortStats, ShortVisits } from '@/types';
+import type { HqShort, ShortNetwork, ShortsSocial, ShortVisits } from '@/types';
 import { EmptyState, Hero, HeroStat, HQ_LABEL, HQ_PAGE, LoadErrorState, ON_HERO, Panel, RefreshErrorBanner, Section } from '../../../hq-ui';
 import { count, NAME, names, NETWORKS } from '../networks';
 import { answered, CopyText, QUIET } from '../short-card';
@@ -25,7 +25,6 @@ const sum = (list: Array<number | null | undefined>) => {
   const known = list.filter((v): v is number => v != null);
   return known.length ? known.reduce((a, b) => a + b, 0) : null;
 };
-const out = (shorts: HqShort[], n: ShortNetwork) => shorts.flatMap((s) => (s.posts?.[n]?.state === 'posted' ? [s.posts[n]] : []));
 
 function PostingSwitch({ social }: { social: ShortsSocial }) {
   const settings = useShortSettings();
@@ -42,13 +41,22 @@ function PostingSwitch({ social }: { social: ShortsSocial }) {
 function Times({ social }: { social: ShortsSocial }) {
   const settings = useShortSettings();
   const [draft, setDraft] = useState<string[] | null>(null);
+  const [sent, setSent] = useState<string | null>(null);
   const times = draft ?? social.times;
   const clean = [...new Set(times.filter(Boolean))].sort();
   // Nothing can be typed while it is saved, and what was typed goes once the page has it.
   const save = async () => {
-    if ((await answered(settings.mutateAsync({ times: clean }), 'Could not save the times', 'Saved')) === 'done') setDraft(null);
+    const said = await answered(settings.mutateAsync({ times: clean }), 'Could not save the times', 'Saved');
+    if (said === 'done') setDraft(null);
+    if (said === 'later') setSent(clean.join());
   };
-  const same = clean.join() === [...social.times].sort().join();
+  const have = [...social.times].sort().join();
+  const same = clean.join() === have;
+  // Saved while the maker did not answer: the draft goes when the page has it, unless it was changed since.
+  if (sent !== null && sent === have) {
+    setSent(null);
+    if (same) setDraft(null);
+  }
   return (
     <Panel className="flex flex-wrap items-center gap-3 p-4">
       {times.map((t, i) => (
@@ -81,10 +89,10 @@ function Accounts({ social }: { social: ShortsSocial }) {
   );
 }
 
-const FIGURES: Array<{ key: keyof ShortStats; label: string }> = [{ key: 'views', label: 'Views' }, { key: 'reach', label: 'People reached' }, { key: 'likes', label: 'Likes' }, { key: 'comments', label: 'Comments' }, { key: 'shares', label: 'Shares' }];
+const FIGURES: Array<{ key: 'views' | 'reach' | 'likes' | 'comments' | 'shares'; label: string }> = [{ key: 'views', label: 'Views' }, { key: 'reach', label: 'People reached' }, { key: 'likes', label: 'Likes' }, { key: 'comments', label: 'Comments' }, { key: 'shares', label: 'Shares' }];
 const CELL = 'px-3 py-2.5 text-right tabular-nums';
 
-function ByNetwork({ shorts, visits }: { shorts: HqShort[]; visits: ShortVisits[] | undefined }) {
+function ByNetwork({ social, visits }: { social: ShortsSocial; visits: ShortVisits[] | undefined }) {
   return (
     <Panel className="overflow-x-auto">
       <table className="w-full min-w-[52rem] text-sm">
@@ -95,13 +103,13 @@ function ByNetwork({ shorts, visits }: { shorts: HqShort[]; visits: ShortVisits[
         </thead>
         <tbody>
           {NETWORKS.map((n) => {
-            const posts = out(shorts, n);
+            const total = social.totals[n];
             const came = visits?.filter((v) => v.network === n);
             return (
               <tr key={n} className="border-b border-slate-100 last:border-0">
                 <th scope="row" className="px-3 py-2.5 text-left font-medium text-slate-900">{NAME[n]}</th>
-                <td className={CELL}>{posts.length}</td>
-                {FIGURES.map((f) => <td key={f.key} className={CELL}>{count(sum(posts.map((p) => p.stats?.[f.key])))}</td>)}
+                <td className={CELL}>{count(total.posts)}</td>
+                {FIGURES.map((f) => <td key={f.key} className={CELL}>{count(total[f.key])}</td>)}
                 {(['visitors', 'players', 'accounts'] as const).map((k) => <td key={k} className={cn(CELL, 'font-semibold text-slate-950')}>{came ? count(sum(came.map((v) => v[k])) ?? 0) : '…'}</td>)}
               </tr>
             );
@@ -184,7 +192,7 @@ export default function PostsPage() {
   const shorts = d?.shorts ?? [];
   const line = shorts.filter((s) => NETWORKS.some((n) => s.posts?.[n]?.state === 'queued')).sort((a, b) => (a.goesOut ?? '').localeCompare(b.goesOut ?? ''));
   const look = NETWORKS.filter((n) => shorts.some((s) => ['failed', 'unsure'].includes(s.posts?.[n]?.state ?? '')));
-  const posted = NETWORKS.flatMap((n) => out(shorts, n));
+  const totals = social ? NETWORKS.map((n) => social.totals[n]) : [];
   const all = (k: 'visitors' | 'players' | 'accounts') => (visits.data ? count(sum(visits.data.map((v) => v[k])) ?? 0) : visits.error ? '–' : '…');
   return (
     <div className={HQ_PAGE}>
@@ -197,7 +205,7 @@ export default function PostsPage() {
         aside={social && <PostingSwitch social={social} />}
       >
         <div className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
-          <HeroStat label="Views, all posts" value={d ? (posted.length ? count(sum(posted.map((p) => p.stats?.views))) : '0') : '…'} />
+          <HeroStat label="Views, all posts" value={d ? (totals.some((t) => t.posts) ? count(sum(totals.map((t) => t.views))) : '0') : '…'} />
           <HeroStat label="Came to the site" value={all('visitors')} note="30 days, through our links" />
           <HeroStat label="Played" value={all('players')} note="of those" />
           <HeroStat label="New accounts" value={all('accounts')} note="of those" />
@@ -215,7 +223,7 @@ export default function PostsPage() {
           <Section title="Posting times" description="Georgian time. One Short goes out at each."><Times social={social} /></Section>
           <Section title="What it brings" description="Views and likes come from each network, for all posts. Visits, games and accounts are counted on our site for the last 30 days.">
             {visits.error && <p className="text-sm text-amber-800">The visits could not be loaded.</p>}
-            <ByNetwork shorts={shorts} visits={visits.data} />
+            <ByNetwork social={social} visits={visits.data} />
           </Section>
           <Section title="Views each day"><ViewsByDay social={social} /></Section>
           <Section title="Each post" description="Only on Facebook can people click a link under a video, so only there a click belongs to one Short."><EachPost shorts={shorts} visits={visits.data} /></Section>

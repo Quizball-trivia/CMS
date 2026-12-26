@@ -40,9 +40,10 @@ const video = (over: Partial<HqShortVideo> = {}): HqShortVideo => ({
   id: 'abcdefghijk', title: 'Two friends play', channel: 'Made-up channel', duration: 700, views: 59000, by: 'person', addedAt: '2026-12-25T07:00:00Z', state: 'done', doing: null, problem: null, note: null, canTry: null,
   people: [{ id: 'p1', looks: 'red hat', name: null }], names: { p1: 'Ana' }, shorts: 1, blocked: false, ...over,
 });
+const page = (shorts: HqShort[], videos: HqShortVideo[], closed: string | null, asks: ShortAsk[], social?: ShortsSocial) => ({ maker: { on: true, auto: false, perDay: 2, searchedAt: null, searchProblem: null, youtubeClosedUntil: closed, waiting: 0 }, videos, shorts, asks, social } satisfies HqShorts);
 const show = (shorts: HqShort[], videos = [video()], closed: string | null = null, asks: ShortAsk[] = [], social?: ShortsSocial, Page = ShortsPage) => {
-  h.data = { maker: { on: true, auto: false, perDay: 2, searchedAt: null, searchProblem: null, youtubeClosedUntil: closed, waiting: 0 }, videos, shorts, asks, social } satisfies HqShorts;
-  render(<Page />);
+  h.data = page(shorts, videos, closed, asks, social);
+  return render(<Page />);
 };
 
 afterEach(() => {
@@ -140,7 +141,7 @@ it('says why a video was refused, and a person may overrule it', () => {
 });
 
 const account = (network: ShortAccount['network'], over: Partial<ShortAccount> = {}): ShortAccount => ({ network, byItself: network !== 'tiktok', connected: network !== 'tiktok', name: 'Made-up account', problem: null, link: `https://quizball.io/?utm_source=${network}`, ...over });
-const social = (over: Partial<ShortsSocial> = {}): ShortsSocial => ({ on: true, times: ['13:00', '19:00'], accounts: [account('youtube'), account('instagram'), account('facebook', { connected: false }), account('tiktok')], days: [], ...over });
+const social = (over: Partial<ShortsSocial> = {}): ShortsSocial => ({ on: true, times: ['13:00', '19:00'], accounts: [account('youtube'), account('instagram'), account('facebook', { connected: false }), account('tiktok')], totals: { youtube: { posts: 0 }, instagram: { posts: 0 }, facebook: { posts: 0 }, tiktok: { posts: 0 } }, days: [], ...over });
 const posted = (over: Partial<ShortPost> = {}): ShortPost => ({ state: 'posted', at: '2026-12-25T09:00:00Z', by: 'Ana', url: 'https://www.youtube.com/shorts/abc', problem: null, stats: { views: 1200 }, statsAt: null, byHand: false, now: false, ...over });
 
 it('approves and puts it in the line of every connected account, and only when it was approved', async () => {
@@ -188,11 +189,12 @@ it('takes the link of a post a person made, and knows whose it is', () => {
   expect(h.posted.mock.calls[0][0]).toEqual({ id: 's1', network: 'tiktok', url: 'https://www.tiktok.com/@a/video/1' });
 });
 
-it('adds up what the posts brought, and says when a network gives no number', () => {
+it('shows what all posts brought, also of Shorts no longer on the page, and says when a network gives no number', () => {
   h.visits = [{ network: 'youtube', link: 'profile', visitors: 40, players: 25, accounts: 6 }, { network: 'facebook', link: 's1', visitors: 7, players: 3, accounts: 1 }] satisfies ShortVisits[];
-  show([short({ state: 'approved', posts: { youtube: posted(), tiktok: posted({ url: 'https://www.tiktok.com/@a/video/1', stats: null, byHand: true }) } }), short({ id: 's2', state: 'approved', posts: { youtube: posted({ stats: { views: 300 } }) } })], undefined, null, [], social(), PostsPage);
+  const totals = { youtube: { posts: 420, views: 1500 }, instagram: { posts: 0 }, facebook: { posts: 0 }, tiktok: { posts: 1 } };
+  show([short({ state: 'approved', posts: { youtube: posted() } })], undefined, null, [], social({ totals }), PostsPage);
   const row = (name: string) => within(within(screen.getAllByRole('table')[0]).getByRole('rowheader', { name }).closest('tr')!).getAllByRole('cell').map((c) => c.textContent);
-  expect(row('YouTube')).toEqual(['2', '1,500', '–', '–', '–', '–', '40', '25', '6']);
+  expect(row('YouTube')).toEqual(['420', '1,500', '–', '–', '–', '–', '40', '25', '6']);
   expect(row('TikTok').slice(0, 2)).toEqual(['1', '–']);
 });
 
@@ -202,4 +204,23 @@ it('saves the posting times in order, each once', () => {
   fireEvent.change(screen.getByLabelText('Posting time 3'), { target: { value: '09:30' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   expect(h.settings.mock.calls[0][0]).toEqual({ times: ['09:30', '13:00', '19:00'] });
+});
+
+it('lets a schedule go that the maker took later, so that a newer one is shown', async () => {
+  h.settings.mockResolvedValueOnce({ waiting: true });
+  const { rerender } = show([], [], null, [], social(), PostsPage);
+  const first = () => (screen.getByLabelText('Posting time 1') as HTMLInputElement).value;
+  const now = (times: string[]) => {
+    h.data = page([], [], null, [], social({ times }));
+    rerender(<PostsPage />);
+  };
+  fireEvent.change(screen.getByLabelText('Posting time 1'), { target: { value: '14:00' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(toast.success).toHaveBeenCalled());
+  now(['13:00', '19:00']);
+  expect(first()).toBe('14:00');
+  now(['14:00', '19:00']);
+  now(['15:00', '19:00']);
+  expect(first()).toBe('15:00');
+  expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
 });
