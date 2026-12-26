@@ -1,25 +1,28 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { HarnessPlayerReports, HarnessReportedItem } from '@/types';
+import type { HarnessPlayerReports, HarnessReportedItem, HarnessReportedPage } from '@/types';
 
-const hooks = vi.hoisted(() => ({ mutate: vi.fn(), refetch: vi.fn(), at: vi.fn(), refused: { data: undefined as unknown } }));
+const hooks = vi.hoisted(() => ({ mutate: vi.fn(), fine: vi.fn(), refetch: vi.fn(), reread: vi.fn(), at: vi.fn(), refused: { data: undefined as unknown }, list: vi.fn() }));
 vi.mock('@/hooks', () => ({
   useHarnessRefused: () => ({ ...hooks.refused, refetch: hooks.refetch }),
   useHarnessAnswerChecks: () => ({ data: { games: [{ id: 'game-a', name: 'Game A' }] } }),
   useSetHarnessMark: (game: string, shelf: string) => { hooks.at(game, shelf); return { mutate: hooks.mutate, isPending: false }; },
+  usePlayerReportFine: () => ({ mutate: hooks.fine, isPending: false }),
+  useHarnessPlayerReports: (page: number, on: boolean) => ({ data: on ? hooks.list(page) : undefined, isPlaceholderData: false, isError: false, refetch: hooks.reread }),
 }));
 const { PlayerReports } = await import('../content/player-reports');
 
 const item = (over: Partial<HarnessReportedItem> = {}): HarnessReportedItem => ({
-  game: 'game-a', shelf: 'room', itemId: 'q1', kinds: ['question_wrong', 'other'], players: 3, state: 'person', title: 'Who wore the Marrow Bay shirt?', said: 'One checker calls it wrong', lastAt: '2026-12-26T08:00:00Z', comments: ['the shirt is violet'], ...over,
+  game: 'game-a', shelf: 'room', itemId: 'q1', kinds: ['question_wrong', 'other'], players: 3, state: 'person', title: 'Who wore the Marrow Bay shirt?', said: 'One checker calls it wrong', lastAt: '2026-12-26T08:00:00Z', comments: ['the shirt is violet'], canMark: true, ...over,
 });
-const show = (over: Partial<HarnessPlayerReports> = {}) => {
-  hooks.refused = { data: { reports: { on: true, week: 1, players: 1, answersWaiting: 0, oldTaken: 0, states: { person: 1 }, spentCents: 0, dayCents: 500, items: [item()], loose: [], ...over } } };
+const show = (items: HarnessReportedItem[] = [item()], over: Partial<HarnessPlayerReports> = {}, total = items.length) => {
+  hooks.refused = { data: { reports: { on: true, week: 1, players: 1, answersWaiting: 0, oldTaken: 0, states: { person: 1 }, spentCents: 0, dayCents: 500, ...over } } };
+  hooks.list.mockImplementation((page: number): HarnessReportedPage => ({ total, page, pageSize: 25, items: page * 25 < total ? items : [] }));
   return render(<PlayerReports />);
 };
 
 describe('what players reported', () => {
-  beforeEach(() => { hooks.mutate.mockReset(); hooks.refetch.mockReset(); hooks.at.mockReset(); });
+  beforeEach(() => { for (const mock of [hooks.mutate, hooks.fine, hooks.refetch, hooks.reread, hooks.at, hooks.list]) mock.mockReset(); });
   afterEach(cleanup);
 
   it('shows nothing on a server without reports', () => {
@@ -39,33 +42,47 @@ describe('what players reported', () => {
     expect(row.getByText(/^3 players, last /)).toBeTruthy();
   });
 
-  it('settles it with a mark on the right list, and reads the page again', () => {
+  it('marks it bad on the right list, or closes it, and reads the page again', () => {
     show();
     fireEvent.click(screen.getByRole('button', { name: 'It is wrong' }));
     expect(hooks.at).toHaveBeenCalledWith('game-a', 'room');
     expect(hooks.mutate.mock.calls[0][0]).toEqual({ itemId: 'q1', mark: 'bad', reasons: ['wrong'], title: 'Who wore the Marrow Bay shirt?' });
     fireEvent.click(screen.getByRole('button', { name: 'It is fine' }));
-    expect(hooks.mutate.mock.calls[1][0]).toMatchObject({ mark: 'good', reasons: [] });
-    expect(hooks.refetch).not.toHaveBeenCalled();
-    hooks.mutate.mock.calls[1][1].onSuccess();
+    expect(hooks.fine.mock.calls[0][0]).toEqual({ game: 'game-a', shelf: 'room', itemId: 'q1' });
+    expect(hooks.reread).not.toHaveBeenCalled();
+    hooks.fine.mock.calls[0][1].onSuccess();
     expect(hooks.refetch).toHaveBeenCalledOnce();
+    expect(hooks.reread).toHaveBeenCalledOnce();
   });
 
-  it('offers only the other word on a settled one, and none where the text is not known', () => {
-    show({ items: [item({ state: 'out' })] });
-    expect(screen.queryByRole('button', { name: 'It is wrong' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'It is fine' })).toBeTruthy();
-    cleanup();
-    show({ items: [item({ state: 'waiting', title: '', itemId: 'q2' })] });
-    expect(screen.queryAllByRole('button')).toHaveLength(0);
+  it('can close every line, and calls wrong only what a mark does something to', () => {
+    const buttons = () => screen.queryAllByRole('button').map((b) => b.textContent);
+    for (const [over, words] of [
+      [{ state: 'out' }, ['It is fine']], [{ state: 'fine' }, ['It is wrong']], [{ state: 'waiting' }, ['It is fine', 'It is wrong']],
+      [{ state: 'gone', canMark: false }, ['It is fine']], [{ shelf: 'none', title: 'A match, 1a2b3c4d, round 3', canMark: false }, ['It is fine']],
+    ] as Array<[Partial<HarnessReportedItem>, string[]]>) {
+      show([item(over)]);
+      expect(buttons(), JSON.stringify(over)).toEqual(words);
+      cleanup();
+    }
   });
 
-  it('keeps reports about a whole game behind a button, and says when nobody reads', () => {
-    show({ on: false, items: [], loose: [{ game: 'game-b', place: 'room', context: 'm1', round: null, kind: 'other', typed: null, comment: 'it froze', at: '2026-12-26T08:00:00Z' }] });
+  it('reaches every page, and goes back when the last one empties', () => {
+    const view = show([item()], {}, 51);
+    expect(screen.getByText('51 reported, page 1 of 3')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Previous' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.getByText('51 reported, page 3 of 3')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(true);
+    hooks.list.mockImplementation((page: number) => ({ total: 50, page, pageSize: 25, items: page < 2 ? [item()] : [] }));
+    view.rerender(<PlayerReports />);
+    expect(screen.getByText('50 reported, page 2 of 2')).toBeTruthy();
+  });
+
+  it('says when nobody reads, and when there is nothing', () => {
+    show([], { on: false });
     expect(screen.getByText(/switched off/)).toBeTruthy();
-    expect(screen.queryByText(/it froze/)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /without a question \(1\)/ }));
-    expect(screen.getByText(/it froze/)).toBeTruthy();
-    expect(screen.getByText('Game b')).toBeTruthy();
+    expect(screen.getByText('Nobody has reported anything yet.')).toBeTruthy();
   });
 });

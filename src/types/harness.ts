@@ -1452,7 +1452,7 @@ export interface HarnessRefusedCause {
   added: number;
   ready: number;
 }
-/** One question players reported, and what became of it. */
+/** One thing players reported, a question or a whole match or day, and what became of it. */
 export interface HarnessReportedItem {
   game: string;
   shelf: string;
@@ -1460,12 +1460,19 @@ export interface HarnessReportedItem {
   kinds: string[];
   players: number;
   state: 'waiting' | 'asked' | 'out' | 'fine' | 'person' | 'gone';
-  /** Empty until somebody looked it up. */
   title: string;
   said: string;
   lastAt: string;
   /** The latest few. */
   comments: string[];
+  /** It is an item of ours that a Bad mark does something to. */
+  canMark: boolean;
+}
+export interface HarnessReportedPage {
+  total: number;
+  page: number;
+  pageSize: number;
+  items: HarnessReportedItem[];
 }
 export interface HarnessPlayerReports {
   on: boolean;
@@ -1476,9 +1483,6 @@ export interface HarnessPlayerReports {
   states: Partial<Record<HarnessReportedItem['state'], number>>;
   spentCents: number;
   dayCents: number;
-  items: HarnessReportedItem[];
-  /** About a whole game: no question was found. */
-  loose: Array<{ game: string; place: string; context: string; round: number | null; kind: string; typed: string | null; comment: string | null; at: string }>;
 }
 export interface HarnessRefused {
   days: HarnessRefusedDay[];

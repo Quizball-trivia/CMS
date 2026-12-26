@@ -429,6 +429,13 @@ export function useHarnessRefused() {
 export function useDecideRefused() {
   return useHarnessMutation((v: { id: string; state: 'ready' | 'held' }) => harnessApi.decideRefused(v.id, v.state), { onError: (e) => toast.error(e.message || 'Could not save it') });
 }
+/** What players reported. The page before stays on screen while the next one loads. */
+export function useHarnessPlayerReports(page: number, on: boolean) {
+  return useQuery({ queryKey: [...harnessKeys.all, 'player-reports', page] as const, queryFn: () => harnessApi.playerReports(page), enabled: on, staleTime: 60_000, retry: 1, placeholderData: (prev) => prev });
+}
+export function usePlayerReportFine() {
+  return useHarnessMutation((v: { game: string; shelf: string; itemId: string }) => harnessApi.playerReportFine(v), { onError: (e) => toast.error(e.message || 'Could not save it') });
+}
 /** This season's transfers. The list before stays on screen while another one loads. */
 export function useHarnessTransfers(query: HarnessTransfersQuery) {
   return useQuery({ queryKey: [...harnessKeys.all, 'transfers', query] as const, queryFn: () => harnessApi.transfers(query), staleTime: 60_000, retry: 1, placeholderData: (prev) => prev });
