@@ -100,7 +100,7 @@ export function Now({ data, picture, onPicture, agent, onAgent, onPage }: NowPro
           <h2 id="made-today" className="font-display text-xl font-semibold text-slate-950">Made today</h2>
           <MadeFilters data={shown.data?.pages[0]} filter={filter} onFilter={setFilter} />
         </div>
-        <MadeList filter={filter} onFilter={setFilter} now={now} most={10} onAll={() => onPage('questions', { ...(filter.state && { state: filter.state }), ...(filter.game && { game: filter.game }) })} />
+        <MadeList filter={filter} onFilter={setFilter} now={now} most={10} onGame={(game) => onPage('games', { game })} onAll={() => onPage('questions', { ...(filter.state && { state: filter.state }), ...(filter.game && { game: filter.game }) })} />
       </section>
 
       <AgentPanel worker={[...everybody(team.agents), ...everybody(team.programs)].find((w) => w.id === agent) ?? null} games={games} now={now} onClose={() => onAgent(null)} />
