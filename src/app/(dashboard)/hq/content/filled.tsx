@@ -16,7 +16,8 @@ const some = (v: number, [one, more]: [string, string]) => `${n(v)} ${v === 1 ? 
 
 /** `n`: how much went into the game that day; null when that is not known (only two weeks are). */
 export interface FilledGame { key: string; name: string; n: number | null; unit: [string, string] }
-export interface OtherGames { filled: FilledGame[]; quiet: FilledGame[] }
+/** `same`: the games that ask another game's questions, with that game. */
+export interface OtherGames { filled: FilledGame[]; quiet: FilledGame[]; same: Array<{ key: string; name: string; as: string; asName: string }> }
 /** Kick Off's old version asks the same bank: its questions stand under Kick Off. */
 const HIDDEN: ReadonlySet<string> = new Set(['ranked']);
 /** Pure: every other game, those that got something that day apart. */
@@ -24,12 +25,13 @@ export function otherGames(wrote: HarnessMade['games'], games: readonly HarnessG
   const has = new Set(wrote.filter((g) => g.n > 0).map((g) => g.key));
   const rest = games.filter((g) => !g.sameAs && !HIDDEN.has(g.key) && !has.has(g.key)).map((g): FilledGame => ({ key: g.key, name: g.name, n: g.made.find((d) => d.day === day)?.n ?? null, unit: g.unit }));
   rest.sort((a, b) => a.name.localeCompare(b.name));
-  return { filled: rest.filter((g) => g.n), quiet: rest.filter((g) => !g.n) };
+  const same = games.flatMap((g) => (g.sameAs && !HIDDEN.has(g.key) ? [{ key: g.key, name: g.name, as: g.sameAs, asName: games.find((x) => x.key === g.sameAs)?.name ?? g.sameAs }] : []));
+  return { filled: rest.filter((g) => g.n), quiet: rest.filter((g) => !g.n), same };
 }
 /** `known`: false while the other games are not read; `error` when they could not be. */
 export const useOtherGames = (made: Pick<HarnessMade, 'games' | 'day'> | undefined): OtherGames & { known: boolean; error: unknown; retry: () => void } => {
   const { data, error, refetch } = useHarnessGameLines();
-  return { ...(made && data ? otherGames(made.games, data.games, made.day) : { filled: [], quiet: [] }), known: Boolean(data), error: data ? null : error, retry: () => void refetch() };
+  return { ...(made && data ? otherGames(made.games, data.games, made.day) : { filled: [], quiet: [], same: [] }), known: Boolean(data), error: data ? null : error, retry: () => void refetch() };
 };
 
 /** The other games that got something that day, one click away. */
@@ -83,7 +85,7 @@ export function FilledGameView({ game, added, when, now, most, waiting, onGame }
       </div>
       {items.length > 0 && shelf ? (
         <>
-          <p className="border-b border-slate-100 bg-slate-50 px-4 py-2 text-[12px] font-medium text-slate-600">{shelf.title}{group && `, ${group.name}`}</p>
+          <p className="border-b border-slate-100 bg-slate-50 px-4 py-2 text-[12px] font-medium text-slate-600">What it asks now: {shelf.title}{group && `, ${group.name}`}</p>
           <ul>{items.map((i) => <ItemCard key={`${i.shelf ?? ''}:${i.id}`} item={i}><MarkItem game={game.key} shelf={i.shelf ?? shelf.key} item={i} maker={game.makers.map((m) => m.name).join(', ')} /></ItemCard>)}</ul>
         </>
       ) : waiting ? <Loading /> : <p className="px-4 py-5 text-sm text-slate-600">Its questions cannot be read here yet.</p>}

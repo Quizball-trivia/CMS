@@ -48,7 +48,9 @@ describe('the list with every game', () => {
   it('offers all of them in the filter, and those a program filled under the list', () => {
     const { onFilter } = show();
     const select = within(screen.getByRole('combobox', { name: 'Game' }));
-    expect(select.getAllByRole('option').map((o) => o.textContent)).toEqual(['Every game', 'Moon Quiz (4)', 'Star Spin (12 spins)', 'Comet Chain']);
+    expect(select.getAllByRole('option').map((o) => o.textContent)).toEqual(['Every game', 'Moon Quiz (4)', 'Star Spin (12 spins)', 'Comet Chain', 'Moon Party: same as Old Moon']);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Game' }), { target: { value: 'party' } });
+    expect(onFilter).toHaveBeenCalledWith({ game: 'ranked', state: undefined });
     fireEvent.click(screen.getByRole('button', { name: 'Star Spin 12 spins' }));
     expect(onFilter).toHaveBeenCalledWith({ game: 'star-spin' });
   });
@@ -75,7 +77,7 @@ describe('the list with every game', () => {
     h.game = { ...games[1], at: '', problems: [], recipe: null, shelves: [{ key: 'spins', title: 'Spins', groups: [{ key: 'gold', name: 'Gold' }] }], first: { shelf: 'spins', group: 'gold', page: { total: 1, items: [{ id: 's1', title: 'Ollo Rovers and Brindle Town', lines: [{ text: 'Zed Quill', mark: 'right' }], tags: [], sources: [], missing: [], note: '', madeBy: '', madeAt: null, live: true }] } } } as unknown as HarnessGameLineDetail;
     const { onGame } = show('star-spin');
     expect(screen.getByText('Star Spin: 12 spins added today')).toBeTruthy();
-    expect([screen.getByText('Ollo Rovers and Brindle Town'), screen.getByText('Zed Quill'), screen.getByText('Spins, Gold')]).toHaveLength(3);
+    expect([screen.getByText('Ollo Rovers and Brindle Town'), screen.getByText('Zed Quill'), screen.getByText('What it asks now: Spins, Gold')]).toHaveLength(3);
     fireEvent.click(screen.getByRole('button', { name: 'Everything in Star Spin' }));
     expect(onGame).toHaveBeenCalledWith('star-spin');
   });

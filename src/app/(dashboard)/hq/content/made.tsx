@@ -220,13 +220,14 @@ function GameSelect({ games, others, filter, onFilter, className }: { games: Har
   const { game } = filter;
   return (
     <span className={cn('relative inline-flex min-w-0 items-center focus-within:outline-2 focus-within:outline-brand', className)}>
-      <select aria-label="Game" value={game ?? ''} onChange={(e) => { const next = e.target.value || undefined; onFilter({ ...filter, game: next, ...([...others.filled, ...others.quiet].some((g) => g.key === next) && { state: undefined }) }); }} className="w-full min-w-0 cursor-pointer appearance-none truncate bg-transparent pr-7 outline-none">
+      <select aria-label="Game" value={game ?? ''} onChange={(e) => { const next = others.same.find((g) => g.key === e.target.value)?.as ?? (e.target.value || undefined); onFilter({ ...filter, game: next, ...([...others.filled, ...others.quiet].some((g) => g.key === next) && { state: undefined }) }); }} className="w-full min-w-0 cursor-pointer appearance-none truncate bg-transparent pr-7 outline-none">
         <option value="">Every game</option>
         {/* Chosen before the other games were read. */}
         {game && ![...games, ...others.filled, ...others.quiet].some((g) => g.key === game) && <option value={game}>{game.replaceAll('-', ' ')} (0)</option>}
         {games.length > 0 && <optgroup label="Written by agents">{games.map((g) => <option key={g.key} value={g.key}>{g.name} ({n(g.n)})</option>)}</optgroup>}
         {others.filled.length > 0 && <optgroup label="Also added that day">{others.filled.map((g) => <option key={g.key} value={g.key}>{g.name} ({n(g.n ?? 0)} {g.unit[g.n === 1 ? 0 : 1]})</option>)}</optgroup>}
         {others.quiet.length > 0 && <optgroup label="Other games">{others.quiet.map((g) => <option key={g.key} value={g.key}>{g.name}</option>)}</optgroup>}
+        {others.same.length > 0 && <optgroup label="Ask another game’s questions">{others.same.map((g) => <option key={g.key} value={g.key}>{g.name}: same as {g.asName}</option>)}</optgroup>}
       </select>
       <ChevronDown className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-slate-500" aria-hidden />
     </span>
