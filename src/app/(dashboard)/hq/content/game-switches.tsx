@@ -23,8 +23,12 @@ const SWITCHES: Readonly<Record<string, readonly GameSwitch[]>> = {
   }],
   'guess-the-goal': [{
     key: 'goals.on', name: 'Goal maker',
-    on: 'Each day agents take some goals, watch the clip of each one and draw it, compare the drawing with the clip and look up its texts. Then it waits here: only a person puts a goal in the game.',
+    on: 'Each day agents take some goals, watch the clip of each one and draw it, compare the drawing with the clip and look up its texts. Then it waits here for a person, or for the gate below when that is on.',
     off: 'No new goal is drawn, and what is on its way stands still. You can still decide on the ones that wait, and what is in the game stays.',
+  }, {
+    key: 'goals.auto', name: 'Goals go into the game by themselves',
+    on: 'A second AI of another make watches the clip without our drawing. When it sees the same passes, places, times and finish, and our football database has the same scorer, minute and score, the goal goes into the game, two a day at most. Any difference is drawn once more, then it waits here with the reason. Each goal stays here next to its clip, and "Take out of the game" works as always. Needs the Goal maker to be on.',
+    off: 'Every goal waits here, and only a person puts it in the game. Those that went in by themselves stay.',
   }],
   'partner-games': [{
     key: 'types.partner', name: 'Give new daily questions to the partner games',
