@@ -12,7 +12,7 @@ describe('departments', () => {
     expect(seen('someone@quizball.com')).toEqual(['/hq/analytics', '/analytics', '/analytics/persons', '/analytics/app-health']);
     expect(seen(null)).toEqual(['/hq/analytics', '/analytics', '/analytics/persons', '/analytics/app-health']);
     expect(canSeeTool({}, null)).toBe(true);
-    expect(dept('marketing').tools.map((t) => t.href)).toEqual(['/hq/marketing/shorts', '/retention', '/announcements', '/users', '/stats']);
+    expect(dept('marketing').tools.map((t) => t.href)).toEqual(['/hq/marketing/shorts', '/hq/marketing/shorts/posts', '/retention', '/announcements', '/users', '/stats']);
   });
 });
 

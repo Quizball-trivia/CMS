@@ -1,5 +1,5 @@
 // HQ → Marketing → Shorts: GET /admin/harness/shorts. The Shorts Maker takes videos of people playing QuizBall from the
-// YouTube watch (or a link from a person), cuts vertical Shorts out of them and changes them when somebody comments. It never posts.
+// YouTube watch (or a link from a person), cuts vertical Shorts out of them and changes them when somebody comments. What a person approved and put in the line, it posts.
 
 export type ShortState = 'check' | 'approved' | 'unused';
 /** waiting: asked, not answered by a new version yet. cannot: the maker said why not. dropped: taken back. */
@@ -14,6 +14,53 @@ export interface ShortComment {
   text: string;
   reply: string | null;
   state: ShortCommentState;
+}
+
+export type ShortNetwork = 'youtube' | 'instagram' | 'facebook' | 'tiktok';
+/** What a network says about a post. A number it does not give is not there. */
+export type ShortStats = Partial<Record<'views' | 'reach' | 'likes' | 'comments' | 'shares' | 'saved' | 'followers' | 'watched', number>>;
+
+/** queued: in the line. unsure: the network gave no clear answer, so a person has to look. */
+export interface ShortPost {
+  state: 'queued' | 'posting' | 'posted' | 'failed' | 'unsure';
+  at: string;
+  by: string | null;
+  url: string | null;
+  problem: string | null;
+  stats: ShortStats | null;
+  statsAt: string | null;
+  byHand: boolean;
+  /** Does not wait for a posting time. */
+  now: boolean;
+}
+
+export interface ShortAccount {
+  network: ShortNetwork;
+  /** The maker can post there. On TikTok only a person can. */
+  byItself: boolean;
+  connected: boolean;
+  name: string | null;
+  problem: string | null;
+  /** Our address for this account's profile: visits through it are counted. */
+  link: string;
+}
+
+export interface ShortsSocial {
+  on: boolean;
+  /** "19:00", Georgian time. One Short goes out at each. */
+  times: string[];
+  accounts: ShortAccount[];
+  /** Views won on each day, by network. */
+  days: Array<{ day: string } & Partial<Record<ShortNetwork, number>>>;
+}
+
+/** Who came through one of our links in the last 30 days. link: "profile", or the id of the Short it was under. */
+export interface ShortVisits {
+  network: ShortNetwork;
+  link: string;
+  visitors: number;
+  players: number;
+  accounts: number;
 }
 
 export interface HqShort {
@@ -35,6 +82,9 @@ export interface HqShort {
   step: 'waiting' | 'change' | 'names' | null;
   downloads: number;
   postedUrl: string | null;
+  /** Not there until the maker knows how to post. */
+  posts?: Partial<Record<ShortNetwork, ShortPost>>;
+  goesOut?: string | null;
   versions: Array<{ n: number; at: string; seconds: number }>;
   comments: ShortComment[];
 }
@@ -84,4 +134,5 @@ export interface HqShorts {
   videos: HqShortVideo[];
   shorts: HqShort[];
   asks: ShortAsk[];
+  social?: ShortsSocial;
 }
