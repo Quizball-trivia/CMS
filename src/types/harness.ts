@@ -1427,7 +1427,38 @@ export interface HarnessRefusedDay {
   right: number;
   unsure: number;
   spentCents: number;
+  // Null or missing on a day before every refusal was read (28 December 2026).
+  different?: number | null;
+  /** Of the right ones: the game accepts them now, or still refuses them. */
+  fixed?: number | null;
+  open?: number | null;
+  /** Nobody could say who was meant: no wrong refusal. */
+  unclear?: number | null;
+  /** A random part read by outside readers, and how many of it were right. */
+  sampled?: number | null;
+  sampleRight?: number | null;
+  /** Of the judged: read by one outside reader, by two. The others were clear from our own football database. */
+  readOnce?: number | null;
+  readTwice?: number | null;
+  /** Why this game was not read that day. */
+  notRead?: string;
 }
+/** What watches the checking itself, once a day. */
+export interface HarnessRefusedChecks {
+  day: string;
+  wrongMen: number;
+  wrongMenIn: number;
+  tests: number;
+  testsBroken: number;
+  skipped: number;
+  skippedRight: number;
+  late: number;
+  /** The random check over all games, each weighted by how many refusals it has: percent, with the range the true share lies in. */
+  sample?: { days: number; read: number; wrong: HarnessRefusedShare; open: HarnessRefusedShare } | null;
+  /** Games whose refused answers nobody collects yet. */
+  notCollected?: Array<{ game: string; why: string }>;
+}
+export interface HarnessRefusedShare { share: number; low: number; high: number }
 export interface HarnessRefusedAnswer {
   id: string;
   day: string;
@@ -1440,6 +1471,8 @@ export interface HarnessRefusedAnswer {
   reason: string;
   cause: string;
   action: string;
+  /** Who or what mends it. */
+  owner?: string;
   state: 'found' | 'ready' | 'added' | 'held' | 'rejected';
   stateAt: string;
   stateBy: string | null;
@@ -1488,7 +1521,8 @@ export interface HarnessRefused {
   days: HarnessRefusedDay[];
   answers: HarnessRefusedAnswer[];
   causes?: HarnessRefusedCause[];
-  totals: { refused: number; judged: number; right: number; unsure: number; spentCents: number; states: Partial<Record<HarnessRefusedAnswer['state'], number>> };
+  checks?: HarnessRefusedChecks[];
+  totals: { refused: number; judged: number; right: number; unsure: number; spentCents: number; /** Wrong refusals a game still refuses: all, and by game. */ open?: number; openByGame?: Record<string, number>; states: Partial<Record<HarnessRefusedAnswer['state'], number>> };
   /** Missing on a server that does not take reports yet. */
   reports?: HarnessPlayerReports | null;
 }

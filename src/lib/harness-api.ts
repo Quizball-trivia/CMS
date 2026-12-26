@@ -69,8 +69,8 @@ export const harnessApi = {
     return apiClient.get<Omit<HarnessFootball, 'clubs'>>(`${BASE}/football/summary`);
   },
   /** Answers players typed and a game refused, read again every day. */
-  refused(): Promise<HarnessRefused> {
-    return apiClient.get<HarnessRefused>(`${BASE}/refused`);
+  refused(game = ''): Promise<HarnessRefused> {
+    return apiClient.get<HarnessRefused>(`${BASE}/refused${game ? `?game=${encodeURIComponent(game)}` : ''}`);
   },
   decideRefused(id: string, state: 'ready' | 'held'): Promise<HarnessRefusedAnswer> {
     return apiClient.put<HarnessRefusedAnswer>(`${BASE}/refused/${encodeURIComponent(id)}/state`, { state });

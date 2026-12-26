@@ -428,6 +428,10 @@ export function useHarnessFootballSummary() {
 export function useHarnessRefused() {
   return useQuery({ queryKey: [...harnessKeys.all, 'refused'] as const, queryFn: () => harnessApi.refused(), staleTime: 60_000, retry: 1 });
 }
+/** The refused answers of one game: the page of all games holds only the newest of each kind. */
+export function useHarnessRefusedOf(game: string) {
+  return useQuery({ queryKey: [...harnessKeys.all, 'refused', game] as const, queryFn: () => harnessApi.refused(game), enabled: game !== '', staleTime: 60_000, retry: 1 });
+}
 export function useDecideRefused() {
   return useHarnessMutation((v: { id: string; state: 'ready' | 'held' }) => harnessApi.decideRefused(v.id, v.state), { onError: (e) => toast.error(e.message || 'Could not save it') });
 }
