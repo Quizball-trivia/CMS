@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Button } from '@/components/ui/button';
-import { useDecideRefused, useHarnessAnswerChecks, useHarnessRefused } from '@/hooks';
+import { useDecideRefused, useHarnessAnswerChecks, useHarnessRefused, useHarnessRefusedOf } from '@/hooks';
 import { formatTbilisi } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
 import type { HarnessRefused, HarnessRefusedAnswer, HarnessRefusedChecks, HarnessRefusedDay } from '@/types';
@@ -16,18 +16,32 @@ import { EmptyState, HQ_LABEL, LoadErrorState, Panel, RefreshErrorBanner, Sectio
 const n = (v: number) => v.toLocaleString('en-US');
 const pct = (part: number, of: number) => (of ? (100 * part) / of : 0);
 const share = (part: number, of: number) => (of ? `${pct(part, of).toFixed(1)}%` : 'None read');
+/** The server sends so many of each state at most. */
+const LIST_FULL = 400;
 const FIELD = 'h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand';
 
-const COUNTS = ['refused', 'judged', 'right', 'unsure', 'spentCents', 'different', 'fixed', 'open', 'unclear', 'sampled', 'sampleRight'] as const;
-export type RefusedSum = Record<(typeof COUNTS)[number], number>;
-/** Pure: the counts of some lines together. */
-export const sumOf = (rows: readonly HarnessRefusedDay[]): RefusedSum =>
-  Object.fromEntries(COUNTS.map((k) => [k, rows.reduce((t, r) => t + (r[k] ?? 0), 0)])) as RefusedSum;
+const ALWAYS = ['refused', 'judged', 'right', 'unsure', 'spentCents'] as const;
+const LATER = ['different', 'fixed', 'open', 'unclear', 'sampled', 'sampleRight', 'readOnce', 'readTwice'] as const;
+export type RefusedSum = Record<(typeof ALWAYS)[number], number> & Record<(typeof LATER)[number], number | null>;
+/** A line that does not say how many: none, when nothing was refused or (fixed, open) nothing was right; else nobody knows. */
+const said = (r: HarnessRefusedDay, k: (typeof LATER)[number]) => r[k] ?? (r.refused === 0 || (r.right === 0 && (k === 'fixed' || k === 'open')) ? 0 : null);
+/** Pure: the counts of some lines together. One line that does not know makes the whole unknown (null), never smaller. */
+export const sumOf = (rows: readonly HarnessRefusedDay[]): RefusedSum => ({
+  ...Object.fromEntries(ALWAYS.map((k) => [k, rows.reduce((t, r) => t + r[k], 0)])),
+  ...Object.fromEntries(LATER.map((k) => [k, rows.reduce<number | null>((t, r) => { const v = said(r, k); return t === null || v === null ? null : t + v; }, 0)])),
+}) as RefusedSum;
+
+const nothing = (d: HarnessRefusedDay) => d.refused === 0 && d.judged === 0;
+/** Pure: games whose refused answers nobody collects, each once. An older report has a line without any number for each. */
+export function notCollected(data: Pick<HarnessRefused, 'days' | 'checks'>): Array<{ game: string; why: string }> {
+  const told = data.checks?.[0]?.notCollected;
+  return told?.length ? told : data.days.filter((d) => d.day === data.days[0]?.day && nothing(d) && d.notRead).map((d) => ({ game: d.game, why: d.notRead ?? '' }));
+}
 
 /** Nearly every refusal of the day was read. A line of before 28 December 2026 has no `fixed`: only a part was read then. */
 const wasRead = (d: HarnessRefusedDay) => !d.notRead && d.fixed != null && d.judged >= d.refused * 0.95;
-/** Pure: the games of these days that were not read, or only in part, each once. */
-export const unread = (days: readonly HarnessRefusedDay[]): string[] => [...new Set(days.filter((d) => !wasRead(d)).map((d) => d.game))];
+/** Pure: the games of these days that were not read, or only in part, each once. One with nothing refused is not among them. */
+export const unread = (days: readonly HarnessRefusedDay[]): string[] => [...new Set(days.filter((d) => !nothing(d) && !wasRead(d)).map((d) => d.game))];
 /** Pure: 95 in 100 times the true share lies in here (Wilson), in percent; null when nothing was read. */
 export function range(part: number, of: number): [number, number] | null {
   if (!of) return null;
@@ -58,6 +72,8 @@ export function weeksOf(days: readonly HarnessRefusedDay[]) {
   return { days: last.size, now: days.filter((d) => last.has(d.day)), before: before.size === 7 ? days.filter((d) => before.has(d.day)) : [] };
 }
 
+/** How many outside readers stand behind what was read. */
+const readers = (s: RefusedSum) => (s.readOnce && s.readTwice !== null ? ` Of the ${n(s.judged)} read, two outside readers read ${n(s.readTwice)}, and one read ${n(s.readOnce)} that were a clear no. The rest was clear from our own data.` : '');
 const dayLabel = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
 type Day = ReturnType<typeof byDay>[number];
@@ -100,14 +116,13 @@ const HEAD = cn(HQ_LABEL, 'border-b border-slate-200 [&>th]:px-4 [&>th]:py-2.5 [
 const ROW = 'border-b border-slate-100 last:border-b-0 [&>td]:px-4 [&>td]:py-2 [&>td:not(:first-child)]:text-right [&>td:not(:first-child)]:tabular-nums';
 /** Refused · read · wrongly refused · fixed · still open: the same five numbers for a day and for a game. */
 function Numbers({ of: s }: { of: RefusedSum }) {
-  const known = s.judged > 0 && (s.fixed + s.open > 0 || s.right === 0);
   return (
     <>
       <td className="text-slate-700">{n(s.refused)}</td>
       <td className="text-slate-700">{n(s.judged)}</td>
       <td className={pct(s.right, s.judged) > 5 ? 'text-red-700' : 'text-slate-900'}>{s.judged ? `${n(s.right)} (${share(s.right, s.judged)})` : 'Not read'}</td>
-      <td className="text-slate-700">{known ? n(s.fixed) : '–'}</td>
-      <td className={s.open > 0 ? 'font-semibold text-amber-700' : 'text-slate-700'}>{known ? n(s.open) : '–'}</td>
+      <td className="text-slate-700">{s.judged && s.fixed !== null ? n(s.fixed) : '–'}</td>
+      <td className={s.open ? 'font-semibold text-amber-700' : 'text-slate-700'}>{s.judged && s.open !== null ? n(s.open) : '–'}</td>
     </>
   );
 }
@@ -182,23 +197,36 @@ const SHOWS: Array<{ key: string; label: string; fits: (a: HarnessRefusedAnswer)
   { key: '', label: 'All', fits: () => true },
 ];
 
-export function RefusedView({ data, nameOf, busy, onDecide }: { data: HarnessRefused; nameOf: (game: string) => string; busy: string | null; onDecide: (id: string, state: 'ready' | 'held') => void }) {
-  const [game, setGame] = useState('');
+interface ViewProps {
+  data: HarnessRefused; nameOf: (game: string) => string; busy: string | null; onDecide: (id: string, state: 'ready' | 'held') => void;
+  game: string; onGame: (game: string) => void;
+  /** The answers of the chosen game, once they are here. */
+  ofGame?: HarnessRefused | null;
+}
+export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame = null }: ViewProps) {
   const [show, setShow] = useState(() => SHOWS.find((s) => s.key && data.answers.some(s.fits))?.key ?? '');
   const [cause, setCause] = useState('');
   const [shown, setShown] = useState(40);
   const [allDays, setAllDays] = useState(false);
   const weeks = useMemo(() => weeksOf(data.days), [data.days]);
   const days = useMemo(() => byDay(data.days.filter((d) => !game || d.game === game)), [data.days, game]);
-  const games = useMemo(() => byGame(weeks.now), [weeks]);
+  const games = useMemo(() => byGame(weeks.now).filter((g) => g.refused > 0 || g.judged > 0), [weeks]);
   const now = sumOf(weeks.now);
   const before = weeks.before.length ? sumOf(weeks.before) : null;
-  const inGame = data.answers.filter((a) => (!game || a.game === game) && (!cause || a.cause === cause));
+  const inGame = (ofGame ?? data).answers.filter((a) => (!game || a.game === game) && (!cause || a.cause === cause));
   const list = inGame.filter(SHOWS.find((s) => s.key === show)!.fits);
-  // The page holds only the newest of each kind: without a filter the whole number is known, else what is here.
-  const whole: Record<string, number | undefined> = { open: data.totals.open, added: data.totals.states.added };
-  const total = (s: (typeof SHOWS)[number]) => (['open', 'unsure', 'added'].includes(s.key) ? ((game || cause ? undefined : whole[s.key]) ?? inGame.filter(s.fits).length) : null);
-  const last = data.days.filter((d) => d.day === data.days[0]?.day);
+  // The page holds only the newest of each kind. The server knows how many are open, all and by game; what only the list can say has a + where the list is full.
+  const byGameOpen = data.totals.openByGame;
+  const openHere = game ? byGameOpen && (byGameOpen[game] ?? 0) : data.totals.open;
+  const whole: Record<string, number | undefined> = { open: cause ? undefined : openHere, added: game || cause ? undefined : data.totals.states.added };
+  const total = (s: (typeof SHOWS)[number]) => {
+    if (!['open', 'unsure', 'added'].includes(s.key)) return null;
+    const known = whole[s.key], here = inGame.filter(s.fits).length;
+    return known === undefined ? `${n(here)}${here >= LIST_FULL ? '+' : ''}` : n(known);
+  };
+  const last = data.days.filter((d) => d.day === data.days[0]?.day && !nothing(d));
+  const sample = data.checks?.[0]?.sample;
+  const uncollected = notCollected(data);
   const notRead = unread(last);
   const why = new Map(last.map((d) => [d.game, d.notRead ?? '']));
   const open = data.totals.open ?? data.answers.filter(SHOWS[0].fits).length;
@@ -207,7 +235,7 @@ export function RefusedView({ data, nameOf, busy, onDecide }: { data: HarnessRef
       <Panel className="grid grid-cols-2 divide-x divide-slate-100 lg:grid-cols-4">
         <Stat label="Wrong refusals still open" value={n(open)} hint="Right answers a game still refuses" tone={open > 0 ? 'attention' : 'good'} />
         <Stat label="Wrongly refused" value={share(now.right, now.judged)} hint={before ? `${share(before.right, before.judged)} the week before` : `${n(now.right)} of ${n(now.judged)} read`} />
-        <Stat label="Random check" value={share(now.sampleRight, now.sampled)} hint={now.sampled ? `${n(now.sampleRight)} of ${n(now.sampled)}, so ${rangeText(now.sampleRight, now.sampled)}` : 'Read by outside readers only'} />
+        <Stat label="Random check, all games" value={sample ? `${sample.wrong.share.toFixed(1)}%` : 'Not known yet'} hint={sample ? `${sample.wrong.low.toFixed(1)} to ${sample.wrong.high.toFixed(1)}% wrongly refused. Still refused: ${sample.open.share.toFixed(1)}%` : 'Read by outside readers only'} />
         <Stat label="Games read" value={`${last.length - notRead.length} of ${last.length}`} hint={`On ${dayLabel(last[0]?.day ?? '')}`} tone={notRead.length ? 'attention' : 'good'} />
       </Panel>
 
@@ -215,7 +243,7 @@ export function RefusedView({ data, nameOf, busy, onDecide }: { data: HarnessRef
         <Panel className="px-4 pb-3 pt-4">{days.length ? <DayChart rows={days} nameOf={nameOf} /> : <p className="text-sm text-slate-600">Nothing for this game.</p>}</Panel>
       </Section>
 
-      <Section title="By game" description={`The last ${weeks.days === 1 ? 'day' : `${weeks.days} days`}. Click a game to see only its answers. The random check is a small part of every game, read by AIs that do not know our data.`}>
+      <Section title="By game" description={`The last ${weeks.days === 1 ? 'day' : `${weeks.days} days`}. Click a game to see only its answers. The random check is a small part of every game, read by two AIs that do not know our data.${readers(now)}`}>
         <Panel className="overflow-x-auto">
           <table className="w-full min-w-[48rem] text-left text-[13px]">
             <thead><tr className={HEAD}><th>Game</th>{FIVE}<th>Random check</th></tr></thead>
@@ -223,16 +251,17 @@ export function RefusedView({ data, nameOf, busy, onDecide }: { data: HarnessRef
               {games.map((g) => (
                 <tr key={g.game} className={cn(ROW, game === g.game && 'bg-sky-50')}>
                   <td>
-                    <button type="button" aria-pressed={game === g.game} onClick={() => setGame(game === g.game ? '' : g.game)} className="rounded text-left font-semibold text-slate-950 underline decoration-slate-300 underline-offset-2 hover:decoration-slate-900 focus-visible:outline-2 focus-visible:outline-brand">{nameOf(g.game)}</button>
+                    <button type="button" aria-pressed={game === g.game} onClick={() => onGame(game === g.game ? '' : g.game)} className="rounded text-left font-semibold text-slate-950 underline decoration-slate-300 underline-offset-2 hover:decoration-slate-900 focus-visible:outline-2 focus-visible:outline-brand">{nameOf(g.game)}</button>
                     {why.get(g.game) && <span className="block text-amber-800">{why.get(g.game)}</span>}
                   </td>
                   <Numbers of={g} />
-                  <td className="text-slate-700">{g.sampled ? <>{share(g.sampleRight, g.sampled)} <span className="text-slate-500">({rangeText(g.sampleRight, g.sampled)})</span></> : '–'}</td>
+                  <td className="text-slate-700">{g.sampled && g.sampleRight !== null ? <>{share(g.sampleRight, g.sampled)} <span className="text-slate-500">({rangeText(g.sampleRight, g.sampled)})</span></> : '–'}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </Panel>
+        {uncollected.length > 0 && <p className="text-[13px] text-slate-600">Not collected yet: {uncollected.map((g) => `${nameOf(g.game)} (${g.why.replace(/\.$/, '')})`).join(', ')}.</p>}
       </Section>
 
       <Section title="By day" description={`Newest first${game ? `, ${nameOf(game)}` : ''}. Paid in the last ${weeks.days} days: $${(now.spentCents / 100).toFixed(2)}.`}>
@@ -265,13 +294,13 @@ export function RefusedView({ data, nameOf, busy, onDecide }: { data: HarnessRef
           <div role="group" aria-label="Which answers" className="flex flex-wrap gap-1.5">
             {SHOWS.map((s) => (
               <button key={s.key} type="button" aria-pressed={show === s.key} onClick={() => { setShow(s.key); setShown(40); }} className={cn('h-9 rounded-lg border px-3 text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-brand', show === s.key ? 'border-slate-950 bg-slate-950 text-white' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-400')}>
-                {s.label}{total(s) !== null && <span className="ml-1 tabular-nums opacity-70">{n(total(s)!)}</span>}
+                {s.label}{total(s) !== null && <span className="ml-1 tabular-nums opacity-70">{total(s)}</span>}
               </button>
             ))}
           </div>
-          <select aria-label="Game" value={game} onChange={(e) => setGame(e.target.value)} className={FIELD}>
+          <select aria-label="Game" value={game} onChange={(e) => onGame(e.target.value)} className={FIELD}>
             <option value="">All games</option>
-            {[...new Set(data.days.map((d) => d.game))].map((g) => [g, nameOf(g)] as const).sort((a, b) => a[1].localeCompare(b[1])).map(([g, label]) => <option key={g} value={g}>{label}</option>)}
+            {[...new Set(data.days.filter((d) => !nothing(d)).map((d) => d.game))].map((g) => [g, nameOf(g)] as const).sort((a, b) => a[1].localeCompare(b[1])).map(([g, label]) => <option key={g} value={g}>{label}</option>)}
           </select>
         </div>
         {list.length === 0 ? (
@@ -309,6 +338,8 @@ export function RefusedView({ data, nameOf, busy, onDecide }: { data: HarnessRef
 
 export function Refused() {
   const { data, error, refetch } = useHarnessRefused();
+  const [game, setGame] = useState('');
+  const ofGame = useHarnessRefusedOf(game);
   const checks = useHarnessAnswerChecks();
   const decide = useDecideRefused();
   if (!data) return error ? <LoadErrorState error={error} fallback="Could not load the refused answers" onRetry={() => void refetch()} /> : <div className="flex items-center gap-2 text-sm text-slate-600"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div>;
@@ -317,8 +348,8 @@ export function Refused() {
   const nameOf = (game: string) => names.get(game) ?? game.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase());
   return (
     <div className="space-y-4">
-      {error && <RefreshErrorBanner />}
-      <RefusedView data={data} nameOf={nameOf} busy={decide.isPending ? decide.variables.id : null} onDecide={(id, state) => decide.mutate({ id, state })} />
+      {(error || ofGame.isError) && <RefreshErrorBanner />}
+      <RefusedView data={data} game={game} onGame={setGame} ofGame={game ? ofGame.data : null} nameOf={nameOf} busy={decide.isPending ? decide.variables.id : null} onDecide={(id, state) => decide.mutate({ id, state })} />
     </div>
   );
 }
