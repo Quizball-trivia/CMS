@@ -333,6 +333,8 @@ describe('refused answers', () => {
     view({ ofGame: { ...data, answers: held } });
     expect(screen.getByRole('button', { name: /still open/ }).textContent).toBe('Wrongly refused, still open');
     expect(screen.getByRole('button', { name: /Not sure yet/ }).textContent).toBe('Not sure yet400+');
+    fireEvent.click(screen.getByRole('button', { name: /still open/ }));
+    expect(screen.getByText('None among the newest ones.')).toBeTruthy();
   });
 
   it('says how sure the random check is', () => {

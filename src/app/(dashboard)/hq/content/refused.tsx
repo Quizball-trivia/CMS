@@ -217,6 +217,8 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
   // The list of all games may lack this game's answers: its own is waited for.
   const waits = game !== '' && !ofGame;
   const full = (state: string) => (ofGame ?? data).answers.filter((a) => a.state === state).length >= LIST_FULL;
+  // Which of the states was cut off before anything was picked out of it: how many more there are is not known.
+  const cut = { added: full('added'), waiting: full('found') || full('ready') || full('held'), wrong: full('rejected') || full('found') };
   const before = weeks.before.length ? sumOf(weeks.before) : null;
   const inGame = (ofGame ?? data).answers.filter((a) => (!game || a.game === game) && (!cause || a.cause === cause));
   const list = inGame.filter(SHOWS.find((s) => s.key === show)!.fits);
@@ -228,8 +230,7 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
     if (!['open', 'unsure', 'added'].includes(s.key)) return null;
     const known = whole[s.key], here = inGame.filter(s.fits).length;
     if (known !== undefined) return n(known);
-    // Cut off before anything was picked out of it: how many more there are is not known.
-    const more = s.key === 'added' ? full('added') : full('found') || full('ready') || full('held');
+    const more = s.key === 'added' ? cut.added : cut.waiting;
     return waits || (more && here === 0) ? null : `${n(here)}${more ? '+' : ''}`;
   };
   const last = data.days.filter((d) => d.day === data.days[0]?.day && !nothing(d));
@@ -314,7 +315,7 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
         {waits ? (
           failed ? <EmptyState>These answers could not be loaded. Try again in a minute.</EmptyState> : <p role="status" className="flex items-center gap-2 text-sm text-slate-600"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</p>
         ) : list.length === 0 ? (
-          <EmptyState>None here.</EmptyState>
+          <EmptyState>{(show === 'added' ? cut.added : cut.waiting || cut.wrong) ? 'None among the newest ones.' : 'None here.'}</EmptyState>
         ) : (
           <Panel className="overflow-hidden">
             {list.slice(0, shown).map((a) => (
