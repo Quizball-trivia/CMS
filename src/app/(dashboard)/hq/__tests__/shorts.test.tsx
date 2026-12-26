@@ -1,0 +1,108 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import type { HqShort, HqShorts, HqShortVideo } from '@/types';
+
+const h = vi.hoisted(() => ({ data: undefined as unknown, add: vi.fn(), comment: vi.fn(), decide: vi.fn(), names: vi.fn(), file: vi.fn(async () => 'http://files.test/s.mp4') }));
+const mutation = (mutate: unknown = vi.fn()) => ({ mutate, isPending: false });
+vi.mock('@/hooks', () => ({
+  useShorts: () => ({ data: h.data, error: null, refetch: vi.fn() }),
+  useAddShortVideo: () => mutation(h.add),
+  useShortSettings: () => mutation(),
+  useShortCreator: () => mutation(),
+  useShortNames: () => mutation(h.names),
+  useCommentShort: () => mutation(h.comment),
+  useTakeBackComment: () => mutation(),
+  useDecideShort: () => mutation(h.decide),
+  usePostedShort: () => mutation(),
+  useShortFile: (_id: string, version: number) => ({ data: `http://files.test/v${version}.mp4` }),
+  useShortFace: () => ({ data: undefined }),
+}));
+vi.mock('@/lib/shorts-api', () => ({ shortsApi: { file: h.file } }));
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+const { default: ShortsPage } = await import('../marketing/shorts/page');
+
+const short = (over: Partial<HqShort> = {}): HqShort => ({
+  id: 's1', videoId: 'abcdefghijk', videoTitle: 'Two friends play', channel: 'Made-up channel', state: 'check', at: '2026-12-25T08:00:00Z', version: 2, seconds: 31, title: 'A made-up title',
+  description: 'A made-up description', why: null, faults: [], step: null, downloads: 0, postedUrl: null, versions: [{ n: 1, at: '2026-12-25T07:00:00Z', seconds: 40 }, { n: 2, at: '2026-12-25T08:00:00Z', seconds: 31 }], comments: [], ...over,
+});
+const video = (over: Partial<HqShortVideo> = {}): HqShortVideo => ({
+  id: 'abcdefghijk', title: 'Two friends play', channel: 'Made-up channel', duration: 700, views: 59000, by: 'person', addedAt: '2026-12-25T07:00:00Z', state: 'done', doing: null, problem: null, note: null, canTry: null,
+  people: [{ id: 'p1', looks: 'red hat', name: null }], names: { p1: 'Ana' }, shorts: 1, blocked: false, ...over,
+});
+const show = (shorts: HqShort[], videos = [video()], closed: string | null = null) => {
+  h.data = { maker: { on: true, auto: false, perDay: 2, searchedAt: null, searchProblem: null, youtubeClosedUntil: closed, waiting: 0, asked: 0 }, videos, shorts } satisfies HqShorts;
+  render(<ShortsPage />);
+};
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+it('takes a link and a wish', () => {
+  show([]);
+  fireEvent.change(screen.getByLabelText('YouTube link'), { target: { value: ' https://youtu.be/abcdefghijk ' } });
+  fireEvent.change(screen.getByLabelText(/What do you want/), { target: { value: 'the goal' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Make Shorts' }));
+  expect(h.add.mock.calls[0][0]).toEqual({ url: 'https://youtu.be/abcdefghijk', note: 'the goal' });
+});
+
+it('still takes links while YouTube wants a pause', () => {
+  show([], [], '2026-12-25T10:30:00Z');
+  expect(screen.getByText(/start by themselves after .*14:30/)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('YouTube link'), { target: { value: 'https://youtu.be/abcdefghijk' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Make Shorts' }));
+  expect(h.add).toHaveBeenCalledOnce();
+});
+
+it('approves the version on the screen, then downloads it', async () => {
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+  show([short()]);
+  fireEvent.click(screen.getByRole('button', { name: 'Approve and download' }));
+  expect(h.decide.mock.calls[0][0]).toEqual({ id: 's1', version: 2, state: 'approved' });
+  expect(click).not.toHaveBeenCalled();
+  h.decide.mock.calls[0][1].onSuccess();
+  await waitFor(() => expect(click).toHaveBeenCalled());
+  expect(h.file).toHaveBeenCalledWith('s1', 2, true);
+});
+
+it('sends a comment about the version on the screen', () => {
+  show([short()]);
+  fireEvent.change(screen.getByLabelText('Ask for a change'), { target: { value: 'end on his reaction' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  expect(h.comment.mock.calls[0][0]).toEqual({ id: 's1', version: 2, text: 'end on his reaction' });
+});
+
+it('lets an old version be watched, never approved or commented', () => {
+  show([short()]);
+  fireEvent.click(screen.getByRole('button', { name: 'v1' }));
+  expect(screen.getByLabelText('A made-up title', { selector: 'video' }).getAttribute('src')).toBe('http://files.test/v1.mp4');
+  expect(screen.queryByRole('button', { name: 'Approve and download' })).toBeNull();
+  expect(screen.queryByLabelText('Ask for a change')).toBeNull();
+});
+
+it('cannot approve while a new version is being made', () => {
+  show([short({ step: 'change', comments: [{ id: 'c1', version: 2, by: 'You', at: '2026-12-25T08:00:00Z', text: 'shorter', reply: null, state: 'waiting' }] })]);
+  expect(screen.queryByRole('button', { name: 'Approve and download' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Take the comment back' })).toBeTruthy();
+});
+
+it('says why it cannot be approved while name tags are put on', () => {
+  show([short({ step: 'names' })]);
+  expect((screen.getByRole('button', { name: 'Approve and download' }) as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getByText(/New name tags are being put on/)).toBeTruthy();
+});
+
+it('asks who is who when nobody has said it', () => {
+  show([], [video({ names: null })]);
+  fireEvent.change(screen.getByLabelText('Name of: red hat'), { target: { value: 'Bo' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save names' }));
+  expect(h.names.mock.calls[0][0]).toEqual({ videoId: 'abcdefghijk', names: { p1: 'Bo' } });
+});
+
+it('says why a video was refused, and a person may overrule it', () => {
+  show([], [video({ state: 'refused', problem: 'This does not look like QuizBall', canTry: true, people: null })]);
+  const row = screen.getByText('This does not look like QuizBall').closest('li')!;
+  fireEvent.click(within(row).getByRole('button', { name: 'It is QuizBall, make them' }));
+  expect(h.add.mock.calls[0][0]).toEqual({ url: 'https://www.youtube.com/watch?v=abcdefghijk', force: true });
+});
