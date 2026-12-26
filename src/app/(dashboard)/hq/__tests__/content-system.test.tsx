@@ -342,12 +342,15 @@ describe('refused answers', () => {
   });
 
   it('says what went into the games by itself last night, and what was taken back', () => {
-    const loads = { on: true, spellings: 2, facts: 1, undone: 1, waiting: 4, note: '', items: [{ answer: 'Olo Brindl', means: 'Ollo Brindle', game: 'pebble-toss', state: 'undone' as const, why: 'It let in Pim Dovarel.' }] };
-    expect(loadLine(loads)).toBe('2 spellings and 1 Tic Tac Toe fact went in. 1 taken back by itself. 4 more wait for the next night.');
+    const loads = { on: true, spellings: 1, facts: 0, undone: 1, waiting: 4, note: '', items: [{ answer: 'Zerv Quill', means: 'Zerv Quillan', game: 'moss-run', state: 'in' as const, why: '' }, { answer: 'Olo Brindl', means: 'Ollo Brindle', game: 'pebble-toss', state: 'undone' as const, why: 'It let in Pim Dovarel.' }] };
+    expect(loadLine(loads)).toBe('1 spelling went in. 1 was taken back automatically. 4 more wait for the next night.');
     expect(loadLine({ ...loads, on: false, waiting: 1 })).toBe('Switched off. 1 proven fix waits.');
     expect(loadLine({ ...loads, spellings: 0, facts: 0, undone: 0, waiting: 0 })).toBe('Nothing went in.');
+    expect(loadLine({ ...loads, spellings: 0, facts: 0, undone: 2, waiting: 1 })).toBe('Nothing stayed in. 2 were taken back automatically. 1 more waits for the next night.');
+    expect(loadLine({ ...loads, spellings: 2, facts: 1, undone: 0, waiting: 0 })).toBe('2 spellings and 1 Tic Tac Toe fact went in.');
     render(<RefusedView game="" onGame={vi.fn()} data={{ ...data, checks: [{ day: '2030-01-08', wrongMen: 1, wrongMenIn: 0, tests: 1, testsBroken: 0, skipped: 0, skippedRight: 0, late: 0, loads }] } as HarnessRefused} nameOf={(g) => g} busy={null} onDecide={vi.fn()} />);
     expect(screen.getByText('Taken back')).toBeTruthy();
+    expect(screen.getByText('Show 2 fixes')).toBeTruthy();
     expect(screen.getByText('It let in Pim Dovarel.')).toBeTruthy();
   });
 

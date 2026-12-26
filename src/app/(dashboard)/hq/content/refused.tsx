@@ -149,7 +149,7 @@ export function loadLine(l: HarnessRefusedLoads): string {
   const put = l.spellings + l.facts;
   const what = [l.spellings && `${n(l.spellings)} ${l.spellings === 1 ? 'spelling' : 'spellings'}`, l.facts && `${n(l.facts)} Tic Tac Toe ${l.facts === 1 ? 'fact' : 'facts'}`].filter(Boolean).join(' and ');
   if (!l.on) return `Switched off. ${n(l.waiting)} proven ${l.waiting === 1 ? 'fix waits' : 'fixes wait'}.`;
-  return [put ? `${what} went in.` : 'Nothing went in.', l.undone ? `${n(l.undone)} taken back by itself.` : '', l.waiting ? `${n(l.waiting)} more wait for the next night.` : '', l.note].filter(Boolean).join(' ');
+  return [put ? `${what} went in.` : l.undone ? 'Nothing stayed in.' : 'Nothing went in.', l.undone ? `${n(l.undone)} ${l.undone === 1 ? 'was' : 'were'} taken back automatically.` : '', l.waiting ? `${n(l.waiting)} more ${l.waiting === 1 ? 'waits' : 'wait'} for the next night.` : '', l.note].filter(Boolean).join(' ');
 }
 function Loads({ loads, nameOf }: { loads: HarnessRefusedLoads; nameOf: (game: string) => string }) {
   return (
@@ -157,11 +157,11 @@ function Loads({ loads, nameOf }: { loads: HarnessRefusedLoads; nameOf: (game: s
       <p className={loads.undone ? 'font-semibold text-amber-800' : 'text-slate-900'}>{loadLine(loads)}</p>
       {loads.items.length > 0 && (
         <details className="mt-2">
-          <summary className="cursor-pointer rounded text-slate-600 focus-visible:outline-2 focus-visible:outline-brand">Show {n(loads.items.length)}</summary>
+          <summary className="cursor-pointer rounded text-slate-600 focus-visible:outline-2 focus-visible:outline-brand">Show {n(loads.items.length)} {loads.items.length === 1 ? 'fix' : 'fixes'}</summary>
           <ul className="mt-1 divide-y divide-slate-100">
             {loads.items.map((i, at) => (
               <li key={`${i.game}|${i.answer}|${at}`} className="flex justify-between gap-4 py-1.5">
-                <span><span className="font-semibold text-slate-950">{i.answer}</span> means {i.means} · {nameOf(i.game)}{i.why && <span className="block text-slate-600">{i.why}</span>}</span>
+                <span className="min-w-0 break-words"><span className="font-semibold text-slate-950">{i.answer}</span> means {i.means} · {nameOf(i.game)}{i.why && <span className="block text-slate-600">{i.why}</span>}</span>
                 <span className={cn('shrink-0', i.state === 'in' ? 'text-emerald-700' : 'text-amber-800')}>{LOADED[i.state]}</span>
               </li>
             ))}
