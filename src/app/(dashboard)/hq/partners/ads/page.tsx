@@ -43,37 +43,40 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
 }
 
 /** What the budget is planned to buy: one row per placement and country, at the CPM locked when the order was sent in. */
+/** The split table sits in a card half the page wide: tighter cells, so the last column is not pushed out of it. */
+const CELL = 'px-2.5 sm:px-2.5';
+
 function Cells({ cells, order }: { cells: AdsCell[]; order: AdsQueueItem }) {
   return (
     <div className="overflow-x-auto rounded-xl border border-slate-200">
-      <table className="w-full min-w-[30rem] text-[13px]">
+      <table className="w-full min-w-[24rem] text-[13px]">
         <caption className="sr-only">Budget of {order.name || 'this order'} by placement and country</caption>
         <thead>
           <tr className="border-b border-slate-200 bg-slate-50/70">
-            <th scope="col" className={cn(TH, 'py-2')}>Placement</th>
-            <th scope="col" className={cn(TH, 'py-2')}>Country</th>
-            <th scope="col" className={cn(TH, 'py-2 text-right')}>CPM</th>
-            <th scope="col" className={cn(TH, 'py-2 text-right')}>Budget</th>
-            <th scope="col" className={cn(TH, 'py-2 text-right')}>Planned impressions</th>
+            <th scope="col" className={cn(TH, CELL, 'py-2')}>Placement</th>
+            <th scope="col" className={cn(TH, CELL, 'py-2')}>Country</th>
+            <th scope="col" className={cn(TH, CELL, 'py-2 text-right')}>CPM</th>
+            <th scope="col" className={cn(TH, CELL, 'py-2 text-right')}>Budget</th>
+            <th scope="col" className={cn(TH, CELL, 'py-2 text-right')}>Planned impressions</th>
           </tr>
         </thead>
         <tbody>
           {cells.map((c) => (
             <tr key={`${c.placementId}-${c.market}`} className="border-b border-slate-100 last:border-0">
-              <td className={cn(TD, 'py-2 text-slate-900')}>{placementName(c.placementId)}</td>
-              <td className={cn(TD, 'py-2 text-slate-700')}>{marketName(c.market)}</td>
-              <td className={cn(TD, 'py-2 text-right tabular-nums text-slate-700')}>{usd(c.cpmCents)}</td>
-              <td className={cn(TD, 'py-2 text-right tabular-nums text-slate-900')}>{usd(c.budgetCents)}</td>
-              <td className={cn(TD, 'py-2 text-right tabular-nums text-slate-900')}>{n(c.plannedImpressions)}</td>
+              <td className={cn(TD, CELL, 'py-2 text-slate-900')}>{placementName(c.placementId)}</td>
+              <td className={cn(TD, CELL, 'py-2 text-slate-700')}>{marketName(c.market)}</td>
+              <td className={cn(TD, CELL, 'py-2 text-right tabular-nums text-slate-700')}>{usd(c.cpmCents)}</td>
+              <td className={cn(TD, CELL, 'py-2 text-right tabular-nums text-slate-900')}>{usd(c.budgetCents)}</td>
+              <td className={cn(TD, CELL, 'py-2 text-right tabular-nums text-slate-900')}>{n(c.plannedImpressions)}</td>
             </tr>
           ))}
         </tbody>
         <tfoot>
           <tr className="border-t border-slate-200 bg-slate-50/70 font-semibold text-slate-950">
-            <th scope="row" colSpan={2} className={cn(TD, 'py-2 text-left')}>Whole order</th>
-            <td className={cn(TD, 'py-2 text-right tabular-nums')}>{order.blendedCpmCents > 0 ? usd(order.blendedCpmCents) : '—'}</td>
-            <td className={cn(TD, 'py-2 text-right tabular-nums')}>{usd(order.budgetCents)}</td>
-            <td className={cn(TD, 'py-2 text-right tabular-nums')}>{n(order.plannedImpressions)}</td>
+            <th scope="row" colSpan={2} className={cn(TD, CELL, 'py-2 text-left')}>Whole order</th>
+            <td className={cn(TD, CELL, 'py-2 text-right tabular-nums')}>{order.blendedCpmCents > 0 ? usd(order.blendedCpmCents) : '—'}</td>
+            <td className={cn(TD, CELL, 'py-2 text-right tabular-nums')}>{usd(order.budgetCents)}</td>
+            <td className={cn(TD, CELL, 'py-2 text-right tabular-nums')}>{n(order.plannedImpressions)}</td>
           </tr>
         </tfoot>
       </table>
@@ -99,7 +102,7 @@ function OrderCard({ order, onApprove, onReject }: { order: AdsQueueItem; onAppr
           </div>
           <h3 className="mt-0.5 break-words font-display text-lg font-semibold leading-snug text-slate-950">{order.name || 'Untitled order'}</h3>
         </div>
-        <div className="text-right">
+        <div className="ml-auto text-right">
           <div className="font-display text-2xl font-semibold tabular-nums text-slate-950">{usd(order.budgetCents)}</div>
           <div className="text-[12px] text-slate-500">{split ? `budget, held: ${split}` : 'budget, held until you decide'}</div>
         </div>
