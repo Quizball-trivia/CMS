@@ -3,7 +3,7 @@ import { keepPreviousData, type QueryClient, useInfiniteQuery, useQuery, useQuer
 import { analyticsBoardService } from '@/services/analytics-board.service';
 import { ApiClientError } from '@/services/api-client';
 import { georgiaToday, readDashboardSnapshot, writeDashboardSnapshot } from '@/lib/analytics/board-cache';
-import type { DashboardDef, PersonDetailKind, PersonKind, TileResult, TilesBatchResult } from '@/lib/analytics/types';
+import type { DashboardDef, PersonDetailKind, TileResult, TilesBatchResult } from '@/lib/analytics/types';
 
 export const DASHBOARD_STALE_MS = 5 * 60_000;
 const SNAPSHOT_MS = 20_000;
@@ -238,21 +238,6 @@ export function useAnalyticsTile(id: string, enabled: boolean, refreshKey: numbe
     refetchInterval: (query) => fromClickHouse(query.state.data) ? SNAPSHOT_MS : 10 * 60_000,
     refetchOnWindowFocus: false,
     placeholderData: keepPreviousData,
-  });
-}
-
-export function useAnalyticsPersons(params: {
-  kind: PersonKind; search: string; hideInternal: boolean; sort: 'newest' | 'oldest'; limit: number; offset: number;
-}) {
-  return useQuery({
-    queryKey: ['analytics-persons', params],
-    queryFn: ({ signal }) => analyticsBoardService.persons({ ...params, search: params.search || undefined }, signal),
-    // Keep the old page only while paging the same list; another kind or filter must not show stale rows.
-    placeholderData: (prev, prevQuery) => {
-      const p = prevQuery?.queryKey[1] as typeof params | undefined;
-      return p && p.kind === params.kind && p.search === params.search && p.hideInternal === params.hideInternal && p.sort === params.sort
-        ? prev : undefined;
-    },
   });
 }
 

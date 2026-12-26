@@ -255,7 +255,7 @@ export default function HqHomePage() {
         title="This week"
         description={p ? `The last 7 whole days (${shortDay(p.from)} to ${shortDay(p.to)}), against the 7 before. The lines show 30 days.` : 'New players and games.'}
         actions={
-          <Link href="/hq/analytics" className="inline-flex items-center gap-1 text-sm font-medium text-slate-700 underline-offset-2 hover:underline">
+          <Link href="/analytics" className="inline-flex items-center gap-1 text-sm font-medium text-slate-700 underline-offset-2 hover:underline">
             Open analytics <ArrowRight className="h-3.5 w-3.5" aria-hidden />
           </Link>
         }

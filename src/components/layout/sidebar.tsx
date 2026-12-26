@@ -38,7 +38,7 @@ type DepartmentGroup = {
 // The pages that look across the whole company. Everything else belongs to a department.
 const hqItems: NavItem[] = [
   { title: 'Home', href: '/hq', icon: LayoutDashboard, exact: true, hint: 'How we are doing, what the agents are doing, what needs a person' },
-  { title: 'Analytics', href: '/hq/analytics', icon: BarChart3, hint: 'Players, growth, retention and games' },
+  { title: 'Analytics', href: '/analytics', icon: BarChart3, hint: 'Dashboards and app health' },
   { title: 'Revenue', href: '/hq/revenue', icon: Wallet, hint: 'What players pay us, who bought what, and what Stripe holds and charges' },
   { title: 'Feedback', href: '/hq/feedback', icon: MessagesSquare, hint: 'What players write to us, with a recap and translations' },
   { title: 'Engineering', href: '/hq/engineering', icon: Wrench, hint: 'Work on the game that is built by hand: each task comes with a prompt for Claude Code' },
@@ -74,6 +74,8 @@ function matches(pathname: string, route: string): boolean {
 
 function isItemActive(pathname: string, item: NavItem): boolean {
   if (item.alsoActive?.some((r) => matches(pathname, r))) return true;
+  // A player's own page is opened from Players.
+  if (item.href === '/users' && matches(pathname, '/analytics/persons')) return true;
   if (item.href === '/analytics' && ['/analytics/persons', '/analytics/app-health'].some((r) => matches(pathname, r))) return false;
   return item.exact ? pathname === item.href : matches(pathname, item.href);
 }
@@ -118,7 +120,7 @@ export function Sidebar({ variant = 'rail' }: { variant?: 'rail' | 'drawer' }) {
   const groups = navGroupsForRole(departmentGroups(user?.email, t), user?.role)
     .map((group) => ({ ...group, children: navItemsForRole(group.children, user?.role) }))
     .filter((group) => group.children.length > 0);
-  const inAnalytics = matches(pathname, '/hq/analytics') || analyticsTools.some((i) => isItemActive(pathname, i));
+  const inAnalytics = analyticsTools.some((i) => isItemActive(pathname, i));
   const analyticsExpanded = openGroups.analytics ?? inAnalytics;
   const name = user?.nickname || user?.email || 'Signed in';
   const initial = (user?.nickname || user?.email || '?').trim()[0]?.toUpperCase() ?? '?';
@@ -154,7 +156,7 @@ export function Sidebar({ variant = 'rail' }: { variant?: 'rail' | 'drawer' }) {
         {top.length > 0 && (
           <div className="space-y-0.5 pt-2">
             {top.map((item) => {
-              if (item.href === '/hq/analytics' && analyticsTools.length > 0) {
+              if (item.href === '/analytics' && analyticsTools.length > 0) {
                 return (
                   <div key={item.href}>
                     <div className={cn('group', ROW, inAnalytics ? ROW_ACTIVE : ROW_IDLE)}>

@@ -126,7 +126,7 @@ it('shows the main numbers under the roast: visitors, players, registered, who p
   const sec = screen.getByRole('heading', { name: /^Main numbers/ }).closest('section')!;
   // Before everything about the agents.
   expect(sec.compareDocumentPosition(screen.getByRole('heading', { name: /^Needs you/ })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(within(sec).getByRole('link', { name: /View all/ }).getAttribute('href')).toBe('/hq/analytics');
+  expect(within(sec).getByRole('link', { name: /View all/ }).getAttribute('href')).toBe('/analytics');
   expect(sec.textContent).toMatch(/Unique visitors50,000since 3 Feb 2026/);
   expect(sec.textContent).toMatch(/Played at least one game16,00032% of visitors · since 1 May 2026/);
   expect(sec.textContent).toMatch(/Registered4,321/);

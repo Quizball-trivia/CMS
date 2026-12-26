@@ -56,19 +56,6 @@ export interface TilesBatchResult {
   errors: Record<string, string>;
 }
 
-export type PersonKind = 'member' | 'guest' | 'freecroco';
-export interface PersonRow {
-  kind: PersonKind;
-  id: string;
-  name: string | null;
-  email: string | null;
-  country: string | null;
-  firstSeen: string;
-  lastSeen: string | null;
-  lastSeenIsDay: boolean;
-}
-export interface PersonsPage { total: number; persons: PersonRow[] }
-
 export type PropValue = string | number | boolean | null;
 export type PersonDetailKind = 'registered' | 'guest';
 export interface PersonStats {
