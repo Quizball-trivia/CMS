@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { useHarnessGameItems, useHarnessGameLine, useHarnessGameLines, useHqClock, useWarmHarnessGames } from '@/hooks';
 import { formatRelative, formatTbilisi } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
-import type { HarnessGameLine, HarnessGameLineDetail, HarnessGameLines, HarnessGameRecipe, HarnessLineMaker, HarnessLineStep, HarnessLineTone, HarnessShelf, HarnessShelfGroup, HarnessShelfItem, HarnessShelfPage } from '@/types';
+import type { HarnessGameLine, HarnessGameLineDetail, HarnessGameRecipe, HarnessLineMaker, HarnessLineStep, HarnessLineTone, HarnessShelf, HarnessShelfGroup, HarnessShelfItem, HarnessShelfPage } from '@/types';
 import { EmptyState, LoadErrorState, Panel, RefreshErrorBanner, Section } from '../hq-ui';
 import { MarkedBad, MarkItem, TeamMarks } from './marks';
 import { GameSwitches } from './game-switches';
@@ -50,9 +50,6 @@ export function stepState(s: HarnessLineStep): StepState {
   if (s.queued > 0) return 'waits';
   return s.done24h > 0 ? 'done' : 'idle';
 }
-const STEP_DOT: Record<StepState, string> = {
-  running: 'bg-emerald-500 animate-pulse', stuck: 'bg-red-500', failing: 'bg-red-500', waits: 'bg-sky-500', done: 'bg-emerald-500', off: 'bg-amber-500', idle: 'bg-slate-300',
-};
 const RUN_BY: Record<HarnessLineMaker['run'], string> = { agents: 'HQ agents', code: 'Code, no AI', outside: 'A program outside HQ', person: 'A person starts it' };
 const stepText = (s: HarnessLineStep) => (s.stuck ? 'stuck' : s.running ? `${s.running} running` : s.off ? 'switched off' : s.queued ? `${s.queued} waiting` : s.done24h ? `${n(s.done24h)} done in 24 h` : 'nothing in 24 h');
 

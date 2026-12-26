@@ -61,7 +61,13 @@ describe('the table of games', () => {
     expect(fillsWith(game('a', { daysLeft: 3 }), 30)).toEqual({ alone: true, says: 'Keeps 30 days ready' });
     expect(fillsWith(game('a', { daysLeft: 3 }), null)).toEqual({ alone: false, says: 'A person loads it' });
     expect(fillsWith(game('a'), null)).toEqual({ alone: true, says: 'New ones by itself' });
-    expect(fillsWith(game('a', { makers: [maker({ run: 'person' }), maker({ state: 'off' })] }), null).alone).toBe(false);
+    expect(fillsWith(game('a', { makers: [maker({ run: 'person' }), maker({ state: 'off' })] }), null)).toEqual({ alone: false, says: 'A person loads it' });
+    // Not read yet is not the same as nobody.
+    expect(fillsWith(game('a', { daysLeft: 3 }), undefined)).toBeNull();
+    expect(fillsWith(game('a', { daysLeft: 3, makers: [maker({ state: 'off' })] }), 30)).toEqual({ alone: false, says: 'Its maker is paused' });
+    expect(fillsWith(game('a', { daysLeft: 3, makers: [maker({ run: 'person' })] }), 30)).toEqual({ alone: true, says: 'Keeps 30 days ready' });
+    expect(fillsWith(game('a', { makers: [maker({ onlyAnswers: true })] }), null)).toEqual({ alone: false, says: 'Only new answers by itself' });
+    expect(fillsWith(game('a', { makers: [maker({ key: 'show' })] }), null)).toEqual({ alone: true, says: 'Made by itself, you approve' });
   });
 
   it('opens a game, and one named under another, and warms it up when it is pointed at', () => {
@@ -78,9 +84,33 @@ describe('the table of games', () => {
   it('fills a game that is short with one click, and offers it for no other', async () => {
     h.buildDays.mockResolvedValue({ built: ['2027-01-01', '2027-01-02'], ordered: false });
     wrap(<GamesDesk now={Date.parse(AT)} onOpen={vi.fn()} data={{ at: AT, paused: false, games: [game('ten', { daysLeft: 20 }), game('zone-match', { group: 'match' })] }} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Fill now' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Fill Game ten now' }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Game ten: 2 new days are in the game.'));
     expect(h.buildDays).toHaveBeenCalledWith('ten');
+  });
+
+  it('says what the filling did, also when the button is gone by then', async () => {
+    let done = (_: unknown) => {};
+    h.buildDays.mockReturnValue(new Promise((ok) => { done = ok; }));
+    const one = (daysLeft: number) => <GameListView data={{ at: AT, paused: false, games: [game('ten', { daysLeft })] }} desk={desk()} onOpen={vi.fn()} />;
+    const client = new QueryClient();
+    const page = render(<QueryClientProvider client={client}>{one(20)}</QueryClientProvider>);
+    fireEvent.click(screen.getByRole('button', { name: 'Fill Game ten now' }));
+    page.rerender(<QueryClientProvider client={client}>{one(40)}</QueryClientProvider>);
+    expect(screen.queryByRole('button', { name: 'Fill Game ten now' })).toBeNull();
+    done({ built: [], ordered: false });
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(expect.stringContaining('Game ten: no day could be added now')));
+  });
+
+  it('keeps the table when who fills it could not be read, says so and tries again', async () => {
+    h.desk.mockRejectedValue(new Error('No connection'));
+    wrap(<GamesDesk now={Date.parse(AT)} onOpen={vi.fn()} data={{ at: AT, paused: false, games: [game('ten', { daysLeft: 3 })] }} />);
+    await screen.findByRole('alert', {}, { timeout: 4000 });
+    expect(screen.getByRole('button', { name: 'Game ten' })).toBeTruthy();
+    expect(screen.queryByText('A person loads it')).toBeNull();
+    h.desk.mockResolvedValue(desk());
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('Keeps 30 days ready')).toBeTruthy();
   });
 });
 
@@ -109,6 +139,7 @@ describe('asking for content', () => {
     fireEvent.change(await screen.findByLabelText('What should it be about?'), { target: { value: 'Moon keepers' } });
     const send = () => screen.getByRole('button', { name: 'Make 20 questions' }) as HTMLButtonElement;
     expect(send().disabled).toBe(true);
+    expect(screen.getByText('Choose a category.')).toBeTruthy();
     await screen.findByRole('option', { name: 'sun league' });
     fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'sun' } });
     expect(send().disabled).toBe(false);
@@ -121,7 +152,7 @@ describe('asking for content', () => {
     const dialog = within(await screen.findByRole('dialog'));
     expect(dialog.queryByLabelText('What should it be about?')).toBeNull();
     fireEvent.change(dialog.getByLabelText('About'), { target: { value: 'aa' } });
-    expect(dialog.getByRole('option', { name: 'Moonland (3 left)' })).toBeTruthy();
+    expect(dialog.getByRole('option', { name: 'Moonland (3 days possible)' })).toBeTruthy();
     expect(dialog.queryByRole('option', { name: /Starland/ })).toBeNull();
     expect(within(dialog.getByRole('group', { name: 'How many days' })).getAllByRole('button').map((b) => b.textContent)).toEqual(['1', '3']);
     fireEvent.click(dialog.getByRole('button', { name: 'Make 3 days' }));
@@ -145,7 +176,7 @@ describe('asking for content', () => {
     page();
     const running = (await screen.findByText('Moon keepers')).closest('li')!;
     expect(running.textContent).toContain('Kick Off · Moonland · Moon League · asked by Tester');
-    expect(running.textContent).toContain('9 of 20 in the game, 2 thrown out');
+    expect(running.textContent).toContain('9 of 20 in the game, 1 being checked, 2 thrown out');
     const done = screen.getByText('3 days about Moonland').closest('li')!;
     expect(done.textContent).toContain('4 Jan, 6 Jan, 8 Jan. 1 of them ordinary: nothing about Moonland was left');
     expect(within(done).queryByRole('button', { name: 'Cancel' })).toBeNull();

@@ -146,7 +146,7 @@ function Row({ row, game, onLevel, onMake }: { row: CountryRow; game: CountryGam
 
 const ORDERS: ReadonlyArray<{ key: RowOrder; label: string }> = [{ key: 'liked', label: 'Liked most' }, { key: 'played', label: 'Played most' }, { key: 'wrong', label: 'Most wrong answers' }, { key: 'questions', label: 'Fewest questions' }];
 const ROWS_SHOWN = 12;
-export function GameRows({ game, place, days, onMake }: { game: CountryGame; place: string; days: Span; onMake: (start: AskStart) => void }) {
+export function GameRows({ game, place, days, onMake }: { game: CountryGame; place: string; days: Span; onMake?: (start: AskStart) => void }) {
   const [order, setOrder] = useState<RowOrder>('liked');
   const [search, setSearch] = useState('');
   const [all, setAll] = useState(false);
@@ -164,7 +164,7 @@ export function GameRows({ game, place, days, onMake }: { game: CountryGame; pla
   const changed = game.rows.filter((r) => r.level !== 'normal');
   const line = (list: readonly CountryRow[]) => (
     <ul className="divide-y divide-slate-100">
-      {list.map((r) => <Row key={r.key} row={r} game={game} onLevel={steer ? (level) => levels.mutate({ keys: [r.key], level }) : null} onMake={steer && game.code !== 'other' ? () => onMake({ game: askIn(game.key), category: { id: r.key, name: r.name } }) : null} />)}
+      {list.map((r) => <Row key={r.key} row={r} game={game} onLevel={steer ? (level) => levels.mutate({ keys: [r.key], level }) : null} onMake={onMake && steer && game.code !== 'other' ? () => onMake({ game: askIn(game.key), category: { id: r.key, name: r.name } }) : null} />)}
     </ul>
   );
   const head = (title: string) => <p className={cn(HQ_LABEL, 'border-t border-slate-100 bg-slate-50 px-4 py-2')}>{title}</p>;
@@ -216,7 +216,7 @@ function Country({ code, days, onDays, game, onGame }: { code: string; days: Spa
   const view = useCountry(code, days);
   const now = useHqClock(30_000).getTime();
   const [making, setMaking] = useState<AskStart | null>(null);
-  const desk = useDesk().data;
+  const { data: desk, error: deskError, refetch: readDesk } = useDesk();
   const asked = desk?.asked.filter((a) => a.market === code) ?? [];
   const v = view.data;
   const picked = v?.games.find((g) => g.key === game) ?? [...(v?.games ?? [])].filter((g) => g.steer === 'category').sort((a, b) => b.share - a.share)[0] ?? null;
@@ -242,6 +242,7 @@ function Country({ code, days, onDays, game, onGame }: { code: string; days: Spa
         </div>
       </header>
 
+      {!desk && deskError && <LoadErrorState error={deskError} fallback="What was asked for could not be loaded." onRetry={() => void readDesk()} />}
       {desk && asked.length > 0 && <Section title={`Asked for ${place}`}><AskedList asked={asked} desk={desk} now={now} hideCountry /></Section>}
 
       <Section title="What they play" description={<>The black mark is where everyone is. Click a game to open it.</>}>
@@ -253,7 +254,7 @@ function Country({ code, days, onDays, game, onGame }: { code: string; days: Spa
           title={`${picked.name}: what they like`}
           description={picked.steer === 'category' ? (detail.data?.offered ? `Players get ${detail.data.offered} categories before each match${usual === null ? '' : `, and each one comes up in ${ofHundred(usual)} of 100 matches`}. Choose what ${place} sees more or less of. New matches follow within two minutes.` : `Choose what ${place} sees more or less of. New games follow within two minutes.`) : picked.why}
         >
-          {detail.data ? (picked.steer === 'category' || detail.data.rows.length > 0) && <GameRows key={`${code}-${picked.key}`} game={detail.data} place={place} days={days} onMake={setMaking} /> : picked.steer !== 'category' ? null : detail.error ? <LoadErrorState error={detail.error} fallback="Could not load the categories." onRetry={() => void detail.refetch()} /> : <Loading />}
+          {detail.data ? (picked.steer === 'category' || detail.data.rows.length > 0) && <GameRows key={`${code}-${picked.key}`} game={detail.data} place={place} days={days} onMake={desk ? setMaking : undefined} /> : picked.steer !== 'category' ? null : detail.error ? <LoadErrorState error={detail.error} fallback="Could not load the categories." onRetry={() => void detail.refetch()} /> : <Loading />}
         </Section>
       )}
       {making && desk && <AskForContent desk={desk} start={{ ...making, market: code }} onClose={() => setMaking(null)} />}

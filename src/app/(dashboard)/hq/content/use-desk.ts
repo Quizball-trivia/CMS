@@ -1,8 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { harnessKeys } from '@/hooks/use-harness';
 import { harnessApi } from '@/lib/harness-api';
 import { skyShotApi } from '@/lib/sky-shot-api';
 import type { AskContentBody, AskedContent } from '@/types';
+import { errorMessage } from '../hq-ui';
 
 const KEY = [...harnessKeys.all, 'desk'] as const;
 export const isRunning = (a: Pick<AskedContent, 'status'>): boolean => a.status === 'planned' || a.status === 'writing';
@@ -13,7 +15,8 @@ export const useAskCategories = (order: 'kick-off' | 'quiz' | null) => useQuery(
 
 export function useAskForContent() {
   const client = useQueryClient();
-  const again = () => Promise.all([client.invalidateQueries({ queryKey: KEY }), client.invalidateQueries({ queryKey: [...harnessKeys.all, 'countries'] })]);
+  // Nobody waits for the lists to be read again.
+  const again = () => { void client.invalidateQueries({ queryKey: KEY }); void client.invalidateQueries({ queryKey: [...harnessKeys.all, 'countries'] }); };
   return {
     ask: useMutation({ mutationFn: (body: AskContentBody) => harnessApi.askForContent(body), onSuccess: again }),
     cancel: useMutation({ mutationFn: (id: string) => harnessApi.cancelAsked(id), onSuccess: again }),
@@ -22,19 +25,20 @@ export function useAskForContent() {
 
 /** Questions the Sky Shot builder is asked for at a time: one day. */
 const SKY_SHOT_DAY = 7;
-/** Starts what fills a game's days now, and says in one sentence what it did. */
+/** Starts what fills a game's days now, and says in one sentence what it did, also when its button is gone by then. */
 export function useFillNow() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async (game: string): Promise<string> => {
+    mutationFn: async ({ key: game }: { key: string; name: string }): Promise<string> => {
       if (game === 'sky-shot') {
         await skyShotApi.askBuilder(SKY_SHOT_DAY);
-        return `The builder writes ${SKY_SHOT_DAY} more questions. It starts within ten minutes.`;
+        return `the builder writes ${SKY_SHOT_DAY} more questions. It starts within ten minutes.`;
       }
       const { built, ordered } = await harnessApi.buildDays(game);
       if (built.length) return `${built.length} new ${built.length === 1 ? 'day is' : 'days are'} in the game.`;
-      return ordered ? 'It is being made. New days come in as soon as they are checked.' : 'Nothing to add now: all its days are there, or it is already being made.';
+      return ordered ? 'it is being made. New days come in as soon as they are checked.' : 'no day could be added now. One may be in the making already, or nothing good enough was found. Click the game to see more.';
     },
-    onSuccess: () => client.invalidateQueries({ queryKey: harnessKeys.all }),
+    onSuccess: (says, { name }) => { toast.success(`${name}: ${says}`); void client.invalidateQueries({ queryKey: harnessKeys.all }); },
+    onError: (e, { name }) => { toast.error(`${name}: ${errorMessage(e, 'it could not be started. Try again.')}`); },
   });
 }

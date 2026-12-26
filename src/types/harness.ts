@@ -1622,7 +1622,6 @@ export interface CountryRow extends CountryCounts {
 }
 /** GET /admin/harness/countries/:market/games/:game. `offered`: how many categories one match offers. */
 export interface CountryGame { at: string; code: string; key: string; name: string; days: number; counted: number; steer: 'category' | null; offered: number | null; rows: CountryRow[] }
-export interface CountryOrderBody { about: string; game: 'kick-off' | 'quiz'; categoryId?: string; difficulty?: 'easy' | 'medium' | 'hard' | 'mixed'; count: number }
 
 /** What a person can ask for in one game. */
 export interface ContentOffer {

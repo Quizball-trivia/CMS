@@ -42,7 +42,7 @@ export function marketsOf(offer: ContentOffer, all: ContentDesk['markets']): Arr
   return all.flatMap((m) => { const has = offer.markets!.find((x) => x.market === m.code); return has ? [{ ...m, left: has.left }] : []; });
 }
 
-/** Pure: the categories somebody can choose: the country's own first; one that only another country sees is not there. */
+/** Pure: the categories somebody can choose: the country's own first; one that only another country sees is left out. */
 export function categoriesFor(all: readonly AskCategory[], market: string | null): { own: AskCategory[]; others: AskCategory[] } {
   const open = all.filter((c) => !c.only || c.home === market);
   return { own: open.filter((c) => market !== null && c.home === market), others: open.filter((c) => market === null || c.home !== market) };
@@ -84,26 +84,30 @@ export function AskForContent({ desk, start, onClose }: { desk: ContentDesk; sta
   const unit = offer.unit[many === 1 ? 0 : 1];
   const cats = categoriesFor(list.data?.categories ?? [], place?.code ?? null);
   const known = [...cats.own, ...cats.others].some((c) => c.id === category);
-  // The category a button brought is there before its list is.
-  const brought = start.category?.id === category && !list.data ? start.category : null;
+  // The category a button brought stays chosen, also when the list is not there or does not name it.
+  const brought = start.category?.id === category && !known ? start.category : null;
   const picked = known || brought ? category : '';
   const needsCategory = offer.kind === 'questions' && cats.own.length === 0;
-  const ready = offer.kind !== null && many > 0 && !missing && (!needsMarket || place !== null) && (!offer.words || about.trim().length >= 3) && (!needsCategory || picked !== '') && !ask.isPending;
+  const needs = offer.kind === null ? null
+    : missing || (needsMarket && !place) ? 'Choose a country first.'
+      : offer.words && about.trim().length < 3 ? 'Write what it should be about.'
+        : needsCategory && !picked ? 'Choose a category.' : null;
+  const ready = offer.kind !== null && many > 0 && needs === null && !ask.isPending;
   const send = () =>
     ask.mutate({ game, market: place?.code ?? null, amount: many, ...(offer.words && { about: about.trim() }), ...(offer.kind === 'questions' && { difficulty, ...(picked && { categoryId: picked }) }) }, {
       onSuccess: () => { toast.success(offer.kind === 'days' ? 'Asked. The new days are played from three days on.' : 'Asked. The agents start within a few minutes.'); onClose(); },
       onError: (e) => toast.error(errorMessage(e, 'It was not sent. Try again.')),
     });
-  const option = (m: { code: string; name: string; left: number | null }) => <option key={m.code} value={m.code}>{m.name}{m.left !== null && ` (${m.left} left)`}</option>;
+  const option = (m: { code: string; name: string; left: number | null }) => <option key={m.code} value={m.code}>{m.name}{m.left !== null && ` (${m.left} ${m.left === 1 ? 'day' : 'days'} possible)`}</option>;
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
-        <DialogHeader>
+      <DialogContent className="max-h-[92dvh] overflow-y-auto pb-0 sm:max-w-lg" onOpenAutoFocus={(e) => { e.preventDefault(); (e.currentTarget as HTMLElement).focus(); }}>
+        <DialogHeader className="pr-6 text-left">
           <DialogTitle>Ask for content</DialogTitle>
           <DialogDescription>Say what you want. HQ makes it, checks it and puts it into the game.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-4">
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className={cn('grid gap-4', offer.kind !== null && 'sm:grid-cols-2')}>
             <div className="grid content-start gap-1.5">
               <Label htmlFor="ask-game">Game</Label>
               <select id="ask-game" value={game} onChange={(e) => { setGame(e.target.value); setCategory(''); setAmount(null); }} className={FIELD}>
@@ -122,7 +126,7 @@ export function AskForContent({ desk, start, onClose }: { desk: ContentDesk; sta
           </div>
           <p className="rounded-lg bg-slate-50 px-3 py-2.5 text-[13px] leading-relaxed text-slate-700">
             {offer.says}{missing && offer.kind !== null && ` There is nothing about ${desk.markets.find((m) => m.code === market)?.name ?? 'this country'} in this game yet.`}
-            {LEVELS.has(game) && <> To show a category more or less often in one country, <Link href={`/hq/content?tab=countries${market ? `&country=${market}` : ''}`} className="font-medium text-sky-700 underline underline-offset-2">open Countries</Link>.</>}
+            {LEVELS.has(game) && !(start.market && start.market === market) && <> To show a category more or less often in one country, <Link href={`/hq/content?tab=countries${market ? `&country=${market}` : ''}`} className="font-medium text-sky-700 underline underline-offset-2">open Countries</Link>.</>}
           </p>
           {offer.words && (
             <div className="grid gap-1.5">
@@ -134,11 +138,12 @@ export function AskForContent({ desk, start, onClose }: { desk: ContentDesk; sta
             <div className="grid gap-1.5">
               <Label htmlFor="ask-category">Category</Label>
               <select id="ask-category" value={picked} onChange={(e) => setCategory(e.target.value)} className={FIELD}>
-                <option value="" disabled={needsCategory}>{list.isPending ? 'Loading…' : list.isError ? 'The categories could not be loaded' : needsCategory ? 'Choose a category' : 'Let HQ choose'}</option>
+                <option value="" disabled={needsCategory}>{list.isPending ? 'Loading…' : needsCategory ? 'Choose a category' : 'Let HQ choose'}</option>
                 {brought && <option value={brought.id}>{brought.name}</option>}
                 {cats.own.length > 0 && <optgroup label={`About ${place!.name}`}>{cats.own.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</optgroup>}
                 {cats.others.length > 0 && <optgroup label={cats.own.length ? 'All others' : 'Categories'}>{cats.others.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</optgroup>}
               </select>
+              {list.isError && <p role="alert" className="flex flex-wrap items-center gap-2 text-[13px] text-red-700">The categories could not be loaded.<button type="button" onClick={() => void list.refetch()} className="rounded font-medium underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-brand">Try again</button></p>}
             </div>
           )}
           {amounts.length > 0 && (!needsMarket || place) && (
@@ -148,9 +153,10 @@ export function AskForContent({ desk, start, onClose }: { desk: ContentDesk; sta
             </div>
           )}
         </div>
-        <DialogFooter>
+        <DialogFooter className="sticky bottom-0 -mx-6 items-center border-t border-slate-200 bg-background px-6 py-4 max-sm:[&>button]:w-full">
+          {needs && <p id="ask-needs" className="text-[13px] text-slate-600 sm:mr-auto">{needs}</p>}
           <Button variant="outline" onClick={onClose}>{offer.kind === null ? 'Close' : 'Cancel'}</Button>
-          {offer.kind !== null && <Button disabled={!ready} onClick={send}>{ask.isPending && <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden />}Make {many || ''} {unit}</Button>}
+          {offer.kind !== null && <Button disabled={!ready} aria-describedby={needs ? 'ask-needs' : undefined} onClick={send}>{ask.isPending && <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden />}Make {many || ''} {unit}</Button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -161,6 +167,8 @@ const STATUS: Record<AskedContent['status'], [string, string]> = { planned: ['St
 const SHOWN = 4;
 const shortDay = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
+/** Pure: made, not in the game yet. */
+const onWay = (a: Pick<AskedContent, 'made' | 'ready' | 'out'>): number => Math.max(0, a.made - a.ready - a.out);
 /** Pure: how far it is, in two or three words. */
 export const statusOf = (a: Pick<AskedContent, 'status' | 'ready' | 'wanted'>): string => (a.status === 'done' && a.ready < a.wanted ? 'No more found' : STATUS[a.status][0]);
 /** Pure: what was asked for, in one line a person reads. */
@@ -184,9 +192,9 @@ export function AskedList({ asked, desk, now, hideCountry = false }: { asked: re
               <div>
                 <div className="flex h-2 gap-[2px] overflow-hidden rounded-full bg-slate-100" aria-hidden>
                   <span className="bg-emerald-600" style={{ width: `${(100 * a.ready) / Math.max(1, a.wanted)}%` }} />
-                  <span className="bg-sky-300" style={{ width: `${(100 * Math.max(0, a.made - a.ready - a.out)) / Math.max(1, a.wanted)}%` }} />
+                  <span className="bg-sky-300" style={{ width: `${(100 * onWay(a)) / Math.max(1, a.wanted)}%` }} />
                 </div>
-                <p className="mt-1 text-[13px] tabular-nums text-slate-700">{a.ready} of {a.wanted} {a.kind === 'people' ? 'ready' : 'in the game'}{a.out > 0 && <span className="text-slate-600">, {a.out} thrown out</span>}{a.days.length > 0 && <span className="text-slate-600">: {a.days.slice(0, 5).map(shortDay).join(', ')}</span>}{a.plain > 0 && <span className="text-amber-800">. {a.plain === a.wanted ? 'Ordinary' : `${a.plain} of them ordinary`}: nothing about {country ?? 'the country'} was left</span>}</p>
+                <p className="mt-1 text-[13px] tabular-nums text-slate-700">{a.ready} of {a.wanted} {a.kind === 'people' ? 'ready' : 'in the game'}{onWay(a) > 0 && <span className="text-sky-800">, {onWay(a)} being checked</span>}{a.out > 0 && <span className="text-slate-600">, {a.out} thrown out</span>}{a.days.length > 0 && <span className="text-slate-600">: {a.days.slice(0, 5).map(shortDay).join(', ')}</span>}{a.plain > 0 && <span className="text-amber-800">. {a.plain === a.wanted ? 'Ordinary' : `${a.plain} of them ordinary`}: nothing about {country ?? 'the country'} was left</span>}</p>
               </div>
               <div className="flex items-center justify-between gap-2 text-[13px]">
                 <span className={cn('font-medium', STATUS[a.status][1])}>{statusOf(a)}</span>

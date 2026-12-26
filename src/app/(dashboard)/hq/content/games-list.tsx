@@ -1,12 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Loader2, Plus } from 'lucide-react';
-import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { ContentDesk, HarnessGameGroup, HarnessGameLine, HarnessGameLines } from '@/types';
-import { errorMessage, Panel, Section } from '../hq-ui';
+import { LoadErrorState, Panel, Section } from '../hq-ui';
 import { AskedList, AskForContent, type AskStart } from './ask-content';
 import { useDesk, useFillNow } from './use-desk';
 
@@ -25,29 +24,42 @@ const GROUPS: ReadonlyArray<{ keys: readonly HarnessGameGroup[]; title: string }
   { keys: ['party', 'solo'], title: 'Friends and solo' },
   { keys: ['live', 'partner'], title: 'Live shows and partners' },
 ];
-const BROKEN: ReadonlySet<string> = new Set(['stuck', 'short', 'waste', 'off']);
+/** The worst first. */
+const BROKEN: readonly string[] = ['stuck', 'waste', 'short', 'off'];
 
 /** Days a game without its own filler should have. */
 const HAND_DAYS = 14;
+/** How many days HQ keeps ready in a game. Null: it stores none for it. Undefined: not read yet. */
+type Keeps = number | null | undefined;
 /** Pure: what a game's days say. `low`: fewer than HQ keeps ready, so it can be filled now. */
-export function daysState(g: Pick<HarnessGameLine, 'daysLeft'>, keeps: number | null): { low: boolean; tone: 'red' | 'amber' | 'green' } | null {
+export function daysState(g: Pick<HarnessGameLine, 'daysLeft'>, keeps: Keeps): { low: boolean; tone: 'red' | 'amber' | 'green' } | null {
   if (g.daysLeft === null) return null;
-  const low = keeps !== null && g.daysLeft < keeps;
-  return { low, tone: g.daysLeft < 7 ? 'red' : g.daysLeft < (keeps === null ? HAND_DAYS : keeps / 2) ? 'amber' : 'green' };
+  const low = keeps != null && g.daysLeft < keeps;
+  return { low, tone: g.daysLeft < 7 ? 'red' : g.daysLeft < (keeps == null ? HAND_DAYS : keeps / 2) ? 'amber' : 'green' };
 }
 
-/** Pure: who puts new content into a game, in one line. `alone`: nobody has to do anything. */
-export function fillsWith(g: Pick<HarnessGameLine, 'makers' | 'daysLeft'>, keeps: number | null): { alone: boolean; says: string } {
-  const makers = g.makers.filter((m) => m.run !== 'person' && m.state !== 'off');
-  if (g.daysLeft !== null && keeps !== null) return { alone: true, says: `Keeps ${keeps} days ready` };
-  if (makers.length === 0 || (g.daysLeft !== null && keeps === null)) return { alone: false, says: 'A person loads it' };
-  return { alone: true, says: 'New ones by itself' };
+/** Makers whose work goes in only after a person said yes. */
+const ASKS_FIRST: ReadonlySet<string> = new Set(['show', 'goals']);
+/** Pure: who puts new content into a game, in one line. `alone`: nobody has to do anything. Null: not known yet. */
+export function fillsWith(g: Pick<HarnessGameLine, 'makers' | 'daysLeft'>, keeps: Keeps): { alone: boolean; says: string } | null {
+  const running = g.makers.filter((m) => m.run !== 'person' && m.state !== 'off');
+  const makers = running.filter((m) => !m.onlyAnswers);
+  if (g.daysLeft !== null) {
+    if (keeps === undefined) return null;
+    if (!keeps) return { alone: false, says: 'A person loads it' };
+    // A game with no maker of its own gets its days from the server.
+    const paused = makers.length === 0 && g.makers.some((m) => m.run !== 'person' && !m.onlyAnswers);
+    return paused ? { alone: false, says: 'Its maker is paused' } : { alone: true, says: `Keeps ${keeps} days ready` };
+  }
+  if (makers.some((m) => !ASKS_FIRST.has(m.key))) return { alone: true, says: 'New ones by itself' };
+  if (makers.length) return { alone: true, says: 'Made by itself, you approve' };
+  return { alone: false, says: running.length ? 'Only new answers by itself' : 'A person loads it' };
 }
 
 /** Pure: the games by kind, what needs a look first, then the ones that run out first; a game that only plays another one's questions stands under it. */
 export function gameTable(games: readonly HarnessGameLine[]): Array<{ title: string; look: boolean; games: ListedGame[] }> {
   const own: ListedGame[] = games.filter((g) => !g.sameAs || !games.some((x) => x.key === g.sameAs)).map((g) => ({ ...g, also: games.filter((x) => x.sameAs === g.key) }));
-  const look = own.filter((g) => BROKEN.has(g.status.tone));
+  const look = own.filter((g) => BROKEN.includes(g.status.tone)).sort((a, b) => BROKEN.indexOf(a.status.tone) - BROKEN.indexOf(b.status.tone));
   const rest = own.filter((g) => !look.includes(g));
   const left = (g: HarnessGameLine) => g.daysLeft ?? Infinity;
   return [
@@ -61,7 +73,7 @@ const BAR = { red: 'bg-red-500', amber: 'bg-amber-500', green: 'bg-emerald-600' 
 const FULL = 60;
 const shortDay = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
-function InTheGame({ g, keeps }: { g: HarnessGameLine; keeps: number | null }) {
+function InTheGame({ g, keeps }: { g: HarnessGameLine; keeps: Keeps }) {
   const state = daysState(g, keeps);
   if (!state) return <p className="text-[13px] text-slate-700"><b className="font-semibold tabular-nums text-slate-950">{n(g.stock)}</b> {g.unit[g.stock === 1 ? 0 : 1]}</p>;
   return (
@@ -69,7 +81,7 @@ function InTheGame({ g, keeps }: { g: HarnessGameLine; keeps: number | null }) {
       <p className="flex items-baseline justify-between gap-2 text-[13px]"><span className={cn('font-semibold tabular-nums', state.tone === 'red' ? 'text-red-700' : 'text-slate-950')}>{some(g.daysLeft!, ['day', 'days'])} left</span>{g.storedThrough && <span className="text-[12px] text-slate-500">to {shortDay(g.storedThrough)}</span>}</p>
       <div className="relative mt-1.5 h-2 rounded-full bg-slate-200/80" aria-hidden>
         <span className={cn('block h-full rounded-full', BAR[state.tone])} style={{ width: `${Math.max(2, Math.min(100, (100 * g.daysLeft!) / FULL))}%` }} />
-        {keeps !== null && keeps < FULL && <span className="absolute -inset-y-0.5 w-0.5 bg-slate-950" style={{ left: `${(100 * keeps) / FULL}%` }} />}
+        {keeps != null && keeps > 0 && keeps < FULL && <span className="absolute -inset-y-0.5 w-0.5 bg-slate-950" style={{ left: `${(100 * keeps) / FULL}%` }} />}
       </div>
     </div>
   );
@@ -78,7 +90,7 @@ function InTheGame({ g, keeps }: { g: HarnessGameLine; keeps: number | null }) {
 function MiniBars({ made }: { made: HarnessGameLine['made'] }) {
   const top = Math.max(1, ...made.map((d) => d.n));
   return (
-    <span className="flex h-6 w-24 shrink-0 items-end gap-[2px] border-b border-slate-300" aria-hidden>
+    <span className="flex h-6 w-16 shrink-0 items-end gap-[2px] border-b border-slate-300 sm:w-24" aria-hidden>
       {made.map((d) => <span key={d.day} className="min-w-0 flex-1 rounded-t-[2px] bg-sky-600" style={{ height: d.n ? `${Math.max(8, (100 * d.n) / top)}%` : 0 }} />)}
     </span>
   );
@@ -86,8 +98,7 @@ function MiniBars({ made }: { made: HarnessGameLine['made'] }) {
 
 function FillNow({ game }: { game: Pick<HarnessGameLine, 'key' | 'name'> }) {
   const fill = useFillNow();
-  const start = () => fill.mutate(game.key, { onSuccess: (says) => toast.success(`${game.name}: ${says}`), onError: (e) => toast.error(errorMessage(e, 'It could not be started. Try again.')) });
-  return <Button size="sm" variant="outline" disabled={fill.isPending} onClick={start}>{fill.isPending && <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" aria-hidden />}Fill now</Button>;
+  return <Button size="sm" variant="outline" disabled={fill.isPending} aria-label={`Fill ${game.name} now`} onClick={() => fill.mutate(game)}>{fill.isPending && <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" aria-hidden />}Fill now</Button>;
 }
 
 /** The same two buttons on the page of one game. */
@@ -109,9 +120,9 @@ const COLUMNS = 'lg:grid-cols-[minmax(0,1fr)_14rem_11rem_12rem_10.5rem]';
 
 function Row({ g, desk, onOpen, onPoint, onAsk }: { g: ListedGame; desk?: ContentDesk; onOpen: (game: string) => void; onPoint?: (game: string) => void; onAsk: (game: string) => void }) {
   const at = desk?.games[g.key];
-  const keeps = at?.keeps ?? null;
+  const keeps = at?.keeps;
   const fills = fillsWith(g, keeps);
-  const broken = BROKEN.has(g.status.tone);
+  const broken = BROKEN.includes(g.status.tone);
   const canAsk = [g, ...g.also].find((x) => desk?.games[x.key]?.offer.kind);
   return (
     <li onPointerEnter={() => onPoint?.(g.key)} onFocus={() => onPoint?.(g.key)} className={cn('relative grid grid-cols-2 items-center gap-x-6 gap-y-3 border-b border-slate-100 px-4 py-3 last:border-b-0 hover:bg-slate-50', COLUMNS)}>
@@ -126,11 +137,11 @@ function Row({ g, desk, onOpen, onPoint, onAsk }: { g: ListedGame; desk?: Conten
       </div>
       <div className="max-lg:col-span-2"><InTheGame g={g} keeps={keeps} /></div>
       <p className="flex items-center gap-2 text-[13px] text-slate-700">
-        <span className={cn('h-2 w-2 shrink-0 rounded-full', broken ? 'bg-red-500' : fills.alone ? 'bg-emerald-500' : 'border border-slate-500 bg-white')} aria-hidden />{fills.says}
+        <span className={cn('h-2 w-2 shrink-0 rounded-full', broken ? 'bg-red-500' : !fills ? 'bg-slate-200' : fills.alone ? 'bg-emerald-500' : 'border border-slate-500 bg-white')} aria-hidden />{fills?.says ?? '…'}
       </p>
       <div className="flex items-end gap-2.5">
         <MiniBars made={g.made} />
-        <p className="text-[12px] leading-tight tabular-nums text-slate-600">{totalOf(g) ? <><b className="block text-[13px] font-semibold text-slate-950">{n(totalOf(g))}</b>{todayOf(g) > 0 ? `${n(todayOf(g))} today` : 'none today'}</> : 'none'}</p>
+        <p className="whitespace-nowrap text-[12px] leading-tight tabular-nums text-slate-600">{totalOf(g) > 0 ? <b className="block text-[13px] font-semibold text-slate-950">{n(totalOf(g))}</b> : 'none'}<span className="lg:hidden"> in 14 days</span>{totalOf(g) > 0 && <span className="block">{todayOf(g) > 0 ? `${n(todayOf(g))} today` : 'none today'}</span>}</p>
       </div>
       <div className="relative z-10 flex gap-2 max-lg:col-span-2 lg:justify-end">
         {daysState(g, keeps)?.low && <FillNow game={g} />}
@@ -140,26 +151,31 @@ function Row({ g, desk, onOpen, onPoint, onAsk }: { g: ListedGame; desk?: Conten
   );
 }
 
-export function GameListView({ data, desk, onOpen, onPoint, onAsk = () => undefined }: { data: HarnessGameLines; desk?: ContentDesk; onOpen: (game: string) => void; onPoint?: (game: string) => void; onAsk?: (game: string) => void }) {
+/** `children` stand under what needs a look, above all the other games. */
+export function GameListView({ data, desk, onOpen, onPoint, onAsk = () => undefined, children }: { data: HarnessGameLines; desk?: ContentDesk; onOpen: (game: string) => void; onPoint?: (game: string) => void; onAsk?: (game: string) => void; children?: ReactNode }) {
+  const table = gameTable(data.games);
+  const group = (g: (typeof table)[number]) => (
+    <Section key={g.title} title={g.title} count={g.games.length} countTone={g.look ? 'attention' : 'neutral'}>
+      <Panel className="overflow-hidden">
+        <div className={cn('hidden gap-x-6 border-b border-slate-200 px-4 py-2 text-[13px] font-medium text-slate-600 lg:grid', COLUMNS)} aria-hidden>
+          <span>Game</span><span>In the game</span><span>Who fills it</span><span>New in 14 days</span><span />
+        </div>
+        <ul>{g.games.map((x) => <Row key={x.key} g={x} desk={desk} onOpen={onOpen} onPoint={onPoint} onAsk={onAsk} />)}</ul>
+      </Panel>
+    </Section>
+  );
   return (
     <div className="space-y-8">
-      {gameTable(data.games).map((group) => (
-        <Section key={group.title} title={group.title} count={group.games.length} countTone={group.look ? 'attention' : 'neutral'}>
-          <Panel className="overflow-hidden">
-            <div className={cn('hidden gap-x-6 border-b border-slate-200 px-4 py-2 text-[13px] font-medium text-slate-600 lg:grid', COLUMNS)} aria-hidden>
-              <span>Game</span><span>In the game</span><span>Who fills it</span><span>New in 14 days</span><span />
-            </div>
-            <ul>{group.games.map((g) => <Row key={g.key} g={g} desk={desk} onOpen={onOpen} onPoint={onPoint} onAsk={onAsk} />)}</ul>
-          </Panel>
-        </Section>
-      ))}
+      {table.filter((g) => g.look).map(group)}
+      {children}
+      {table.filter((g) => !g.look).map(group)}
     </div>
   );
 }
 
 /** The table with its button on top, what was asked for, and the window to ask in. */
 export function GamesDesk({ data, now, onOpen, onPoint }: { data: HarnessGameLines; now: number; onOpen: (game: string) => void; onPoint?: (game: string) => void }) {
-  const desk = useDesk().data;
+  const { data: desk, error, refetch } = useDesk();
   const [asking, setAsking] = useState<AskStart | null>(null);
   return (
     <div className="space-y-8">
@@ -167,8 +183,10 @@ export function GamesDesk({ data, now, onOpen, onPoint }: { data: HarnessGameLin
         <p className="max-w-2xl text-sm text-slate-700">Every game, how long its content lasts and who fills it. Click a game to read its questions. The black mark is how many days HQ keeps ready by itself.</p>
         {desk && <Button onClick={() => setAsking({})}><Plus className="h-4 w-4" aria-hidden />Ask for content</Button>}
       </div>
-      {desk && desk.asked.length > 0 && <Section title="What we asked for"><AskedList asked={desk.asked} desk={desk} now={now} /></Section>}
-      <GameListView data={data} desk={desk} onOpen={onOpen} onPoint={onPoint} onAsk={(game) => setAsking({ game })} />
+      {!desk && error && <LoadErrorState error={error} fallback="Who fills each game and what was asked for could not be loaded." onRetry={() => void refetch()} />}
+      <GameListView data={data} desk={desk} onOpen={onOpen} onPoint={onPoint} onAsk={(game) => setAsking({ game })}>
+        {desk && desk.asked.length > 0 && <Section title="What we asked for"><AskedList asked={desk.asked} desk={desk} now={now} /></Section>}
+      </GameListView>
       {asking && desk && <AskForContent desk={desk} start={asking} onClose={() => setAsking(null)} />}
     </div>
   );
