@@ -26,7 +26,7 @@ export const FLOW_STEPS: readonly FlowStep[] = [
   {
     key: 'read', title: 'Read new facts', short: 'Read facts', by: 'both', when: 'Every day and night', state: 'partly',
     does: 'Readers collect results, line-ups, careers and leagues from sources that allow it. The Transfer Scout reads this season’s moves in the news.',
-    gap: 'Full line-ups after 6 July 2026 and new market values: our source refuses us. From tonight a reader takes this season’s club pages instead. A paid source with everything costs €99 a month.',
+    gap: 'Full line-ups after 6 July 2026 and new market values: our source refuses us. Since 27 December 2026 a reader takes this season’s club pages instead. A paid source with everything costs €99 a month.',
     makers: ['season-pages', 'squad-reader', 'world-careers', 'old-careers', 'world-leagues', 'league-pages', 'georgian-sheets', 'regional-archives', 'german-goals', 'match-archives', 'transfer-watcher'],
   },
   {
