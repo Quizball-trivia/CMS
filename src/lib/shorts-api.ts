@@ -30,8 +30,8 @@ export const shortsApi = {
   decide(id: string, version: number, state: ShortState) {
     return apiClient.post<ShortAnswer>(at(id, 'decide'), { version, state });
   },
-  post(id: string, version: number, networks: ShortNetwork[], now: boolean) {
-    return apiClient.post<ShortAnswer>(at(id, 'post'), { version, networks, now });
+  post(id: string, version: number, networks: ShortNetwork[], now: boolean, looked: boolean) {
+    return apiClient.post<ShortAnswer>(at(id, 'post'), { version, networks, now, looked });
   },
   unpost(id: string) {
     return apiClient.post<ShortAnswer>(at(id, 'unpost'), {});

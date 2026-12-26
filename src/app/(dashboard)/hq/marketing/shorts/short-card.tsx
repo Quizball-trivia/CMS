@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils';
 import type { HqShort, ShortAnswer, ShortComment, ShortsSocial, ShortState } from '@/types';
 import { errorMessage, Panel } from '../../hq-ui';
 import { PostBox } from './post-box';
-import { ready } from './networks';
+import { sure } from './networks';
 
 /** Says what the maker answered to a click. Awaited, not given to mutate() as callbacks: those are lost when the card moves to another
  * list before the answer is here. → 'done'; 'later': saved, but the maker did not answer in time; null: refused, and said so. */
@@ -140,9 +140,10 @@ export function ShortCard({ short: s, social }: { short: HqShort; social?: Short
     if ((await set('approved')) === 'done') await download(s.version);
   };
   const post = usePostShort();
-  const targets = ready(social, s);
+  const targets = sure(social, s);
   const approveAndPost = async () => {
-    if ((await set('approved')) === 'done') await answered(post.mutateAsync({ id: s.id, version: s.version, networks: targets, now: false }), 'It is approved, but not in the line');
+    // The maker does what is asked in the order it was asked, and posts nothing that is not approved.
+    if (await set('approved')) await answered(post.mutateAsync({ id: s.id, version: s.version, networks: targets, now: false, looked: false }), 'It is approved, but not in the line');
   };
   const send = async (e: React.FormEvent) => {
     e.preventDefault();

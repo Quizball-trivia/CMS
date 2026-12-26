@@ -16,8 +16,11 @@ export function networkOf(url: string): ShortNetwork | null {
 }
 
 const HELD: ShortPost['state'][] = ['queued', 'posting', 'posted'];
-/** Where the maker can post this Short now: connected, working, and not there or in the line already. After an unclear answer a person decides. */
+/** Where a person can have this Short posted: connected, working, and not there or in the line already. */
 export const ready = (social: ShortsSocial | undefined, s: HqShort): ShortNetwork[] =>
   (social?.accounts ?? []).filter((a) => a.byItself && a.connected && !a.problem && !HELD.includes(s.posts?.[a.network]?.state ?? 'failed')).map((a) => a.network);
+
+/** The same without the networks where it may be out already: there a person has to look first. */
+export const sure = (social: ShortsSocial | undefined, s: HqShort) => ready(social, s).filter((n) => s.posts?.[n]?.state !== 'unsure');
 
 export const count = (v: number | null | undefined) => (v == null ? '–' : v.toLocaleString('en-US'));

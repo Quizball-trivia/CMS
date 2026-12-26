@@ -150,7 +150,14 @@ it('approves and puts it in the line of every connected account, and only when i
   await waitFor(() => expect(toast.error).toHaveBeenCalled());
   expect(h.post).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Approve and post' }));
-  await waitFor(() => expect(h.post).toHaveBeenCalledWith({ id: 's1', version: 2, networks: ['youtube', 'instagram'], now: false }));
+  await waitFor(() => expect(h.post).toHaveBeenCalledWith({ id: 's1', version: 2, networks: ['youtube', 'instagram'], now: false, looked: false }));
+});
+
+it('approves and posts also when the maker is slow, and leaves out where it may be out already', async () => {
+  h.decide.mockResolvedValueOnce({ waiting: true });
+  show([short({ posts: { youtube: posted({ state: 'unsure', url: null, stats: null }) } })], undefined, null, [], social());
+  fireEvent.click(screen.getByRole('button', { name: 'Approve and post' }));
+  await waitFor(() => expect(h.post).toHaveBeenCalledWith({ id: 's1', version: 2, networks: ['instagram'], now: false, looked: false }));
 });
 
 it('offers no posting while no account is connected', () => {
@@ -163,7 +170,10 @@ it('never ticks a network by itself where the Short may be out already', () => {
   show([short({ state: 'approved', posts: { youtube: posted({ state: 'unsure', url: null, stats: null, problem: 'No clear answer' }) } })], undefined, null, [], social());
   expect((screen.getByRole('checkbox', { name: 'YouTube' }) as HTMLInputElement).checked).toBe(false);
   fireEvent.click(screen.getByRole('button', { name: 'Post now' }));
-  expect(h.post.mock.calls[0][0]).toEqual({ id: 's1', version: 2, networks: ['instagram'], now: true });
+  expect(h.post.mock.calls[0][0]).toEqual({ id: 's1', version: 2, networks: ['instagram'], now: true, looked: false });
+  fireEvent.click(screen.getByRole('checkbox', { name: 'YouTube' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Post now' }));
+  expect(h.post.mock.calls[1][0]).toMatchObject({ networks: ['youtube', 'instagram'], looked: true });
 });
 
 it('takes the link of a post a person made, and knows whose it is', () => {

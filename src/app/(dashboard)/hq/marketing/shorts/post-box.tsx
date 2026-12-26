@@ -22,8 +22,10 @@ export function PostBox({ short: s, social }: { short: HqShort; social: ShortsSo
   const [again, setAgain] = useState<ShortNetwork[]>([]);
   const chosen = open.filter((n) => (posts[n]?.state === 'unsure' ? again.includes(n) : !left.includes(n)));
   const toggle = (n: ShortNetwork) => (posts[n]?.state === 'unsure' ? setAgain : setLeft)((v) => (v.includes(n) ? v.filter((x) => x !== n) : [...v, n]));
-  const line = NETWORKS.filter((n) => posts[n]?.state === 'queued');
-  const send = (now: boolean) => answered(post.mutateAsync({ id: s.id, version: s.version, networks: chosen, now }), 'Could not post it', now ? 'It is going out now' : 'It is in the line');
+  const queued = NETWORKS.filter((n) => posts[n]?.state === 'queued');
+  const line = queued.filter((n) => !posts[n]?.now);
+  const next = queued.filter((n) => posts[n]?.now);
+  const send = (now: boolean) => answered(post.mutateAsync({ id: s.id, version: s.version, networks: chosen, now, looked: chosen.some((n) => posts[n]?.state === 'unsure') }), 'Could not post it', now ? 'It is going out now' : 'It is in the line');
   const net = networkOf(url);
   const byHand = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -54,10 +56,15 @@ export function PostBox({ short: s, social }: { short: HqShort; social: ShortsSo
         );
       })}
 
-      {line.length > 0 && (
+      {queued.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-slate-900">
-            {s.goesOut ? <>Goes out <span className="font-medium">{formatTbilisi(s.goesOut)}</span> on {names(line)}</> : line.some((n) => posts[n]?.now) && social.on ? <>Going out now on {names(line)}</> : <>In the line for {names(line)}. Posting is switched off.</>}
+            {!social.on ? <>In the line for {names(queued)}. Posting is switched off.</> : (
+              <>
+                {next.length > 0 && <>Going out now on {names(next)}. </>}
+                {line.length > 0 && <>Goes out {s.goesOut && <span className="font-medium">{formatTbilisi(s.goesOut)}</span>} on {names(line)}</>}
+              </>
+            )}
           </p>
           <button type="button" className={QUIET} disabled={unpost.isPending} onClick={() => void answered(unpost.mutateAsync(s.id), 'Could not take it out')}>
             <Undo2 className="size-4" aria-hidden /> Take out

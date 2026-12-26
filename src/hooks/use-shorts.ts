@@ -25,7 +25,7 @@ export const useShortCreator = () => useShortsMutation((v: { channel: string; bl
 export const useCommentShort = () => useShortsMutation((v: { id: string; version: number; text: string }) => shortsApi.comment(v.id, v.version, v.text));
 export const useTakeBackComment = () => useShortsMutation((id: string) => shortsApi.takeBack(id));
 export const useDecideShort = () => useShortsMutation((v: { id: string; version: number; state: ShortState }) => shortsApi.decide(v.id, v.version, v.state));
-export const usePostShort = () => useShortsMutation((v: { id: string; version: number; networks: ShortNetwork[]; now: boolean }) => shortsApi.post(v.id, v.version, v.networks, v.now));
+export const usePostShort = () => useShortsMutation((v: { id: string; version: number; networks: ShortNetwork[]; now: boolean; looked: boolean }) => shortsApi.post(v.id, v.version, v.networks, v.now, v.looked));
 export const useUnpostShort = () => useShortsMutation((id: string) => shortsApi.unpost(id));
 export const usePostedShort = () => useShortsMutation((v: { id: string; network: ShortNetwork; url: string }) => shortsApi.posted(v.id, v.network, v.url));
 
