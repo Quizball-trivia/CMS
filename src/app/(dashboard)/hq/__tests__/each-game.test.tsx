@@ -5,7 +5,7 @@ import type { HarnessGameLine, HarnessGameLineDetail, HarnessLineMaker, HarnessL
 const items = vi.fn((..._args: unknown[]) => ({ data: { pages: [{ total: 1, items: [thing()] }] }, isPending: false, isError: false, hasNextPage: false }));
 vi.mock('@/hooks', () => ({ useHarnessGameItems: (...a: unknown[]) => items(...a), useHarnessGameLine: vi.fn(), useHarnessGameLines: vi.fn(), useHqClock: () => Date.now(), useWarmHarnessGames: () => vi.fn(), useHarnessMarks: () => ({}), useSetHarnessMark: () => ({}), useSettleHarnessMark: () => ({}) }));
 
-const { gameGroups, GameLineView, GameListView, HowMade, ItemCard, modelVersion, stepState } = await import('../content/each-game');
+const { GameLineView, HowMade, ItemCard, modelVersion, stepState } = await import('../content/each-game');
 const { shareText } = await import('../content/quality');
 
 // Invented games.
@@ -24,32 +24,6 @@ const detail = (over: Partial<HarnessGameLineDetail> = {}): HarnessGameLineDetai
 });
 
 afterEach(() => { cleanup(); items.mockClear(); });
-
-describe('the list of games', () => {
-  it('puts what needs a look first, the worst on top, and names a game that plays the same questions under it', () => {
-    const groups = gameGroups([game('a', 'ok'), game('b', 'off'), game('c', 'stuck'), game('d', 'hand'), game('e', 'ok', { sameAs: 'a' })]);
-    expect(groups.map((g) => [g.key, g.games.map((x) => x.key)])).toEqual([['look', ['c', 'b']], ['runs', ['a']], ['hand', ['d']]]);
-    expect(groups[1].games[0].also.map((x) => x.key)).toEqual(['e']);
-  });
-
-  it('opens a game named under another one by itself', () => {
-    const open = vi.fn();
-    render(<GameListView data={{ at: AT, paused: false, games: [game('a', 'ok'), game('e', 'quiet', { sameAs: 'a' })] }} onOpen={open} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Game e' }));
-    expect(open.mock.calls).toEqual([['e']]);
-  });
-
-  it('says how many were made today, warms a game up when it is pointed at, and opens it', () => {
-    const [open, point] = [vi.fn(), vi.fn()];
-    render(<GameListView data={{ at: AT, paused: false, games: [game('a', 'ok')] }} onOpen={open} onPoint={point} />);
-    expect(screen.getByText(/2 today/)).toBeTruthy();
-    expect(screen.getAllByText(/Opus 5\.6/).length).toBeGreaterThan(0);
-    fireEvent.pointerEnter(screen.getByRole('button', { name: 'Game a' }).closest('li')!);
-    expect(point).toHaveBeenCalledWith('a');
-    fireEvent.click(screen.getByRole('button', { name: 'Game a' }));
-    expect(open).toHaveBeenCalledWith('a');
-  });
-});
 
 describe('one game', () => {
   it('reads the worst thing about a step first', () => {

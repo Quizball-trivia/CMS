@@ -3,9 +3,10 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CountryGame, CountryRow, CountryView } from '@/types';
 
-const h = vi.hoisted(() => ({ countries: vi.fn(), country: vi.fn(), countryGame: vi.fn(), setCountryLevels: vi.fn(), orderForCountry: vi.fn(), cancelCountryOrder: vi.fn() }));
+const h = vi.hoisted(() => ({ countries: vi.fn(), country: vi.fn(), countryGame: vi.fn(), setCountryLevels: vi.fn(), desk: vi.fn(), askCategories: vi.fn(), askForContent: vi.fn(), cancelAsked: vi.fn() }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock('@/lib/harness-api', () => ({ harnessApi: h }));
+vi.mock('@/lib/sky-shot-api', () => ({ skyShotApi: {} }));
 vi.mock('@/services', () => ({ apiClient: {} }));
 vi.mock('sonner', () => ({ toast }));
 const { Countries } = await import('../content/countries');
@@ -36,6 +37,9 @@ const view = (code: string, name: string, over: Partial<CountryView> = {}): Coun
 });
 const list = { at: AT, days: 28, counted: 28, countries: [{ code: 'aa', name: 'Moonland', people: 300, share: 0.75, changed: 1, orders: 0 }, { code: 'bb', name: 'Starland', people: 100, share: 0.25, changed: 0, orders: 0 }] };
 
+const questions = { kind: 'questions', order: 'kick-off', unit: ['question', 'questions'], amounts: [10, 20, 40], words: true, markets: null, says: 'Agents write them.' };
+const desk = (asked: object[] = []) => ({ games: { 'zone-match': { name: 'Kick Off', keeps: null, offer: questions } }, markets: [{ code: 'aa', name: 'Moonland' }, { code: 'bb', name: 'Starland' }], asked });
+
 const onOpen = vi.fn();
 const show = (props: { code?: string; game?: string } = {}) =>
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Countries code={props.code ?? null} game={props.game ?? null} onOpen={onOpen} /></QueryClientProvider>);
@@ -45,6 +49,8 @@ const pressed = (name: string, level: string) => within(line(name)).getByRole('b
 beforeEach(() => {
   for (const f of [...Object.values(h), onOpen, toast.success, toast.error]) f.mockReset();
   h.countries.mockResolvedValue(list);
+  h.desk.mockResolvedValue(desk());
+  h.askCategories.mockResolvedValue({ categories: [{ id: 'moon', name: 'Moon League', home: 'aa', only: false }] });
   h.country.mockImplementation((code: string) => Promise.resolve(view(code, code === 'aa' ? 'Moonland' : 'Starland')));
   h.countryGame.mockImplementation((code: string) => Promise.resolve(kickOff({ code })));
 });
@@ -172,46 +178,27 @@ describe('showing a country more or less of a category', () => {
   });
 });
 
-describe('questions made for a country', () => {
-  it('sends the order with the category of the line it was opened from', async () => {
-    h.orderForCountry.mockResolvedValue({});
+describe('content asked for a country', () => {
+  it('opens the window with the country and the category of the line it was opened from', async () => {
+    h.askForContent.mockResolvedValue({});
     show();
     await screen.findByText('Moon League');
-    fireEvent.click(screen.getByRole('button', { name: 'Make more questions: Moon League' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Make questions for Moonland' });
-    expect((within(dialog).getByRole('button', { name: 'Make 20 questions' }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.change(within(dialog).getByLabelText('What should they be about?'), { target: { value: '  The oldest derby of the moon ' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: '10' }));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Make 10 questions' }));
-    await waitFor(() => expect(h.orderForCountry).toHaveBeenCalledWith('aa', { about: 'The oldest derby of the moon', game: 'kick-off', difficulty: 'mixed', count: 10, categoryId: 'moon' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Make more questions: Moon League' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Ask for content' }));
+    expect((dialog.getByLabelText('For') as HTMLSelectElement).value).toBe('aa');
+    fireEvent.change(dialog.getByLabelText('What should it be about?'), { target: { value: 'The oldest derby of the moon' } });
+    fireEvent.click(dialog.getByRole('button', { name: '10' }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Make 10 questions' }));
+    await waitFor(() => expect(h.askForContent).toHaveBeenCalledWith({ game: 'zone-match', market: 'aa', about: 'The oldest derby of the moon', difficulty: 'mixed', amount: 10, categoryId: 'moon' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(toast.success).toHaveBeenCalled();
   });
 
-  it('keeps the words when the order was not sent', async () => {
-    h.orderForCountry.mockRejectedValue(new Error('No connection'));
+  it('shows only what was asked for this country', async () => {
+    const one = { id: 'o1', kind: 'questions', game: 'zone-match', market: 'aa', about: 'Moon keepers', category: 'Moon League', unit: ['question', 'questions'], wanted: 20, made: 12, ready: 9, out: 2, days: [], plain: 0, status: 'writing', by: 'Tester', at: AT };
+    h.desk.mockResolvedValue(desk([one, { ...one, id: 'o2', market: 'bb', about: 'Star keepers' }]));
     show();
-    fireEvent.click(await screen.findByRole('button', { name: 'Make questions' }));
-    const about = await screen.findByLabelText('What should they be about?');
-    fireEvent.change(about, { target: { value: 'Moon keepers' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Make 20 questions' }));
-    await waitFor(() => expect(toast.error).toHaveBeenCalled());
-    expect((screen.getByLabelText('What should they be about?') as HTMLTextAreaElement).value).toBe('Moon keepers');
-  });
-
-  it('shows how far an order is, and cancels one that still runs', async () => {
-    const order = { id: 'o1', about: 'Moon keepers', category: 'Moon League', game: 'kick-off', wanted: 20, made: 12, live: 9, out: 2, status: 'writing' as const, by: 'Tester', at: AT };
-    h.country.mockResolvedValue(view('aa', 'Moonland', { orders: [{ ...order, id: 'o2', about: 'Old one', status: 'done' }, order] }));
-    h.cancelCountryOrder.mockResolvedValue({});
-    show();
-    const running = (await screen.findByText('Moon keepers')).closest('li')!;
-    expect(running.textContent).toContain('9 of 20 in the game, 2 out');
-    expect(running.textContent).toContain('Being made');
-    // The server sends the key of the game.
-    expect(running.textContent).toContain('Kick Off · Moon League');
-    expect(within(line('Old one')).queryByRole('button', { name: 'Cancel' })).toBeNull();
-    fireEvent.click(within(running).getByRole('button', { name: 'Cancel' }));
-    await waitFor(() => expect(h.cancelCountryOrder).toHaveBeenCalledWith('aa', 'o1'));
+    expect((await screen.findByText('Moon keepers')).closest('li')!.textContent).toContain('Kick Off · Moon League');
+    expect(screen.queryByText('Star keepers')).toBeNull();
   });
 });
 

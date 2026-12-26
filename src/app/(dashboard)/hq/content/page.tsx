@@ -261,7 +261,7 @@ export default function HqContentPage() {
         </div>
         {data && (
           <div className="ml-auto flex gap-2">
-            {page !== 'orders' && page !== 'countries' && <Button variant="outline" className="max-sm:px-3 sm:max-[86rem]:hidden" onClick={() => goPage('orders')}><span>Ask<span className="max-sm:sr-only"> for questions</span></span></Button>}
+            {page !== 'orders' && page !== 'countries' && page !== 'games' && <Button variant="outline" className="max-sm:px-3 sm:max-[86rem]:hidden" onClick={() => goPage('orders')}><span>Ask<span className="max-sm:sr-only"> for questions</span></span></Button>}
             <PauseAll data={data} />
           </div>
         )}

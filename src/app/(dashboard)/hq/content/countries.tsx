@@ -8,8 +8,9 @@ import { useHqClock } from '@/hooks';
 import { cn } from '@/lib/utils';
 import type { CountryGame, CountryLevel, CountryList, CountryRow, CountryView } from '@/types';
 import { EmptyState, HQ_LABEL, LoadErrorState, Panel, RefreshErrorBanner, Section } from '../hq-ui';
-import { against, inOrder, likingOf, ofHundred, ORDER_FOR, usualChance, type RowOrder } from './countries-plan';
-import { CountryOrders, OrderForCountry, type OrderStart } from './country-orders';
+import { against, askIn, inOrder, likingOf, ofHundred, usualChance, type RowOrder } from './countries-plan';
+import { AskedList, AskForContent, type AskStart } from './ask-content';
+import { useDesk } from './use-desk';
 import { useCountries, useCountry, useCountryGame, useCountryLevels } from './use-countries';
 
 // HQ → Content → Countries: pick a country, see what its players play and like, show them more or less of a category, and
@@ -145,7 +146,7 @@ function Row({ row, game, onLevel, onMake }: { row: CountryRow; game: CountryGam
 
 const ORDERS: ReadonlyArray<{ key: RowOrder; label: string }> = [{ key: 'liked', label: 'Liked most' }, { key: 'played', label: 'Played most' }, { key: 'wrong', label: 'Most wrong answers' }, { key: 'questions', label: 'Fewest questions' }];
 const ROWS_SHOWN = 12;
-export function GameRows({ game, place, days, onMake }: { game: CountryGame; place: string; days: Span; onMake: (start: OrderStart) => void }) {
+export function GameRows({ game, place, days, onMake }: { game: CountryGame; place: string; days: Span; onMake: (start: AskStart) => void }) {
   const [order, setOrder] = useState<RowOrder>('liked');
   const [search, setSearch] = useState('');
   const [all, setAll] = useState(false);
@@ -163,7 +164,7 @@ export function GameRows({ game, place, days, onMake }: { game: CountryGame; pla
   const changed = game.rows.filter((r) => r.level !== 'normal');
   const line = (list: readonly CountryRow[]) => (
     <ul className="divide-y divide-slate-100">
-      {list.map((r) => <Row key={r.key} row={r} game={game} onLevel={steer ? (level) => levels.mutate({ keys: [r.key], level }) : null} onMake={steer && game.code !== 'other' ? () => onMake({ game: ORDER_FOR[game.key] ?? 'quiz', category: { id: r.key, name: r.name } }) : null} />)}
+      {list.map((r) => <Row key={r.key} row={r} game={game} onLevel={steer ? (level) => levels.mutate({ keys: [r.key], level }) : null} onMake={steer && game.code !== 'other' ? () => onMake({ game: askIn(game.key), category: { id: r.key, name: r.name } }) : null} />)}
     </ul>
   );
   const head = (title: string) => <p className={cn(HQ_LABEL, 'border-t border-slate-100 bg-slate-50 px-4 py-2')}>{title}</p>;
@@ -214,7 +215,9 @@ export function GameRows({ game, place, days, onMake }: { game: CountryGame; pla
 function Country({ code, days, onDays, game, onGame }: { code: string; days: Span; onDays: (d: Span) => void; game: string | null; onGame: (key: string) => void }) {
   const view = useCountry(code, days);
   const now = useHqClock(30_000).getTime();
-  const [making, setMaking] = useState<OrderStart | null>(null);
+  const [making, setMaking] = useState<AskStart | null>(null);
+  const desk = useDesk().data;
+  const asked = desk?.asked.filter((a) => a.market === code) ?? [];
   const v = view.data;
   const picked = v?.games.find((g) => g.key === game) ?? [...(v?.games ?? [])].filter((g) => g.steer === 'category').sort((a, b) => b.share - a.share)[0] ?? null;
   const detail = useCountryGame(code, picked?.key ?? null, days);
@@ -235,11 +238,11 @@ function Country({ code, days, onDays, game, onGame }: { code: string; days: Spa
           <div role="group" aria-label="Days" className="flex rounded-lg bg-slate-200/70 p-0.5">
             {SPANS.map((d) => <button key={d} type="button" aria-pressed={days === d} onClick={() => onDays(d)} className={cn('h-8 rounded-md px-3 text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-brand', days === d ? 'bg-white text-slate-950 shadow-sm' : 'text-slate-600 hover:text-slate-950')}>{d} days</button>)}
           </div>
-          {code !== 'other' && <Button onClick={() => setMaking({ game: ORDER_FOR[picked?.key ?? 'zone-match'] ?? 'quiz' })}><Plus className="h-4 w-4" aria-hidden />Make questions</Button>}
+          {code !== 'other' && desk && <Button onClick={() => setMaking({ game: picked && desk.games[askIn(picked.key)]?.offer.kind ? askIn(picked.key) : 'zone-match' })}><Plus className="h-4 w-4" aria-hidden />Ask for content</Button>}
         </div>
       </header>
 
-      {v.orders.length > 0 && <Section title={`Questions made for ${place}`}><CountryOrders market={code} orders={v.orders} now={now} /></Section>}
+      {desk && asked.length > 0 && <Section title={`Asked for ${place}`}><AskedList asked={asked} desk={desk} now={now} hideCountry /></Section>}
 
       <Section title="What they play" description={<>The black mark is where everyone is. Click a game to open it.</>}>
         <Games view={v} game={picked?.key ?? null} onPick={onGame} />
@@ -253,7 +256,7 @@ function Country({ code, days, onDays, game, onGame }: { code: string; days: Spa
           {detail.data ? (picked.steer === 'category' || detail.data.rows.length > 0) && <GameRows key={`${code}-${picked.key}`} game={detail.data} place={place} days={days} onMake={setMaking} /> : picked.steer !== 'category' ? null : detail.error ? <LoadErrorState error={detail.error} fallback="Could not load the categories." onRetry={() => void detail.refetch()} /> : <Loading />}
         </Section>
       )}
-      {making && <OrderForCountry market={code} name={v.name} place={place} days={days} start={making} onClose={() => setMaking(null)} />}
+      {making && desk && <AskForContent desk={desk} start={{ ...making, market: code }} onClose={() => setMaking(null)} />}
     </div>
   );
 }

@@ -3,7 +3,7 @@ import { useMutation, useMutationState, useQuery, useQueryClient } from '@tansta
 import { toast } from 'sonner';
 import { harnessKeys } from '@/hooks/use-harness';
 import { harnessApi } from '@/lib/harness-api';
-import type { CountryGame, CountryLevel, CountryOrderBody } from '@/types';
+import type { CountryGame, CountryLevel } from '@/types';
 import { errorMessage } from '../hq-ui';
 import { withLevel } from './countries-plan';
 
@@ -73,13 +73,4 @@ export function useCountryLevels(market: string, game: string, days: number) {
     },
   });
   return { mutate: (edit: Omit<LevelEdit, 'days'>) => mutate({ ...edit, days }) };
-}
-
-export function useCountryOrder(market: string) {
-  const client = useQueryClient();
-  const again = () => client.invalidateQueries({ predicate: (q) => q.queryKey[1] === 'countries' && !q.queryKey.includes('game') });
-  return {
-    order: useMutation({ mutationFn: (body: CountryOrderBody) => harnessApi.orderForCountry(market, body), onSuccess: again }),
-    cancel: useMutation({ mutationFn: (id: string) => harnessApi.cancelCountryOrder(market, id), onSuccess: again }),
-  };
 }
