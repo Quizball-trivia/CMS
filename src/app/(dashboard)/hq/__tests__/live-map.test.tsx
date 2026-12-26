@@ -81,6 +81,12 @@ describe('the drawing', () => {
     expect(gamePower(f, game('c', { state: 'paused', lastStoredAt: AT }))).toBe('still');
   });
 
+  it('does not take a new day, or other work for the game, as a sign that missing answers were added', () => {
+    const f = flow({ makers: [maker('line'), maker('fill', { run: 'outside', steps: [], onlyAnswers: true })], games: [game('c', { routes: [{ maker: 'fill', reads: ['facts'] }], lastStoredAt: '2026-12-23T08:00:00.000Z', working: true })] });
+    const on = Object.fromEntries(layoutMap(f, 1200).wires.map((w) => [w.id, w.on]));
+    expect(on).toMatchObject({ 'input:facts>maker:fill': 'still', 'maker:fill>store:days': 'still', 'store:days>game:c': 'working' });
+  });
+
   it('follows a pick all the way, and nothing beside it', () => {
     expect([...pathOf(flow(), { col: 'game', key: 'c' }).boxes].sort()).toEqual(['game:c', 'input:facts', 'maker:hand', 'source:books', 'source:web', 'store:days']);
     expect([...pathOf(flow(), { col: 'source', key: 'books' }).boxes].sort()).toEqual(['game:c', 'input:facts', 'maker:hand', 'source:books', 'store:days']);

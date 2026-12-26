@@ -22,7 +22,9 @@ const TONE = { good: 'bg-emerald-500', bad: 'bg-red-500', warn: 'bg-amber-500', 
 /** Pure: what makes a game today, in a few words, and whether it needs a person. */
 export function madeToday(flow: HarnessFlow, game: HarnessFlow['games'][number]): { text: string; byHand: boolean; known: boolean } {
   const makers = game.routes.flatMap((r) => flow.makers.filter((m) => m.key === r.maker));
-  return { text: makers.map((m) => m.name).join(', ') || 'Not known', byHand: makers.length > 0 && makers.every((m) => m.run === 'person'), known: makers.length > 0 };
+  // Missing answers that come in by themselves make no new content.
+  const main = makers.filter((m) => !m.onlyAnswers);
+  return { text: makers.map((m) => m.name).join(', ') || 'Not known', byHand: main.length > 0 && main.every((m) => m.run === 'person'), known: makers.length > 0 };
 }
 
 const WORST: HarnessAnswerCheck['health'][] = ['bad', 'weak', 'blind', 'good'];
