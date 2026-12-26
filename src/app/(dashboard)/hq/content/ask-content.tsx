@@ -101,7 +101,9 @@ export function AskForContent({ desk, start, onClose, onReadAgain }: { desk: Con
           : needsCategory && !picked && !list.isError ? 'Choose a category.' : null;
   const unread = onReadAgain ? { says: 'What can be asked for could not be read just now.', again: onReadAgain }
     : offer.kind === 'questions' && list.isError ? { says: 'The categories could not be read just now.', again: () => void list.refetch() } : null;
-  const ready = offer.kind !== null && many > 0 && needs === null && !unread && !ask.isPending;
+  // A category is sent only once the list says it still can be asked for.
+  const checked = offer.kind !== 'questions' || !picked || Boolean(list.data);
+  const ready = offer.kind !== null && many > 0 && needs === null && !unread && checked && !ask.isPending;
   const send = () =>
     ask.mutate({ game, market: place?.code ?? null, amount: many, ...(offer.words && { about: about.trim() }), ...(offer.kind === 'questions' && { difficulty, ...(picked && { categoryId: picked }) }) }, {
       onSuccess: onClose,

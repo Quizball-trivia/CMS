@@ -437,12 +437,14 @@ describe('the page about a country', () => {
 
   it('opens the window filled in, and sends nothing before the person does', async () => {
     h.askForContent.mockResolvedValue({});
+    h.askCategories.mockResolvedValue({ categories: [{ id: 'ice', name: 'Ice Cup', home: 'aa', only: true }] });
     show();
     expect(await about()).toBeTruthy();
     fireEvent.click(await screen.findByRole('button', { name: 'Ask for 20 easy ones: Easier questions in Ice Cup' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'Ask for content' }));
     expect(h.askForContent).not.toHaveBeenCalled();
     expect(dialog.getByRole('button', { name: 'Easy' }).getAttribute('aria-pressed')).toBe('true');
+    await waitFor(() => expect(make(dialog).disabled).toBe(false));
     fireEvent.click(dialog.getByRole('button', { name: 'Make 20 questions' }));
     await waitFor(() => expect(h.askForContent).toHaveBeenCalledWith({ game: 'zone-match', market: 'aa', about: 'Ice Cup: famous players and big matches everybody knows', difficulty: 'easy', amount: 20, categoryId: 'ice' }));
   });
@@ -453,7 +455,7 @@ describe('the page about a country', () => {
     expect(await screen.findByText(/What was asked for Moonland could not be read just now, so there are no ideas/, {}, { timeout: 4000 })).toBeTruthy();
     expect(await about()).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Ideas' })).toBeNull();
-    expect(screen.queryByText(/Nobody has asked/)).toBeNull();
+    expect(screen.queryByText(/None were added or are on the way/)).toBeNull();
   });
 
   it('still shows what each game has when the list of what can be asked for is down', async () => {
@@ -500,8 +502,12 @@ describe('the page about a country', () => {
     const dialog = await easy();
     expect((await dialog.findByRole('alert')).textContent).toBe('The categories could not be read just now. Retry');
     expect(make(dialog).disabled).toBe(true);
-    h.askCategories.mockResolvedValue({ categories: [{ id: 'ice', name: 'Ice Cup', home: 'aa', only: true }] });
+    let answer: (list: unknown) => void = () => undefined;
+    h.askCategories.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
     fireEvent.click(dialog.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(dialog.queryByRole('alert')).toBeNull());
+    expect(make(dialog).disabled).toBe(true);
+    answer({ categories: [{ id: 'ice', name: 'Ice Cup', home: 'aa', only: true }] });
     await dialog.findByRole('option', { name: 'Ice Cup' });
     await waitFor(() => expect(make(dialog).disabled).toBe(false));
     expect(dialog.queryByRole('alert')).toBeNull();

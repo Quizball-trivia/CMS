@@ -22,7 +22,7 @@ const number = (v: number) => v.toLocaleString('en-US');
 export function AboutCountry({ place, rows, readAt, off, onAsk }: { place: string; rows: readonly AboutRow[]; /** Set when it could not be read again since. */ readAt: string | null; /** Set while nothing can be asked for: the id of the reason on the page. */ off?: string; onAsk: (start: AskStart) => void }) {
   const empty = rows.filter((r) => r.much === 'nothing').length;
   return (
-    <Section title={`About ${place}, by game`} description={`What players see that is about them, the most played game first.${empty ? ` ${empty} ${empty === 1 ? 'game has' : 'games have'} nothing.` : ''}`}>
+    <Section title={`About ${place}, by game`} description={`What players see that is about them, the most played game first.${empty ? ` ${empty} of these ${empty === 1 ? 'has' : 'have'} nothing.` : ''}`}>
       {readAt && <p role="status" className="mb-2.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-amber-900">Read {readAt}. It could not be read again since, so some of it may have changed.</p>}
       <Panel className="@container overflow-hidden">
         <ul className="divide-y divide-slate-100">

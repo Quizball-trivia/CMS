@@ -269,7 +269,7 @@ export function ideasFor(view: CountryView, desk: Desk, kickOff: CountryGame | u
   });
 
   const who = table.find((r) => r.key === 'pistas' && r.ask);
-  const people: Idea[] = who && !peopleLately ? [{ key: 'people', game: who.name, title: `Footballers from ${place}`, why: 'Nobody has asked for any in the last two weeks.', ask: who.ask!, button: 'Ask for 5 footballers' }] : [];
+  const people: Idea[] = who && !peopleLately ? [{ key: 'people', game: who.name, title: `Footballers from ${place}`, why: 'None were added or are on the way from the last two weeks.', ask: who.ask!, button: 'Ask for 5 footballers' }] : [];
 
   const kinds = [liked, days, few, hard, people];
   const out: Idea[] = [];
