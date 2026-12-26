@@ -11,6 +11,7 @@ vi.mock('@/lib/sky-shot-api', () => ({ skyShotApi: sky }));
 vi.mock('@/services', () => ({ apiClient: {} }));
 vi.mock('sonner', () => ({ toast }));
 const { daysState, fillsWith, GameListView, GamesDesk, gameTable } = await import('../content/games-list');
+const { GameNeeds, needRows } = await import('../content/game-needs');
 const { askedTitle, askGroups, categoriesFor, marketsOf, statusOf } = await import('../content/ask-content');
 
 // Invented games, countries and categories.
@@ -203,5 +204,29 @@ describe('what the window offers', () => {
     expect(statusOf({ kind: 'questions', status: 'done', ready: 4, wanted: 10 })).toBe('Finished');
     expect(statusOf({ kind: 'days', status: 'done', ready: 10, wanted: 10 })).toBe('Finished');
     expect(askedTitle(asked({ kind: 'days', wanted: 1, unit: ['day', 'days'] }), 'Moonland')).toBe('1 day about Moonland');
+  });
+});
+
+describe('what every game needs', () => {
+  const need = (key: 'made' | 'checked' | 'answers' | 'reports', state: 'ok' | 'missing' | 'none', says = `${key} ${state}`) => ({ key, state, says });
+  const whole = [need('made', 'ok'), need('checked', 'ok'), need('answers', 'none'), need('reports', 'ok')];
+
+  it('lists each open game once, the one that lacks most first, and counts the gaps', () => {
+    const games = [
+      game('full', { needs: whole }), game('bare', { needs: [need('made', 'ok'), need('checked', 'missing'), need('answers', 'none'), need('reports', 'missing', 'No button')] }),
+      game('copy', { needs: whole, sameAs: 'full' }), game('gone', { needs: whole, state: 'retired' }), game('unknown'),
+    ];
+    expect(needRows(games).map((g) => g.key)).toEqual(['bare', 'full']);
+    const onOpen = vi.fn();
+    render(<GameNeeds games={games} onOpen={onOpen} />);
+    expect(screen.getByText('1 of 2 have everything. Missing: a checker in 1, a report button in 1. A new game appears here by itself.')).toBeTruthy();
+    expect(within(screen.getAllByRole('row')[1]!).getByText('No button')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Game bare' }));
+    expect(onOpen).toHaveBeenCalledWith('bare');
+  });
+
+  it('stays away while the server does not know', () => {
+    const { container } = render(<GameNeeds games={[game('unknown')]} onOpen={vi.fn()} />);
+    expect(container.innerHTML).toBe('');
   });
 });

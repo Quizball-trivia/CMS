@@ -1058,7 +1058,11 @@ export interface HarnessGameLine {
   quality?: HarnessGameQuality | null;
   /** The Quality Reader reads this game. */
   qualityRead?: boolean;
+  /** What every game needs to run without a person. Missing: this server does not know. */
+  needs?: HarnessGameNeed[];
 }
+/** none: this game does not need it. */
+export interface HarnessGameNeed { key: 'made' | 'checked' | 'answers' | 'reports'; state: 'ok' | 'missing' | 'none'; says: string }
 export type HarnessReadVerdict = 'good' | 'medium' | 'bad';
 export interface HarnessGameQuality {
   read: number;
