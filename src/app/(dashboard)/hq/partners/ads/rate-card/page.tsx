@@ -6,16 +6,20 @@ import { AlertTriangle, ArrowRight, Loader2, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
 import { adsKeys, useAdsRateCard, useSaveAdsRateCard } from '@/hooks/use-ads';
 import { adsApi } from '@/lib/ads-api';
-import { centsToField, changedElsewhere, changedRows, dollarsToCents, rateCardChanges, type RateChange, rateProblem, shortDay, TIER_LETTERS, tierLetter, usd } from '@/lib/ads';
+import {
+  centsToField, changedElsewhere, changedRows, dollarsToCents, pacingFrom, pacingProblems, type PacingText, pacingText, pricingFrom, pricingProblems, type PricingText, pricingText,
+  rateCardChanges, type RateChange, rateProblem, SETTING_LIMITS, shortDay, TIER_LETTERS, tierLetter, usd,
+} from '@/lib/ads';
 import { formatTbilisi } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
-import type { AdsRateCard, AdsRateCardBody, AdsSettings } from '@/types/ads';
+import type { AdsPacing, AdsPricing, AdsRateCard, AdsRateCardBody, AdsSettings } from '@/types/ads';
 import { EmptyState, errorMessage, HQ_LABEL, LoadErrorState, Panel, Section, Stat } from '../../../hq-ui';
 import { AdsFrame, ConfirmDialog, Loading, Pill, SMALL_BUTTON, TD, TH } from '../ads-ui';
 
-// Every price on the advertiser site comes from this table: a placement's weekly viewable impressions in a
-// country, times the rate for the country's tier. Rates are typed in dollars and sent as whole cents. Nothing is
-// saved until Save is pressed and the list of changes is confirmed.
+// Every price on the advertiser site comes from this table: the CPM (dollars per 1,000 viewable impressions) of a
+// placement in a country is the placement's rate for the country's tier. CPMs are typed in dollars and sent as whole
+// cents. The limits of an order (budget, length, notice) and the pacing of delivery are edited on the same screen
+// and saved with the same Save. Nothing is saved until Save is pressed and the list of changes is confirmed.
 //
 // Two people can have this screen open. So a save sends only the rows changed here (and, inside such a row, the
 // server's current values for what was not edited here), the confirmation is drawn
@@ -34,6 +38,9 @@ interface Draft {
   placementOn: Record<string, boolean>;
   tiers: Record<string, number>;
   marketOn: Record<string, boolean>;
+  /** Typed text of the order limits and of the pacing; null when the server sent none, so there is nothing to edit. */
+  pricing: PricingText | null;
+  pacing: PacingText | null;
 }
 
 const draftOf = (card: AdsRateCard): Draft => ({
@@ -41,9 +48,11 @@ const draftOf = (card: AdsRateCard): Draft => ({
   placementOn: Object.fromEntries(card.placements.map((p) => [p.id, p.enabled])),
   tiers: Object.fromEntries(card.markets.map((m) => [m.code, m.tier])),
   marketOn: Object.fromEntries(card.markets.map((m) => [m.code, m.enabled])),
+  pricing: card.settings.pricing ? pricingText(card.settings.pricing) : null,
+  pacing: card.settings.pacing ? pacingText(card.settings.pacing) : null,
 });
 
-/** The body to save, or null while any rate is not a valid amount. */
+/** The body to save, or null while any CPM or setting is not a valid value. */
 function bodyOf(card: AdsRateCard, draft: Draft): AdsRateCardBody | null {
   const placements: AdsRateCardBody['placements'] = [];
   for (const p of card.placements) {
@@ -51,7 +60,129 @@ function bodyOf(card: AdsRateCard, draft: Draft): AdsRateCardBody | null {
     if (texts.some((t) => rateProblem(t))) return null;
     placements.push({ id: p.id, rates: texts.map((t) => dollarsToCents(t)!) as [number, number, number], enabled: draft.placementOn[p.id]! });
   }
-  return { placements, markets: card.markets.map((m) => ({ code: m.code, tier: draft.tiers[m.code]!, enabled: draft.marketOn[m.code]! })) };
+  const body: AdsRateCardBody = { placements, markets: card.markets.map((m) => ({ code: m.code, tier: draft.tiers[m.code]!, enabled: draft.marketOn[m.code]! })) };
+  const settings: NonNullable<AdsRateCardBody['settings']> = {};
+  if (draft.pricing) {
+    const pricing = pricingFrom(draft.pricing);
+    if (!pricing) return null;
+    settings.pricing = pricing;
+  }
+  if (draft.pacing) {
+    const pacing = pacingFrom(draft.pacing);
+    if (!pacing) return null;
+    settings.pacing = pacing;
+  }
+  if (settings.pricing || settings.pacing) body.settings = settings;
+  return body;
+}
+
+/** One number of the order limits or the pacing: what it is called, the unit typed, and what it does in plain words. */
+function SettingField({ id, label, unit, text, problem, was, disabled, onChange, children }: {
+  id: string;
+  label: string;
+  unit: '$' | 'days' | '%';
+  text: string;
+  problem: string | undefined;
+  /** The stored value, shown when the typed one differs from it. */
+  was: string | null;
+  disabled: boolean;
+  onChange: (text: string) => void;
+  /** What the setting does. */
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="grid gap-x-4 gap-y-1.5 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_9rem]">
+      <div className="min-w-0">
+        <label htmlFor={id} className="text-[13.5px] font-medium text-slate-900">{label}</label>
+        <p id={`${id}-help`} className="mt-0.5 text-[12.5px] leading-relaxed text-slate-500">{children}</p>
+      </div>
+      <div>
+        <div className="relative">
+          {unit === '$' && <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-sm text-slate-400" aria-hidden>$</span>}
+          <input
+            id={id}
+            inputMode={unit === 'days' ? 'numeric' : 'decimal'}
+            value={text}
+            onChange={(e) => onChange(e.target.value)}
+            disabled={disabled}
+            aria-invalid={!!problem}
+            aria-describedby={problem ? `${id}-help ${id}-problem` : `${id}-help`}
+            className={cn(
+              'h-9 w-full rounded-lg border bg-white text-right text-sm tabular-nums text-slate-900 focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-60',
+              unit === '$' ? 'pl-6 pr-2.5' : unit === 'days' ? 'pl-2.5 pr-12' : 'pl-2.5 pr-7',
+              problem ? 'border-red-400 bg-red-50' : was !== null ? 'border-amber-400 bg-amber-50' : 'border-slate-300'
+            )}
+          />
+          {unit !== '$' && <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-sm text-slate-400" aria-hidden>{unit}</span>}
+        </div>
+        {problem ? <p id={`${id}-problem`} className="mt-1 text-[12px] leading-snug text-red-700">{problem}</p> : was !== null && <p className="mt-1 text-right text-[12px] text-amber-700">was {was}</p>}
+      </div>
+    </div>
+  );
+}
+
+const days = (v: number) => `${v} ${v === 1 ? 'day' : 'days'}`;
+/** Whether what is typed is another number than the stored one ("50.00" and "1,250" are the numbers 50 and 1250). */
+const differs = (typed: string, stored: string) => Number(typed.trim().replace(/[$,%]/g, '')) !== Number(stored);
+const percentOf = (share: number) => `${Math.round(share * 10_000) / 100}%`;
+
+/** The limits an order has to keep. Checked by the server when an advertiser asks for a quote and again on submit. */
+function PricingEditor({ stored, text, disabled, onChange }: { stored: AdsPricing; text: PricingText; disabled: boolean; onChange: (key: keyof AdsPricing, text: string) => void }) {
+  const problems = pricingProblems(text);
+  const now = pricingText(stored);
+  const field = (key: keyof AdsPricing, show: (v: number) => string) => ({
+    id: `ads-pricing-${key}`, text: text[key], problem: problems[key], was: !problems[key] && differs(text[key], now[key]) ? show(stored[key]) : null, disabled, onChange: (t: string) => onChange(key, t),
+  });
+  return (
+    <Panel>
+      <h3 className={cn(HQ_LABEL, 'px-4 pt-3.5')}>Order limits</h3>
+      <div className="mt-1 divide-y divide-slate-100">
+        <SettingField label="Smallest budget" unit="$" {...field('minBudgetCents', usd)}>
+          An order with a smaller budget is refused. At least {usd(SETTING_LIMITS.minBudgetCents)}.
+        </SettingField>
+        <SettingField label="Largest budget" unit="$" {...field('maxBudgetCents', usd)}>
+          An order with a larger budget is refused: bigger deals go through a proposal. At most {usd(SETTING_LIMITS.maxBudgetCents)}.
+        </SettingField>
+        <SettingField label="Shortest campaign" unit="days" {...field('minDays', days)}>
+          The fewest days an order can run, first and last day included.
+        </SettingField>
+        <SettingField label="Longest campaign" unit="days" {...field('maxDays', days)}>
+          The most days an order can run. At most {SETTING_LIMITS.maxDays}.
+        </SettingField>
+        <SettingField label="Notice before the first day" unit="days" {...field('leadDays', days)}>
+          The earliest first day is this many days after today. It is the time the review has. From 0 to {SETTING_LIMITS.leadDays}.
+        </SettingField>
+        <SettingField label="How far ahead a campaign can end" unit="days" {...field('horizonDays', days)}>
+          The last day can be at most this many days after today. At most {SETTING_LIMITS.horizonDays}.
+        </SettingField>
+      </div>
+    </Panel>
+  );
+}
+
+/** How the game spreads a campaign's impressions over its dates, and how much of the audience is offered for sale. */
+function PacingEditor({ stored, text, disabled, onChange }: { stored: AdsPacing; text: PacingText; disabled: boolean; onChange: (key: keyof AdsPacing, text: string) => void }) {
+  const problems = pacingProblems(text);
+  const now = pacingText(stored);
+  const field = (key: keyof AdsPacing, was: string) => ({
+    id: `ads-pacing-${key}`, text: text[key], problem: problems[key], was: !problems[key] && differs(text[key], now[key]) ? was : null, disabled, onChange: (t: string) => onChange(key, t),
+  });
+  return (
+    <Panel>
+      <h3 className={cn(HQ_LABEL, 'px-4 pt-3.5')}>Pacing</h3>
+      <div className="mt-1 divide-y divide-slate-100">
+        <SettingField label="Headroom" unit="%" {...field('headroom', percentOf(stored.headroom - 1))}>
+          How far ahead of an even pace a campaign is shown. At 15% it aims to deliver 15% faster than spreading its impressions evenly over its dates, so a quiet last day does not leave budget unspent. 0% is an exactly even pace. From 0 to {SETTING_LIMITS.headroomPercent}.
+        </SettingField>
+        <SettingField label="Sellable share of the forecast" unit="%" {...field('sellableShare', percentOf(stored.sellableShare))}>
+          The part of the forecast audience that orders can plan on. The rest is a margin for weeks that turn out quieter than forecast. Lower it and an advertiser is told sooner that a budget is larger than the audience. From {SETTING_LIMITS.minSellablePercent} to 100.
+        </SettingField>
+        <SettingField label="Lowest chance of being shown" unit="%" {...field('minChance', percentOf(stored.minChance))}>
+          The lowest chance that a campaign with budget left is shown in a match or on a screen, however far ahead of its pace it is. It keeps a campaign from disappearing for hours. From 0 to {SETTING_LIMITS.maxMinChancePercent}.
+        </SettingField>
+      </div>
+    </Panel>
+  );
 }
 
 function Toggle({ on, onChange, label, disabled }: { on: boolean; onChange: (on: boolean) => void; label: string; disabled: boolean }) {
@@ -93,7 +224,10 @@ function Editor({ card, onSaved }: { card: AdsRateCard; /** The stored rate card
   const body = useMemo(() => bodyOf(opened, draft), [opened, draft]);
   const mine = useMemo(() => (body ? changedRows(opened, body) : null), [opened, body]);
   const changes = useMemo(() => (mine ? rateCardChanges(opened, mine) : []), [opened, mine]);
-  const problems = opened.placements.reduce((a, p) => a + draft.rates[p.id]!.filter((t) => rateProblem(t)).length, 0);
+  const problems =
+    opened.placements.reduce((a, p) => a + draft.rates[p.id]!.filter((t) => rateProblem(t)).length, 0) +
+    (draft.pricing ? Object.keys(pricingProblems(draft.pricing)).length : 0) +
+    (draft.pacing ? Object.keys(pacingProblems(draft.pacing)).length : 0);
   const touched = body === null || changes.length > 0;
   const [confirming, setConfirming] = useState(false);
   const busy = checking || confirming || save.isPending;
@@ -164,7 +298,7 @@ function Editor({ card, onSaved }: { card: AdsRateCard; /** The stored rate card
 
   return (
     <>
-      <Section title="Rates" description="Dollars per 1,000 weekly viewable impressions, by the tier of the country. A placement that is off cannot be booked.">
+      <Section title="CPM by tier" description="The price in dollars per 1,000 viewable impressions, by the tier of the country. An advertiser pays it only for impressions that were counted. A placement that is off cannot be booked.">
         <Panel className="overflow-x-auto">
           <table className="w-full min-w-[46rem] text-sm">
             <thead>
@@ -183,7 +317,7 @@ function Editor({ card, onSaved }: { card: AdsRateCard; /** The stored rate card
                     <span className={cn(!draft.placementOn[p.id] && 'text-slate-500')}>{p.name}</span>
                     {!draft.placementOn[p.id] && <span className="ml-2"><Pill tone="attention">Not on sale</Pill></span>}
                     <div className="text-[12px] font-normal text-slate-500">
-                      {p.capacity} per country per week · {p.mode === 'assist' ? 'sold with our help' : 'self-serve'}
+                      {p.mode === 'assist' ? 'Sold with our help' : 'Self-serve'}
                     </div>
                   </th>
                   {TIER_LETTERS.map((t, tier) => {
@@ -230,7 +364,7 @@ function Editor({ card, onSaved }: { card: AdsRateCard; /** The stored rate card
         </Panel>
       </Section>
 
-      <Section title="Countries" description="The tier decides which rate a country pays. A country that is off is not offered to advertisers.">
+      <Section title="Countries" description="The tier decides which CPM a country pays. A country that is off is not offered to advertisers.">
         <Panel className="overflow-x-auto">
           <table className="w-full min-w-[30rem] text-sm">
             <thead>
@@ -274,14 +408,73 @@ function Editor({ card, onSaved }: { card: AdsRateCard; /** The stored rate card
         </Panel>
       </Section>
 
+      <Section title="CPM by country" description="What an advertiser pays per 1,000 viewable impressions in each country, from the CPMs and tiers as they are typed above. Nothing here is saved until you press Save.">
+        <Panel className="overflow-x-auto">
+          <table className="w-full min-w-[46rem] text-sm">
+            <caption className="sr-only">Preview of the CPM of each placement in each country</caption>
+            <thead>
+              <tr className="border-b border-slate-200">
+                <th scope="col" className={TH}>Country</th>
+                {opened.placements.map((p) => (
+                  <th key={p.id} scope="col" className={cn(TH, 'text-right', !draft.placementOn[p.id] && 'text-slate-400')}>{p.name}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {opened.markets.map((m) => {
+                const tier = draft.tiers[m.code]!;
+                const on = draft.marketOn[m.code]!;
+                return (
+                  <tr key={m.code} className={cn('border-b border-slate-100 last:border-0', !on && 'bg-slate-50/80')}>
+                    <th scope="row" className={cn(TD, 'whitespace-nowrap text-left font-medium', on ? 'text-slate-900' : 'text-slate-500')}>
+                      {m.name} <span className="font-normal text-slate-500">· tier {tierLetter(tier)}{on ? '' : ' · off'}</span>
+                    </th>
+                    {opened.placements.map((p) => {
+                      const text = draft.rates[p.id]![tier] ?? '';
+                      const cents = rateProblem(text) ? null : dollarsToCents(text);
+                      const changed = cents !== null && cents !== p.rates[m.tier];
+                      return (
+                        <td key={p.id} className={cn(TD, 'text-right tabular-nums', !on || !draft.placementOn[p.id] ? 'text-slate-400' : 'text-slate-900')}>
+                          {cents === null ? '—' : <span className={cn(changed && 'rounded bg-amber-50 px-1 font-semibold text-amber-800')}>{usd(cents)}</span>}
+                          {changed && <span className="sr-only"> (was {usd(p.rates[m.tier])})</span>}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </Panel>
+      </Section>
+
+      <Section title="Order limits and pacing" description="What an order has to keep to be accepted, and how the game spreads a campaign over its dates. They are saved with the same Save as the CPMs.">
+        {!opened.settings.pricing && !opened.settings.pacing ? (
+          <EmptyState>The server sent no order limits and no pacing, so they cannot be edited here.</EmptyState>
+        ) : (
+          <div className="grid items-start gap-4 lg:grid-cols-2">
+            {opened.settings.pricing && draft.pricing ? (
+              <PricingEditor stored={opened.settings.pricing} text={draft.pricing} disabled={busy} onChange={(key, text) => setDraft((d) => (d.pricing ? { ...d, pricing: { ...d.pricing, [key]: text } } : d))} />
+            ) : (
+              <EmptyState>The server sent no order limits, so they cannot be edited here.</EmptyState>
+            )}
+            {opened.settings.pacing && draft.pacing ? (
+              <PacingEditor stored={opened.settings.pacing} text={draft.pacing} disabled={busy} onChange={(key, text) => setDraft((d) => (d.pacing ? { ...d, pacing: { ...d.pacing, [key]: text } } : d))} />
+            ) : (
+              <EmptyState>The server sent no pacing, so it cannot be edited here.</EmptyState>
+            )}
+          </div>
+        )}
+      </Section>
+
       {/* Stays in view while editing, so the way to save (or undo) is never off screen. */}
       <div className="sticky bottom-3 z-10">
         <Panel className="flex flex-wrap items-center gap-3 px-4 py-3 shadow-lg">
           <p className="min-w-[12rem] flex-1 text-[13px] text-slate-700" role="status">
             {problems > 0
-              ? `${problems} ${problems === 1 ? 'rate is' : 'rates are'} not a valid amount. Fix ${problems === 1 ? 'it' : 'them'} to save.`
+              ? `${problems} ${problems === 1 ? 'value is' : 'values are'} not valid. Fix ${problems === 1 ? 'it' : 'them'} to save.`
               : changes.length > 0
-                ? `${changes.length} unsaved ${changes.length === 1 ? 'change' : 'changes'}. Advertisers see the new prices as soon as you save.`
+                ? `${changes.length} unsaved ${changes.length === 1 ? 'change' : 'changes'}. New quotes use the new values as soon as you save.`
                 : 'No unsaved changes.'}
           </p>
           <button type="button" className={cn(SMALL_BUTTON, 'h-9 px-3')} disabled={!touched || busy} onClick={() => setDraft(draftOf(opened))}>
@@ -304,7 +497,7 @@ function Editor({ card, onSaved }: { card: AdsRateCard; /** The stored rate card
           description={
             <>
               <p>
-                <b className="text-slate-900">Only do this once the game shows this placement.</b> From the moment it is saved, advertisers can book and pay for it; if the game does not render it yet, they pay for something nobody sees and the order ends short of its promise.
+                <b className="text-slate-900">Only do this once the game shows this placement.</b> From the moment it is saved, advertisers can book and pay for it; if the game does not render it yet, their budget is held for something nobody sees, and it only comes back to them when the order ends.
               </p>
               <p>This only ticks the box. It is stored with your other changes when you press Save.</p>
             </>
@@ -319,7 +512,7 @@ function Editor({ card, onSaved }: { card: AdsRateCard; /** The stored rate card
       {pending && (
         <ConfirmDialog
           title={`Save ${pending.list.length} ${pending.list.length === 1 ? 'change' : 'changes'} to the rate card?`}
-          description={<p>New quotes on the advertiser site use these values at once. Orders already submitted keep the price they were booked at. Only the rows listed are written; the left value is what is stored right now.</p>}
+          description={<p>New quotes on the advertiser site use these values at once. Orders already submitted keep the CPMs they were sent in with. Only the rows listed are written; the left value is what is stored right now.</p>}
           confirmLabel="Save the rate card"
           busy={confirming || save.isPending}
           onClose={() => setPending(null)}
@@ -371,27 +564,21 @@ function Rule({ label, children }: { label: string; children: React.ReactNode })
 }
 
 function Rules({ settings }: { settings: AdsSettings }) {
-  const { loop, shares, pricing, credits, estimate, blockedIndustries } = settings;
+  const { loop, credits, estimate, blockedIndustries } = settings;
   const blocked = blockedIndustries && blockedIndustries.length > 0 ? blockedIndustries : null;
-  const prices = !!loop || (!!shares && shares.length > 0) || !!pricing || !!estimate;
+  const boards = !!loop || !!estimate;
   const rest = !!credits || !!blocked;
-  if (!prices && !rest) return <EmptyState>The server sent no settings.</EmptyState>;
+  if (!boards && !rest) return <EmptyState>The server sent no settings.</EmptyState>;
   return (
     <div className="grid items-start gap-4 lg:grid-cols-2">
-      {prices && (
+      {boards && (
       <Panel>
-        <h3 className={cn(HQ_LABEL, 'px-4 pt-3.5')}>Board loop and prices</h3>
+        <h3 className={cn(HQ_LABEL, 'px-4 pt-3.5')}>Board loop and estimates</h3>
         <dl className="mt-1 divide-y divide-slate-100">
-          {loop && <Rule label="Board loop">{loop.slots} slots of {loop.seconds} seconds (a message returns every {loop.slots * loop.seconds}s)</Rule>}
-          {shares && shares.length > 0 && <Rule label="Price of a share of the loop">{shares.map((s) => `${s.slots} ${s.slots === 1 ? 'slot' : 'slots'} ×${s.mult}`).join(' · ')}</Rule>}
-          {pricing && (
-            <>
-              <Rule label="Lowest price of a line">{usd(pricing.minCents)}</Rule>
-              <Rule label="Prices are rounded to">{usd(pricing.roundCents)}</Rule>
-              <Rule label="Discount for many countries">{pct(pricing.multiMarketDiscount)} off from {pricing.multiMarketMin} countries</Rule>
-            </>
-          )}
-          {estimate && <Rule label="Estimates shown to advertisers">{pct(estimate.low)} to {pct(estimate.high)} of the forecast, {pct(estimate.inViewRate)} counted in view</Rule>}
+          {loop && <Rule label="Board loop">{loop.slots} panels of {loop.seconds} seconds (a message returns every {loop.slots * loop.seconds}s)</Rule>}
+          {loop && <Rule label="Panels sponsors can share">{loop.sponsorSlots} of {loop.slots}; the rest are QuizBall&apos;s own</Rule>}
+          {estimate && <Rule label="Estimates shown to advertisers">{pct(estimate.low)} to 100% of the planned impressions</Rule>}
+          {estimate && <Rule label="Share of shows counted as viewable">{pct(estimate.inViewRate)}</Rule>}
         </dl>
       </Panel>
       )}
@@ -423,7 +610,7 @@ function Snapshot({ card }: { card: AdsRateCard }) {
     <div className="space-y-3">
       {inv.source === 'fallback' && (
         <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-amber-800">
-          These are the built-in figures, not live ones: the server has not been able to read the analytics snapshot yet. Prices are worked out from them until it can.
+          These are the built-in figures, not live ones: the server has not been able to read the analytics snapshot yet. Forecasts are worked out from them until it can.
         </p>
       )}
       <Panel className="grid grid-cols-2 divide-slate-100 sm:grid-cols-4 sm:divide-x">
@@ -439,7 +626,7 @@ function Snapshot({ card }: { card: AdsRateCard }) {
               <tr className="border-b border-slate-200">
                 <th scope="col" className={TH}>Weekly base</th>
                 <th scope="col" className={cn(TH, 'text-right')}>A week</th>
-                <th scope="col" className={TH}>Placements priced from it</th>
+                <th scope="col" className={TH}>Placements forecast from it</th>
               </tr>
             </thead>
             <tbody>
@@ -467,7 +654,7 @@ export default function AdsRateCardPage() {
   const [saves, setSaves] = useState(0);
 
   return (
-    <AdsFrame title="Rate card" description="Every price an advertiser sees comes from this table: weekly viewable impressions in the country, times the rate for its tier. Change a rate and every new quote reprices.">
+    <AdsFrame title="Rate card" description="Every price an advertiser sees comes from this table: the CPM, in dollars per 1,000 viewable impressions, of each placement for the tier of the country. Change a CPM and every new quote uses it; orders already sent in keep theirs.">
       {rateCard.error && !card ? (
         <LoadErrorState error={rateCard.error} fallback="Could not load the rate card" onRetry={() => void rateCard.refetch()} />
       ) : !card ? (
@@ -477,10 +664,10 @@ export default function AdsRateCardPage() {
       ) : (
         <>
           <Editor key={saves} card={card} onSaved={() => setSaves((n) => n + 1)} />
-          <Section title="Rules behind the prices" description="Fixed for now: these are changed by the team that runs the backend, not here.">
+          <Section title="Other rules" description="Fixed for now: these are changed by the team that runs the backend, not here.">
             <Rules settings={card.settings} />
           </Section>
-          <Section title="Traffic the prices are worked out from" description="The inventory snapshot: what the server last read from QuizBall's own analytics.">
+          <Section title="Traffic the forecasts are worked out from" description="The inventory snapshot: what the server last read from QuizBall's own analytics.">
             <Snapshot card={card} />
           </Section>
         </>

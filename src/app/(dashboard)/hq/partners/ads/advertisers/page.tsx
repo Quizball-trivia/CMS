@@ -12,8 +12,8 @@ import type { AdsAdvertiser } from '@/types/ads';
 import { EmptyState, errorMessage, LoadErrorState, Panel, RefreshErrorBanner, Section } from '../../../hq-ui';
 import { AdsFrame, ConfirmDialog, type Freshness, Loading, Pill, SMALL_BUTTON, TD, TH, useOpeningRead } from '../ads-ui';
 
-// Every company with an advertiser account: whether it passed the business check, what it has booked and what is
-// on its balance. Four actions, each confirmed: pass the check, grant a goodwill credit, block, unblock.
+// Every company with an advertiser account: whether it passed the business check, the budgets it has booked, what
+// it has been charged for counted impressions, and what is on its balance. Four actions, each confirmed: pass the check, grant a goodwill credit, block, unblock.
 //
 // A dialog never works from the row as it was when it was opened: opening one reads the list again, the dialog
 // shows the row as it is in the list now, and a money figure is held back until that fresh read has succeeded.
@@ -159,7 +159,7 @@ function BlockDialog({ advertiser, freshness, onRetry, onClose }: DialogProps) {
           <p>
             Blocking does not move money. What they hold right now:{' '}
             <Fresh freshness={freshness}>
-              {usd(advertiser.cashCents)} cash and {usd(advertiser.creditCents)} credit on their balance, and {usd(advertiser.bookedCents)} booked
+              {usd(advertiser.cashCents)} cash and {usd(advertiser.creditCents)} credit on their balance, and {usd(advertiser.bookedCents)} held as the budgets of their open orders
             </Fresh>
             . Their orders in review stay in the review queue, where they cannot be approved while the block is on. A block can be lifted again from this screen.
           </p>
@@ -226,8 +226,12 @@ export default function AdsAdvertisersPage() {
   const waiting = rows?.filter((a) => a.status === 'pending').length ?? 0;
 
   return (
-    <AdsFrame title="Advertisers" description="Every company with an account: whether it passed the business check, what it has booked, and the cash and credit on its balance.">
-      <Section title="Companies" count={rows?.length} description={waiting > 0 ? `${waiting} ${waiting === 1 ? 'is' : 'are'} waiting for the business check. Until it passes, their pilot credit is not released.` : undefined}>
+    <AdsFrame title="Advertisers" description="Every company with an account: whether it passed the business check, the budgets it has booked, what it has spent, and the cash and credit on its balance.">
+      <Section
+        title="Companies"
+        count={rows?.length}
+        description={`Booked is the budgets of a company's orders that are in review, scheduled, running or paused. Spent is what it has been charged for impressions that were counted.${waiting > 0 ? ` ${waiting} ${waiting === 1 ? 'is' : 'are'} waiting for the business check. Until it passes, their pilot credit is not released.` : ''}`}
+      >
         {list.error && !rows ? (
           <LoadErrorState error={list.error} fallback="Could not load the advertisers" onRetry={() => void list.refetch()} />
         ) : !rows ? (
@@ -239,13 +243,14 @@ export default function AdsAdvertisersPage() {
               <EmptyState>No company has an account yet. Send an invite link to the first one.</EmptyState>
             ) : (
               <Panel className="overflow-x-auto">
-                <table className="w-full min-w-[56rem] text-sm">
+                <table className="w-full min-w-[62rem] text-sm">
                   <thead>
                     <tr className="border-b border-slate-200">
                       <th scope="col" className={TH}>Company</th>
                       <th scope="col" className={TH}>Country</th>
                       <th scope="col" className={TH}>Status</th>
-                      <th scope="col" className={cn(TH, 'text-right')}>Booked</th>
+                      <th scope="col" className={cn(TH, 'text-right')}>Booked budgets</th>
+                      <th scope="col" className={cn(TH, 'text-right')}>Spent</th>
                       <th scope="col" className={cn(TH, 'text-right')}>Cash</th>
                       <th scope="col" className={cn(TH, 'text-right')}>Credit</th>
                       <th scope="col" className={cn(TH, 'text-right')}>
@@ -277,6 +282,7 @@ export default function AdsAdvertisersPage() {
                             <Pill tone={STATUS[a.status].tone}>{STATUS[a.status].label}</Pill>
                           </td>
                           <td className={cn(TD, 'text-right font-semibold tabular-nums text-slate-950')}>{usd(a.bookedCents)}</td>
+                          <td className={cn(TD, 'text-right tabular-nums text-slate-700')}>{usd(a.spentCents)}</td>
                           <td className={cn(TD, 'text-right tabular-nums text-slate-700')}>{usd(a.cashCents)}</td>
                           <td className={cn(TD, 'text-right tabular-nums text-slate-700')}>{usd(a.creditCents)}</td>
                           <td className={cn(TD, 'text-right')}>

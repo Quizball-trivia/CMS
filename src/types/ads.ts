@@ -1,6 +1,9 @@
 // QuizBall Ads (HQ → Partners → Ads): what the staff endpoints under `/admin/ads` answer.
 // Hand-typed to the build contract: these endpoints are not in the generated OpenAPI types.
 // Money is integer US cents on the wire. Dates are YYYY-MM-DD; a week is named by its Monday.
+//
+// Pricing is CPM: a company sets one budget, pays the public price per 1,000 viewable impressions of each
+// placement and country, is charged only for impressions that were counted, and gets the unspent budget back.
 
 export type AdsPlacementId = 'boards' | 'queue' | 'result' | 'daily' | 'home' | 'tifo';
 export type AdsAdvertiserStatus = 'pending' | 'active' | 'blocked';
@@ -8,8 +11,11 @@ export type AdsLeadStage = 'new' | 'proposal' | 'won' | 'lost';
 export type AdsTopupStatus = 'pending' | 'paid' | 'cancelled';
 
 export interface AdsOverview {
+  /** The budgets of every order in review, scheduled, running or paused. */
   bookedCents: number;
-  /** Share of board slots sold over the next 8 weeks, 0 to 1. */
+  /** What was charged for counted impressions over the last 30 days. */
+  spentCents30: number;
+  /** Planned board impressions of the next 7 days, as a share of what can be sold, 0 to 1. */
   boardSellThrough: number;
   queueCount: number;
   newLeads: number;
@@ -43,7 +49,20 @@ export interface AdsCard {
 export interface AdsCampaignLine {
   id: string;
   placementId: string;
-  slots: number;
+}
+
+/** One placement in one country inside an order: its locked CPM and its part of the budget. */
+export interface AdsCell {
+  placementId: string;
+  market: string;
+  /** Cents per 1,000 viewable impressions, locked when the order was submitted. */
+  cpmCents: number;
+  budgetCents: number;
+  /** What the cell's budget is expected to buy, capped by the audience that is still open. */
+  plannedImpressions: number;
+  /** Counted so far. */
+  impressions: number;
+  spentCents: number;
 }
 
 /** An order waiting for a person to say yes. */
@@ -53,23 +72,28 @@ export interface AdsQueueItem {
   advertiser: { id: string; name: string; status: AdsAdvertiserStatus };
   lines: AdsCampaignLine[];
   markets: string[];
-  weeks: string[];
   startsOn: string | null;
   endsOn: string | null;
-  priceCents: number;
+  /** The whole budget: the amount held from the advertiser's balance. */
+  budgetCents: number;
   /** How the held money splits, when the server says. */
   creditCents: number | null;
   cashCents: number | null;
-  promiseImpressions: number | null;
+  plannedImpressions: number;
+  /** Expected spend per 1,000 planned impressions, over all cells (0 when nothing is planned). */
+  blendedCpmCents: number;
+  /** The budget is larger than the audience can use: under 90% of it is expected to be spent, the rest goes back. */
+  limited: boolean;
+  cells: AdsCell[];
   submittedAt: string | null;
   creative: AdsCreative | null;
   card: AdsCard | null;
 }
 
+/** One placement over the next weeks: per country, the viewable impressions forecast and those already planned by orders. */
 export interface AdsInventory {
-  capacity: number;
   weeks: string[];
-  rows: Array<{ market: string; name: string; sold: number[] }>;
+  rows: Array<{ market: string; name: string; cpmCents: number; forecast: number[]; planned: number[] }>;
 }
 
 export interface AdsAdvertiser {
@@ -84,7 +108,10 @@ export interface AdsAdvertiser {
   website: string | null;
   /** The address of the account's first owner: who hears about the business check and gets the invoices. */
   ownerEmail: string | null;
+  /** The budgets of its orders in review, scheduled, running or paused. */
   bookedCents: number;
+  /** What it has been charged for counted impressions. */
+  spentCents: number;
   cashCents: number;
   creditCents: number;
   /** The pilot credit passing the business check will release; 0 once the company is checked. */
@@ -156,11 +183,10 @@ export interface AdsRatePlacement {
   name: string;
   kind: 'board' | 'card' | 'custom';
   mode: 'self' | 'assist';
-  capacity: number;
-  /** Which weekly base it is priced from (board, queue, result, daily, home, kickoff). */
+  /** Which weekly base its impressions are forecast from (board, queue, result, daily, home, kickoff). */
   base: string;
   coverage: number;
-  /** Cents per 1,000 weekly impressions for tier A, B, C. */
+  /** The CPM: cents per 1,000 viewable impressions for tier A, B, C. */
   rates: [number, number, number];
   freq: number;
   enabled: boolean;
@@ -174,10 +200,32 @@ export interface AdsRateMarket {
   enabled: boolean;
 }
 
+/** The limits of an order an advertiser can submit. */
+export interface AdsPricing {
+  minBudgetCents: number;
+  maxBudgetCents: number;
+  minDays: number;
+  maxDays: number;
+  /** Days between today and the earliest first day. */
+  leadDays: number;
+  /** How many days ahead the last day may be. */
+  horizonDays: number;
+}
+
+/** How fast and how much of the audience the game gives to sponsors. */
+export interface AdsPacing {
+  /** How far ahead of an even pace a campaign is served: 1.15 aims 15% above it. */
+  headroom: number;
+  /** The share of the forecast audience that orders may plan on, 0 to 1. */
+  sellableShare: number;
+  /** The lowest chance that a campaign with budget left is in a given match, 0 to 1. */
+  minChance: number;
+}
+
 export interface AdsSettings {
-  loop?: { slots: number; seconds: number; secondsPerMatchPerSlot?: number };
-  shares?: Array<{ slots: number; mult: number }>;
-  pricing?: { minCents: number; roundCents: number; multiMarketMin: number; multiMarketDiscount: number };
+  loop?: { slots: number; seconds: number; sponsorSlots: number };
+  pricing?: AdsPricing;
+  pacing?: AdsPacing;
   credits?: { pilotDefaultCents: number; matchCapCents: number; validDays: number };
   estimate?: { low: number; high: number; inViewRate: number };
   blockedIndustries?: string[];
@@ -215,4 +263,6 @@ export interface AdsTopupPaid {
 export interface AdsRateCardBody {
   placements: Array<{ id: string; rates: [number, number, number]; enabled: boolean }>;
   markets: Array<{ code: string; tier: number; enabled: boolean }>;
+  /** Each setting sent is stored whole; one left out is not touched. */
+  settings?: { pricing?: AdsPricing; pacing?: AdsPacing };
 }

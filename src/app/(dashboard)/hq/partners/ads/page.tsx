@@ -1,19 +1,21 @@
 'use client';
 
 import { useState } from 'react';
-import { Check, ExternalLink, Undo2 } from 'lucide-react';
+import { AlertTriangle, Check, ExternalLink, Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useAdsQueue, useApproveAdsCampaign, useRejectAdsCampaign } from '@/hooks/use-ads';
-import { isCardPlacement, marketName, placementName, REJECT_REASONS, REVIEW_CHECKS, safeUrl, shortDay, slotsLabel, usd } from '@/lib/ads';
+import { flightDays, isCardPlacement, marketName, placementName, REJECT_REASONS, REVIEW_CHECKS, safeUrl, shortDay, usd } from '@/lib/ads';
 import { cn } from '@/lib/utils';
-import type { AdsQueueItem } from '@/types/ads';
+import type { AdsCell, AdsQueueItem } from '@/types/ads';
 import { EmptyState, errorMessage, HQ_LABEL, LoadErrorState, Panel, RefreshErrorBanner, Section } from '../../hq-ui';
-import { AdsFrame, BoardPanels, ConfirmDialog, type Freshness, Loading, useOpeningRead, Pill, SMALL_BUTTON } from './ads-ui';
+import { AdsFrame, BoardPanels, ConfirmDialog, type Freshness, Loading, useOpeningRead, Pill, SMALL_BUTTON, TD, TH } from './ads-ui';
 
 // QuizBall Ads, first screen: the numbers of the business and the orders waiting for a person. Nothing an
 // advertiser books goes into the game before someone here says yes; a refusal gives the money back with the reason.
+// An order is a budget spent at the CPM of each placement and country it names: the card shows what the budget is
+// planned to buy, cell by cell, and says so when the audience is too small to use all of it.
 
 const n = (v: number) => v.toLocaleString('en-US');
 
@@ -40,6 +42,45 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
+/** What the budget is planned to buy: one row per placement and country, at the CPM locked when the order was sent in. */
+function Cells({ cells, order }: { cells: AdsCell[]; order: AdsQueueItem }) {
+  return (
+    <div className="overflow-x-auto rounded-xl border border-slate-200">
+      <table className="w-full min-w-[30rem] text-[13px]">
+        <caption className="sr-only">Budget of {order.name || 'this order'} by placement and country</caption>
+        <thead>
+          <tr className="border-b border-slate-200 bg-slate-50/70">
+            <th scope="col" className={cn(TH, 'py-2')}>Placement</th>
+            <th scope="col" className={cn(TH, 'py-2')}>Country</th>
+            <th scope="col" className={cn(TH, 'py-2 text-right')}>CPM</th>
+            <th scope="col" className={cn(TH, 'py-2 text-right')}>Budget</th>
+            <th scope="col" className={cn(TH, 'py-2 text-right')}>Planned impressions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {cells.map((c) => (
+            <tr key={`${c.placementId}-${c.market}`} className="border-b border-slate-100 last:border-0">
+              <td className={cn(TD, 'py-2 text-slate-900')}>{placementName(c.placementId)}</td>
+              <td className={cn(TD, 'py-2 text-slate-700')}>{marketName(c.market)}</td>
+              <td className={cn(TD, 'py-2 text-right tabular-nums text-slate-700')}>{usd(c.cpmCents)}</td>
+              <td className={cn(TD, 'py-2 text-right tabular-nums text-slate-900')}>{usd(c.budgetCents)}</td>
+              <td className={cn(TD, 'py-2 text-right tabular-nums text-slate-900')}>{n(c.plannedImpressions)}</td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr className="border-t border-slate-200 bg-slate-50/70 font-semibold text-slate-950">
+            <th scope="row" colSpan={2} className={cn(TD, 'py-2 text-left')}>Whole order</th>
+            <td className={cn(TD, 'py-2 text-right tabular-nums')}>{order.blendedCpmCents > 0 ? usd(order.blendedCpmCents) : '—'}</td>
+            <td className={cn(TD, 'py-2 text-right tabular-nums')}>{usd(order.budgetCents)}</td>
+            <td className={cn(TD, 'py-2 text-right tabular-nums')}>{n(order.plannedImpressions)}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  );
+}
+
 function OrderCard({ order, onApprove, onReject }: { order: AdsQueueItem; onApprove: () => void; onReject: () => void }) {
   const split = heldSplit(order);
   const cardLines = order.lines.filter((l) => isCardPlacement(l.placementId));
@@ -47,6 +88,7 @@ function OrderCard({ order, onApprove, onReject }: { order: AdsQueueItem; onAppr
   const status = ADVERTISER_STATUS[order.advertiser.status];
   const blocked = order.advertiser.status === 'blocked';
   const onBoards = order.lines.some((l) => !isCardPlacement(l.placementId));
+  const days = flightDays(order.startsOn, order.endsOn);
   return (
     <Panel as="article" aria-label={`Order ${order.name || order.id}`} className="flex flex-col gap-4 px-4 py-4 sm:px-5">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
@@ -58,8 +100,8 @@ function OrderCard({ order, onApprove, onReject }: { order: AdsQueueItem; onAppr
           <h3 className="mt-0.5 break-words font-display text-lg font-semibold leading-snug text-slate-950">{order.name || 'Untitled order'}</h3>
         </div>
         <div className="text-right">
-          <div className="font-display text-2xl font-semibold tabular-nums text-slate-950">{usd(order.priceCents)}</div>
-          <div className="text-[12px] text-slate-500">{split ? `held: ${split}` : 'held until you decide'}</div>
+          <div className="font-display text-2xl font-semibold tabular-nums text-slate-950">{usd(order.budgetCents)}</div>
+          <div className="text-[12px] text-slate-500">{split ? `budget, held: ${split}` : 'budget, held until you decide'}</div>
         </div>
       </div>
 
@@ -69,19 +111,35 @@ function OrderCard({ order, onApprove, onReject }: { order: AdsQueueItem; onAppr
         </p>
       )}
 
+      {order.limited && (
+        <p role="alert" className="flex gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] leading-relaxed text-amber-900">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+          <span>
+            <b>This budget is larger than the audience can use.</b> The countries and dates chosen are expected to deliver about {n(order.plannedImpressions)} viewable impressions, which is under 90% of what {usd(order.budgetCents)} would pay for. The order can still be approved: whatever is not spent goes back to the advertiser&apos;s balance when it ends.
+          </span>
+        </p>
+      )}
+
       <dl className="grid gap-x-5 gap-y-3 sm:grid-cols-2">
-        <Fact label="Placements">
-          {order.lines.length === 0
-            ? '—'
-            : order.lines.map((l) => `${placementName(l.placementId)}${l.placementId === 'boards' ? ` (${slotsLabel(l.slots)})` : ''}`).join(', ')}
-        </Fact>
+        <Fact label="Placements">{order.lines.length === 0 ? '—' : order.lines.map((l) => placementName(l.placementId)).join(', ')}</Fact>
         <Fact label="Countries">{order.markets.length ? order.markets.map(marketName).join(', ') : '—'}</Fact>
         <Fact label="Dates">
           {shortDay(order.startsOn)} – {shortDay(order.endsOn, true)}
-          {order.weeks.length > 0 && <span className="text-slate-500"> · {order.weeks.length} {order.weeks.length === 1 ? 'week' : 'weeks'}</span>}
+          {days !== null && <span className="text-slate-500"> · {days} {days === 1 ? 'day' : 'days'}</span>}
         </Fact>
-        <Fact label="Promised">{order.promiseImpressions === null ? '—' : `${n(order.promiseImpressions)} viewable impressions`}</Fact>
+        <Fact label="Budget">{usd(order.budgetCents)}</Fact>
+        <Fact label="Planned impressions">
+          {n(order.plannedImpressions)} viewable <span className="text-slate-500">· an estimate, charged only as counted</span>
+        </Fact>
+        <Fact label="Blended CPM">
+          {order.blendedCpmCents > 0 ? <>{usd(order.blendedCpmCents)} <span className="text-slate-500">per 1,000 viewable impressions</span></> : '—'}
+        </Fact>
       </dl>
+
+      <div>
+        <div className={cn(HQ_LABEL, 'mb-1.5')}>How the budget is split</div>
+        {order.cells.length > 0 ? <Cells cells={order.cells} order={order} /> : <EmptyState className="py-4">The server sent no breakdown by placement and country for this order.</EmptyState>}
+      </div>
 
       <div>
         <div className={cn(HQ_LABEL, 'mb-1.5')}>{onBoards ? 'On the boards' : 'The creative, as a board panel'}{order.creative?.name ? ` · ${order.creative.name}` : ''}</div>
@@ -149,7 +207,10 @@ function ApproveDialog({ order, freshness, onRetry, onClose }: { order: AdsQueue
             <b className="text-slate-900">{order.advertiser.name || 'The advertiser'}</b> gets an email that the order is approved. It runs {shortDay(order.startsOn)} – {shortDay(order.endsOn, true)} in{' '}
             {order.markets.map(marketName).join(', ') || 'the countries booked'}.
           </p>
-          <p>The {usd(order.priceCents)} already held from their balance stays held and pays for the order. The creative is marked approved and goes into the game on the first day.</p>
+          <p>
+            The {usd(order.budgetCents)} budget already held from their balance stays held. They are charged only for viewable impressions that are counted, and whatever is left of the budget goes back to their balance when the order ends. The creative is marked approved and goes into the game on the first day.
+          </p>
+          {order.limited && <p><b className="text-slate-900">The budget is larger than the audience can use</b>, so part of it is expected to come back to them unspent.</p>}
         </>
       }
       confirmLabel={blocked ? 'Blocked advertiser: cannot approve' : 'Approve the order'}
@@ -183,7 +244,7 @@ function RejectDialog({ order, onClose }: { order: AdsQueueItem; onClose: () => 
           <p>
             <b className="text-slate-900">{order.advertiser.name || 'The advertiser'}</b> gets an email with the reason below, word for word.
           </p>
-          <p>The {usd(order.priceCents)} held for this order goes back to their balance in full, and the weeks they booked are open to others again.</p>
+          <p>The {usd(order.budgetCents)} budget held for this order goes back to their balance in full, and the impressions it planned on are open to other orders again.</p>
         </>
       }
       confirmLabel="Send it back and return the money"
@@ -193,7 +254,7 @@ function RejectDialog({ order, onClose }: { order: AdsQueueItem; onClose: () => 
       onClose={onClose}
       onConfirm={() =>
         reject.mutate({ id: order.id, reason: text }, {
-          onSuccess: () => { toast.success(`Sent back with the reason. ${usd(order.priceCents)} is returned to ${order.advertiser.name || 'the advertiser'}.`); onClose(); },
+          onSuccess: () => { toast.success(`Sent back with the reason. ${usd(order.budgetCents)} is returned to ${order.advertiser.name || 'the advertiser'}.`); onClose(); },
           onError: (e) => toast.error(errorMessage(e, 'The order was not sent back. Try again.')),
         })
       }
@@ -244,9 +305,9 @@ export default function AdsReviewPage() {
     <AdsFrame
       stats
       title="QuizBall Ads"
-      description="Companies book sponsor placements in the game by country and week. Every order waits here until a person says yes: the advertiser's money is only held until then, and a refusal returns it with the reason."
+      description="Companies set a budget for sponsor placements in the game, by country and dates, and pay a public price per 1,000 viewable impressions. Every order waits here until a person says yes: the budget is only held until then, and a refusal returns it with the reason."
     >
-      <Section title="Review queue" count={orders?.length} countTone="attention" description="The promise to advertisers is an answer within one working day.">
+      <Section title="Review queue" count={orders?.length} countTone="attention" description="Advertisers are told to expect an answer within one working day.">
         {queue.error && !orders ? (
           <LoadErrorState error={queue.error} fallback="Could not load the review queue" onRetry={() => void queue.refetch()} />
         ) : !orders ? (

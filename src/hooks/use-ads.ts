@@ -4,7 +4,7 @@ import type { AdsInviteBody, AdsLeadStage, AdsProposalBody, AdsRateCardBody } fr
 
 // QuizBall Ads (HQ → Partners → Ads). Every list is read on opening its screen and once a minute after that;
 // every action reads all of them again, because one action moves several (an approval changes the queue, the
-// booked total and the inventory).
+// booked budgets and the inventory).
 
 export const adsKeys = {
   all: ['ads'] as const,
@@ -33,6 +33,18 @@ export function useAdsQueue() {
 
 export function useAdsInventory(placement: string) {
   return useQuery({ queryKey: adsKeys.inventory(placement), queryFn: ({ signal }) => adsApi.inventory(placement, signal), ...common });
+}
+
+/**
+ * The share of the forecast audience that orders may plan on (rate card, pacing), for a screen that only reads it.
+ * Null when the server sent no pacing. Its own key, so it never stands in for the rate card the editor works on.
+ */
+export function useAdsSellableShare() {
+  return useQuery({
+    queryKey: [...adsKeys.all, 'sellable-share'] as const,
+    queryFn: async ({ signal }) => (await adsApi.rateCard(signal)).settings.pacing?.sellableShare ?? null,
+    ...common,
+  });
 }
 
 export function useAdsAdvertisers() {
@@ -122,7 +134,7 @@ export function useSaveAdsRateCard() {
     },
     onSuccess: (stored) => {
       queryClient.setQueryData(adsKeys.rateCard(), stored);
-      // Prices feed the booked total and what is on sale; the rate card itself is already the stored one.
+      // CPMs and limits feed the inventory and what is on sale; the rate card itself is already the stored one.
       return queryClient.invalidateQueries({ queryKey: adsKeys.all, predicate: (q) => q.queryKey[1] !== 'rate-card' });
     },
   });

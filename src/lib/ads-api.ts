@@ -7,7 +7,7 @@
 
 import { apiClient } from '@/services/api-client';
 import type {
-  AdsAdvertiser, AdsAdvertiserStatus, AdsCampaignLine, AdsCard, AdsCreative, AdsInventory, AdsInventorySnapshot, AdsInvite, AdsInviteBody, AdsInviteCreated,
+  AdsAdvertiser, AdsAdvertiserStatus, AdsCampaignLine, AdsCard, AdsCell, AdsCreative, AdsInventory, AdsInventorySnapshot, AdsInvite, AdsInviteBody, AdsInviteCreated,
   AdsLead, AdsLeadStage, AdsOverview, AdsProposalBody, AdsQueueItem, AdsRateCard, AdsRateCardBody, AdsTopupPaid, AdsRateMarket, AdsRatePlacement, AdsSettings, AdsTopup, AdsTopupStatus,
 } from '@/types/ads';
 
@@ -26,7 +26,7 @@ const oneOf = <T extends string>(v: unknown, allowed: readonly T[], fallback: T)
 
 function readOverview(v: unknown): AdsOverview {
   const o = obj(v);
-  return { bookedCents: num(o.bookedCents), boardSellThrough: num(o.boardSellThrough), queueCount: num(o.queueCount), newLeads: num(o.newLeads), advertisers: num(o.advertisers) };
+  return { bookedCents: num(o.bookedCents), spentCents30: num(o.spentCents30), boardSellThrough: num(o.boardSellThrough), queueCount: num(o.queueCount), newLeads: num(o.newLeads), advertisers: num(o.advertisers) };
 }
 
 function readCreative(v: unknown): AdsCreative | null {
@@ -43,26 +43,40 @@ function readCard(v: unknown): AdsCard | null {
 }
 
 function readLine(v: Raw): AdsCampaignLine {
-  return { id: str(v.id), placementId: str(v.placementId), slots: num(v.slots, 1) };
+  return { id: str(v.id), placementId: str(v.placementId) };
 }
 
-/** An order in review: `{campaign, advertiser: {id, name, status}, lines, creative, priceCents}`. */
+function readCell(v: Raw): AdsCell {
+  return {
+    placementId: str(v.placementId), market: str(v.market), cpmCents: num(v.cpmCents), budgetCents: num(v.budgetCents),
+    plannedImpressions: num(v.plannedImpressions), impressions: num(v.impressions), spentCents: num(v.spentCents),
+  };
+}
+
+/**
+ * An order in review: `{campaign, advertiser: {id, name, status}, lines, creative, cells, limited, …}`. The contract
+ * puts the budget, the dates, the planned impressions and the blended CPM on the item, and the campaign object
+ * carries the same fields: each is read from the item, and from the campaign when the item does not have it.
+ */
 function readQueueItem(v: Raw): AdsQueueItem {
   const c = obj(v.campaign);
   const advertiser = obj(v.advertiser);
+  const own = (key: string): unknown => v[key] ?? c[key];
   return {
     id: str(c.id),
     name: str(c.name),
     advertiser: { id: str(advertiser.id), name: str(advertiser.name), status: oneOf<AdsAdvertiserStatus>(advertiser.status, ['pending', 'active', 'blocked'], 'pending') },
     lines: list(v.lines).map(readLine),
     markets: strings(c.markets),
-    weeks: strings(c.weeks),
-    startsOn: strOrNull(c.startsOn),
-    endsOn: strOrNull(c.endsOn),
-    priceCents: num(c.priceCents),
+    startsOn: strOrNull(own('startsOn')),
+    endsOn: strOrNull(own('endsOn')),
+    budgetCents: num(own('budgetCents')),
     creditCents: numOrNull(c.creditCents),
     cashCents: numOrNull(c.cashCents),
-    promiseImpressions: numOrNull(c.promiseImpressions),
+    plannedImpressions: num(own('plannedImpressions')),
+    blendedCpmCents: num(own('blendedCpmCents')),
+    limited: own('limited') === true,
+    cells: list(v.cells).map(readCell),
     submittedAt: strOrNull(c.submittedAt),
     creative: readCreative(v.creative),
     card: readCard(c.card),
@@ -72,17 +86,18 @@ function readQueueItem(v: Raw): AdsQueueItem {
 function readInventory(v: unknown): AdsInventory {
   const o = obj(v);
   const weeks = strings(o.weeks);
+  // One number per week: a short row is padded with zeros, so every row has a cell under every week.
+  const perWeek = (v: unknown): number[] => {
+    const given = Array.isArray(v) ? v.map((n) => num(n)) : [];
+    return weeks.map((_, i) => given[i] ?? 0);
+  };
   return {
-    capacity: num(o.capacity),
     weeks,
-    rows: list(o.rows).map((r) => {
-      const sold = Array.isArray(r.sold) ? r.sold.map((n) => num(n)) : [];
-      return { market: str(r.market), name: str(r.name), sold: weeks.map((_, i) => sold[i] ?? 0) };
-    }),
+    rows: list(o.rows).map((r) => ({ market: str(r.market), name: str(r.name), cpmCents: num(r.cpmCents), forecast: perWeek(r.forecast), planned: perWeek(r.planned) })),
   };
 }
 
-/** One row of `GET /advertisers`: the company, plus `market`, `ownerEmail`, `bookedCents`, `balance` and the pilot credit still to come. */
+/** One row of `GET /advertisers`: the company, plus `market`, `ownerEmail`, `bookedCents`, `spentCents`, `balance` and the pilot credit still to come. */
 function readAdvertiser(v: Raw): AdsAdvertiser {
   const balance = obj(v.balance);
   return {
@@ -94,6 +109,7 @@ function readAdvertiser(v: Raw): AdsAdvertiser {
     industry: strOrNull(v.industry),
     website: strOrNull(v.website),
     bookedCents: num(v.bookedCents),
+    spentCents: num(v.spentCents),
     ownerEmail: strOrNull(v.ownerEmail),
     cashCents: num(balance.cashCents),
     creditCents: num(balance.creditCents),
@@ -153,7 +169,6 @@ function readPlacement(v: Raw): AdsRatePlacement {
     name: str(v.name) || str(v.id),
     kind: oneOf(v.kind, ['board', 'card', 'custom'] as const, 'card'),
     mode: oneOf(v.mode, ['self', 'assist'] as const, 'self'),
-    capacity: num(v.capacity),
     base: str(v.base),
     coverage: num(v.coverage, 1),
     rates: [num(rates[0]), num(rates[1]), num(rates[2])],
@@ -188,13 +203,37 @@ function readSnapshot(v: unknown): AdsInventorySnapshot | null {
   };
 }
 
+const given = (v: unknown): Raw | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Raw) : null);
+
+/** The settings, each only when the server sent it: a setting that is missing is shown as missing, not as zeros. */
+function readSettings(v: unknown): AdsSettings {
+  const o = obj(v);
+  const settings: AdsSettings = {};
+  const loop = given(o.loop);
+  if (loop) settings.loop = { slots: num(loop.slots), seconds: num(loop.seconds), sponsorSlots: num(loop.sponsorSlots) };
+  const pricing = given(o.pricing);
+  if (pricing) {
+    settings.pricing = {
+      minBudgetCents: num(pricing.minBudgetCents), maxBudgetCents: num(pricing.maxBudgetCents), minDays: num(pricing.minDays), maxDays: num(pricing.maxDays),
+      leadDays: num(pricing.leadDays), horizonDays: num(pricing.horizonDays),
+    };
+  }
+  const pacing = given(o.pacing);
+  if (pacing) settings.pacing = { headroom: num(pacing.headroom), sellableShare: num(pacing.sellableShare), minChance: num(pacing.minChance) };
+  const credits = given(o.credits);
+  if (credits) settings.credits = { pilotDefaultCents: num(credits.pilotDefaultCents), matchCapCents: num(credits.matchCapCents), validDays: num(credits.validDays) };
+  const estimate = given(o.estimate);
+  if (estimate) settings.estimate = { low: num(estimate.low), high: num(estimate.high), inViewRate: num(estimate.inViewRate) };
+  if (Array.isArray(o.blockedIndustries)) settings.blockedIndustries = strings(o.blockedIndustries);
+  return settings;
+}
+
 function readRateCard(v: unknown): AdsRateCard {
   const o = obj(v);
-  const settings = obj(o.settings);
   return {
     placements: list(o.placements).map(readPlacement),
     markets: list(o.markets).map(readMarket),
-    settings: settings as AdsSettings,
+    settings: readSettings(o.settings),
     inventory: readSnapshot(o.inventory),
   };
 }
@@ -259,7 +298,7 @@ export const adsApi = {
   async rateCard(signal?: AbortSignal): Promise<AdsRateCard> {
     return readRateCard(await apiClient.get<unknown>(`${BASE}/rate-card`, undefined, signal));
   },
-  /** Rows left out of the body are not touched. Answers the whole rate card as it is stored after the save. */
+  /** Rows and settings left out of the body are not touched. Answers the whole rate card as it is stored after the save. */
   async saveRateCard(body: AdsRateCardBody): Promise<AdsRateCard> {
     return readRateCard(await apiClient.put<unknown>(`${BASE}/rate-card`, body));
   },

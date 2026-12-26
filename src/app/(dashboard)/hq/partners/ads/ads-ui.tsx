@@ -41,10 +41,11 @@ export function AdsFrame({ title, description, stats = false, children }: { titl
     <div className={HQ_PAGE}>
       <Hero eyebrow="Partners · QuizBall Ads" icon={<Icon className="size-7 shrink-0 opacity-90" aria-hidden />} title={title} description={description} glow={look.hex}>
         {stats && (
-          <div className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-5">
-            <HeroStat label="Booked" value={o ? usd(o.bookedCents) : overview.error ? '—' : '…'} note="all orders holding a week" />
-            <HeroStat label="Board slots sold" value={o ? `${Math.round(o.boardSellThrough * 100)}%` : overview.error ? '—' : '…'} note="of the next 8 weeks" />
-            <HeroStat label="Waiting for review" value={o ? o.queueCount.toLocaleString('en-US') : overview.error ? '—' : '…'} tone={o && o.queueCount > 0 ? 'attention' : undefined} note="promise: one working day" />
+          <div className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3 xl:grid-cols-6">
+            <HeroStat label="Booked budgets" value={o ? usd(o.bookedCents) : overview.error ? '—' : '…'} note="held by open orders" />
+            <HeroStat label="Spent, 30 days" value={o ? usd(o.spentCents30) : overview.error ? '—' : '…'} note="for counted impressions" />
+            <HeroStat label="Board fill" value={o ? `${Math.round(o.boardSellThrough * 100)}%` : overview.error ? '—' : '…'} note="planned, next 7 days" />
+            <HeroStat label="Waiting for review" value={o ? o.queueCount.toLocaleString('en-US') : overview.error ? '—' : '…'} tone={o && o.queueCount > 0 ? 'attention' : undefined} note="answer within one working day" />
             <HeroStat label="New leads" value={o ? o.newLeads.toLocaleString('en-US') : overview.error ? '—' : '…'} tone={o && o.newLeads > 0 ? 'attention' : undefined} note="custom requests not answered" />
             <HeroStat label="Advertisers" value={o ? o.advertisers.toLocaleString('en-US') : overview.error ? '—' : '…'} note="companies with an account" />
           </div>

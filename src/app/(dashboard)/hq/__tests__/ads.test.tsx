@@ -6,7 +6,7 @@ import type { AdsAdvertiser, AdsQueueItem, AdsRateCard } from '@/types/ads';
 
 const h = vi.hoisted(() => ({
   api: {
-    overview: vi.fn(), queue: vi.fn(), topups: vi.fn(), advertisers: vi.fn(), rateCard: vi.fn(), saveRateCard: vi.fn(), markTopupPaid: vi.fn(),
+    overview: vi.fn(), queue: vi.fn(), topups: vi.fn(), advertisers: vi.fn(), inventory: vi.fn(), rateCard: vi.fn(), saveRateCard: vi.fn(), markTopupPaid: vi.fn(),
     creditAdvertiser: vi.fn(), unblockAdvertiser: vi.fn(), approve: vi.fn(), verifyAdvertiser: vi.fn(), invites: vi.fn(), createInvite: vi.fn(), leads: vi.fn(), sendProposal: vi.fn(),
   },
   toast: { success: vi.fn(), error: vi.fn(), message: vi.fn() },
@@ -16,6 +16,7 @@ vi.mock('sonner', () => ({ toast: h.toast }));
 vi.mock('next/navigation', () => ({ usePathname: () => '/hq/partners/ads' }));
 
 import AdvertisersPage from '../partners/ads/advertisers/page';
+import InventoryPage from '../partners/ads/inventory/page';
 import InvitesPage from '../partners/ads/invites/page';
 import LeadsPage from '../partners/ads/leads/page';
 import ReviewPage from '../partners/ads/page';
@@ -24,8 +25,8 @@ import TopupsPage from '../partners/ads/top-ups/page';
 
 const card = (over: Partial<AdsRateCard> = {}): AdsRateCard => ({
   placements: [
-    { id: 'boards', name: 'Stadium boards', kind: 'board', mode: 'self', capacity: 8, base: 'board', coverage: 1, rates: [3200, 2400, 1400], freq: 2.9, enabled: true },
-    { id: 'daily', name: 'Daily game partner', kind: 'card', mode: 'self', capacity: 3, base: 'daily', coverage: 0.34, rates: [2200, 1600, 900], freq: 3.4, enabled: false },
+    { id: 'boards', name: 'Stadium boards', kind: 'board', mode: 'self', base: 'board', coverage: 1, rates: [3200, 2400, 1400], freq: 2.9, enabled: true },
+    { id: 'daily', name: 'Daily game partner', kind: 'card', mode: 'self', base: 'daily', coverage: 0.34, rates: [2200, 1600, 900], freq: 3.4, enabled: false },
   ],
   markets: [{ code: 'ge', name: 'Georgia', tier: 1, enabled: true }, { code: 'gb', name: 'United Kingdom', tier: 0, enabled: true }],
   settings: {},
@@ -33,12 +34,21 @@ const card = (over: Partial<AdsRateCard> = {}): AdsRateCard => ({
   ...over,
 });
 const advertiser = (over: Partial<AdsAdvertiser> = {}): AdsAdvertiser => ({
-  id: 'a1', name: 'Anadolu', status: 'active', country: 'TR', market: 'tr', industry: null, website: null, ownerEmail: null, bookedCents: 0, cashCents: 1000, creditCents: 2000,
+  id: 'a1', name: 'Anadolu', status: 'active', country: 'TR', market: 'tr', industry: null, website: null, ownerEmail: null, bookedCents: 0, spentCents: 0, cashCents: 1000, creditCents: 2000,
   pendingPilotCreditCents: 0, createdAt: null, verifiedAt: null, ...over,
 });
-const order = (status: AdsAdvertiser['status']): AdsQueueItem => ({
-  id: 'c1', name: 'January boards', advertiser: { id: 'a1', name: 'Anadolu', status }, lines: [{ id: 'l1', placementId: 'boards', slots: 1 }], markets: ['tr'], weeks: ['2027-01-04'],
-  startsOn: '2027-01-04', endsOn: '2027-01-10', priceCents: 24000, creditCents: null, cashCents: null, promiseImpressions: null, submittedAt: null, creative: null, card: null,
+const order = (status: AdsAdvertiser['status'], over: Partial<AdsQueueItem> = {}): AdsQueueItem => ({
+  id: 'c1', name: 'January boards', advertiser: { id: 'a1', name: 'Anadolu', status }, lines: [{ id: 'l1', placementId: 'boards' }], markets: ['tr', 'ge'],
+  startsOn: '2027-01-04', endsOn: '2027-01-17', budgetCents: 24000, creditCents: null, cashCents: null, plannedImpressions: 10000, blendedCpmCents: 2400, limited: false,
+  cells: [
+    { placementId: 'boards', market: 'tr', cpmCents: 2400, budgetCents: 18000, plannedImpressions: 7500, impressions: 0, spentCents: 0 },
+    { placementId: 'boards', market: 'ge', cpmCents: 2400, budgetCents: 6000, plannedImpressions: 2500, impressions: 0, spentCents: 0 },
+  ],
+  submittedAt: null, creative: null, card: null, ...over,
+});
+const settings = (): AdsRateCard['settings'] => ({
+  pricing: { minBudgetCents: 5000, maxBudgetCents: 5000000, minDays: 3, maxDays: 56, leadDays: 2, horizonDays: 90 },
+  pacing: { headroom: 1.15, sellableShare: 0.85, minChance: 0.02 },
 });
 
 function show(page: ReactElement) {
@@ -53,7 +63,7 @@ function held<T>() {
 }
 
 beforeEach(() => {
-  h.api.overview.mockResolvedValue({ bookedCents: 0, boardSellThrough: 0, queueCount: 0, newLeads: 0, advertisers: 0 });
+  h.api.overview.mockResolvedValue({ bookedCents: 0, spentCents30: 0, boardSellThrough: 0, queueCount: 0, newLeads: 0, advertisers: 0 });
   h.api.topups.mockResolvedValue([]);
 });
 afterEach(() => {
@@ -95,7 +105,7 @@ it('rate card: the confirmation is drawn against what is stored now and names a 
   const list = await screen.findByRole('list', { name: 'What changes' });
   expect(within(list).getByText('$25')).toBeTruthy();
   expect(within(list).getByText('$26.50')).toBeTruthy();
-  expect(screen.getByRole('alert').textContent).toMatch(/Someone else also changed Stadium boards, tier B rate/);
+  expect(screen.getByRole('alert').textContent).toMatch(/Someone else also changed Stadium boards, tier B CPM/);
 });
 
 it('rate card: a placement that is off says so, and putting it on sale is asked about first', async () => {
@@ -291,9 +301,111 @@ it('rate card: settings that hold only the refused categories are shown, not cal
   show(<RateCardPage />);
   expect(await screen.findByText('gambling')).toBeTruthy();
   expect(screen.queryByText('The server sent no settings.')).toBeNull();
-  expect(screen.queryByText('Board loop and prices')).toBeNull();
+  expect(screen.queryByText('Board loop and estimates')).toBeNull();
   cleanup();
   h.api.rateCard.mockResolvedValue(card({ settings: { blockedIndustries: [] } }));
   show(<RateCardPage />);
   expect(await screen.findByText('The server sent no settings.')).toBeTruthy();
+});
+
+it('review queue: an order shows its budget, planned impressions, blended CPM and the split by placement and country', async () => {
+  h.api.overview.mockResolvedValue({ bookedCents: 240000, spentCents30: 81250, boardSellThrough: 0.42, queueCount: 1, newLeads: 0, advertisers: 7 });
+  h.api.queue.mockResolvedValue([order('active')]);
+  show(<ReviewPage />);
+  const card = await screen.findByRole('article', { name: 'Order January boards' });
+  expect(card.textContent).toMatch(/4 Jan – 17 Jan 2027 · 14 days/);
+  expect(card.textContent).toMatch(/10,000 viewable/);
+  expect(card.textContent).toMatch(/\$24 per 1,000 viewable impressions/);
+  const rows = within(within(card).getByRole('table')).getAllByRole('row').map((r) => r.textContent);
+  expect(rows).toEqual(['PlacementCountryCPMBudgetPlanned impressions', 'Stadium boardsTürkiye$24$1807,500', 'Stadium boardsGeorgia$24$602,500', 'Whole order$24$24010,000']);
+  // The budget is not larger than the audience can use: no warning.
+  expect(within(card).queryByRole('alert')).toBeNull();
+  // The numbers of the business: budgets booked, spend and the fill of the boards.
+  await waitFor(() => expect(screen.getByText('$2,400')).toBeTruthy());
+  expect(screen.getByText('$812.50')).toBeTruthy();
+  expect(screen.getByText('42%')).toBeTruthy();
+  expect(document.body.textContent).not.toMatch(/slot|week price|promise|shortfall/i);
+});
+
+it('review queue: a budget the audience cannot use is flagged on the order and in the approval', async () => {
+  h.api.queue.mockResolvedValue([order('active', { limited: true, plannedImpressions: 6000, blendedCpmCents: 2400 })]);
+  show(<ReviewPage />);
+  const card = await screen.findByRole('article', { name: 'Order January boards' });
+  expect(within(card).getByRole('alert').textContent).toMatch(/larger than the audience can use.*goes back to the advertiser/);
+  // It can still be approved: the unspent part is returned.
+  fireEvent.click(within(card).getByRole('button', { name: 'Approve' }));
+  const dialog = await screen.findByRole('dialog');
+  expect(dialog.textContent).toMatch(/charged only for viewable impressions that are counted/);
+  expect(dialog.textContent).toMatch(/part of it is expected to come back to them unspent/);
+});
+
+it('inventory: each week shows planned of forecast, with the country’s CPM and what is still open', async () => {
+  h.api.rateCard.mockResolvedValue(card({ settings: settings() }));
+  h.api.inventory.mockResolvedValue({ weeks: ['2027-01-04', '2027-01-11'], rows: [{ market: 'tr', name: 'Türkiye', cpmCents: 2400, forecast: [10000, 12000], planned: [4250, 0] }] });
+  show(<InventoryPage />);
+  const row = await screen.findByRole('row', { name: /Türkiye/ });
+  expect(h.api.inventory).toHaveBeenCalledWith('boards', expect.anything());
+  expect(within(row).getAllByRole('cell').map((c) => c.textContent)).toEqual(['$24', '4.3kof 10k', '0of 12k']);
+  // 85% of the forecast can be sold: 8,500 in the first week, of which 4,250 is planned.
+  await waitFor(() => expect(within(row).getAllByRole('cell')[1]!.getAttribute('title')).toBe('Türkiye, week of 4 Jan 2027: 4,250 planned of 10,000 forecast. 8,500 can be sold, 4,250 still open.'));
+  expect(screen.getByText('4,250 planned of 22,000 forecast (23% of what can be sold)')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Matchmaking screen' }));
+  await waitFor(() => expect(h.api.inventory).toHaveBeenCalledWith('queue', expect.anything()));
+});
+
+it('advertisers: the list shows booked budgets and spend', async () => {
+  h.api.advertisers.mockResolvedValue([advertiser({ bookedCents: 240000, spentCents: 81250 })]);
+  show(<AdvertisersPage />);
+  const row = await screen.findByRole('row', { name: /Anadolu/ });
+  expect(within(row).getAllByRole('cell').slice(2, 4).map((c) => c.textContent)).toEqual(['$2,400', '$812.50']);
+  expect(screen.getByRole('columnheader', { name: 'Booked budgets' })).toBeTruthy();
+  expect(screen.getByRole('columnheader', { name: 'Spent' })).toBeTruthy();
+});
+
+it('rate card: the CPM by country follows the typed CPMs and tiers', async () => {
+  h.api.rateCard.mockResolvedValue(card());
+  show(<RateCardPage />);
+  fireEvent.change(await waitFor(tierB), { target: { value: '26.50' } });
+  const preview = screen.getByRole('table', { name: 'Preview of the CPM of each placement in each country' });
+  const cells = (country: RegExp) => within(within(preview).getByRole('row', { name: country })).getAllByRole('cell').map((c) => c.textContent);
+  // Georgia is tier B: the typed $26.50, not the stored $24. The UK is tier A and unchanged.
+  expect(cells(/Georgia/)).toEqual(['$26.50 (was $24)', '$16']);
+  expect(cells(/United Kingdom/)).toEqual(['$32', '$22']);
+  // Moving Georgia to tier A moves it to the tier A CPMs.
+  fireEvent.click(within(screen.getByRole('group', { name: 'Tier of Georgia' })).getByRole('button', { name: 'A' }));
+  expect(cells(/Georgia/)).toEqual(['$32 (was $24)', '$22 (was $16)']);
+});
+
+it('rate card: order limits and pacing are checked as typed and saved whole, only the ones changed', async () => {
+  h.api.rateCard.mockResolvedValue(card({ settings: settings() }));
+  h.api.saveRateCard.mockResolvedValueOnce(card({ settings: { ...settings(), pacing: { headroom: 1.15, sellableShare: 0.8, minChance: 0.02 } } }));
+  show(<RateCardPage />);
+  const sellable = await screen.findByLabelText<HTMLInputElement>('Sellable share of the forecast');
+  expect(sellable.value).toBe('85');
+  expect(screen.getByLabelText<HTMLInputElement>('Headroom').value).toBe('15');
+  expect(screen.getByLabelText<HTMLInputElement>('Smallest budget').value).toBe('50');
+  // The editors for slot shares, the price floor, rounding and the multi-market discount are gone.
+  expect(document.body.textContent).not.toMatch(/share of the loop|rounded to|Discount for many countries|Lowest price of a line/);
+  // A value out of range cannot be saved.
+  fireEvent.change(sellable, { target: { value: '5' } });
+  expect(screen.getByText('The sellable share has to be between 10% and 100%.')).toBeTruthy();
+  expect(screen.getByText(/1 value is not valid/)).toBeTruthy();
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: /Save/ }).disabled).toBe(true);
+  fireEvent.change(sellable, { target: { value: '80' } });
+  expect(screen.getByText('was 85%')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: /Save/ }));
+  const list = await screen.findByRole('list', { name: 'What changes' });
+  expect(list.textContent).toBe('Sellable share of the forecast85%80%');
+  fireEvent.click(screen.getByRole('button', { name: 'Save the rate card' }));
+  // Pacing goes whole; the order limits and every row were not touched, so they are not sent.
+  await waitFor(() => expect(h.api.saveRateCard).toHaveBeenCalledWith({ placements: [], markets: [], settings: { pacing: { headroom: 1.15, sellableShare: 0.8, minChance: 0.02 } } }));
+  await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>('Sellable share of the forecast').value).toBe('80'));
+  expect(screen.getByText('No unsaved changes.')).toBeTruthy();
+});
+
+it('rate card: a server that sent no order limits or pacing gets no editor for them', async () => {
+  h.api.rateCard.mockResolvedValue(card());
+  show(<RateCardPage />);
+  expect(await screen.findByText('The server sent no order limits and no pacing, so they cannot be edited here.')).toBeTruthy();
+  expect(screen.queryByLabelText('Smallest budget')).toBeNull();
 });
