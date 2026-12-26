@@ -52,7 +52,7 @@ describe('the loop', () => {
     for (const r of REPAIRS) for (const s of r.steps) expect(keys.has(s.at)).toBe(true);
   });
 
-  it('has a step for every program, so its runs show in the last 24 hours', () => {
+  it('has a step for every program with a plan', () => {
     const inLoop = FLOW_STEPS.flatMap((s) => s.makers);
     // Quiz pages are for search engines; the other two are HQ's own and report as agents do.
     const elsewhere = ['quiz-pages', 'draw', 'share'];
@@ -96,7 +96,8 @@ describe('the last 24 hours', () => {
   it('shows each run at its step, oldest first, and nothing older than a day', () => {
     const run = (hours: number, result: string) => ({ at: new Date(NOW - hours * 3_600_000).toISOString(), result, says: '' });
     const job = (id: string, runs: unknown[]) => ({ ...alarm, id, name: id, runs }) as unknown as HarnessMaker;
-    const lanes = runsByStep([job('stock-alarm', [run(2, 'failed'), run(12, 'ok'), run(30, 'ok')]), job('career-store', [run(6, 'ok')]), job('not-in-the-loop', [run(1, 'ok')])], NOW);
-    expect(lanes.map((l) => [l.key, l.runs.map((r) => r.result)])).toEqual([['database', ['ok']], ['publish', ['ok', 'failed']]]);
+    const lanes = runsByStep([job('stock-alarm', [run(2, 'failed'), run(12, 'ok'), run(30, 'ok')]), job('career-store', [run(6, 'ok')]), job('not-in-the-loop', [run(1, 'ok')]), job('pebble-staging', [run(1, 'failed')])], NOW);
+    // A job nobody gave a step is still shown; a copy for tests is not.
+    expect(lanes.map((l) => [l.key, l.runs.map((r) => r.result)])).toEqual([['database', ['ok']], ['publish', ['ok', 'failed']], ['other', ['ok']]]);
   });
 });
