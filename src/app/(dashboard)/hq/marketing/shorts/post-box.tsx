@@ -80,7 +80,7 @@ export function PostBox({ short: s, social }: { short: HqShort; social: ShortsSo
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           {open.map((n) => (
             <label key={n} className="inline-flex items-center gap-1.5 text-slate-800">
-              <input type="checkbox" className="size-4 accent-emerald-700" checked={chosen.includes(n)} onChange={() => toggle(n)} /> {NAME[n]}
+              <input type="checkbox" className="size-4 accent-emerald-700" disabled={post.isPending} checked={chosen.includes(n)} onChange={() => toggle(n)} /> {NAME[n]}
             </label>
           ))}
           <span className="flex gap-2">

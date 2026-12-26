@@ -41,21 +41,26 @@ function PostingSwitch({ social }: { social: ShortsSocial }) {
 
 function Times({ social }: { social: ShortsSocial }) {
   const settings = useShortSettings();
-  const [times, setTimes] = useState(social.times);
+  const [draft, setDraft] = useState<string[] | null>(null);
+  const times = draft ?? social.times;
   const clean = [...new Set(times.filter(Boolean))].sort();
+  // Nothing can be typed while it is saved, and what was typed goes once the page has it.
+  const save = async () => {
+    if ((await answered(settings.mutateAsync({ times: clean }), 'Could not save the times', 'Saved')) === 'done') setDraft(null);
+  };
   const same = clean.join() === [...social.times].sort().join();
   return (
     <Panel className="flex flex-wrap items-center gap-3 p-4">
       {times.map((t, i) => (
         <span key={i} className="inline-flex items-center gap-1">
-          <input type="time" aria-label={`Posting time ${i + 1}`} value={t} onChange={(e) => setTimes(times.map((x, j) => (j === i ? e.target.value : x)))} className="h-9 rounded-lg border border-slate-200 px-2 text-sm tabular-nums focus:border-slate-400 focus:outline-none" />
+          <input type="time" aria-label={`Posting time ${i + 1}`} disabled={settings.isPending} value={t} onChange={(e) => setDraft(times.map((x, j) => (j === i ? e.target.value : x)))} className="h-9 rounded-lg border border-slate-200 px-2 text-sm tabular-nums focus:border-slate-400 focus:outline-none" />
           {times.length > 1 && (
-            <button type="button" aria-label={`Remove ${t}`} onClick={() => setTimes(times.filter((_, j) => j !== i))} className="grid size-7 place-items-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900"><X className="size-4" aria-hidden /></button>
+            <button type="button" aria-label={`Remove ${t}`} disabled={settings.isPending} onClick={() => setDraft(times.filter((_, j) => j !== i))} className="grid size-7 place-items-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900"><X className="size-4" aria-hidden /></button>
           )}
         </span>
       ))}
-      {times.length < 6 && <button type="button" className={QUIET} onClick={() => setTimes([...times, '16:00'])}><Plus className="size-4" aria-hidden /> Add a time</button>}
-      {!same && <button type="button" className={QUIET} disabled={!clean.length || settings.isPending} onClick={() => void answered(settings.mutateAsync({ times: clean }), 'Could not save the times', 'Saved')}>Save</button>}
+      {times.length < 6 && <button type="button" className={QUIET} disabled={settings.isPending} onClick={() => setDraft([...times, '16:00'])}><Plus className="size-4" aria-hidden /> Add a time</button>}
+      {!same && <button type="button" className={QUIET} disabled={!clean.length || settings.isPending} onClick={() => void save()}>Save</button>}
     </Panel>
   );
 }
@@ -179,6 +184,7 @@ export default function PostsPage() {
   const shorts = d?.shorts ?? [];
   const line = shorts.filter((s) => NETWORKS.some((n) => s.posts?.[n]?.state === 'queued')).sort((a, b) => (a.goesOut ?? '').localeCompare(b.goesOut ?? ''));
   const look = NETWORKS.filter((n) => shorts.some((s) => ['failed', 'unsure'].includes(s.posts?.[n]?.state ?? '')));
+  const posted = NETWORKS.flatMap((n) => out(shorts, n));
   const all = (k: 'visitors' | 'players' | 'accounts') => (visits.data ? count(sum(visits.data.map((v) => v[k])) ?? 0) : visits.error ? '–' : '…');
   return (
     <div className={HQ_PAGE}>
@@ -191,7 +197,7 @@ export default function PostsPage() {
         aside={social && <PostingSwitch social={social} />}
       >
         <div className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
-          <HeroStat label="Views, all posts" value={d ? count(sum(NETWORKS.flatMap((n) => out(shorts, n).map((p) => p.stats?.views))) ?? 0) : '…'} />
+          <HeroStat label="Views, all posts" value={d ? (posted.length ? count(sum(posted.map((p) => p.stats?.views))) : '0') : '…'} />
           <HeroStat label="Came to the site" value={all('visitors')} note="30 days, through our links" />
           <HeroStat label="Played" value={all('players')} note="of those" />
           <HeroStat label="New accounts" value={all('accounts')} note="of those" />
@@ -206,7 +212,7 @@ export default function PostsPage() {
           {q.error && <RefreshErrorBanner />}
           {look.length > 0 && <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">Something did not go out on {names(look)}. <Link className="underline underline-offset-2" href="/hq/marketing/shorts">Open the Shorts</Link> to see why.</p>}
           <Section title="In the line" count={line.length}><Line shorts={line} /></Section>
-          <Section title="Posting times" description="Georgian time. One Short goes out at each."><Times key={social.times.join()} social={social} /></Section>
+          <Section title="Posting times" description="Georgian time. One Short goes out at each."><Times social={social} /></Section>
           <Section title="What it brings" description="Views and likes come from each network, for all posts. Visits, games and accounts are counted on our site for the last 30 days.">
             {visits.error && <p className="text-sm text-amber-800">The visits could not be loaded.</p>}
             <ByNetwork shorts={shorts} visits={visits.data} />
