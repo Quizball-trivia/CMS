@@ -5,7 +5,7 @@ import { AnswerChecksView, changeOf, foundOf, totalsOf } from '../content/answer
 import { TrialResult, TryInGame, trialWords } from '../content/try-in-game';
 import { TryAnswerResult, whyOf } from '../content/try-answer';
 import { ClubList, ClubView, filterClubs, Fixer, FootballView, headline, PeopleList, SafetyCheck, Watch, yearsOf } from '../content/football';
-import { byGame, RefusedView, weeksOf } from '../content/refused';
+import { byDay, byGame, range, RefusedView, unread, weeksOf } from '../content/refused';
 import { MakersView, needLook, OffDialog, stateOf } from '../content/makers';
 
 // The search asks through react-query; these tests render without a client.
@@ -285,16 +285,44 @@ describe('refused answers', () => {
     expect(weeksOf([...many, day('2030-02-14', 'pebble-toss', 10, 10, 1)]).before).toHaveLength(7);
   });
 
-  it('opens on what needs a person; he accepts it, and can hold what waits for the load', () => {
+  it('marks a day when a game was not read, or only in part', () => {
+    const read = (d: string, game: string, more: object = {}) => ({ ...day(d, game, 100, 100, 4), fixed: 3, open: 1, ...more });
+    const days = byDay([read('2030-03-01', 'pebble-toss'), read('2030-03-02', 'pebble-toss'), read('2030-03-02', 'gravel-run', { judged: 60 }), day('2030-02-28', 'pebble-toss', 100, 100, 4), read('2030-03-03', 'moss-run', { judged: 0, right: 0, notRead: 'It keeps no text.' })]);
+    expect(days.map((d) => [d.day, d.missing])).toEqual([['2030-02-28', ['pebble-toss']], ['2030-03-01', []], ['2030-03-02', ['gravel-run']], ['2030-03-03', ['moss-run']]]);
+    expect(unread([])).toEqual([]);
+  });
+
+  it('says how sure the random check is', () => {
+    expect(range(0, 0)).toBeNull();
+    expect(range(0, 100)!.map((v) => Number(v.toFixed(1)))).toEqual([0, 3.7]);
+    expect(range(10, 100)!.map((v) => Number(v.toFixed(1)))).toEqual([5.5, 17.4]);
+  });
+
+  it('shows how many are open, five numbers a day and a game, why a game was not read, and what watches the checking', () => {
+    render(<RefusedView data={{ ...data,
+      days: [{ ...day('2030-01-08', 'pebble-toss', 100, 100, 5), fixed: 3, open: 2, sampled: 100, sampleRight: 10, notRead: '' }, { ...day('2030-01-08', 'moss-run', 40, 0, 0), notRead: 'It keeps no text.' }],
+      checks: [{ day: '2030-01-08', wrongMen: 1200, wrongMenIn: 1, tests: 800, testsBroken: 0, skipped: 100, skippedRight: 0, late: 0 }],
+      totals: { ...data.totals, open: 17 } } as HarnessRefused} nameOf={(g) => g} busy={null} onDecide={vi.fn()} />);
+    expect(screen.getByText('17', { selector: 'div' })).toBeTruthy();
+    expect(screen.getByText('1 of 2')).toBeTruthy();
+    const rows = screen.getAllByRole('row').map((r) => within(r).queryAllByRole('cell').map((c) => c.textContent));
+    expect(rows).toContainEqual(['pebble-toss', '100', '100', '5 (5.0%)', '3', '2', '10.0% (5.5 to 17.4%)']);
+    expect(rows).toContainEqual(['moss-runIt keeps no text.', '40', '0', 'Not read', '–', '–', '–']);
+    expect(rows).toContainEqual(['8 Janmoss-run not fully read', '140', '100', '5 (5.0%)', '3', '2']);
+    expect(screen.getByText('1 of 1,200 tried')).toBeTruthy();
+  });
+
+  it('opens on what is wrongly refused and says who works on it; a person decides about the unsure ones', () => {
     const onDecide = vi.fn();
-    render(<RefusedView data={data} nameOf={(g) => g} busy={null} onDecide={onDecide} />);
-    expect(screen.getByText('Zorb Pellin')).toBeTruthy();
-    expect(screen.queryByText('Ollo Brindle')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Accept it' }));
-    expect(onDecide).toHaveBeenCalledWith('a'.repeat(16), 'ready');
-    fireEvent.click(screen.getByRole('button', { name: /Waits for the next load/ }));
+    render(<RefusedView data={{ ...data, answers: data.answers.map((a) => ({ ...a, owner: 'Spelling list' })) }} nameOf={(g) => g} busy={null} onDecide={onDecide} />);
+    expect(screen.getByText('Ollo Brindle')).toBeTruthy();
+    expect(screen.getByText('Works on it: Spelling list')).toBeTruthy();
+    expect(screen.queryByText('Zorb Pellin')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Hold' }));
     expect(onDecide).toHaveBeenCalledWith('b'.repeat(16), 'held');
+    fireEvent.click(screen.getByRole('button', { name: /Not sure yet/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Accept it' }));
+    expect(onDecide).toHaveBeenCalledWith('a'.repeat(16), 'ready');
     fireEvent.click(screen.getByRole('button', { name: /Really wrong/ }));
     expect(screen.queryByRole('button', { name: 'Accept it' })).toBeNull();
   });

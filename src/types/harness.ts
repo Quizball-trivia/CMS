@@ -1427,6 +1427,29 @@ export interface HarnessRefusedDay {
   right: number;
   unsure: number;
   spentCents: number;
+  // Null or missing on a day before every refusal was read (28 December 2026).
+  different?: number | null;
+  /** Of the right ones: the game accepts them now, or still refuses them. */
+  fixed?: number | null;
+  open?: number | null;
+  /** Nobody could say who was meant: no wrong refusal. */
+  unclear?: number | null;
+  /** A random part read by outside readers, and how many of it were right. */
+  sampled?: number | null;
+  sampleRight?: number | null;
+  /** Why this game was not read that day. */
+  notRead?: string;
+}
+/** What watches the checking itself, once a day. */
+export interface HarnessRefusedChecks {
+  day: string;
+  wrongMen: number;
+  wrongMenIn: number;
+  tests: number;
+  testsBroken: number;
+  skipped: number;
+  skippedRight: number;
+  late: number;
 }
 export interface HarnessRefusedAnswer {
   id: string;
@@ -1440,6 +1463,8 @@ export interface HarnessRefusedAnswer {
   reason: string;
   cause: string;
   action: string;
+  /** Who or what mends it. */
+  owner?: string;
   state: 'found' | 'ready' | 'added' | 'held' | 'rejected';
   stateAt: string;
   stateBy: string | null;
@@ -1456,7 +1481,8 @@ export interface HarnessRefused {
   days: HarnessRefusedDay[];
   answers: HarnessRefusedAnswer[];
   causes?: HarnessRefusedCause[];
-  totals: { refused: number; judged: number; right: number; unsure: number; spentCents: number; states: Partial<Record<HarnessRefusedAnswer['state'], number>> };
+  checks?: HarnessRefusedChecks[];
+  totals: { refused: number; judged: number; right: number; unsure: number; spentCents: number; /** Wrong refusals a game still refuses. */ open?: number; states: Partial<Record<HarnessRefusedAnswer['state'], number>> };
 }
 
 /**

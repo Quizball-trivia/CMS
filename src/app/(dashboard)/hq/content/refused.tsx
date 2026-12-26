@@ -2,30 +2,44 @@
 
 import { useMemo, useState } from 'react';
 import { Loader2 } from 'lucide-react';
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Button } from '@/components/ui/button';
 import { useDecideRefused, useHarnessAnswerChecks, useHarnessRefused } from '@/hooks';
 import { formatTbilisi } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
-import type { HarnessRefused, HarnessRefusedAnswer, HarnessRefusedDay } from '@/types';
+import type { HarnessRefused, HarnessRefusedAnswer, HarnessRefusedChecks, HarnessRefusedDay } from '@/types';
 import { EmptyState, HQ_LABEL, LoadErrorState, Panel, RefreshErrorBanner, Section, Stat } from '../hq-ui';
 
-// HQ → Content → Live map → Refused answers: what players typed and a game refused, read again every day. The share
-// that was right after all is the number to push down; what is proven waits here for the next load or for a person.
+// HQ → Content → Refused answers: every answer a player typed and a game refused is read again. How many were right
+// after all, how many of those still wait, and who works on them. The number to bring to zero is on top.
 
 const n = (v: number) => v.toLocaleString('en-US');
 const pct = (part: number, of: number) => (of ? (100 * part) / of : 0);
 const share = (part: number, of: number) => (of ? `${pct(part, of).toFixed(1)}%` : 'None read');
-const dollars = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 const FIELD = 'h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand';
 
-export type RefusedSum = Pick<HarnessRefusedDay, 'refused' | 'judged' | 'right' | 'unsure' | 'spentCents'>;
+const COUNTS = ['refused', 'judged', 'right', 'unsure', 'spentCents', 'different', 'fixed', 'open', 'unclear', 'sampled', 'sampleRight'] as const;
+export type RefusedSum = Record<(typeof COUNTS)[number], number>;
 /** Pure: the counts of some lines together. */
 export const sumOf = (rows: readonly HarnessRefusedDay[]): RefusedSum =>
-  rows.reduce<RefusedSum>((t, r) => ({ refused: t.refused + r.refused, judged: t.judged + r.judged, right: t.right + r.right, unsure: t.unsure + r.unsure, spentCents: t.spentCents + r.spentCents }), { refused: 0, judged: 0, right: 0, unsure: 0, spentCents: 0 });
+  Object.fromEntries(COUNTS.map((k) => [k, rows.reduce((t, r) => t + (r[k] ?? 0), 0)])) as RefusedSum;
+
+/** Nearly every refusal of the day was read. A line of before 28 December 2026 has no `fixed`: only a part was read then. */
+const wasRead = (d: HarnessRefusedDay) => !d.notRead && d.fixed != null && d.judged >= d.refused * 0.95;
+/** Pure: the games of these days that were not read, or only in part, each once. */
+export const unread = (days: readonly HarnessRefusedDay[]): string[] => [...new Set(days.filter((d) => !wasRead(d)).map((d) => d.game))];
+/** Pure: 95 in 100 times the true share lies in here (Wilson), in percent; null when nothing was read. */
+export function range(part: number, of: number): [number, number] | null {
+  if (!of) return null;
+  const z = 1.96, p = part / of, d = 1 + (z * z) / of;
+  const mid = (p + (z * z) / (2 * of)) / d, off = (z * Math.sqrt((p * (1 - p)) / of + (z * z) / (4 * of * of))) / d;
+  return [Math.max(0, 100 * (mid - off)), Math.min(100, 100 * (mid + off))];
+}
+const rangeText = (part: number, of: number) => { const r = range(part, of); return r ? `${r[0].toFixed(1)} to ${r[1].toFixed(1)}%` : ''; };
 
 /** Pure: one line per day, oldest first, and one per game, the one that wrongs most players first. */
-export function byDay(days: readonly HarnessRefusedDay[]): Array<RefusedSum & { day: string }> {
-  return [...new Set(days.map((d) => d.day))].sort().map((day) => ({ day, ...sumOf(days.filter((d) => d.day === day)) }));
+export function byDay(days: readonly HarnessRefusedDay[]): Array<RefusedSum & { day: string; /** Games not read, or only in part. */ missing: string[] }> {
+  return [...new Set(days.map((d) => d.day))].sort().map((day) => { const rows = days.filter((d) => d.day === day); return { day, ...sumOf(rows), missing: unread(rows) }; });
 }
 export function byGame(days: readonly HarnessRefusedDay[]): Array<RefusedSum & { game: string; likely: number }> {
   return [...new Set(days.map((d) => d.game))]
@@ -46,36 +60,71 @@ export function weeksOf(days: readonly HarnessRefusedDay[]) {
 
 const dayLabel = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
-function DayChart({ rows }: { rows: ReturnType<typeof byDay> }) {
-  const [at, setAt] = useState<number | null>(null);
-  const top = Math.max(5, Math.ceil(Math.max(...rows.map((r) => pct(r.right, r.judged))) / 5) * 5);
-  // Another game can have fewer days than the bar the pointer was on.
-  const on = Math.min(at ?? rows.length - 1, rows.length - 1);
-  const shown = rows[on];
+type Day = ReturnType<typeof byDay>[number];
+/** The line joins only days when every game was read: a day read in part looks better than it was. */
+function DayChart({ rows, nameOf }: { rows: Day[]; nameOf: (game: string) => string }) {
+  const points = rows.map((r) => { const at = r.judged ? Number(pct(r.right, r.judged).toFixed(2)) : null; return { day: dayLabel(r.day), whole: r.missing.length ? null : at, part: r.missing.length ? at : null, row: r }; });
+  const some = points.some((p) => p.part !== null);
   return (
     <div>
-      <p className="text-[13px] tabular-nums text-slate-600" aria-live="polite">
-        <span className="font-semibold text-slate-950">{dayLabel(shown.day)}: {share(shown.right, shown.judged)}</span>, {n(shown.right)} of {n(shown.judged)} read again{shown.unsure > 0 && `, ${n(shown.unsure)} not sure`}
-      </p>
-      <div className="mt-3 grid grid-cols-[2.25rem_1fr] gap-x-2">
-        <div className="flex h-36 flex-col justify-between text-right text-[12px] tabular-nums leading-none text-slate-500"><span>{top}%</span><span>{top / 2}%</span><span>0%</span></div>
-        <div className="relative h-36 border-b border-slate-300">
-          <span className="absolute inset-x-0 top-0 border-t border-slate-100" aria-hidden />
-          <span className="absolute inset-x-0 top-1/2 border-t border-slate-100" aria-hidden />
-          <ol className="relative flex h-full items-stretch gap-[2px]" aria-label="Right after all, by day" onMouseLeave={() => setAt(null)}>
-            {rows.map((r, i) => (
-              <li key={r.day} className="flex min-w-0 flex-1 items-end justify-center" onMouseEnter={() => setAt(i)}>
-                <button type="button" onFocus={() => setAt(i)} onBlur={() => setAt(null)} onClick={() => setAt(i)} aria-label={`${dayLabel(r.day)}: ${share(r.right, r.judged)}`} className="flex h-full w-full items-end justify-center focus-visible:outline-2 focus-visible:outline-brand">
-                  <span className={cn('w-full max-w-7 rounded-t', on === i ? 'bg-sky-800' : 'bg-sky-600')} style={{ height: r.judged ? `${Math.max(1.5, (pct(r.right, r.judged) / top) * 100)}%` : 0 }} />
-                </button>
-              </li>
-            ))}
-          </ol>
-        </div>
-        <span />
-        <div className="mt-1.5 flex justify-between text-[12px] text-slate-500"><span>{dayLabel(rows[0].day)}</span>{rows.length > 1 && <span>{dayLabel(rows[rows.length - 1].day)}</span>}</div>
+      <ul className="mb-2 flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-slate-600">
+        <li className="flex items-center gap-1.5"><span className="h-0.5 w-4 bg-sky-700" aria-hidden />Every game read</li>
+        {some && <li className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full border-2 border-slate-400 bg-white" aria-hidden />Not every game read: do not compare</li>}
+      </ul>
+      <div className="h-52">
+        <ResponsiveContainer width="100%" height="100%">
+          <LineChart data={points} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
+            <CartesianGrid stroke="#e2e8f0" vertical={false} />
+            <XAxis dataKey="day" tick={{ fontSize: 12, fill: '#475569' }} minTickGap={32} />
+            <YAxis domain={[0, 'auto']} unit="%" tick={{ fontSize: 12, fill: '#475569' }} width={44} />
+            <Tooltip content={({ payload }) => {
+              const row = (payload?.[0]?.payload as { row: Day } | undefined)?.row;
+              return row ? (
+                <div className="max-w-72 rounded-lg border border-slate-200 bg-white px-3 py-2 text-[13px] text-slate-700 shadow-sm">
+                  <p className="font-semibold text-slate-950">{dayLabel(row.day)}: {share(row.right, row.judged)}</p>
+                  <p>{n(row.right)} wrongly refused of {n(row.judged)} read</p>
+                  {row.missing.length > 0 && <p>Not fully read: {row.missing.map(nameOf).join(', ')}</p>}
+                </div>
+              ) : null;
+            }} />
+            <Line type="linear" dataKey="whole" stroke="#0369a1" strokeWidth={2} dot={{ r: 3, fill: '#0369a1' }} connectNulls isAnimationActive={false} />
+            <Line type="linear" dataKey="part" stroke="transparent" dot={{ r: 4, fill: '#fff', stroke: '#94a3b8', strokeWidth: 2 }} isAnimationActive={false} />
+          </LineChart>
+        </ResponsiveContainer>
       </div>
     </div>
+  );
+}
+
+const HEAD = cn(HQ_LABEL, 'border-b border-slate-200 [&>th]:px-4 [&>th]:py-2.5 [&>th:not(:first-child)]:text-right');
+const ROW = 'border-b border-slate-100 last:border-b-0 [&>td]:px-4 [&>td]:py-2 [&>td:not(:first-child)]:text-right [&>td:not(:first-child)]:tabular-nums';
+/** Refused · read · wrongly refused · fixed · still open: the same five numbers for a day and for a game. */
+function Numbers({ of: s }: { of: RefusedSum }) {
+  const known = s.judged > 0 && (s.fixed + s.open > 0 || s.right === 0);
+  return (
+    <>
+      <td className="text-slate-700">{n(s.refused)}</td>
+      <td className="text-slate-700">{n(s.judged)}</td>
+      <td className={pct(s.right, s.judged) > 5 ? 'text-red-700' : 'text-slate-900'}>{s.judged ? `${n(s.right)} (${share(s.right, s.judged)})` : 'Not read'}</td>
+      <td className="text-slate-700">{known ? n(s.fixed) : '–'}</td>
+      <td className={s.open > 0 ? 'font-semibold text-amber-700' : 'text-slate-700'}>{known ? n(s.open) : '–'}</td>
+    </>
+  );
+}
+const FIVE = <><th>Refused</th><th>Read</th><th>Wrongly refused</th><th>Fixed</th><th>Still open</th></>;
+
+/** What watches the checking itself. */
+function Checks({ checks: c }: { checks: HarnessRefusedChecks }) {
+  const lines: Array<[string, string, boolean]> = [
+    ['Wrong footballers a game let in', `${n(c.wrongMenIn)} of ${n(c.wrongMen)} tried`, c.wrongMenIn > 0],
+    ['Answers fixed before that a game refuses again', `${n(c.testsBroken)} of ${n(c.tests)} tried`, c.testsBroken > 0],
+    ['Right answers among those we do not send to the readers', `${n(c.skippedRight)} of ${n(c.skipped)} read`, c.skippedRight * 200 > c.skipped],
+    ['Answers without a verdict for more than two days', n(c.late), c.late > 0],
+  ];
+  return (
+    <Panel as="section" aria-label="Checks on the checking"><dl className="divide-y divide-slate-100">
+      {lines.map(([what, count, bad]) => <div key={what} className="flex justify-between gap-4 px-4 py-2 text-[13px]"><dt className="text-slate-700">{what}</dt><dd className={cn('shrink-0 tabular-nums', bad ? 'font-semibold text-amber-700' : 'text-slate-900')}>{count}</dd></div>)}
+    </dl></Panel>
   );
 }
 
@@ -121,14 +170,14 @@ const VERDICT: Record<HarnessRefusedAnswer['verdict'], { label: string; tone: st
 const STATE: Record<HarnessRefusedAnswer['state'], string> = {
   found: 'Found',
   ready: 'Waits for the next load',
-  added: 'The game accepts it now',
+  added: 'Fixed: the game accepts it now',
   held: 'Held until proven',
   rejected: 'Stays refused',
 };
 const SHOWS: Array<{ key: string; label: string; fits: (a: HarnessRefusedAnswer) => boolean }> = [
-  { key: 'todo', label: 'Not proven yet', fits: (a) => a.state === 'held' && a.verdict !== 'wrong' },
-  { key: 'ready', label: 'Waits for the next load', fits: (a) => a.state === 'ready' || (a.state === 'found' && a.verdict === 'right') },
-  { key: 'added', label: 'Accepted now', fits: (a) => a.state === 'added' },
+  { key: 'open', label: 'Wrongly refused, still open', fits: (a) => a.verdict === 'right' && a.state !== 'added' && a.state !== 'rejected' },
+  { key: 'unsure', label: 'Not sure yet', fits: (a) => a.verdict === 'unsure' && a.state !== 'added' && a.state !== 'rejected' },
+  { key: 'added', label: 'Fixed', fits: (a) => a.state === 'added' },
   { key: 'wrong', label: 'Really wrong', fits: (a) => a.verdict === 'wrong' },
   { key: '', label: 'All', fits: () => true },
 ];
@@ -138,6 +187,7 @@ export function RefusedView({ data, nameOf, busy, onDecide }: { data: HarnessRef
   const [show, setShow] = useState(() => SHOWS.find((s) => s.key && data.answers.some(s.fits))?.key ?? '');
   const [cause, setCause] = useState('');
   const [shown, setShown] = useState(40);
+  const [allDays, setAllDays] = useState(false);
   const weeks = useMemo(() => weeksOf(data.days), [data.days]);
   const days = useMemo(() => byDay(data.days.filter((d) => !game || d.game === game)), [data.days, game]);
   const games = useMemo(() => byGame(weeks.now), [weeks]);
@@ -146,41 +196,63 @@ export function RefusedView({ data, nameOf, busy, onDecide }: { data: HarnessRef
   const inGame = data.answers.filter((a) => (!game || a.game === game) && (!cause || a.cause === cause));
   const list = inGame.filter(SHOWS.find((s) => s.key === show)!.fits);
   // The page holds only the newest of each kind: without a filter the whole number is known, else what is here.
-  const { states } = data.totals;
-  const whole: Record<string, number | undefined> = { todo: states.held, ready: (states.ready ?? 0) + (states.found ?? 0), added: states.added };
-  const total = (s: (typeof SHOWS)[number]) => (s.key in whole ? (game || cause ? inGame.filter(s.fits).length : (whole[s.key] ?? 0)) : null);
-  const period = weeks.days === 1 ? 'the last day' : `the last ${weeks.days} days`;
+  const whole: Record<string, number | undefined> = { open: data.totals.open, added: data.totals.states.added };
+  const total = (s: (typeof SHOWS)[number]) => (['open', 'unsure', 'added'].includes(s.key) ? ((game || cause ? undefined : whole[s.key]) ?? inGame.filter(s.fits).length) : null);
+  const last = data.days.filter((d) => d.day === data.days[0]?.day);
+  const notRead = unread(last);
+  const why = new Map(last.map((d) => [d.game, d.notRead ?? '']));
+  const open = data.totals.open ?? data.answers.filter(SHOWS[0].fits).length;
   return (
     <div className="space-y-8">
-      <Panel className="grid grid-cols-2 divide-x divide-slate-100 sm:grid-cols-4">
-        <Stat label="Right after all" value={share(now.right, now.judged)} hint={before ? `${share(before.right, before.judged)} the week before` : `Of ${n(now.judged)} read again`} tone={pct(now.right, now.judged) > 2 ? 'attention' : 'neutral'} />
-        <Stat label="Refused answers" value={n(now.refused)} hint={`In ${period}`} />
-        <Stat label="Accepted since" value={n(data.totals.states.added ?? 0)} hint={`${n((data.totals.states.ready ?? 0) + (data.totals.states.found ?? 0))} wait for the next load`} />
-        <Stat label="Cost" value={dollars(now.spentCents)} hint={`${dollars(weeks.days ? now.spentCents / weeks.days : 0)} a day, limit $1`} />
+      <Panel className="grid grid-cols-2 divide-x divide-slate-100 lg:grid-cols-4">
+        <Stat label="Wrong refusals still open" value={n(open)} hint="Right answers a game still refuses" tone={open > 0 ? 'attention' : 'good'} />
+        <Stat label="Wrongly refused" value={share(now.right, now.judged)} hint={before ? `${share(before.right, before.judged)} the week before` : `${n(now.right)} of ${n(now.judged)} read`} />
+        <Stat label="Random check" value={share(now.sampleRight, now.sampled)} hint={now.sampled ? `${n(now.sampleRight)} of ${n(now.sampled)}, so ${rangeText(now.sampleRight, now.sampled)}` : 'Read by outside readers only'} />
+        <Stat label="Games read" value={`${last.length - notRead.length} of ${last.length}`} hint={`On ${dayLabel(last[0]?.day ?? '')}`} tone={notRead.length ? 'attention' : 'good'} />
       </Panel>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_1.15fr] [&>*]:min-w-0">
-        <Section title="Is it getting better?" description={`Share of refused answers that were right after all${game ? `, ${nameOf(game)}` : ''}. Lower is better.`}>
-          <Panel className="px-4 pb-4 pt-4">{days.length ? <DayChart rows={days} /> : <p className="text-sm text-slate-600">Nothing for this game.</p>}</Panel>
-        </Section>
-        <Section title="By game" description="The games that wrong most players come first. Click one to see only its answers.">
-          <Panel className="overflow-x-auto">
-            <table className="w-full min-w-[30rem] text-left text-[13px]">
-              <thead><tr className={cn(HQ_LABEL, 'border-b border-slate-200 [&>th]:px-4 [&>th]:py-2.5')}><th>Game</th><th className="text-right">Refused</th><th className="text-right">Read again</th><th className="text-right">Right after all</th></tr></thead>
-              <tbody>
-                {games.map((g) => (
-                  <tr key={g.game} className={cn('border-b border-slate-100 last:border-b-0 [&>td]:px-4 [&>td]:py-2', game === g.game && 'bg-sky-50')}>
-                    <td><button type="button" aria-pressed={game === g.game} onClick={() => setGame(game === g.game ? '' : g.game)} className="rounded font-semibold text-slate-950 underline decoration-slate-300 underline-offset-2 hover:decoration-slate-900 focus-visible:outline-2 focus-visible:outline-brand">{nameOf(g.game)}</button></td>
-                    <td className="text-right tabular-nums text-slate-700">{n(g.refused)}</td>
-                    <td className="text-right tabular-nums text-slate-700">{n(g.judged)}</td>
-                    <td className={cn('text-right tabular-nums', pct(g.right, g.judged) > 5 ? 'text-red-700' : 'text-slate-900')}>{g.judged ? `${n(g.right)} (${share(g.right, g.judged)})` : 'Not yet'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </Panel>
-        </Section>
-      </div>
+      <Section title="Is it going to zero?" description={`Share of refused answers that were right${game ? `, ${nameOf(game)}` : ''}. Every refused answer is read again.`}>
+        <Panel className="px-4 pb-3 pt-4">{days.length ? <DayChart rows={days} nameOf={nameOf} /> : <p className="text-sm text-slate-600">Nothing for this game.</p>}</Panel>
+      </Section>
+
+      <Section title="By game" description={`The last ${weeks.days === 1 ? 'day' : `${weeks.days} days`}. Click a game to see only its answers. The random check is a small part of every game, read by AIs that do not know our data.`}>
+        <Panel className="overflow-x-auto">
+          <table className="w-full min-w-[48rem] text-left text-[13px]">
+            <thead><tr className={HEAD}><th>Game</th>{FIVE}<th>Random check</th></tr></thead>
+            <tbody>
+              {games.map((g) => (
+                <tr key={g.game} className={cn(ROW, game === g.game && 'bg-sky-50')}>
+                  <td>
+                    <button type="button" aria-pressed={game === g.game} onClick={() => setGame(game === g.game ? '' : g.game)} className="rounded text-left font-semibold text-slate-950 underline decoration-slate-300 underline-offset-2 hover:decoration-slate-900 focus-visible:outline-2 focus-visible:outline-brand">{nameOf(g.game)}</button>
+                    {why.get(g.game) && <span className="block text-amber-800">{why.get(g.game)}</span>}
+                  </td>
+                  <Numbers of={g} />
+                  <td className="text-slate-700">{g.sampled ? <>{share(g.sampleRight, g.sampled)} <span className="text-slate-500">({rangeText(g.sampleRight, g.sampled)})</span></> : '–'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Panel>
+      </Section>
+
+      <Section title="By day" description={`Newest first${game ? `, ${nameOf(game)}` : ''}. Paid in the last ${weeks.days} days: $${(now.spentCents / 100).toFixed(2)}.`}>
+        <Panel className="overflow-x-auto">
+          <table className="w-full min-w-[40rem] text-left text-[13px]">
+            <thead><tr className={HEAD}><th>Day</th>{FIVE}</tr></thead>
+            <tbody>
+              {[...days].reverse().slice(0, allDays ? undefined : 7).map((d) => (
+                <tr key={d.day} className={ROW}>
+                  <td><span className="font-semibold text-slate-950">{dayLabel(d.day)}</span>{d.missing.length > 0 && <span className="block text-amber-800" title={d.missing.map(nameOf).join(', ')}>{d.missing.length === 1 ? `${nameOf(d.missing[0])} not fully read` : `${d.missing.length} games not fully read`}</span>}</td>
+                  <Numbers of={d} />
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Panel>
+        {days.length > 7 && !allDays && <Button variant="outline" size="sm" onClick={() => setAllDays(true)}>Show all {days.length} days</Button>}
+      </Section>
+
+      {data.checks?.[0] && <Section title="Is the checking itself right?" description={`On ${dayLabel(data.checks[0].day)}. Each of these should be 0.`}><Checks checks={data.checks[0]} /></Section>}
 
       {data.causes && data.causes.length > 0 && (
         <Section title="Why good answers were refused" description="Different answers that are right, or may be. Click a reason to see its answers.">
@@ -188,7 +260,7 @@ export function RefusedView({ data, nameOf, busy, onDecide }: { data: HarnessRef
         </Section>
       )}
 
-      <Section title="The answers" description={`${cause ? `Only “${cause}”. ` : ''}The newest of each kind. A proven one goes into the game with the next load. Hold it if you do not agree.`}>
+      <Section title="The answers" description={`${cause ? `Only “${cause}”. ` : ''}The newest of each kind. A right one is closed only when the real game accepts it.`}>
         <div className="flex flex-wrap items-center gap-2">
           <div role="group" aria-label="Which answers" className="flex flex-wrap gap-1.5">
             {SHOWS.map((s) => (
@@ -217,6 +289,7 @@ export function RefusedView({ data, nameOf, busy, onDecide }: { data: HarnessRef
                 </div>
                 <div className="w-56 shrink-0 text-[13px] text-slate-600 max-md:w-auto">
                   <p className="text-slate-900">{STATE[a.state]}</p>
+                  {a.owner && a.state !== 'added' && a.state !== 'rejected' && <p>Works on it: {a.owner}</p>}
                   <p>{nameOf(a.game)}, typed {a.players === 1 ? 'once' : `${n(a.players)} times`}, last on {dayLabel(a.day)}</p>
                   {a.stateBy && <p>By {a.stateBy}, {formatTbilisi(a.stateAt)}</p>}
                 </div>
