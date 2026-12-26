@@ -404,7 +404,7 @@ export function DayBuilder({ allPaused = false }: { allPaused?: boolean }) {
         ))}
       </div>
       <p className="text-[12.5px] text-slate-500">
-        Built this way so far: {data.games.map((g) => g.label).join(', ')}. The other daily games still need their days made by hand.
+        Built this way so far: {data.games.map((g) => g.label).join(', ')}. The other daily games are made by our program every night. Only Darts 501 still needs a person.
       </p>
     </Section>
   );

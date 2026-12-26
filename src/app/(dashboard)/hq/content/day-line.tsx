@@ -5,6 +5,7 @@ import { HQ_TIMEZONE } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
 import type { HarnessMaker } from '@/types';
 import { Panel } from '../hq-ui';
+import { isTestCopy } from './agents-plan';
 import { FLOW_STEPS } from './full-flow-plan';
 
 // The last 24 hours on one line per step of the loop: every job that ran, at its hour. A hole in a line is a job that
@@ -20,13 +21,15 @@ const RESULT: Record<Result, { label: string; dot: string }> = {
 const clock = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: HQ_TIMEZONE });
 
 export interface DayRun { maker: string; at: number; result: Result; says: string }
-/** Pure: the runs of the last 24 hours by step of the loop, oldest first; a step without a run is left out. */
+/** Pure: the runs of the last 24 hours by step of the loop, oldest first; a step without a run is left out. A job no step names stands under Other, so none is hidden; copies for tests are left out. */
 export function runsByStep(makers: readonly HarnessMaker[], now: number): Array<{ key: string; label: string; runs: DayRun[] }> {
   const byId = new Map(makers.map((m) => [m.id, m]));
-  return FLOW_STEPS.map((s) => ({
+  const inLoop = new Set(FLOW_STEPS.flatMap((s) => s.makers));
+  const other = makers.map((m) => m.id).filter((id) => !inLoop.has(id) && !isTestCopy(id));
+  return [...FLOW_STEPS.map((s) => ({ key: s.key as string, label: s.short, ids: s.makers })), { key: 'other', label: 'Other', ids: other }].map((s) => ({
     key: s.key,
-    label: s.short,
-    runs: s.makers
+    label: s.label,
+    runs: s.ids
       .flatMap((id) => { const m = byId.get(id); return m ? m.runs.map((r) => ({ maker: m.name, at: Date.parse(r.at), result: r.result, says: r.says })) : []; })
       .filter((r) => r.at <= now && r.at > now - DAY_MS)
       .sort((a, b) => a.at - b.at),

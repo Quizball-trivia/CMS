@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import type { HarnessFlow, HarnessMaker } from '@/types';
 import { runsByStep } from '../content/day-line';
 import { FlowLoop, ringOf, wireOf, wireRuns } from '../content/flow-loop';
+import { PROGRAM_PLAN } from '../content/agents-plan';
 import { FLOW_STEPS, REPAIRS } from '../content/full-flow-plan';
 import { loopNumbers, madeToday, Steps } from '../content/full-flow';
 
@@ -51,6 +52,14 @@ describe('the loop', () => {
     for (const r of REPAIRS) for (const s of r.steps) expect(keys.has(s.at)).toBe(true);
   });
 
+  it('has a step for every program with a plan', () => {
+    const inLoop = FLOW_STEPS.flatMap((s) => s.makers);
+    // Quiz pages are for search engines; the other two are HQ's own and report as agents do.
+    const elsewhere = ['quiz-pages', 'draw', 'share'];
+    expect(Object.keys(PROGRAM_PLAN).filter((id) => !elsewhere.includes(id) && !inLoop.includes(id))).toEqual([]);
+    expect(new Set(inLoop).size).toBe(inLoop.length);
+  });
+
   it('leaves out a number that has not come instead of showing zero', () => {
     expect(loopNumbers(flow, null, null).map((x) => x.label)).toEqual(['Steps that run', 'Games that fill themselves']);
     const all = loopNumbers(flow, checks, football);
@@ -87,7 +96,8 @@ describe('the last 24 hours', () => {
   it('shows each run at its step, oldest first, and nothing older than a day', () => {
     const run = (hours: number, result: string) => ({ at: new Date(NOW - hours * 3_600_000).toISOString(), result, says: '' });
     const job = (id: string, runs: unknown[]) => ({ ...alarm, id, name: id, runs }) as unknown as HarnessMaker;
-    const lanes = runsByStep([job('stock-alarm', [run(2, 'failed'), run(12, 'ok'), run(30, 'ok')]), job('career-store', [run(6, 'ok')]), job('not-in-the-loop', [run(1, 'ok')])], NOW);
-    expect(lanes.map((l) => [l.key, l.runs.map((r) => r.result)])).toEqual([['database', ['ok']], ['publish', ['ok', 'failed']]]);
+    const lanes = runsByStep([job('stock-alarm', [run(2, 'failed'), run(12, 'ok'), run(30, 'ok')]), job('career-store', [run(6, 'ok')]), job('not-in-the-loop', [run(1, 'ok')]), job('pebble-staging', [run(1, 'failed')])], NOW);
+    // A job nobody gave a step is still shown; a copy for tests is not.
+    expect(lanes.map((l) => [l.key, l.runs.map((r) => r.result)])).toEqual([['database', ['ok']], ['publish', ['ok', 'failed']], ['other', ['ok']]]);
   });
 });

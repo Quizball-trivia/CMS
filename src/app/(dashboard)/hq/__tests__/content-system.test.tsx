@@ -99,7 +99,7 @@ describe('football database', () => {
     render(<FootballView data={data} onOpen={onOpen} />);
     expect(screen.getByText('Footballers with proof')).toBeTruthy();
     expect(screen.getByText('All but 12')).toBeTruthy();
-    expect(screen.getByText(/^Another 30 names stand in one list only/)).toBeTruthy();
+    expect(screen.getByText(/^Another 30 names stand in one source only/)).toBeTruthy();
     // An older copy does not tell the proven ones apart.
     expect(headline({ people: 90, known: 45 })).toEqual({ proven: 90, known: 45, names: 0 });
     const old = render(<FootballView data={{ ...data, totals: { people: 90, known: 45, clubs: 3, links: 100 } }} onOpen={onOpen} />);
