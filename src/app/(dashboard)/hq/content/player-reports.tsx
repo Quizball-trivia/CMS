@@ -30,6 +30,10 @@ function Reported({ item, name, onSettled }: { item: HarnessReportedItem; name: 
   const wrong = useSetHarnessMark(item.game, item.shelf);
   const fine = usePlayerReportFine();
   const busy = wrong.isPending || fine.isPending;
+  const failed = (e: unknown) => void toast.error(errorMessage(e, 'Could not save it'));
+  const close = () => fine.mutate({ game: item.game, shelf: item.shelf, itemId: item.itemId }, { onSuccess: onSettled });
+  // The person's own Bad mark would keep it out of the game: it goes back first.
+  const callFine = () => (item.canMark && item.state === 'out' ? wrong.mutate({ itemId: item.itemId, mark: null }, { onSuccess: close, onError: failed }) : close());
   return (
     <li className="flex items-start gap-4 px-4 py-3 max-md:flex-col max-md:gap-2">
       <div className="min-w-0 flex-1 text-[13px] text-slate-600">
@@ -43,8 +47,8 @@ function Reported({ item, name, onSettled }: { item: HarnessReportedItem; name: 
         <p>{item.players === 1 ? '1 player' : `${item.players} players`}, last {formatTbilisi(item.lastAt)}</p>
       </div>
       <div className="flex w-48 shrink-0 justify-end gap-2 max-md:w-auto">
-        {item.state !== 'fine' && <Button size="sm" variant="outline" disabled={busy} onClick={() => fine.mutate({ game: item.game, shelf: item.shelf, itemId: item.itemId }, { onSuccess: onSettled })}>{fine.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}It is fine</Button>}
-        {item.canMark && item.state !== 'out' && <Button size="sm" disabled={busy} onClick={() => wrong.mutate({ itemId: item.itemId, mark: 'bad', reasons: ['wrong'], title: item.title }, { onSuccess: onSettled, onError: (e) => toast.error(errorMessage(e, 'Could not save it')) })}>{wrong.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}It is wrong</Button>}
+        {item.state !== 'fine' && <Button size="sm" variant="outline" disabled={busy} onClick={callFine}>{fine.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}It is fine</Button>}
+        {item.canMark && item.state !== 'out' && <Button size="sm" disabled={busy} onClick={() => wrong.mutate({ itemId: item.itemId, mark: 'bad', reasons: ['wrong'], title: item.title }, { onSuccess: onSettled, onError: failed })}>{wrong.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}It is wrong</Button>}
       </div>
     </li>
   );

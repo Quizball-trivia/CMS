@@ -67,6 +67,15 @@ describe('what players reported', () => {
     }
   });
 
+  it('takes the person’s own Bad mark back before it closes a line that was called wrong', () => {
+    show([item({ state: 'out' })]);
+    fireEvent.click(screen.getByRole('button', { name: 'It is fine' }));
+    expect(hooks.mutate.mock.calls[0][0]).toEqual({ itemId: 'q1', mark: null });
+    expect(hooks.fine).not.toHaveBeenCalled();
+    hooks.mutate.mock.calls[0][1].onSuccess();
+    expect(hooks.fine.mock.calls[0][0]).toEqual({ game: 'game-a', shelf: 'room', itemId: 'q1' });
+  });
+
   it('reaches every page, and goes back when the last one empties', () => {
     const view = show([item()], {}, 51);
     expect(screen.getByText('51 reported, page 1 of 3')).toBeTruthy();

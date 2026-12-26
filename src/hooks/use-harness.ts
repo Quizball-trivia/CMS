@@ -405,6 +405,8 @@ export function useSetHarnessMark(game: string, shelf: string) {
         queryClient.setQueryData<HarnessGameLineDetail>(gameLineQuery(game).queryKey, (old) => (old?.first?.shelf === list ? { ...old, first: { ...old.first, page: marked(old.first.page) } } : old));
       }
       void queryClient.invalidateQueries({ queryKey: marksKey });
+      // A mark settles what players reported, and moves it to another page of that list.
+      void queryClient.invalidateQueries({ queryKey: [...harnessKeys.all, 'player-reports'] });
       void queryClient.invalidateQueries({ queryKey: agentLatestKey });
     },
   });
