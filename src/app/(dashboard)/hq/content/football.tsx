@@ -393,7 +393,7 @@ export function FootballView({ data, onOpen, onPrograms }: { data: HarnessFootba
         <Stat label="Clubs our games use" value={n(data.clubs.length)} hint={`${n(data.clubs.filter((c) => c.health === 'green').length)} are complete`} />
         <Stat label="Clubs with big gaps" value={n(data.clubs.filter((c) => c.health === 'red').length)} hint={`${n(data.clubs.filter((c) => c.health === 'yellow').length)} more with small ones`} tone="attention" />
       </Panel>
-      {sure.names > 0 && <p className="-mt-5 max-w-3xl text-[13px] text-slate-600">Another {n(sure.names)} names stand in one list only, with no match behind them. We keep them and look for proof, but we do not count on them. So this will never be 100% of all names.</p>}
+      {sure.names > 0 && <p className="-mt-5 max-w-3xl text-[13px] text-slate-600">Another {n(sure.names)} names stand in one source only. Tic Tac Toe takes them when that source shows games at the club. Questions and exact numbers wait for a second one. So this will never be 100% of all names.</p>}
 
       {empty.length > 0 && (
         <button type="button" onClick={onPrograms} className="flex w-full items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-left text-sm text-red-900 hover:border-red-400 focus-visible:outline-2 focus-visible:outline-brand">

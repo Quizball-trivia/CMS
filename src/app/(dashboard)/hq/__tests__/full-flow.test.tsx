@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import type { HarnessFlow, HarnessMaker } from '@/types';
 import { runsByStep } from '../content/day-line';
 import { FlowLoop, ringOf, wireOf, wireRuns } from '../content/flow-loop';
+import { PROGRAM_PLAN } from '../content/agents-plan';
 import { FLOW_STEPS, REPAIRS } from '../content/full-flow-plan';
 import { loopNumbers, madeToday, Steps } from '../content/full-flow';
 
@@ -49,6 +50,14 @@ describe('the loop', () => {
   it('every case follows steps that exist', () => {
     const keys = new Set(FLOW_STEPS.map((s) => s.key));
     for (const r of REPAIRS) for (const s of r.steps) expect(keys.has(s.at)).toBe(true);
+  });
+
+  it('has a step for every program, so its runs show in the last 24 hours', () => {
+    const inLoop = FLOW_STEPS.flatMap((s) => s.makers);
+    // Quiz pages are for search engines; the other two are HQ's own and report as agents do.
+    const elsewhere = ['quiz-pages', 'draw', 'share'];
+    expect(Object.keys(PROGRAM_PLAN).filter((id) => !elsewhere.includes(id) && !inLoop.includes(id))).toEqual([]);
+    expect(new Set(inLoop).size).toBe(inLoop.length);
   });
 
   it('leaves out a number that has not come instead of showing zero', () => {

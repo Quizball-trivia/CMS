@@ -25,13 +25,13 @@ export interface FlowStep {
 export const FLOW_STEPS: readonly FlowStep[] = [
   {
     key: 'read', title: 'Read new facts', short: 'Read facts', by: 'code', when: 'Every night', state: 'partly',
-    does: 'Readers collect results, line-ups, careers and leagues from sources that allow it.',
-    gap: "This season's squads and market values are missing: their source still has to be connected.",
-    makers: ['squad-reader', 'world-careers', 'old-careers', 'world-leagues', 'league-pages', 'georgian-sheets', 'regional-archives', 'german-goals', 'match-archives'],
+    does: 'Readers collect results, line-ups, careers and leagues from sources that allow it. The Transfer Scout reads this season’s moves in the news.',
+    gap: 'This season’s full squads and market values: their source still has to be connected.',
+    makers: ['squad-reader', 'world-careers', 'old-careers', 'world-leagues', 'league-pages', 'georgian-sheets', 'regional-archives', 'german-goals', 'match-archives', 'transfer-watcher'],
   },
   {
     key: 'database', title: 'Put them in one football database', short: 'One database', by: 'code', when: 'Every day at 05:30', state: 'works',
-    does: 'Code builds a new copy: who played where and when, with the source of each fact. The old copy stays until the new one passes its checks.',
+    does: 'Code builds a new copy: who played where and when, with the source of each fact. Second teams, youth teams and women’s teams stay apart from the club. The old copy stays until the new one passes its checks.',
     gap: null, makers: ['career-store', 'kickoff-numbers'],
   },
   {
@@ -46,34 +46,35 @@ export const FLOW_STEPS: readonly FlowStep[] = [
   },
   {
     key: 'gate', title: 'Let only a better copy through', short: 'Safety gate', by: 'code', when: 'After every rebuild', state: 'works',
-    does: 'Code tests the new copy: facts we know are true must still be true, no club may lose many footballers, and yesterday’s right answers must stay right. If one test fails, yesterday’s copy stays.',
+    does: 'Code tests the new copy: facts we know are true must still be true, no footballer or club may get lost, and no kind of mistake may grow. If one test fails, yesterday’s copy stays and a person looks at it.',
     gap: null, makers: ['facts-gate'],
   },
   {
-    key: 'build', title: 'Build each game’s content', short: 'Build rounds', by: 'both', when: 'Every day, two weeks ahead', state: 'partly',
+    key: 'build', title: 'Build each game’s content', short: 'Build rounds', by: 'both', when: 'Every day, weeks ahead', state: 'partly',
     does: 'Every game has one recipe: what a round looks like, which facts it needs, how hard it is. Code picks the facts. AI only writes words.',
-    gap: 'Some games are filled this way. The rest still wait for a person to run a script; the table below shows which.',
-    makers: ['sky-shot-builder', 'sky-shot-days', 'squad-spin-lists-prod', 'squad-spin-lists-staging', 'ttt-morning', 'ttt-morning-live', 'ttt-difficulty', 'old-question-line', 'hand-days', 'hand-pools', 'hand-goals', 'hand-ttt', 'hand-auction', 'hand-show'],
+    gap: 'Most games are filled this way. For Darts 501 and Auction a person still does it: their jobs are built and wait to be switched on.',
+    makers: ['sky-shot-builder', 'sky-shot-days', 'darts-days', 'auction-keeper-prod', 'auction-values-weekly', 'auction-values-monthly', 'ttt-difficulty', 'ttt-labels', 'kickoff-labels', 'old-question-line', 'hand-days', 'hand-pools', 'hand-goals', 'hand-ttt', 'hand-auction', 'hand-show'],
   },
   {
     key: 'check', title: 'Check it and write all 12 languages', short: 'Check, translate', by: 'ai', when: 'Before anything goes out', state: 'partly',
-    does: 'Code proves the answer from the stored facts. Two AIs of different makers answer it blind and must agree. Then all 12 languages are written and checked.',
+    does: 'Code proves the answer from the stored facts. Two different AIs answer it blind and must agree. Then all 12 languages are written and checked.',
     gap: 'The question lines do this. Content loaded by hand skips part of it.', makers: ['hand-translate', 'hand-old-facts'],
   },
   {
     key: 'publish', title: 'Publish and keep stock', short: 'Publish', by: 'code', when: 'By itself', state: 'partly',
     does: 'What passed goes live. An alarm comes when a game has less than 14 days left or a job stops.',
-    gap: 'Games made by hand do not refill themselves after the alarm.', makers: ['stock-alarm', 'match-proof', 'ttt-pages', 'ttt-refusals', 'squad-spin-price-prod', 'goal-video-check'],
+    gap: 'Darts 501 does not refill itself after the alarm. Guess the Goal and the Monday show wait for a person’s yes, on purpose.', makers: ['sky-shot-live', 'stock-alarm', 'match-proof', 'ttt-pages', 'ttt-refusals', 'squad-spin-price-prod', 'goal-video-check'],
   },
   {
     key: 'judge', title: 'Judge what players answer', short: 'Judge answers', by: 'both', when: 'On every answer', state: 'partly',
-    does: 'On the list: right. Clearly somebody else: wrong. Not known: Tic Tac Toe, Sky Shot and the Monday show can look it up at once.',
-    gap: 'Every game still reads names in its own way, so some right answers are refused. One shared name reader will replace them. The look-up of unknown answers is off, so what our lists miss is refused.', makers: ['live-answer-check', 'judge-test'],
+    does: 'On the list: right. Not on the list: wrong, and the answer is kept, so it can be read again the next morning.',
+    gap: 'Many games still read names in their own way, so some right answers are refused. Tic Tac Toe has the new shared name reader; the other games get it next. Looking up unknown answers at once is switched off.', makers: ['live-answer-check', 'judge-test'],
   },
   {
     key: 'learn', title: 'Learn from refused answers', short: 'Learn', by: 'both', when: 'Every morning', state: 'partly',
-    does: 'Yesterday’s refused answers are read again. An answer that two separate sources prove goes into the game, and becomes a test for good.',
-    gap: 'Tic Tac Toe and Played for Both load proven answers by themselves every day. For the other games a person still loads them.', makers: ['refused-answers', 'typed-answer-check', 'sky-shot-learner'],
+    does: 'Yesterday’s refused answers are read again, and the Answer Tester looks for right ones nobody typed yet. In Tic Tac Toe one source that shows games at the club is enough to accept a footballer. A question or an exact number needs two.',
+    gap: 'Tic Tac Toe, Played for Both and Squad Spin add missing footballers by themselves every day. For the other games a person still does it.',
+    makers: ['refused-answers', 'typed-answer-check', 'ttt-morning', 'ttt-morning-live', 'shared-player-lists-prod', 'squad-spin-lists-staging', 'squad-spin-lists-prod', 'sky-shot-learner'],
   },
 ];
 
