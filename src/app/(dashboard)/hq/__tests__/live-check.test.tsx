@@ -39,4 +39,7 @@ describe('the live answer check in HQ', () => {
     expect(weekEndsAt({ used: 5, resets: '2027-01-04T02:00:00Z' }, NOW)).toBeNull();
     expect(weekEndsAt({ used: 30, resets: '2026-12-31T20:00:00Z' }, NOW)).toBe(60);
   });
+  it('does not take a guessed time to look again for the start of a new week', () => {
+    expect(weekEndsAt({ used: 30, resets: '2026-12-28T08:15:00Z', resetGuessed: true }, NOW)).toBeNull();
+  });
 });

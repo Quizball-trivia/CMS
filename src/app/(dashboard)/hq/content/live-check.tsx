@@ -16,8 +16,8 @@ const n = (v: number) => v.toLocaleString('en-US');
 const all = (c: { memory: number; searches: number }) => c.memory + c.searches;
 
 /** Where the weekly allowance ends up if the rest of the week goes like the part behind us; null when that cannot be said. */
-export function weekEndsAt(row: Pick<AllowanceRow, 'used' | 'resets'> | undefined, now: number): number | null {
-  if (!row || row.used === null || !row.resets) return null;
+export function weekEndsAt(row: Pick<AllowanceRow, 'used' | 'resets' | 'resetGuessed'> | undefined, now: number): number | null {
+  if (!row || row.used === null || !row.resets || row.resetGuessed) return null;
   const gone = WEEK_MS - (Date.parse(row.resets) - now);
   return gone < TELLING_MS || gone > WEEK_MS ? null : Math.round((row.used * WEEK_MS) / gone);
 }
@@ -49,7 +49,7 @@ export function LiveCheck({ data }: { data: Pick<HarnessOverview, 'accounts'> })
             <div key={r.key}>
               <div className="flex flex-wrap justify-between gap-x-2">
                 <span>{r.label}</span>
-                <span className="tabular-nums">{r.used === null ? r.note : `${r.used}% used${r.resets ? `, starts again ${georgianDateTime(r.resets)}` : ''}`}</span>
+                <span className="tabular-nums">{r.used === null ? r.note : `${r.used}% used${r.resets ? `, ${r.resetGuessed ? 'looked at again' : 'starts again'} ${georgianDateTime(r.resets)}` : ''}`}</span>
               </div>
               {r.used !== null && <Meter pct={r.used} tone={r.high ? 'bad' : r.used >= 70 ? 'attention' : 'good'} className="mt-1" />}
             </div>
