@@ -107,7 +107,8 @@ export const HQ_DEPARTMENTS: HqDepartmentInfo[] = [
     mission: 'Brings new players in, brings old ones back, and tells the world what QuizBall is.',
     home: '/hq/marketing',
     tools: [
-      { title: 'Shorts', href: '/hq/marketing/shorts', icon: Clapperboard, description: 'Shorts cut from videos of people playing QuizBall: check, change, download.' },
+      { title: 'Shorts', href: '/hq/marketing/shorts', icon: Clapperboard, description: 'Shorts cut from videos of people playing QuizBall: check, change, approve.', exact: true },
+      { title: 'Posts', href: '/hq/marketing/shorts/posts', icon: Send, description: 'What goes out on our YouTube, Instagram, Facebook and TikTok, and what it brings.' },
       { title: 'Win-back emails', href: '/retention', icon: Mail, description: 'Emails to players who stopped playing, and who came back.' },
       { title: 'Announcements', href: '/announcements', icon: Megaphone, description: 'In-app news and banners for players.' },
       { title: 'Players', href: '/users', icon: Users, description: 'Look up and manage player accounts.' },

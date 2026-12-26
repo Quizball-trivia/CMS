@@ -1,5 +1,6 @@
 import { apiClient } from '@/services';
-import type { HqShorts, ShortAnswer, ShortState } from '@/types';
+import { analyticsBoardService } from '@/services/analytics-board.service';
+import type { HqShorts, ShortAnswer, ShortNetwork, ShortState, ShortVisits } from '@/types';
 
 const BASE = '/admin/harness/shorts';
 const at = (...parts: string[]) => `${BASE}/${parts.map(encodeURIComponent).join('/')}`;
@@ -14,7 +15,7 @@ export const shortsApi = {
   setNames(videoId: string, names: Record<string, string>) {
     return apiClient.post<ShortAnswer>(at('videos', videoId, 'names'), { names });
   },
-  settings(body: { auto?: boolean; perDay?: number }) {
+  settings(body: { auto?: boolean; perDay?: number; posting?: boolean; times?: string[] }) {
     return apiClient.post<ShortAnswer>(at('settings'), body);
   },
   setCreator(channel: string, blocked: boolean) {
@@ -29,8 +30,18 @@ export const shortsApi = {
   decide(id: string, version: number, state: ShortState) {
     return apiClient.post<ShortAnswer>(at(id, 'decide'), { version, state });
   },
-  posted(id: string, url: string) {
-    return apiClient.post<ShortAnswer>(at(id, 'posted'), { url });
+  post(id: string, version: number, networks: ShortNetwork[], now: boolean) {
+    return apiClient.post<ShortAnswer>(at(id, 'post'), { version, networks, now });
+  },
+  unpost(id: string) {
+    return apiClient.post<ShortAnswer>(at(id, 'unpost'), {});
+  },
+  /** A person posted it there. An empty address takes that back. */
+  posted(id: string, network: ShortNetwork, url: string) {
+    return apiClient.post<ShortAnswer>(at(id, 'posted'), { network, url });
+  },
+  async visits(): Promise<ShortVisits[]> {
+    return (await analyticsBoardService.tile('shorts-visits', false)).rows as unknown as ShortVisits[];
   },
   /** Where one version plays from, and where it downloads from with a good file name. */
   async file(id: string, version: number, download = false): Promise<string> {

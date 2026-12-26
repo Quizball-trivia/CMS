@@ -1,14 +1,16 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Check, Copy, Download, Loader2, Undo2 } from 'lucide-react';
+import { Check, Copy, Download, Loader2, Send, Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { useCommentShort, useDecideShort, usePostedShort, useShortFile, useTakeBackComment } from '@/hooks';
+import { useCommentShort, useDecideShort, usePostShort, useShortFile, useTakeBackComment } from '@/hooks';
 import { formatRelative } from '@/lib/hq-time';
 import { shortsApi } from '@/lib/shorts-api';
 import { cn } from '@/lib/utils';
-import type { HqShort, ShortAnswer, ShortComment, ShortState } from '@/types';
+import type { HqShort, ShortAnswer, ShortComment, ShortsSocial, ShortState } from '@/types';
 import { errorMessage, Panel } from '../../hq-ui';
+import { PostBox } from './post-box';
+import { ready } from './networks';
 
 /** Says what the maker answered to a click. Awaited, not given to mutate() as callbacks: those are lost when the card moves to another
  * list before the answer is here. → 'done'; 'later': saved, but the maker did not answer in time; null: refused, and said so. */
@@ -24,10 +26,10 @@ export async function answered(click: Promise<ShortAnswer>, failed: string, done
   }
 }
 
-const QUIET = 'inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-[13px] font-medium text-slate-700 transition hover:border-slate-300 hover:text-slate-950 disabled:opacity-40';
-const MAIN = 'inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand-deep px-3.5 text-[13px] font-semibold text-white transition hover:brightness-110 disabled:opacity-40';
+export const QUIET = 'inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-[13px] font-medium text-slate-700 transition hover:border-slate-300 hover:text-slate-950 disabled:opacity-40';
+export const MAIN = 'inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand-deep px-3.5 text-[13px] font-semibold text-white transition hover:brightness-110 disabled:opacity-40';
 
-function CopyText({ label, text, big }: { label: string; text: string; big?: boolean }) {
+export function CopyText({ label, text, big }: { label: string; text: string; big?: boolean }) {
   const [done, setDone] = useState(false);
   const copy = async () => {
     try {
@@ -106,27 +108,7 @@ function Comments({ comments, step }: { comments: ShortComment[]; step: HqShort[
   );
 }
 
-function Posted({ short }: { short: HqShort }) {
-  const posted = usePostedShort();
-  const [url, setUrl] = useState(short.postedUrl ?? '');
-  const save = (e: React.FormEvent) => {
-    e.preventDefault();
-    void answered(posted.mutateAsync({ id: short.id, url: url.trim() }), 'Could not save', url.trim() ? 'Marked as posted' : 'Marked as not posted');
-  };
-  return (
-    <form onSubmit={save} className="flex items-end gap-2">
-      <label className="min-w-0 flex-1">
-        <span className="mb-1 block text-[12px] font-medium text-slate-600">{short.postedUrl ? 'Posted here' : 'Posted it? Paste the link'}</span>
-        <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" className="h-9 w-full rounded-lg border border-slate-200 px-3 text-[13px] focus:border-slate-400 focus:outline-none" />
-      </label>
-      <button type="submit" disabled={posted.isPending || url.trim() === (short.postedUrl ?? '')} className={QUIET}>
-        Save
-      </button>
-    </form>
-  );
-}
-
-export function ShortCard({ short: s }: { short: HqShort }) {
+export function ShortCard({ short: s, social }: { short: HqShort; social?: ShortsSocial }) {
   const [text, setText] = useState('');
   // Another version than the newest is only for watching: comments and approval always belong to the newest.
   const [old, setOld] = useState<number | null>(null);
@@ -156,6 +138,11 @@ export function ShortCard({ short: s }: { short: HqShort }) {
   const set = (state: ShortState) => answered(decide.mutateAsync({ id: s.id, version: s.version, state }), 'Could not save');
   const approve = async () => {
     if ((await set('approved')) === 'done') await download(s.version);
+  };
+  const post = usePostShort();
+  const targets = ready(social, s);
+  const approveAndPost = async () => {
+    if ((await set('approved')) === 'done') await answered(post.mutateAsync({ id: s.id, version: s.version, networks: targets, now: false }), 'It is approved, but not in the line');
   };
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -211,7 +198,7 @@ export function ShortCard({ short: s }: { short: HqShort }) {
               </button>
             </form>
           )}
-          {s.state === 'approved' && <Posted key={s.postedUrl ?? ''} short={s} />}
+          {(s.state === 'approved' || Object.keys(s.posts ?? {}).length > 0) && social && <PostBox short={s} social={social} />}
           <div className="flex flex-wrap items-center gap-2">
             {isOld ? (
               <button type="button" className={QUIET} disabled={saving} onClick={() => void download(shown)}>
@@ -223,7 +210,12 @@ export function ShortCard({ short: s }: { short: HqShort }) {
               </button>
             ) : s.state === 'check' ? (
               <>
-                <button type="button" className={MAIN} disabled={decide.isPending || saving || s.step !== null} onClick={() => void approve()}>
+                {targets.length > 0 && (
+                  <button type="button" className={MAIN} disabled={decide.isPending || post.isPending || s.step !== null} onClick={() => void approveAndPost()}>
+                    <Send className="size-4" aria-hidden /> Approve and post
+                  </button>
+                )}
+                <button type="button" className={targets.length ? QUIET : MAIN} disabled={decide.isPending || saving || s.step !== null} onClick={() => void approve()}>
                   <Download className="size-4" aria-hidden /> Approve and download
                 </button>
                 <button type="button" className={QUIET} disabled={decide.isPending} onClick={() => void set('unused')}>
@@ -233,7 +225,7 @@ export function ShortCard({ short: s }: { short: HqShort }) {
             ) : (
               <>
                 {s.state === 'approved' && (
-                  <button type="button" className={MAIN} disabled={saving} onClick={() => void download(s.version)}>
+                  <button type="button" className={QUIET} disabled={saving} onClick={() => void download(s.version)}>
                     <Download className="size-4" aria-hidden /> Download
                   </button>
                 )}
