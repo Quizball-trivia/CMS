@@ -1622,7 +1622,44 @@ export interface CountryRow extends CountryCounts {
 }
 /** GET /admin/harness/countries/:market/games/:game. `offered`: how many categories one match offers. */
 export interface CountryGame { at: string; code: string; key: string; name: string; days: number; counted: number; steer: 'category' | null; offered: number | null; rows: CountryRow[] }
-export interface CountryOrderBody { about: string; game: 'kick-off' | 'quiz'; categoryId?: string; difficulty?: 'easy' | 'medium' | 'hard' | 'mixed'; count: number }
+
+/** What a person can ask for in one game. */
+export interface ContentOffer {
+  /** Null: nothing, and `says` tells why. */
+  kind: 'questions' | 'people' | 'days' | null;
+  order: 'kick-off' | 'quiz' | null;
+  /** One and many: question, day, footballer. */
+  unit: [string, string];
+  amounts: number[];
+  /** It takes words, or only a country. */
+  words: boolean;
+  /** The countries that can be chosen, with how many are left for each (null: no limit). Null: any country, or everybody. */
+  markets: Array<{ market: string; left: number | null }> | null;
+  says: string;
+}
+export interface AskedContent {
+  id: string;
+  kind: 'questions' | 'people' | 'days';
+  game: string;
+  market: string | null;
+  about: string;
+  category: string | null;
+  unit: [string, string];
+  wanted: number;
+  made: number;
+  ready: number;
+  out: number;
+  days: string[];
+  /** How many of its days are like any other: too little about the country was left. */
+  plain: number;
+  status: 'planned' | 'writing' | 'done' | 'cancelled';
+  by: string | null;
+  at: string;
+}
+/** GET /admin/harness/content/desk. `keeps`: how many days HQ keeps ready by itself; null when it does not fill the game's days. */
+export interface ContentDesk { games: Record<string, { name: string; offer: ContentOffer; keeps: number | null }>; markets: Array<{ code: string; name: string }>; asked: AskedContent[] }
+export interface AskContentBody { game: string; market: string | null; amount: number; about?: string; categoryId?: string; difficulty?: 'easy' | 'medium' | 'hard' | 'mixed' }
+export interface AskCategory { id: string; name: string; home: string | null; only: boolean; questions: number }
 
 /** GET /admin/question-checker: the question bank, answered blind by two agents every night. */
 export interface QuestionCheckerNight {

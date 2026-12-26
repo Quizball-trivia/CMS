@@ -1,6 +1,6 @@
 // Data layer for the HQ Content tab (`/admin/harness`), through the shared apiClient like hq-api.ts.
 import { apiClient } from '@/services';
-import type { HarnessAgentLatest, HarnessAgentsWork, HarnessMade, HarnessMadeQuery, HarnessMadeText, HarnessGameLines, HarnessGameLineDetail, HarnessShelfPage, HarnessAnswerChecks, HarnessTransfers, HarnessTransferScout, HarnessTransfersQuery, HarnessTriedAnswer, HarnessFlow, HarnessFootball, HarnessFootballClubDetail, HarnessFootballPeople, HarnessMakers, HarnessRefused, HarnessRefusedAnswer, HarnessShowEmail, HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessComedianReaction, HarnessEngTask, HarnessEngTaskStatus, HarnessEngTasks, HarnessDayRound, HarnessDays, HarnessFeedback, HarnessFeedbackPastEmails, HarnessFeedbackRead, HarnessIdeaKind, HarnessMarket, HarnessGameChange, HarnessGameChanges, HarnessGames, HarnessReport, HarnessReports, HarnessCreateEvent, HarnessCreateRequest, HarnessItemAction, HarnessOverview, HarnessPriority, HarnessSettings, HarnessUpdateSettingsRequest, HarnessOutreach, HarnessOutreachMessage, HarnessOutreachSettings, HarnessOutreachUpdate, HarnessInvestorStatus, HarnessReplyDecision, HarnessItemMark, HarnessMarks, HarnessShelfItem, QuestionChecker, QuestionPutBack, HarnessAnswerFind, HarnessAnswerTester, HarnessTrial, HarnessTrialGame, HarnessTrialTitle, CountryGame, CountryLevel, CountryList, CountryOrder, CountryOrderBody, CountryView, GoalBoards, GoalDecision, GoalState } from '@/types';
+import type { HarnessAgentLatest, HarnessAgentsWork, HarnessMade, HarnessMadeQuery, HarnessMadeText, HarnessGameLines, HarnessGameLineDetail, HarnessShelfPage, HarnessAnswerChecks, HarnessTransfers, HarnessTransferScout, HarnessTransfersQuery, HarnessTriedAnswer, HarnessFlow, HarnessFootball, HarnessFootballClubDetail, HarnessFootballPeople, HarnessMakers, HarnessRefused, HarnessRefusedAnswer, HarnessShowEmail, HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessComedianReaction, HarnessEngTask, HarnessEngTaskStatus, HarnessEngTasks, HarnessDayRound, HarnessDays, HarnessFeedback, HarnessFeedbackPastEmails, HarnessFeedbackRead, HarnessIdeaKind, HarnessMarket, HarnessGameChange, HarnessGameChanges, HarnessGames, HarnessReport, HarnessReports, HarnessCreateEvent, HarnessCreateRequest, HarnessItemAction, HarnessOverview, HarnessPriority, HarnessSettings, HarnessUpdateSettingsRequest, HarnessOutreach, HarnessOutreachMessage, HarnessOutreachSettings, HarnessOutreachUpdate, HarnessInvestorStatus, HarnessReplyDecision, HarnessItemMark, HarnessMarks, HarnessShelfItem, QuestionChecker, QuestionPutBack, HarnessAnswerFind, HarnessAnswerTester, HarnessTrial, HarnessTrialGame, HarnessTrialTitle, CountryGame, CountryLevel, CountryList, CountryView, AskCategory, AskContentBody, AskedContent, ContentDesk, GoalBoards, GoalDecision, GoalState } from '@/types';
 
 const BASE = '/admin/harness';
 
@@ -152,11 +152,17 @@ export const harnessApi = {
   setCountryLevels(market: string, game: string, body: { keys: string[]; level: CountryLevel }, days: number): Promise<CountryGame> {
     return apiClient.put<CountryGame>(`${BASE}/countries/${market}/games/${game}/levels?days=${days}`, body);
   },
-  orderForCountry(market: string, body: CountryOrderBody): Promise<CountryOrder> {
-    return apiClient.post<CountryOrder>(`${BASE}/countries/${market}/orders`, body);
+  desk(): Promise<ContentDesk> {
+    return apiClient.get<ContentDesk>(`${BASE}/content/desk`);
   },
-  cancelCountryOrder(market: string, id: string): Promise<CountryOrder> {
-    return apiClient.post<CountryOrder>(`${BASE}/countries/${market}/orders/${id}/cancel`, {});
+  askCategories(order: 'kick-off' | 'quiz'): Promise<{ categories: AskCategory[] }> {
+    return apiClient.get<{ categories: AskCategory[] }>(`${BASE}/content/wishes/categories?order=${order}`);
+  },
+  askForContent(body: AskContentBody): Promise<AskedContent> {
+    return apiClient.post<AskedContent>(`${BASE}/content/wishes`, body);
+  },
+  cancelAsked(id: string): Promise<AskedContent> {
+    return apiClient.post<AskedContent>(`${BASE}/content/wishes/${id}/cancel`, {});
   },
   /** Everything that makes content outside HQ's own agents, with its switch and its last runs. */
   makers(): Promise<HarnessMakers> {

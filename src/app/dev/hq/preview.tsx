@@ -21,7 +21,7 @@ import { contentGapsApi } from '@/lib/content-gaps-api';
 import { harnessApi } from '@/lib/harness-api';
 import { hqApi } from '@/lib/hq-api';
 import { AuthContext } from '@/providers/auth-provider';
-import type { CountryGame, CountryLevel, CountryList, CountryOrder, CountryOrderBody, CountryView, HarnessAgentLatest, HarnessMade, HarnessMadeQuery, HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessEngTask, HarnessFeedback, HarnessGameChange, HarnessGames, HarnessMaker, HarnessMakers, HarnessTransfers, HarnessTransferScout, HarnessOverview, HarnessRefused, HarnessRefusedAnswer, HarnessReports, HqAnalytics, HqMainNumbers, HqMoney, HqPurchase, HqStripeMoney, HqTableDerby, GoalBoards, GoalCard, GoalDecision } from '@/types';
+import type { AskContentBody, AskedContent, ContentDesk, CountryGame, CountryLevel, CountryList, CountryView, HarnessAgentLatest, HarnessMade, HarnessMadeQuery, HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessEngTask, HarnessFeedback, HarnessGameChange, HarnessGames, HarnessMaker, HarnessMakers, HarnessTransfers, HarnessTransferScout, HarnessOverview, HarnessRefused, HarnessRefusedAnswer, HarnessReports, HqAnalytics, HqMainNumbers, HqMoney, HqPurchase, HqStripeMoney, HqTableDerby, GoalBoards, GoalCard, GoalDecision } from '@/types';
 
 export interface HqSnapshot {
   takenAt: string;
@@ -56,7 +56,7 @@ const decided = new Map<string, Partial<HarnessRefusedAnswer>>();
 interface SavedCountries { list: CountryList; views: Record<string, CountryView>; games: Record<string, CountryGame> }
 const goals = new Map<string, Partial<GoalCard>>();
 const levels = new Map<string, CountryLevel>();
-const ordered: Array<CountryOrder & { market: string }> = [];
+const asked: AskedContent[] = [];
 const CHANCE: Record<CountryLevel, number> = { never: 0, less: 0.4, normal: 1, more: 1.8, most: 2.6 };
 const withLevels = (g: CountryGame): CountryGame => ({ ...g, rows: g.rows.map((r) => { const level = levels.get(`${g.code}/${g.key}/${r.key}`) ?? r.level; return { ...r, level, by: level === r.level ? r.by : 'You', chance: r.chance === null ? null : Math.min(1, r.chance * CHANCE[level]) }; }) });
 async function saved(name: string): Promise<unknown> {
@@ -121,28 +121,33 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
     },
     footballPeople: (q: unknown) => saved(`football-people&q=${encodeURIComponent(String(q))}`),
     footballClub: (id: unknown) => saved(`football&club=${encodeURIComponent(String(id))}`),
-    // Levels and orders of the countries live here until a reload.
+    // Levels of the countries live here until a reload.
     countries: async () => ((await saved('countries')) as SavedCountries).list,
-    country: async (market: unknown) => {
-      const view = ((await saved('countries')) as SavedCountries).views[String(market)];
-      return { ...view, orders: [...ordered.filter((o) => o.market === market), ...view.orders] };
-    },
+    country: async (market: unknown) => ((await saved('countries')) as SavedCountries).views[String(market)],
     countryGame: async (market: unknown, game: unknown) => withLevels(((await saved('countries')) as SavedCountries).games[`${String(market)}/${String(game)}`]),
     setCountryLevels: async (market: unknown, game: unknown, body: unknown) => {
       const { keys, level } = body as { keys: string[]; level: CountryLevel };
       for (const key of keys) levels.set(`${String(market)}/${String(game)}/${key}`, level);
       return withLevels(((await saved('countries')) as SavedCountries).games[`${String(market)}/${String(game)}`]);
     },
-    orderForCountry: async (market: unknown, body: unknown) => {
-      const o = body as CountryOrderBody;
-      const order = { id: `new-${ordered.length}`, market: String(market), about: o.about, category: 'Moon cups', game: o.game === 'quiz' ? 'Quiz games' : 'Kick Off', wanted: o.count, made: 0, live: 0, out: 0, status: 'planned' as const, by: 'You, in the preview', at: new Date().toISOString() };
-      ordered.unshift(order);
-      return order;
+    // What is asked for lives here until a reload.
+    desk: async () => { const desk = (await saved('desk')) as ContentDesk; return { ...desk, asked: [...asked, ...desk.asked] }; },
+    askCategories: async () => {
+      const { games } = (await saved('countries')) as SavedCountries;
+      return { categories: (games['tr/zone-match']?.rows ?? []).filter((r) => !r.worldCup).map((r) => ({ id: r.key, name: r.name, home: r.home, only: false, questions: r.questions })) };
     },
-    cancelCountryOrder: async (_market: unknown, id: unknown) => {
-      const order = ordered.find((o) => o.id === id);
-      if (order) order.status = 'cancelled';
-      return order;
+    askForContent: async (body: unknown) => {
+      const a = body as AskContentBody;
+      const desk = (await saved('desk')) as ContentDesk;
+      const offer = desk.games[a.game]!.offer;
+      const one: AskedContent = { id: `new-${asked.length}`, kind: offer.kind!, game: a.game, market: a.market, about: a.about ?? '', category: null, unit: offer.unit, wanted: a.amount, made: 0, ready: 0, out: 0, days: [], plain: 0, status: 'planned', by: 'You, in the preview', at: new Date().toISOString() };
+      asked.unshift(one);
+      return one;
+    },
+    cancelAsked: async (id: unknown) => {
+      const one = asked.find((a) => a.id === id);
+      if (one) one.status = 'cancelled';
+      return one;
     },
     marks: async (query: unknown) => saved(`games&path=${encodeURIComponent(`marks?game=${(query as { game?: string }).game ?? ''}`)}`),
     setMark: async (game: unknown, shelf: unknown, body: unknown) => saved(`games&path=${encodeURIComponent(`marks/set?game=${game}&shelf=${shelf}&body=${encodeURIComponent(JSON.stringify(body))}`)}`),

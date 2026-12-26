@@ -1,0 +1,209 @@
+'use client';
+
+import { useState } from 'react';
+import Link from 'next/link';
+import { Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { formatRelative } from '@/lib/hq-time';
+import { cn } from '@/lib/utils';
+import type { AskCategory, AskContentBody, AskedContent, ContentDesk, ContentOffer } from '@/types';
+import { errorMessage, Panel } from '../hq-ui';
+import { isRunning, useAskCategories, useAskForContent } from './use-desk';
+
+// One window to ask for content: which game, for whom, what and how much. And the list of what was asked for.
+
+export interface AskStart { game?: string; market?: string; category?: { id: string; name: string } }
+type Difficulty = NonNullable<AskContentBody['difficulty']>;
+const HARD: ReadonlyArray<readonly [Difficulty, string]> = [['mixed', 'Mixed'], ['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']];
+const FIELD = 'h-10 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-brand';
+/** Games where a country can be shown a category more or less often. */
+const LEVELS: ReadonlySet<string> = new Set(['zone-match', 'free-kicks', 'daily-challenges']);
+
+const KINDS = [
+  { kind: 'questions', title: 'New questions' },
+  { kind: 'days', title: 'Days about a country' },
+  { kind: 'people', title: 'Footballers' },
+  { kind: null, title: 'Nothing to ask for' },
+] as const;
+
+/** Pure: the games by what can be asked for in them, in the order of the page. */
+export function askGroups(desk: Pick<ContentDesk, 'games'>): Array<{ title: string; games: Array<{ key: string; name: string }> }> {
+  const games = Object.entries(desk.games);
+  return KINDS.map(({ kind, title }) => ({ title, games: games.filter(([, g]) => g.offer.kind === kind).map(([key, g]) => ({ key, name: g.name })) })).filter((g) => g.games.length > 0);
+}
+
+/** Pure: the countries of an offer, those with the most left first. */
+export function marketsOf(offer: ContentOffer, all: ContentDesk['markets']): Array<{ code: string; name: string; left: number | null }> {
+  if (!offer.markets) return all.map((m) => ({ ...m, left: null }));
+  return all.flatMap((m) => { const has = offer.markets!.find((x) => x.market === m.code); return has ? [{ ...m, left: has.left }] : []; });
+}
+
+/** Pure: the categories somebody can choose: the country's own first; one that only another country sees is left out. */
+export function categoriesFor(all: readonly AskCategory[], market: string | null): { own: AskCategory[]; others: AskCategory[] } {
+  const open = all.filter((c) => !c.only || c.home === market);
+  return { own: open.filter((c) => market !== null && c.home === market), others: open.filter((c) => market === null || c.home !== market) };
+}
+
+function Choice<T extends string | number>({ label, options, value, onPick }: { label: string; options: ReadonlyArray<readonly [T, string]>; value: T; onPick: (v: T) => void }) {
+  return (
+    <div role="group" aria-label={label} className="grid gap-1.5">
+      <p className="text-sm font-medium">{label}</p>
+      <div className="flex rounded-lg bg-slate-100 p-0.5">
+        {options.map(([key, text]) => (
+          <button key={key} type="button" aria-pressed={value === key} onClick={() => onPick(key)} className={cn('h-9 flex-1 rounded-md px-2 text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-brand', value === key ? 'bg-white text-slate-950 shadow-sm' : 'text-slate-600 hover:text-slate-950')}>{text}</button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function AskForContent({ desk, start, onClose }: { desk: ContentDesk; start: AskStart; onClose: () => void }) {
+  const groups = askGroups(desk);
+  const [game, setGame] = useState([start.game, 'zone-match'].find((g) => g && desk.games[g]) ?? groups[0]?.games[0]?.key ?? '');
+  const [market, setMarket] = useState(start.market ?? '');
+  const [about, setAbout] = useState('');
+  const [category, setCategory] = useState(start.category?.id ?? '');
+  const [amount, setAmount] = useState<number | null>(null);
+  const [difficulty, setDifficulty] = useState<Difficulty>('mixed');
+  const { ask } = useAskForContent();
+  const offer = desk.games[game]?.offer;
+  const list = useAskCategories(offer?.order ?? null);
+  if (!offer) return null;
+
+  const markets = marketsOf(offer, desk.markets);
+  // Days are about one country; everything else can also be for everybody.
+  const needsMarket = offer.kind === 'days';
+  const place = markets.find((m) => m.code === market) ?? null;
+  const missing = market !== '' && !place;
+  const amounts = offer.amounts.filter((a) => place?.left == null || a <= place.left);
+  const many = amount !== null && amounts.includes(amount) ? amount : amounts[Math.min(1, amounts.length - 1)] ?? 0;
+  const unit = offer.unit[many === 1 ? 0 : 1];
+  const cats = categoriesFor(list.data?.categories ?? [], place?.code ?? null);
+  const known = [...cats.own, ...cats.others].some((c) => c.id === category);
+  // The category a button brought stays chosen, also when the list is not there or does not name it.
+  const brought = start.category?.id === category && !known ? start.category : null;
+  const picked = known || brought ? category : '';
+  const needsCategory = offer.kind === 'questions' && cats.own.length === 0;
+  const needs = offer.kind === null ? null
+    : missing || (needsMarket && !place) ? 'Choose a country first.'
+      : offer.words && about.trim().length < 3 ? 'Write what it should be about.'
+        : needsCategory && !picked ? 'Choose a category.' : null;
+  const ready = offer.kind !== null && many > 0 && needs === null && !ask.isPending;
+  const send = () =>
+    ask.mutate({ game, market: place?.code ?? null, amount: many, ...(offer.words && { about: about.trim() }), ...(offer.kind === 'questions' && { difficulty, ...(picked && { categoryId: picked }) }) }, {
+      onSuccess: onClose,
+    });
+  const option = (m: { code: string; name: string; left: number | null }) => <option key={m.code} value={m.code}>{m.name}{m.left !== null && ` (${m.left} ${m.left === 1 ? 'day' : 'days'} possible)`}</option>;
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-h-[92dvh] overflow-y-auto pb-0 sm:max-w-lg" onOpenAutoFocus={(e) => { e.preventDefault(); (e.currentTarget as HTMLElement).focus(); }}>
+        <DialogHeader className="pr-6 text-left">
+          <DialogTitle>Ask for content</DialogTitle>
+          <DialogDescription>Say what you want. HQ makes it, checks it and puts it into the game.</DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-4">
+          <div className={cn('grid gap-4', offer.kind !== null && 'sm:grid-cols-2')}>
+            <div className="grid content-start gap-1.5">
+              <Label htmlFor="ask-game">Game</Label>
+              <select id="ask-game" value={game} onChange={(e) => { setGame(e.target.value); setCategory(''); setAmount(null); }} className={FIELD}>
+                {groups.map((g) => <optgroup key={g.title} label={g.title}>{g.games.map((x) => <option key={x.key} value={x.key}>{x.name}</option>)}</optgroup>)}
+              </select>
+            </div>
+            {offer.kind !== null && (
+              <div className="grid content-start gap-1.5">
+                <Label htmlFor="ask-market">{needsMarket ? 'About' : 'For'}</Label>
+                <select id="ask-market" value={missing ? '' : market} onChange={(e) => { setMarket(e.target.value); setAmount(null); }} className={FIELD}>
+                  <option value="" disabled={needsMarket}>{needsMarket ? 'Choose a country' : 'Everybody'}</option>
+                  {markets.map(option)}
+                </select>
+              </div>
+            )}
+          </div>
+          <p className="rounded-lg bg-slate-50 px-3 py-2.5 text-[13px] leading-relaxed text-slate-700">
+            {offer.says}{missing && offer.kind !== null && ` Nothing about ${desk.markets.find((m) => m.code === market)?.name ?? 'this country'} is left for this game.`}
+            {LEVELS.has(game) && !(start.market && start.market === market) && <> To show a category more or less often in one country, <Link href={`/hq/content?tab=countries${market ? `&country=${market}` : ''}`} className="font-medium text-sky-700 underline underline-offset-2">open Countries</Link>.</>}
+          </p>
+          {offer.words && (
+            <div className="grid gap-1.5">
+              <Label htmlFor="ask-about">What should it be about?</Label>
+              <Textarea id="ask-about" rows={3} maxLength={300} value={about} onChange={(e) => setAbout(e.target.value)} placeholder={offer.kind === 'people' ? 'Goalkeepers of the nineties. In your own words.' : 'A club, a derby, a player, a year. In your own words.'} />
+            </div>
+          )}
+          {offer.kind === 'questions' && (
+            <div className="grid gap-1.5">
+              <Label htmlFor="ask-category">Category</Label>
+              <select id="ask-category" value={picked} onChange={(e) => setCategory(e.target.value)} className={FIELD}>
+                <option value="" disabled={needsCategory}>{list.isPending ? 'Loading…' : needsCategory ? 'Choose a category' : 'Let HQ choose'}</option>
+                {brought && <option value={brought.id}>{brought.name}</option>}
+                {cats.own.length > 0 && <optgroup label={`About ${place!.name}`}>{cats.own.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</optgroup>}
+                {cats.others.length > 0 && <optgroup label={cats.own.length ? 'All others' : 'Categories'}>{cats.others.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</optgroup>}
+              </select>
+              {list.isError && <p role="alert" className="flex flex-wrap items-center gap-2 text-[13px] text-red-700">The categories could not be loaded.<button type="button" onClick={() => void list.refetch()} className="rounded font-medium underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-brand">Try again</button></p>}
+            </div>
+          )}
+          {amounts.length > 0 && (!needsMarket || place) && (
+            <div className={cn('grid gap-4', offer.kind === 'questions' && 'sm:grid-cols-2')}>
+              <Choice label={`How many ${offer.unit[1]}`} options={amounts.map((a) => [a, String(a)] as const)} value={many} onPick={setAmount} />
+              {offer.kind === 'questions' && <Choice label="How hard" options={HARD} value={difficulty} onPick={setDifficulty} />}
+            </div>
+          )}
+        </div>
+        <DialogFooter className="sticky bottom-0 -mx-6 items-center border-t border-slate-200 bg-background px-6 py-4 max-sm:[&>button]:w-full">
+          {needs && <p id="ask-needs" className="text-[13px] text-slate-600 sm:mr-auto">{needs}</p>}
+          <Button variant="outline" onClick={onClose}>{offer.kind === null ? 'Close' : 'Cancel'}</Button>
+          {offer.kind !== null && <Button disabled={!ready} aria-describedby={needs ? 'ask-needs' : undefined} onClick={send}>{ask.isPending && <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden />}Make {many || ''} {unit}</Button>}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+const STATUS: Record<AskedContent['status'], [string, string]> = { planned: ['Starts soon', 'text-slate-700'], writing: ['Being made', 'text-emerald-700'], done: ['Finished', 'text-slate-600'], cancelled: ['Cancelled', 'text-slate-500'] };
+const SHOWN = 4;
+const shortDay = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+
+/** Pure: made, not in the game yet. */
+const onWay = (a: Pick<AskedContent, 'made' | 'ready' | 'out'>): number => Math.max(0, a.made - a.ready - a.out);
+/** Pure: how far it is, in two or three words. */
+export const statusOf = (a: Pick<AskedContent, 'kind' | 'status' | 'ready' | 'wanted'>): string => (a.kind !== 'questions' && a.status === 'done' && a.ready < a.wanted ? 'No more found' : STATUS[a.status][0]);
+/** Pure: what was asked for, in one line a person reads. */
+export const askedTitle = (a: AskedContent, country: string | null): string => (a.kind === 'days' ? `${a.wanted} ${a.unit[a.wanted === 1 ? 0 : 1]} about ${country ?? 'a country'}` : a.about);
+
+export function AskedList({ asked, desk, now, hideCountry = false }: { asked: readonly AskedContent[]; desk: Pick<ContentDesk, 'markets' | 'games'>; now: number; hideCountry?: boolean }) {
+  const [all, setAll] = useState(false);
+  const { cancel } = useAskForContent();
+  const list = [...asked].sort((a, b) => Number(isRunning(b)) - Number(isRunning(a)) || b.at.localeCompare(a.at));
+  return (
+    <Panel className="overflow-hidden">
+      <ul className="divide-y divide-slate-100">
+        {(all ? list : list.slice(0, SHOWN)).map((a) => {
+          const country = a.market && (desk.markets.find((m) => m.code === a.market)?.name ?? a.market);
+          return (
+            <li key={a.id} className="grid items-center gap-x-5 gap-y-2 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_13rem_9rem]">
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-slate-950 [overflow-wrap:anywhere]">{askedTitle(a, country)}</p>
+                <p className="text-[13px] text-slate-600">{[a.game === 'quiz' ? 'The quiz games' : desk.games[a.game]?.name ?? a.game, !hideCountry && a.kind !== 'days' && (country ?? 'everybody'), a.category, a.by && `asked by ${a.by}`, formatRelative(a.at, now)].filter(Boolean).join(' · ')}</p>
+              </div>
+              <div>
+                <div className="flex h-2 gap-[2px] overflow-hidden rounded-full bg-slate-100" aria-hidden>
+                  <span className="bg-emerald-600" style={{ width: `${(100 * a.ready) / Math.max(1, a.wanted)}%` }} />
+                  <span className="bg-sky-300" style={{ width: `${(100 * onWay(a)) / Math.max(1, a.wanted)}%` }} />
+                </div>
+                <p className="mt-1 text-[13px] tabular-nums text-slate-700">{a.ready} of {a.wanted} {a.kind === 'people' ? 'ready' : 'in the game'}{onWay(a) > 0 && <span className="text-sky-800">, {onWay(a)} {a.kind === 'days' ? 'on the way' : 'being checked'}</span>}{a.out > 0 && <span className="text-slate-600">, {a.out} thrown out</span>}{a.days.length > 0 && <span className="text-slate-600">: {a.days.slice(0, 5).map(shortDay).join(', ')}</span>}{a.plain > 0 && <span className="text-amber-800">. {a.plain === a.wanted ? 'Ordinary' : `${a.plain} of them ordinary`}: nothing about {country ?? 'the country'} was left</span>}</p>
+              </div>
+              <div className="flex items-center justify-between gap-2 text-[13px]">
+                <span className={cn('font-medium', STATUS[a.status][1])}>{statusOf(a)}</span>
+                {isRunning(a) && <button type="button" aria-label={`Cancel: ${askedTitle(a, country)}`} disabled={cancel.isPending} onClick={() => cancel.mutate(a.id, { onSuccess: () => toast.success('Cancelled. What is made already stays.'), onError: (e) => toast.error(errorMessage(e, 'Could not cancel it')) })} className="rounded px-1 py-1 text-slate-600 underline underline-offset-2 hover:text-slate-950 focus-visible:outline-2 focus-visible:outline-brand">Cancel</button>}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      {asked.length > SHOWN && <button type="button" aria-expanded={all} onClick={() => setAll(!all)} className="w-full border-t border-slate-100 px-4 py-2.5 text-left text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">{all ? 'Show fewer' : `Show all ${asked.length}`}</button>}
+    </Panel>
+  );
+}
