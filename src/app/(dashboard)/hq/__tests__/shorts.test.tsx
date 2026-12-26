@@ -174,6 +174,7 @@ it('never ticks a network by itself where the Short may be out already', () => {
   fireEvent.click(screen.getByRole('checkbox', { name: 'YouTube' }));
   fireEvent.click(screen.getByRole('button', { name: 'Post now' }));
   expect(h.post.mock.calls[1][0]).toMatchObject({ networks: ['youtube', 'instagram'], looked: true });
+  expect((screen.getByRole('checkbox', { name: 'YouTube' }) as HTMLInputElement).checked).toBe(false);
 });
 
 it('takes the link of a post a person made, and knows whose it is', () => {

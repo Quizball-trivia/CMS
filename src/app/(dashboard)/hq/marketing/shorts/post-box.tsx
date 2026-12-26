@@ -25,7 +25,11 @@ export function PostBox({ short: s, social }: { short: HqShort; social: ShortsSo
   const queued = NETWORKS.filter((n) => posts[n]?.state === 'queued');
   const line = queued.filter((n) => !posts[n]?.now);
   const next = queued.filter((n) => posts[n]?.now);
-  const send = (now: boolean) => answered(post.mutateAsync({ id: s.id, version: s.version, networks: chosen, now, looked: chosen.some((n) => posts[n]?.state === 'unsure') }), 'Could not post it', now ? 'It is going out now' : 'It is in the line');
+  const send = (now: boolean) => {
+    // A tick after looking counts once.
+    setAgain([]);
+    return answered(post.mutateAsync({ id: s.id, version: s.version, networks: chosen, now, looked: chosen.some((n) => posts[n]?.state === 'unsure') }), 'Could not post it', now ? 'It is going out now' : 'It is in the line');
+  };
   const net = networkOf(url);
   const byHand = async (e: React.FormEvent) => {
     e.preventDefault();
