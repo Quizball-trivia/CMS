@@ -23,7 +23,7 @@ type Action = 'fine' | 'out' | 'undo';
 /** Pure: where a doubt stands, in one sentence. */
 export function standing({ state, round, by, note }: Pick<HarnessDoubtCheck, 'state' | 'round' | 'by' | 'note'>): string {
   switch (state) {
-    case 'checking': return round > 1 ? 'The two AIs did not agree, so both look it up once more.' : 'Two AIs are looking it up.';
+    case 'checking': return round > 1 ? 'The first look did not settle it, so both AIs look it up once more.' : 'Two AIs are looking it up.';
     case 'wrong': return note && !note.startsWith('Both AIs') ? note : 'It is wrong, and it is being put right.';
     case 'person': return `A person has to decide. ${note}`.trim();
     case 'fixed': return `It was wrong. ${note}`.trim();
@@ -97,9 +97,9 @@ export function DoubtCheckerView({ data, busy, onPolicy }: { data: HarnessDoubtC
           <p className="text-base font-semibold text-slate-950">{!data.on ? 'Off' : asleep ? 'On, but nothing starts' : 'On'}</p>
           {asleep && <p role="alert" className="mt-0.5 text-sm text-red-700">One of its two agents is paused. Switch it on under Agents.</p>}
           <p className="mt-0.5 max-w-2xl text-sm text-slate-600">
-            When the Quality Reader finds something that looks untrue, two AIs from different makers look it up on the web, and neither is told what the other said. When both say it is fine, the doubt is closed. When both name the same mistake, and our program finds the right name or number on their pages, it is put right or leaves the game. In all other cases both look once more, and then a person decides.
+            When the Quality Reader finds something that looks untrue, two AIs of different makers look it up on the web, and neither is told what the other said. When both say it is fine, the doubt is closed. (If one maker cannot answer, two AIs of the other may close a doubt, but they never change anything.) When both makers name the same mistake, and our program finds the right name or number on their pages, it is put right or leaves the game. In all other cases both look once more, and then a person decides.
           </p>
-          <p className="mt-2 max-w-2xl text-sm text-slate-600">You can undo here what it changed, unless somebody has changed the question since. It never changes a day that was played, today or tomorrow, it deletes nothing, and it takes nothing out of a game that would have too few left. Sky Shot questions, goals and the Monday show are only corrected by a person.</p>
+          <p className="mt-2 max-w-2xl text-sm text-slate-600">You can undo here what it changed, unless somebody has changed the question since. A day that was made again can be undone until two days before it is played. It never changes a day that was played, today or tomorrow, it deletes nothing, and it takes nothing out of a game that would have too few left. Sky Shot questions, goals and the Monday show are only corrected by a person.</p>
         </div>
         <div className="flex items-center gap-3">
           <label className="flex items-center gap-2 text-sm text-slate-700">
@@ -122,7 +122,7 @@ export function DoubtCheckerView({ data, busy, onPolicy }: { data: HarnessDoubtC
       </Panel>
 
       <Section title="A person has to decide" description="The two AIs do not agree, or no program can change it."><Rows rows={data.person} all={c.person} /></Section>
-      {data.maker.length > 0 && <Section title="With the Darts maker" description="Both AIs call the board wrong. The Darts maker corrects the numbers and makes it again. What is not done three days before its day comes to a person."><Rows rows={data.maker} all={c.maker} /></Section>}
+      {data.maker.length > 0 && <Section title="With the Darts maker" description="Both AIs call the board wrong. The Darts maker corrects the numbers and makes it again. When fewer than three days are left, a person decides."><Rows rows={data.maker} all={c.maker} /></Section>}
       <Section title="What it did" description="The newest first."><Rows rows={data.done} all={c.fine + c.fixed + c.late} /></Section>
     </div>
   );

@@ -47,7 +47,7 @@ describe('who settles what looks untrue', () => {
   });
   it('tells where one doubt stands', () => {
     expect(standing(check({ state: 'checking', round: 1 }))).toBe('Two AIs are looking it up.');
-    expect(standing(check({ state: 'checking' }))).toMatch(/did not agree/);
+    expect(standing(check({ state: 'checking' }))).toMatch(/did not settle it/);
     expect(standing(check({ state: 'wrong', note: 'The day is being made again.' }))).toBe('The day is being made again.');
     expect(standing(check({ state: 'fine', by: 'Tova', note: 'Tova says it is fine.' }))).toBe('Tova says it is fine.');
     expect(standing(check({ state: 'fine', note: '' }))).toMatch(/found nothing wrong/);

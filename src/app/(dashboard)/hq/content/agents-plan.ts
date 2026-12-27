@@ -132,7 +132,7 @@ export const AGENT_PLAN: Readonly<Record<string, AgentPlan>> = {
   },
   'doubt-checker-claude': {
     group: 'reads', does: 'Looks up what the Quality Reader found untrue.',
-    steps: ['It gets the whole question or puzzle, and what looked untrue in it.', 'It looks it up on the web and says fine, wrong or not sure, with the pages.', 'A second AI of another company looks it up too and is not told what the first one said.', 'When both say fine, the doubt is closed. When both name the same mistake, our program opens their pages. Only when it finds the right name or number there, it repairs the question or takes it out. You can undo that.', 'When they do not agree, both are asked once more. After that a person decides.'],
+    steps: ['It gets the whole question or puzzle, and what looked untrue in it.', 'It looks it up on the web and says fine, wrong or not sure, with the pages.', 'A second AI looks it up too and is not told what the first one said. It is of another company. When that company cannot answer, a second AI of the same one may close a doubt, but nothing is changed.', 'When both say fine, the doubt is closed. When both name the same mistake, our program opens their pages. Only when it finds the right name or number there, it repairs the question or takes it out. You can undo that.', 'When they do not agree, both are asked once more. After that a person decides.'],
     reads: 'The whole question or puzzle, and web pages.', checkedBy: 'The other Doubt Checker, an AI of another company.', serves: READ_GAMES,
   },
   'doubt-checker-codex': {
