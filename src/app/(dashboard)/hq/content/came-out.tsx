@@ -28,10 +28,13 @@ export const stockOf = (o: HarnessOutput): string =>
 
 /** Pure: whether every game's new days take the newest list of names, in one line. */
 export function listWords(lists: HarnessOutputBoard['lists']): string {
+  if (lists.lacks) return `No list of names is complete for ${lists.lacks.games.join(', ')}. ${lists.lacks.list ? 'Their new days stay on the one before.' : 'They get no new days.'}`;
   const wrong = [...new Set(lists.games.filter((g) => g.wrong).map((g) => g.name))];
   if (wrong.length) return `New days are still made with an old list of names: ${wrong.join(', ')}.`;
   const byHand = [...new Set(lists.games.filter((g) => g.byHand).map((g) => g.name))];
   if (byHand.length) return `A newer list of names is ready for ${byHand.join(', ')}. A person has to move it.`;
+  if (lists.unfinished) return 'A newer list of names is loaded but not in use yet. New days stay on the one before.';
+  if (!lists.games.length) return 'Which list of names the games use is not known.';
   const older = lists.games.reduce((n, g) => n + g.days, 0);
   return `New days use the newest list of names in every game.${older ? ` ${older} stored ${older === 1 ? 'day keeps its' : 'days keep their'} older one.` : ''}`;
 }

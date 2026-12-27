@@ -57,6 +57,11 @@ describe('what came out', () => {
   it('says in one line which list of names the new days use', () => {
     const game = { key: 'moon', name: 'Moon Quiz', kind: 'player', newest: 'moon-2', days: 0, rooms: 9, wrong: false, byHand: false };
     expect(listWords({ games: [game], unfinished: null })).toBe('New days use the newest list of names in every game.');
+    // Never "the newest in every game" while one has none, or the newest is not in use.
+    expect(listWords({ games: [game], unfinished: null, lacks: { list: null, games: ['Tide Test'] } })).toBe('No list of names is complete for Tide Test. They get no new days.');
+    expect(listWords({ games: [game], unfinished: null, lacks: { list: 'moon-1', games: ['Tide Test', 'Moon Quiz'] } })).toBe('No list of names is complete for Tide Test, Moon Quiz. Their new days stay on the one before.');
+    expect(listWords({ games: [game], unfinished: { id: 'moon-3', at: ago(2) } })).toBe('A newer list of names is loaded but not in use yet. New days stay on the one before.');
+    expect(listWords({ games: [], unfinished: null })).toBe('Which list of names the games use is not known.');
     expect(listWords({ games: [{ ...game, days: 3 }], unfinished: null })).toBe('New days use the newest list of names in every game. 3 stored days keep their older one.');
     expect(listWords({ games: [game, { ...game, name: 'Tide Test', byHand: true }], unfinished: null })).toBe('A newer list of names is ready for Tide Test. A person has to move it.');
     expect(listWords({ games: [game, { ...game, key: 'tide', name: 'Tide Test', wrong: true }], unfinished: null })).toBe('New days are still made with an old list of names: Tide Test.');
