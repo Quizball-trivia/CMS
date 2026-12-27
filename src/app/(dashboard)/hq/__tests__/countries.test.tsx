@@ -687,4 +687,17 @@ describe('the page about a country', () => {
     expect(await screen.findByText(/It could not be read again since/)).toBeTruthy();
     expect(screen.getByRole('button', { name: /^Tic Tac Toe/ }).textContent).toContain('Some is about them');
   });
+
+  it('reads the country again when only a part of it could not be read', async () => {
+    const quiz = local().quiz;
+    for (const over of [{ categories: null }, { quiz: { ...quiz, 'party-quiz': null } }]) {
+      h.country.mockResolvedValue(moon(over));
+      show();
+      expect(await screen.findByText('Some of what the games have about Moonland could not be read just now.')).toBeTruthy();
+      h.country.mockResolvedValue(moon());
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+      await waitFor(() => expect(screen.queryByText(/Some of what the games have/)).toBeNull());
+      cleanup();
+    }
+  });
 });

@@ -12,7 +12,7 @@ import type { CountryGame, CountryLevel, CountryList, CountryRow, CountryView } 
 import { EmptyState, HQ_LABEL, LoadErrorState, Panel, RefreshErrorBanner, Section } from '../hq-ui';
 import { against, askIn, inOrder, likingOf, ofHundred, usualChance, type RowOrder } from './countries-plan';
 import { AboutCountry, Ideas } from './countries-about';
-import { aboutRows, hasLocal, ideasFor, inSentence } from './countries-local';
+import { aboutRows, hasLocal, ideasFor, inSentence, partUnread } from './countries-local';
 import { AskedList, AskForContent, type AskStart } from './ask-content';
 import { useCountryAsked, useDesk } from './use-desk';
 import { useCountries, useCountry, useCountryGame, useCountryLevels } from './use-countries';
@@ -265,6 +265,7 @@ function Country({ code, days, onDays, game, onGame }: { code: string; days: Spa
 
       {deskError && <div id="desk-unread"><LoadErrorState error={null} fallback={`What can be asked for could not be read just now, so nothing can be asked for here.${wish.error && listed.length ? ` What was asked for ${place} may be old too.` : ''}`} onRetry={readAgain} /></div>}
       {v.local === null && code !== 'other' && <LoadErrorState error={null} fallback={`What each game has about ${place} could not be read just now.`} onRetry={() => void view.refetch()} />}
+      {v.local && partUnread(v.local) && <LoadErrorState error={null} fallback={`Some of what the games have about ${place} could not be read just now.`} onRetry={() => void view.refetch()} />}
       {about.length > 0 && <AboutCountry place={place} rows={about} readAt={v.local?.old ? formatTbilisi(v.local.at) : null} off={off} onAsk={setMaking} />}
       {ideas.length > 0 && <Ideas ideas={ideas} note={kickOff.error ? 'What people here pick could not be read just now, so ideas from that may be missing.' : null} onAsk={setMaking} />}
       {desk && !deskError && wish.error && <LoadErrorState error={null} fallback={`What was asked for ${place} could not be read just now, so there are no ideas${listed.length ? ', and the list below may be old' : ''}.`} onRetry={() => void wish.refetch()} />}

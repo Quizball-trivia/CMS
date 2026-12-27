@@ -128,6 +128,8 @@ export function hasLocal(local: CountryView['local'], game: string): boolean | n
 }
 
 const QUIZZES = [['free-kicks', 'Free Kicks'], ['party-quiz', 'Party Quiz'], ['daily-challenges', 'Daily challenges']] as const;
+/** Pure: whether a part of it could not be read. */
+export const partUnread = (local: CountryLocal): boolean => !local.categories || QUIZZES.some(([key]) => !local.quiz?.[key]);
 /** Pure: the quiz games, each by what it can deal itself. One the server says nothing about counts as not read. */
 function quizRow(local: CountryLocal, place: string): Pick<AboutRow, 'much' | 'says' | 'also' | 'has'> {
   const lines = QUIZZES.map(([key, name]) => { const list = local.quiz?.[key] ?? null; return { name, list, sum: list?.reduce((t, c) => t + c.questions, 0) ?? 0 }; });
