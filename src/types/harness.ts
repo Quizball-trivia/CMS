@@ -1373,7 +1373,8 @@ export interface HarnessOutput {
   key: string;
   name: string;
   unit: [string, string];
-  state: 'ok' | 'full' | 'stopped' | 'person' | 'off';
+  /** missing: today, or a day between two others, has no round. seen: only the last one is known. */
+  state: 'missing' | 'ok' | 'full' | 'stopped' | 'person' | 'off' | 'seen';
   lastAt: string | null;
   have: number | null;
   want: number | null;
@@ -1384,11 +1385,13 @@ export interface HarnessOutput {
 }
 export interface HarnessOutputBoard {
   at: string;
+  /** When the slow numbers were counted: what is still wanted, and the lists of names. */
+  countedAt: string;
   paused: boolean;
   outputs: HarnessOutput[];
   seats: Array<{ id: string; name: string; provider: string; state: 'ok' | 'empty' | 'refused'; since: string | null; backAt: string | null; waiting: number }>;
   /** The list of names each game's new days are made with. `days`, `rooms`: stored on an older one, which they keep. */
-  lists: { games: Array<{ key: string; name: string; kind: string; newest: string; days: number; rooms: number; wrong: boolean }>; unfinished: { id: string; at: string } | null };
+  lists: { games: Array<{ key: string; name: string; kind: string; newest: string; days: number; rooms: number; wrong: boolean; byHand: boolean }>; unfinished: { id: string; at: string } | null };
   /** What Telegram says too. */
   alarms: Array<{ key: string; name: string; level: 'red' | 'orange'; text: string }>;
 }

@@ -1,0 +1,36 @@
+'use client';
+
+import { useHarnessOutput } from '@/hooks';
+import { cn } from '@/lib/utils';
+import type { HarnessOutputBoard } from '@/types';
+import { Panel } from '../hq-ui';
+
+// What stands still, one line each: the same that Telegram says. Red needs a hand now.
+
+export function AlarmList({ alarms }: { alarms: HarnessOutputBoard['alarms'] }) {
+  return (
+    <Panel className="overflow-hidden" aria-label="What stands still">
+      <ul className="divide-y divide-slate-100">
+        {alarms.map((a) => (
+          <li key={a.key} className="flex items-start gap-3 px-4 py-2.5 text-sm text-slate-800">
+            <span className={cn('mt-1.5 h-2 w-2 shrink-0 rounded-full', a.level === 'red' ? 'bg-red-500' : 'bg-slate-400')} aria-hidden />
+            <span className="min-w-0">{a.text}</span>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+}
+
+/** What could not be asked is not "all is well". A server from before this page has nothing to say. */
+function NotKnown({ error }: { error: unknown }) {
+  if (!error || (error as { status?: number }).status === 404) return null;
+  return <p role="alert" className="px-1 text-sm text-red-700">What stands still could not be read. It is asked again every five minutes.</p>;
+}
+
+/** Only there when something stands still, or when nobody knows. */
+export function StandsStill() {
+  const { data, error } = useHarnessOutput();
+  // An answer from before stays on the page, and so does the word that it is not today's.
+  return <><NotKnown error={error} />{data?.alarms.length ? <AlarmList alarms={data.alarms} /> : null}</>;
+}

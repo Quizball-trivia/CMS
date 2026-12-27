@@ -6,14 +6,16 @@ import { cn } from '@/lib/utils';
 import type { HarnessOutput, HarnessOutputBoard } from '@/types';
 import { Panel, Section } from '../hq-ui';
 
-// What really came out, game by game: a stored day, a live question, an added answer. Telegram says the same alarms.
+// What really came out, game by game: a stored day, a live question, an added answer. The alarms are in stands-still.tsx.
 
 const LOOK: Record<HarnessOutput['state'], { word: string; dot: string; text: string; place: number }> = {
+  missing: { word: 'A day is missing', dot: 'bg-red-500', text: 'text-red-700', place: 0 },
   stopped: { word: 'Nothing comes', dot: 'bg-red-500', text: 'text-red-700', place: 0 },
-  person: { word: 'Waits for a person', dot: 'bg-amber-500', text: 'text-amber-800', place: 1 },
+  person: { word: 'Waits for a person', dot: 'bg-slate-400', text: 'text-slate-900', place: 1 },
   ok: { word: 'Works', dot: 'bg-emerald-500', text: 'text-slate-600', place: 2 },
   full: { word: 'Nothing needed', dot: 'bg-emerald-500', text: 'text-slate-600', place: 3 },
-  off: { word: 'Switched off', dot: 'bg-slate-300', text: 'text-slate-500', place: 4 },
+  seen: { word: 'Nobody set how many', dot: 'bg-slate-300', text: 'text-slate-500', place: 4 },
+  off: { word: 'Switched off', dot: 'bg-slate-300', text: 'text-slate-500', place: 5 },
 };
 
 /** Pure: the worst first, then the one that has waited longest. */
@@ -24,40 +26,19 @@ export const inOrder = (outputs: readonly HarnessOutput[]): HarnessOutput[] =>
 export const stockOf = (o: HarnessOutput): string =>
   o.want !== null && o.have !== null ? `${o.have} of ${o.want} ${o.unit[1]}` : o.waiting > 0 ? `${o.waiting} on the way` : '';
 
-export function AlarmList({ alarms }: { alarms: HarnessOutputBoard['alarms'] }) {
-  return (
-    <Panel className="overflow-hidden" aria-label="What stands still">
-      <ul className="divide-y divide-slate-100">
-        {alarms.map((a) => (
-          <li key={a.key} className="flex items-start gap-3 px-4 py-2.5 text-sm text-slate-800">
-            <span className={cn('mt-1.5 h-2 w-2 shrink-0 rounded-full', a.level === 'red' ? 'bg-red-500' : 'bg-amber-500')} aria-hidden />
-            <span className="min-w-0">{a.text}</span>
-          </li>
-        ))}
-      </ul>
-    </Panel>
-  );
-}
-
-/** What could not be asked is not "all is well". A server from before this page has nothing to say. */
-function NotKnown({ error }: { error: unknown }) {
-  if (!error || (error as { status?: number }).status === 404) return null;
-  return <p role="alert" className="px-1 text-sm text-red-700">What stands still could not be read. It is asked again every five minutes.</p>;
-}
-
-/** Only there when something stands still, or when nobody knows. */
-export function StandsStill() {
-  const { data, error } = useHarnessOutput();
-  // An answer from before stays on the page, and so does the word that it is not today's.
-  return <><NotKnown error={error} />{data?.alarms.length ? <AlarmList alarms={data.alarms} /> : null}</>;
-}
-
 /** Pure: whether every game's new days take the newest list of names, in one line. */
 export function listWords(lists: HarnessOutputBoard['lists']): string {
   const wrong = [...new Set(lists.games.filter((g) => g.wrong).map((g) => g.name))];
   if (wrong.length) return `New days are still made with an old list of names: ${wrong.join(', ')}.`;
+  const byHand = [...new Set(lists.games.filter((g) => g.byHand).map((g) => g.name))];
+  if (byHand.length) return `A newer list of names is ready for ${byHand.join(', ')}. A person has to move it.`;
   const older = lists.games.reduce((n, g) => n + g.days, 0);
   return `New days use the newest list of names in every game.${older ? ` ${older} stored ${older === 1 ? 'day keeps its' : 'days keep their'} older one.` : ''}`;
+}
+
+/** Pure: the accounts that are empty while nothing waits for them, in one line. The others are alarms. */
+export function restWords(seats: HarnessOutputBoard['seats']): string {
+  return seats.filter((s) => s.state === 'empty' && s.waiting === 0).map((s) => `AI account ${s.name} is empty${s.backAt ? ` until ${formatTbilisi(s.backAt)}` : ''}. Nothing waits for it.`).join(' ');
 }
 
 export function OutputTable({ outputs, now }: { outputs: readonly HarnessOutput[]; now: number }) {
@@ -87,7 +68,7 @@ export function CameOut() {
   return (
     <Section title="Last new one" description="When something new last went into each game.">
       <OutputTable outputs={data.outputs} now={now} />
-      <p className="mt-2 px-1 text-xs text-slate-500">{listWords(data.lists)}</p>
+      <p className="mt-2 px-1 text-xs text-slate-500">{[listWords(data.lists), restWords(data.seats), `Counted ${formatTbilisi(data.countedAt)}.`].filter(Boolean).join(' ')}</p>
     </Section>
   );
 }
