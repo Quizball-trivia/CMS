@@ -6,13 +6,13 @@ import { useAddShortVideo, useShorts, useShortSettings } from '@/hooks';
 import { DEPARTMENT_LOOK } from '@/lib/hq-departments';
 import { formatRelative, formatTbilisi } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
-import type { HqShort, HqShorts, ShortAsk } from '@/types';
+import type { HqShort, HqShorts, ShortAsk, ShortsSocial } from '@/types';
 import { EmptyState, Hero, HeroStat, HQ_PAGE, LoadErrorState, ON_HERO, Panel, RefreshErrorBanner, Section } from '../../hq-ui';
 import { answered, ShortCard } from './short-card';
 import { VideoList } from './videos';
 
 // The Shorts Maker's page. The videos come from the YouTube watch, or from a link somebody pastes; the maker cuts Shorts out of
-// them. A person watches each one, asks for changes in their own words, approves and downloads. Nothing is ever posted.
+// them. A person watches each one, asks for changes in their own words, and approves. What is approved goes out on our own accounts (posts/page.tsx) or is downloaded.
 
 const FIELD = 'w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none';
 
@@ -63,7 +63,7 @@ function AutoSwitch({ maker }: { maker: HqShorts['maker'] }) {
   );
 }
 
-const ASKED: Record<string, string> = { videos: 'Shorts from', comment: 'Change', 'take-back': 'Take a comment back', decide: 'Mark as', posted: 'Posted at', names: 'Name tags', settings: 'Makes Shorts by itself', creators: 'Use of the creator' };
+const ASKED: Record<string, string> = { videos: 'Shorts from', comment: 'Change', 'take-back': 'Take a comment back', decide: 'Mark as', posted: 'Posted at', post: 'Post', unpost: 'Take out of the line', names: 'Name tags', settings: 'Makes Shorts by itself', creators: 'Use of the creator' };
 const STATE: Record<string, string> = { approved: 'approved', unused: 'not using', check: 'open again' };
 
 /** What the maker has not done yet, and what it could not do after the person was gone. */
@@ -81,12 +81,12 @@ function Asks({ asks }: { asks: ShortAsk[] }) {
   );
 }
 
-function Shorts({ items, empty }: { items: HqShort[]; empty: string }) {
+function Shorts({ items, empty, social }: { items: HqShort[]; empty: string; social?: ShortsSocial }) {
   if (!items.length) return <EmptyState>{empty}</EmptyState>;
   return (
     <div className="grid gap-5 xl:grid-cols-2">
       {items.map((s) => (
-        <ShortCard key={s.id} short={s} />
+        <ShortCard key={s.id} short={s} social={social} />
       ))}
     </div>
   );
@@ -106,7 +106,7 @@ export default function ShortsPage() {
         eyebrow="Marketing"
         icon={<Clapperboard className="size-7 shrink-0 opacity-90" aria-hidden />}
         title="Shorts"
-        description="The Shorts Maker turns videos of people playing QuizBall into Shorts. You watch, ask for changes, approve and download. It never posts anything."
+        description="The Shorts Maker turns videos of people playing QuizBall into Shorts. You watch, ask for changes and approve. Nothing goes out that nobody approved."
         glow={look.hex}
         aside={d && <AutoSwitch maker={d.maker} />}
       >
@@ -136,10 +136,10 @@ export default function ShortsPage() {
             <>
               <VideoList videos={d.videos} />
               <Section title="To check" count={check.length} countTone="attention">
-                <Shorts items={check} empty="Nothing to check. Paste a link above and new Shorts appear here." />
+                <Shorts items={check} social={d.social} empty="Nothing to check. Paste a link above and new Shorts appear here." />
               </Section>
               <Section title="Approved" count={approved.length}>
-                <Shorts items={approved} empty="Shorts you approve stay here, ready to download again." />
+                <Shorts items={approved} social={d.social} empty="Shorts you approve stay here, with where they are posted." />
               </Section>
               {unused.length > 0 && (
                 <Section
@@ -151,7 +151,7 @@ export default function ShortsPage() {
                     </button>
                   }
                 >
-                  {showUnused && <Shorts items={unused} empty="" />}
+                  {showUnused && <Shorts items={unused} social={d.social} empty="" />}
                 </Section>
               )}
             </>
