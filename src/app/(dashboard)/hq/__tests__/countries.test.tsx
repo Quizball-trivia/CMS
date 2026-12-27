@@ -540,6 +540,30 @@ describe('the page about a country', () => {
     expect(screen.queryByText(/None were added or are on the way/)).toBeNull();
   });
 
+  it('says in the list itself that it may be old, where its link leads', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    h.countryAsked.mockResolvedValue({ asked: [wished()], peopleLately: false });
+    render(<QueryClientProvider client={client}><Countries code="aa" game={null} onOpen={onOpen} /></QueryClientProvider>);
+    expect(await screen.findByRole('heading', { name: 'Asked for Moonland' })).toBeTruthy();
+    h.countryAsked.mockRejectedValue(new Error(''));
+    void client.invalidateQueries();
+    const said = await screen.findByText('This list could not be read just now and may be old, so there are no ideas.', {}, { timeout: 4000 });
+    expect(document.getElementById('country-asked')!.contains(said)).toBe(true);
+  });
+
+  it('does not bring a window back that another country closed', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const page = (code: string) => <QueryClientProvider client={client}><Countries code={code} game={null} onOpen={onOpen} /></QueryClientProvider>;
+    const { rerender } = render(page('aa'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Ask for content' }));
+    expect(await screen.findByRole('dialog', { name: 'Ask for content' })).toBeTruthy();
+    rerender(page('bb'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    rerender(page('aa'));
+    expect(await screen.findByRole('heading', { name: 'Moonland' })).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('still shows what each game has when the list of what can be asked for is down', async () => {
     h.desk.mockRejectedValue(new Error('No connection'));
     show();

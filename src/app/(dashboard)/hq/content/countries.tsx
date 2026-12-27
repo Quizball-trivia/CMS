@@ -257,6 +257,8 @@ function Country({ list, code, days, onDays, game, onGame, onCountry }: { list: 
   const now = useHqClock(30_000).getTime();
   const top = useRef<HTMLDivElement>(null);
   const [opened, setMaking] = useState<(AskStart & { market: string }) | null>(null);
+  // Another country closes the window for good: it must not come back with the browser's own back and forward.
+  if (opened && opened.market !== code) setMaking(null);
   const making = opened?.market === code ? opened : null;
   const onAsk = (start: AskStart) => setMaking({ ...start, market: code });
   const { data: desk, error: deskError, refetch: readDesk } = useDesk(false);
@@ -307,7 +309,7 @@ function Country({ list, code, days, onDays, game, onGame, onCountry }: { list: 
           <PageLinks parts={parts} here={here} onGo={go} row />
         </header>
         {!v ? <div className="pt-4">{view.error ? <LoadErrorState error={view.error} fallback="Could not load this country." onRetry={() => void view.refetch()} /> : <Loading />}</div> : (
-          <div key={code} className={cn('space-y-7 pt-3 transition-opacity', view.isPlaceholderData && 'opacity-60')}>
+          <div key={code} className={cn('space-y-7 pt-3 transition-opacity [&_:is(a,button,input,select,summary)]:scroll-mt-[calc(var(--stays)+3rem)]', view.isPlaceholderData && 'opacity-60')}>
             {view.error && <RefreshErrorBanner />}
             <p className="mb-5 text-sm text-slate-600">
               {v.counted === 0 ? 'Nobody is counted yet. The first numbers come tonight; what is shown can be set already.' : <><b className="font-semibold text-slate-950">{n(v.people)}</b> people in {v.counted < v.days ? `the ${v.counted} ${v.counted === 1 ? 'day' : 'days'} counted so far` : `${v.days} days`}, {ofHundred(v.share)} of 100 players.</>}
@@ -318,8 +320,8 @@ function Country({ list, code, days, onDays, game, onGame, onCountry }: { list: 
             {v.local && partUnread(v.local) && <LoadErrorState error={null} fallback={`Some of what the games have about ${place} could not be read just now.`} onRetry={() => void view.refetch()} />}
             {about.length > 0 && <Part id={WHERE.have}><AboutCountry place={place} rows={about} readAt={v.local?.old ? formatTbilisi(v.local.at) : null} off={off} onAsk={onAsk} /></Part>}
             {ideas.length > 0 && <Part id={WHERE.ideas}><Ideas ideas={ideas} note={kickOff.error ? 'What people here pick could not be read just now, so ideas from that may be missing.' : null} onAsk={onAsk} /></Part>}
-            {desk && !deskError && wish.error && <LoadErrorState error={null} fallback={`What was asked for ${place} could not be read just now, so there are no ideas${listed.length ? ', and the list below may be old' : ''}.`} onRetry={() => void wish.refetch()} />}
-            {desk && listed.length > 0 && <Part id={WHERE.asked}><Section title={`Asked for ${place}`}><AskedList asked={listed} desk={desk} now={now} hideCountry /></Section></Part>}
+            {desk && !deskError && wish.error && !listed.length && <LoadErrorState error={null} fallback={`What was asked for ${place} could not be read just now, so there are no ideas.`} onRetry={() => void wish.refetch()} />}
+            {desk && listed.length > 0 && <Part id={WHERE.asked}><Section title={`Asked for ${place}`}>{(deskError || wish.error) && <LoadErrorState error={null} fallback={`This list could not be read just now and may be old${deskError ? '' : ', so there are no ideas'}.`} onRetry={readAgain} />}<AskedList asked={listed} desk={desk} now={now} hideCountry /></Section></Part>}
 
             <Part id={WHERE.play}>
               <Section
