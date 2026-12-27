@@ -62,7 +62,7 @@ describe('what a country plays', () => {
   it('opens on the biggest country and its biggest game that can be steered', async () => {
     show();
     expect(await screen.findByRole('heading', { name: 'Moonland' })).toBeTruthy();
-    expect(screen.getByText(/people in 28 days, 30 of 100 players/)).toBeTruthy();
+    expect(await screen.findByText(/people in 28 days, 30 of 100 players/)).toBeTruthy();
     expect(screen.getByRole('button', { name: /^Kick Off/ }).getAttribute('aria-pressed')).toBe('true');
     expect(await screen.findByText('About Moonland')).toBeTruthy();
     expect(h.countryGame).toHaveBeenCalledWith('aa', 'zone-match', 28);
@@ -77,6 +77,24 @@ describe('what a country plays', () => {
     expect(onOpen).toHaveBeenCalledWith('aa', 'chain');
     fireEvent.click(screen.getByRole('button', { name: /^Starland/ }));
     expect(onOpen).toHaveBeenCalledWith('bb', null);
+  });
+
+  it('lists every country at once, and keeps the choice in place while the next one is read', async () => {
+    const many = Array.from({ length: 19 }, (_, i) => ({ code: `c${i}`, name: `Land ${i}`, countries: ['AA', 'BB'], people: 100 - i, share: 0.05, changed: 0, orders: 0 }));
+    h.countries.mockResolvedValue({ ...list, countries: many });
+    h.country.mockImplementation((code: string) => (code === 'c18' ? new Promise(() => undefined) : Promise.resolve(view(code, 'Land 0'))));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const page = (code: string) => <QueryClientProvider client={client}><Countries code={code} game={null} onOpen={onOpen} /></QueryClientProvider>;
+    const { rerender } = render(page('c0'));
+    const all = within(await screen.findByRole('navigation', { name: 'Countries' })).getAllByRole('button');
+    expect(all).toHaveLength(19);
+    const choice = screen.getByRole('combobox', { name: 'Country' });
+    fireEvent.click(all[18]!);
+    expect(onOpen).toHaveBeenCalledWith('c18', null);
+    rerender(page('c18'));
+    expect(await screen.findByRole('heading', { name: 'Land 18' })).toBeTruthy();
+    expect(screen.getByRole('combobox', { name: 'Country' })).toBe(choice);
+    expect(screen.queryByText(/people in 28 days/)).toBeNull();
   });
 
   it('says why a game cannot be steered instead of showing buttons that do nothing', async () => {
@@ -386,6 +404,19 @@ describe('what each game has about the country', () => {
     ]);
   });
 
+  it('says each game in a few words, and never more than was read', () => {
+    const short = (over: Partial<CountryLocal> = {}, asked: AskedContent[] = []) => Object.fromEntries([...table(moon(over), kickOff(), asked)].map(([k, r]) => [k, r.short]));
+    expect(short()).toEqual({
+      'zone-match': '1 category, 40 questions', 'football-grid': '12 boards, no daily puzzle', auction: '“Moon walkers”, 120 footballers', tenable: '4 of the next 30 days', 'football-race': '1 of the next 30 days',
+      'shared-player': 'None in the next 30 days', pistas: 'Not split by country', quiz: 'Questions in 2 of 3 games',
+    });
+    const quiz = { 'free-kicks': [], 'party-quiz': [], 'daily-challenges': [] };
+    expect(short({ boards: 0, packs: [], categories: [closed('Crater Rovers')], quiz }, [wished({ game: 'pistas', category: null, wanted: 5, ready: 2 })])).toMatchObject({ 'zone-match': '1 category, not open yet', 'football-grid': 'No board', auction: 'No pack', pistas: '5 asked for, 2 ready', quiz: 'No questions' });
+    expect(short({ boards: 0, ahead: { ...local().ahead, 'grid-daily': 1 }, packs: [{ name: 'A', footballers: 1, languages: false }, { name: 'B', footballers: 30, languages: false }], categories: [] })).toMatchObject({ 'zone-match': 'No category', 'football-grid': '0 boards, 1 daily puzzle', auction: '2 packs, 31 footballers' });
+    expect(short({ categories: null, quiz: { ...quiz, 'party-quiz': null } })).toMatchObject({ 'zone-match': 'This could not be read just now.', quiz: 'No questions in 2 of 3 games, 1 not read' });
+    expect(short({ quiz: undefined }).quiz).toBe('This could not be read just now.');
+  });
+
   it('is left out for an older server and for everywhere else', () => {
     expect(aboutRows(view('aa', 'Moonland'), fullDesk(), kickOff(), [])).toEqual([]);
     expect(ideasFor(view('aa', 'Moonland', { local: null }), fullDesk(), kickOff(), nobody, 0)).toEqual([]);
@@ -458,6 +489,33 @@ describe('the page about a country', () => {
   };
   const make = (dialog: Window) => dialog.getByRole('button', { name: 'Make 20 questions' }) as HTMLButtonElement;
   const topic = (dialog: Window) => dialog.getByLabelText('What should it be about?') as HTMLTextAreaElement;
+
+  it('has one line for each game, and the rest once it is opened', async () => {
+    show();
+    const line = await screen.findByRole('button', { name: /^Tic Tac Toe.*12 boards/ });
+    const more = document.getElementById(line.getAttribute('aria-controls')!)!;
+    expect([line.getAttribute('aria-expanded'), more.hidden]).toEqual(['false', true]);
+    fireEvent.click(line);
+    expect([line.getAttribute('aria-expanded'), more.hidden, more.textContent]).toEqual(['true', false, expect.stringContaining('12 boards about Moonland can be played now.')]);
+    fireEvent.click(line);
+    expect(more.hidden).toBe(true);
+  });
+
+  it('links to the parts that are there, and says which one is on screen', async () => {
+    const seen = vi.fn();
+    Element.prototype.scrollIntoView = function scroll() { seen(this.id); };
+    try {
+      show();
+      await screen.findByRole('heading', { name: 'Ideas' });
+      const nav = within(screen.getAllByRole('navigation', { name: 'On this page' })[0]!);
+      expect(nav.getAllByRole('button').map((b) => b.textContent)).toEqual(['By game', 'Ideas', 'What they play', 'What they like']);
+      fireEvent.click(nav.getByRole('button', { name: 'Ideas' }));
+      expect(seen).toHaveBeenLastCalledWith('country-ideas');
+      expect([nav.getByRole('button', { name: 'Ideas' }).getAttribute('aria-current'), nav.getByRole('button', { name: 'By game' }).getAttribute('aria-current')]).toEqual(['location', null]);
+      // The keyboard goes on from there.
+      expect(document.activeElement?.id).toBe('country-ideas');
+    } finally { delete (Element.prototype as Partial<Element>).scrollIntoView; }
+  });
 
   it('opens the window filled in, and sends nothing before the person does', async () => {
     h.askForContent.mockResolvedValue({});
@@ -680,12 +738,13 @@ describe('the page about a country', () => {
     h.country.mockResolvedValue(view('aa', 'Moonland', { local: null, games }));
     show();
     expect(await screen.findByText(/What each game has about Moonland could not be read/)).toBeTruthy();
-    expect(screen.getByRole('button', { name: /^Tic Tac Toe/ }).textContent).toContain('Could not be read');
+    const played = () => screen.getByRole('button', { name: /^Tic Tac Toe.*of plays/ });
+    expect(played().textContent).toContain('Could not be read');
     expect(screen.getByRole('button', { name: /^Name Chain/ }).textContent).toContain('Same for everyone');
     h.country.mockResolvedValue({ ...moon({ old: true }), games });
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByText(/It could not be read again since/)).toBeTruthy();
-    expect(screen.getByRole('button', { name: /^Tic Tac Toe/ }).textContent).toContain('Some is about them');
+    expect(played().textContent).toContain('Some is about them');
   });
 
   it('reads the country again when only a part of it could not be read', async () => {

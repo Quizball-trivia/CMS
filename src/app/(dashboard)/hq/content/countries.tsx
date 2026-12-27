@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Loader2, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -15,6 +15,7 @@ import { AboutCountry, Ideas } from './countries-about';
 import { aboutRows, hasLocal, ideasFor, inSentence, partUnread } from './countries-local';
 import { AskedList, AskForContent, type AskStart } from './ask-content';
 import { useCountryAsked, useDesk } from './use-desk';
+import { goTo, PageLinks, Part, useWhere } from './countries-parts';
 import { useCountries, useCountry, useCountryGame, useCountryLevels } from './use-countries';
 
 // HQ → Content → Countries: pick a country, see what each game has about it, have more made, and show its players more or
@@ -35,33 +36,46 @@ function Bar({ here, everyone, tone = 'bg-sky-500' }: { here: number; everyone: 
   );
 }
 
-function CountryPicker({ list, code, onPick }: { list: CountryList; code: string; onPick: (code: string) => void }) {
-  const [all, setAll] = useState(false);
+/** Every country, one line each; the list scrolls by itself. */
+function CountryRail({ list, code, onPick }: { list: CountryList; code: string; onPick: (code: string) => void }) {
+  const box = useRef<HTMLUListElement>(null);
   const top = Math.max(1, ...list.countries.map((c) => c.people));
-  const shown = all ? list.countries : list.countries.filter((c, i) => i < 12 || c.code === code);
+  // The chosen one stays in view, also when the list gets shorter. Only the list moves, never the page.
+  useEffect(() => {
+    const ul = box.current;
+    if (!ul) return;
+    const show = () => {
+      const li = ul.querySelector<HTMLElement>('[aria-current]')?.parentElement;
+      if (!li) return;
+      if (li.offsetTop < ul.scrollTop) ul.scrollTop = li.offsetTop;
+      else if (li.offsetTop + li.offsetHeight > ul.scrollTop + ul.clientHeight) ul.scrollTop = li.offsetTop + li.offsetHeight - ul.clientHeight;
+    };
+    show();
+    if (typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(show);
+    watch.observe(ul);
+    return () => watch.disconnect();
+  }, [code]);
   return (
-    <nav aria-label="Countries">
-      <select aria-label="Country" value={code} onChange={(e) => onPick(e.target.value)} className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-base font-semibold text-slate-950 focus-visible:outline-2 focus-visible:outline-brand xl:hidden">
-        {list.countries.map((c) => <option key={c.code} value={c.code}>{list.counted > 0 ? `${c.name} (${n(c.people)} people)` : c.name}</option>)}
-      </select>
-      <Panel className="overflow-hidden max-xl:hidden">
-        <ul className="py-1.5">
-          {shown.map((c) => {
+    <Panel className="flex min-h-0 flex-col overflow-hidden">
+      <nav aria-label="Countries" className="flex min-h-0 flex-col">
+        <p className={cn(HQ_LABEL, 'border-b border-slate-100 px-3 pb-1.5 pt-2.5')}>{list.countries.length} countries</p>
+        <ul ref={box} className="relative min-h-0 overflow-y-auto overscroll-contain">
+          {list.countries.map((c) => {
             const on = c.code === code;
             return (
               <li key={c.code}>
-                <button type="button" aria-current={on ? 'true' : undefined} onClick={() => onPick(c.code)} className={cn('block w-full px-3.5 py-2 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand', on ? 'bg-slate-950 text-white' : 'hover:bg-slate-50')}>
-                  <span className="flex items-baseline justify-between gap-2 text-sm"><span className="flex min-w-0 gap-2 font-medium"><span aria-hidden>{countryFlag(c.countries.length === 1 ? c.countries[0] : null)}</span><span className="truncate">{c.name}</span></span>{list.counted > 0 && <span className={cn('text-[13px] tabular-nums', on ? 'text-white/75' : 'text-slate-600')}>{n(c.people)}</span>}</span>
-                  <span className={cn('mt-1.5 block h-1 rounded-full', on ? 'bg-white/20' : 'bg-slate-100')} aria-hidden><span className={cn('block h-full rounded-full', on ? 'bg-brand' : 'bg-slate-400')} style={{ width: `${(100 * c.people) / top}%` }} /></span>
-                  {(c.changed > 0 || c.orders > 0) && <span className={cn('mt-1 block text-[12px]', on ? 'text-white/75' : 'text-slate-600')}>{[c.changed > 0 && `${c.changed} changed`, c.orders > 0 && `${c.orders} ${c.orders === 1 ? 'order' : 'orders'} running`].filter(Boolean).join(', ')}</span>}
+                <button type="button" aria-current={on ? 'true' : undefined} onClick={() => onPick(c.code)} className={cn('relative block w-full px-3 py-[5px] text-left text-[13px] leading-5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand', on ? 'bg-slate-950 text-white' : 'text-slate-900 hover:bg-slate-50')}>
+                  <span className="flex gap-2"><span aria-hidden>{countryFlag(c.countries.length === 1 ? c.countries[0] : null)}</span><span className="min-w-0 flex-1 font-medium">{c.name}</span>{list.counted > 0 && <span className={cn('tabular-nums', on ? 'text-white/75' : 'text-slate-600')}>{n(c.people)}</span>}</span>
+                  {(c.changed > 0 || c.orders > 0) && <span className={cn('block pl-7 text-[12px] leading-4', on ? 'text-white/75' : 'text-slate-600')}>{[c.changed > 0 && `${c.changed} changed`, c.orders > 0 && `${c.orders} ${c.orders === 1 ? 'order' : 'orders'} running`].filter(Boolean).join(', ')}</span>}
+                  <span className="absolute inset-x-3 bottom-0 h-0.5" aria-hidden><span className={cn('block h-full rounded-full', on ? 'bg-brand' : 'bg-slate-300')} style={{ width: `${(100 * c.people) / top}%` }} /></span>
                 </button>
               </li>
             );
           })}
         </ul>
-        {list.countries.length > shown.length && <button type="button" onClick={() => setAll(true)} className="w-full border-t border-slate-100 px-3.5 py-2.5 text-left text-[13px] font-medium text-slate-700 hover:bg-slate-50">All {list.countries.length}</button>}
-      </Panel>
-    </nav>
+      </nav>
+    </Panel>
   );
 }
 
@@ -85,11 +99,11 @@ function Games({ view, game, onPick }: { view: CountryView; game: string | null;
           const on = g.key === game;
           return (
             <li key={g.key}>
-              <button type="button" aria-pressed={on} onClick={() => onPick(g.key)} className={cn('grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-5 gap-y-1.5 px-4 py-2.5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand sm:grid-cols-[13rem_minmax(0,1fr)_7rem_8.5rem]', on ? 'bg-slate-100' : 'hover:bg-slate-50')}>
+              <button type="button" aria-pressed={on} onClick={() => onPick(g.key)} className={cn('grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-5 gap-y-1 px-4 py-2.5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand sm:grid-cols-[13rem_minmax(0,1fr)_7rem_8.5rem] sm:py-2 lg:grid-cols-[16rem_minmax(0,1fr)_6rem_8.5rem]', on ? 'bg-slate-100' : 'hover:bg-slate-50')}>
                 <span className="min-w-0 truncate text-sm font-medium text-slate-950">{g.name}</span>
-                <span className="max-sm:order-last max-sm:col-span-2">{counted && <Bar here={g.share} everyone={g.everyone} />}</span>
+                <span className="max-sm:order-1">{counted && <Bar here={g.share} everyone={g.everyone} />}</span>
                 <span className="text-right text-[13px] tabular-nums text-slate-600">{counted && <><b className="font-semibold text-slate-950">{ofHundred(g.share)}%</b> of plays<span className="sr-only">, everyone {ofHundred(g.everyone)}%</span></>}</span>
-                <span className="text-[13px] max-sm:order-last max-sm:col-span-2 sm:text-right">{g.changed > 0 ? <span className="font-medium text-emerald-700">{g.changed} changed</span> : g.steer === 'category' ? <span className="text-sky-700">Choose what it shows</span> : <span className="text-slate-600">{sameOrNot(view, g.key)}</span>}</span>
+                <span className="text-right text-[13px] max-sm:order-2">{g.changed > 0 ? <span className="font-medium text-emerald-700">{g.changed} changed</span> : g.steer === 'category' ? <span className="text-sky-700">Choose what it shows</span> : <span className="text-slate-600">{sameOrNot(view, g.key)}</span>}</span>
               </button>
             </li>
           );
@@ -106,13 +120,13 @@ function Level({ row, onPick }: { row: CountryRow; onPick: (level: CountryLevel)
   const card = row.worldCup === 'card';
   const options = card ? LEVELS.filter((l) => l.key !== 'more' && l.key !== 'most') : LEVELS;
   return (
-    <div role="group" aria-label={`How often ${row.name} is shown`} className="flex overflow-hidden rounded-lg border border-slate-300 bg-white @[34rem]:inline-flex">
+    <div role="group" aria-label={`How often ${row.name} is shown`} className="flex overflow-hidden rounded-lg border border-slate-300 bg-white">
       {options.map((l) => {
         const on = row.level === l.key;
         return (
           <button
             key={l.key} type="button" aria-pressed={on} onClick={() => !on && onPick(l.key)}
-            className={cn('min-h-11 min-w-0 flex-auto border-l border-slate-200 px-1 py-1.5 text-[13px] font-medium leading-tight first:border-l-0 @[34rem]:min-h-9 @[34rem]:whitespace-nowrap @[34rem]:px-2.5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand', !on ? 'text-slate-600 hover:bg-slate-50 hover:text-slate-950' : l.key === 'normal' ? 'bg-slate-200 text-slate-950' : l.key === 'more' || l.key === 'most' ? 'bg-emerald-700 text-white' : 'bg-amber-400 text-slate-950')}
+            className={cn('min-h-10 min-w-0 flex-auto whitespace-nowrap border-l border-slate-200 px-1 text-[13px] font-medium first:border-l-0 @[44rem]:min-h-8 @[44rem]:text-[12px] @[60rem]:text-[13px] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand', !on ? 'text-slate-600 hover:bg-slate-50 hover:text-slate-950' : l.key === 'normal' ? 'bg-slate-200 text-slate-950' : l.key === 'more' || l.key === 'most' ? 'bg-emerald-700 text-white' : 'bg-amber-400 text-slate-950')}
           >
             {card && l.key === 'normal' ? 'Always' : l.label}
           </button>
@@ -123,33 +137,40 @@ function Level({ row, onPick }: { row: CountryRow; onPick: (level: CountryLevel)
 }
 
 // By the width of the list, not of the window: the menu and the country list take their part of it first.
-const GRID = '@[34rem]:grid-cols-[minmax(0,1fr)_10.5rem_3.5rem]';
-const GRID_CHOOSE = '@[52rem]:grid-cols-[minmax(0,1fr)_10.5rem_3.5rem_20rem]';
-function Row({ row, game, onLevel, onMake, off }: { row: CountryRow; game: CountryGame; onLevel: ((level: CountryLevel) => void) | null; onMake: (() => void) | null; off?: string }) {
+const GRID = '@[44rem]:grid-cols-[minmax(0,1fr)_2.75rem_1.75rem_7rem_3.5rem_2.5rem] @[44rem]:gap-x-2.5 @[60rem]:gap-x-5';
+const GRID_CHOOSE = '@[44rem]:grid-cols-[minmax(0,1fr)_2.75rem_1.75rem_5.25rem_3.5rem_2.5rem_16rem] @[60rem]:grid-cols-[minmax(0,1fr)_2.75rem_1.75rem_10rem_3.5rem_2.5rem_20rem]';
+/** A word that the head of the table says where there is one. */
+const Said = ({ children }: { children: string }) => <span className="@[44rem]:sr-only">{children}</span>;
+function Row({ row, game, scale, onLevel, onMake, off }: { row: CountryRow; game: CountryGame; /** The share that fills the bar. */ scale: number; onLevel: ((level: CountryLevel) => void) | null; onMake: (() => void) | null; off?: string }) {
   const l = likingOf(row, game);
   const how = against(l.here, l.everyone);
+  const set = row.level === 'normal' ? '' : [row.chance !== null && `In ${ofHundred(row.chance)} of 100 matches`, row.by && `set by ${row.by}`].filter(Boolean).join(', ');
   return (
-    <li className={cn('grid items-center gap-x-5 gap-y-2.5 px-4 py-3', GRID, onLevel && GRID_CHOOSE)}>
-      <div className="min-w-0">
-        <p className="text-sm font-medium text-slate-950 break-words">{row.name}</p>
-        <p className="text-[13px] text-slate-600">
-          {n(row.questions)} questions
-          {onMake && <> · <button type="button" onClick={onMake} disabled={off !== undefined} aria-describedby={off} aria-label={`Make more questions: ${row.name}`} className="rounded font-medium text-sky-700 underline-offset-2 hover:underline disabled:pointer-events-none disabled:text-slate-400 focus-visible:outline-2 focus-visible:outline-brand">make more</button></>}
-        </p>
-      </div>
-      <div>
-        {l.here === null ? <p className="text-[13px] text-slate-500">Too few plays to say</p> : (
+    <li className={cn('grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-2.5 text-[13px] tabular-nums text-slate-600 @[44rem]:py-1.5', GRID, onLevel && GRID_CHOOSE)}>
+      <p className="min-w-0 text-sm font-medium leading-5 text-slate-950 [overflow-wrap:anywhere]">{row.name}</p>
+      {onMake && (
+        <button type="button" onClick={onMake} disabled={off !== undefined} aria-describedby={off} aria-label={`Make more questions: ${row.name}`} title="Make more questions" className="flex min-h-10 items-center justify-center gap-1 rounded-md px-1 font-medium text-sky-700 hover:bg-sky-50 disabled:pointer-events-none disabled:text-slate-400 @[44rem]:col-start-3 @[44rem]:row-start-1 @[44rem]:min-h-7 focus-visible:outline-2 focus-visible:outline-brand">
+          <Plus className="h-4 w-4" aria-hidden /><span className="@[44rem]:hidden">make more</span>
+        </button>
+      )}
+      {/* One line of words where it is narrow, a cell each where there is room. */}
+      <div className="col-span-2 @[44rem]:contents">
+        <span className="@[44rem]:col-start-2 @[44rem]:row-start-1 @[44rem]:text-right">{n(row.questions)}<Said>{' questions · '}</Said></span>
+        {l.here === null ? <span className="@[44rem]:col-span-2 @[44rem]:col-start-4 @[44rem]:row-start-1">Too few plays to say</span> : (
           <>
-            <Bar here={l.here} everyone={l.everyone} tone={how === 'more' ? 'bg-emerald-600' : 'bg-sky-500'} />
-            <p className="mt-1.5 text-[13px] tabular-nums text-slate-600"><b className="font-semibold text-slate-950">{ofHundred(l.here)}</b> of 100{l.everyone !== null && <>, everyone {ofHundred(l.everyone)}</>}</p>
+            <span className="@[44rem]:col-start-4 @[44rem]:row-start-1 @[44rem]:grid @[44rem]:grid-cols-[minmax(0,1fr)_2.25rem] @[44rem]:items-center @[44rem]:gap-2">
+              <span className="hidden @[44rem]:block"><Bar here={l.here / scale} everyone={l.everyone === null ? null : l.everyone / scale} tone={how === 'more' ? 'bg-emerald-600' : 'bg-sky-500'} /></span>
+              <span className="@[44rem]:text-right"><b className={cn('font-semibold', how === 'more' ? 'text-emerald-700' : 'text-slate-950')}>{ofHundred(l.here)}%</b></span>
+            </span>
+            {l.everyone !== null && <span className="@[44rem]:col-start-5 @[44rem]:row-start-1 @[44rem]:text-right"><Said>, everyone </Said>{ofHundred(l.everyone)}%</span>}
           </>
         )}
+        {row.answered >= 20 && <span className="@[44rem]:col-start-6 @[44rem]:row-start-1 @[44rem]:text-right"><Said> · </Said>{ofHundred(row.correct / row.answered)}%<Said> right</Said></span>}
       </div>
-      <p className="text-[13px] tabular-nums text-slate-700 @[34rem]:text-right">{row.answered >= 20 ? <><span className="@[34rem]:hidden">Right answers: </span>{ofHundred(row.correct / row.answered)}%</> : <span className="hidden @[34rem]:inline" />}</p>
       {onLevel && (
-        <div className="@[34rem]:col-span-3 @[52rem]:col-span-1">
+        <div className="col-span-2 mt-2 @[44rem]:col-span-1 @[44rem]:col-start-7 @[44rem]:row-start-1 @[44rem]:mt-0">
           <Level row={row} onPick={onLevel} />
-          {row.level !== 'normal' && <p className="mt-1 text-[12px] text-slate-600">{[row.chance !== null && `In ${ofHundred(row.chance)} of 100 matches`, row.by && `set by ${row.by}`].filter(Boolean).join(', ')}</p>}
+          {set && <p className="mt-1 text-[12px]">{set}</p>}
         </div>
       )}
     </li>
@@ -172,26 +193,31 @@ export function GameRows({ game, place, days, onMake, off }: { game: CountryGame
   const rest = cards.filter((r) => r.home !== game.code);
   const parts = rows.filter((r) => r.worldCup === 'part');
   const offers = game.rows.some((r) => r.offered > 0);
+  // A share of all plays is small for each of forty categories: the largest one fills the bar.
+  const scale = offers ? 1 : Math.max(0.01, ...game.rows.flatMap((r) => { const l = likingOf(r, game); return [l.here ?? 0, l.everyone ?? 0]; }));
   const untouched = game.rows.filter((r) => r.home === game.code && r.worldCup !== 'card' && r.level === 'normal');
   const changed = game.rows.filter((r) => r.level !== 'normal');
   const line = (list: readonly CountryRow[]) => (
     <ul className="divide-y divide-slate-100">
-      {list.map((r) => <Row key={r.key} row={r} game={game} onLevel={steer ? (level) => levels.mutate({ keys: [r.key], level }) : null} onMake={onMake && r.orderable === true ? () => onMake({ game: askIn(game.key), category: { id: r.key, name: r.name } }) : null} off={off} />)}
+      {list.map((r) => <Row key={r.key} row={r} game={game} scale={scale} onLevel={steer ? (level) => levels.mutate({ keys: [r.key], level }) : null} onMake={onMake && r.orderable === true ? () => onMake({ game: askIn(game.key), category: { id: r.key, name: r.name } }) : null} off={off} />)}
     </ul>
   );
   const head = (title: string) => <p className={cn(HQ_LABEL, 'border-t border-slate-100 bg-slate-50 px-4 py-2')}>{title}</p>;
   const some = text || all ? rest : rest.slice(0, ROWS_SHOWN);
   return (
-    <Panel className="@container overflow-hidden">
+    // Clipped, not hidden: the head of the table stays on screen, which it cannot do inside a box that scrolls.
+    <Panel className="@container overflow-clip">
       <div className="flex flex-wrap items-center gap-2 px-4 py-3">
-        <select aria-label="Order" value={order} onChange={(e) => setOrder(e.target.value as RowOrder)} className="h-9 min-w-0 rounded-lg border border-slate-300 bg-white px-2.5 text-[13px] text-slate-900 max-sm:flex-1 focus-visible:outline-2 focus-visible:outline-brand">
+        <select aria-label="Order" value={order} onChange={(e) => setOrder(e.target.value as RowOrder)} className="h-10 min-w-0 rounded-lg border border-slate-300 bg-white px-2.5 text-[13px] text-slate-900 max-sm:flex-1 focus-visible:outline-2 focus-visible:outline-brand">
           {ORDERS.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
         </select>
-        <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Find a category" aria-label="Find a category" className="h-9 w-44 min-w-0 rounded-lg border border-slate-300 bg-white px-2.5 text-[13px] text-slate-900 placeholder:text-slate-500 max-sm:order-first max-sm:w-full focus-visible:outline-2 focus-visible:outline-brand" />
-        <span className="flex items-center gap-3 text-[12px] text-slate-600 max-sm:order-last max-sm:w-full"><span className="flex items-center gap-1.5"><span className="h-2 w-4 rounded-full bg-emerald-600" aria-hidden />more than everyone</span><span className="flex items-center gap-1.5"><span className="h-3 w-0.5 rounded-full bg-slate-900" aria-hidden />everyone</span></span>
-        <span className="flex-1 max-sm:hidden" />
-        {steer && untouched.length > 0 && <Button size="sm" variant="outline" onClick={() => levels.mutate({ keys: untouched.map((r) => r.key), level: 'more' })}>Show more about {place} ({untouched.length})</Button>}
-        {steer && changed.length > 0 && <Button size="sm" variant="ghost" onClick={() => setAsking(true)}>All back to normal</Button>}
+        <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Find a category" aria-label="Find a category" className="h-10 w-44 min-w-0 rounded-lg border border-slate-300 bg-white px-2.5 text-[13px] text-slate-900 placeholder:text-slate-500 max-sm:order-first max-sm:w-full focus-visible:outline-2 focus-visible:outline-brand" />
+        <span className="hidden items-center gap-3 text-[12px] text-slate-600 @[44rem]:flex"><span className="flex items-center gap-1.5"><span className="h-2 w-4 rounded-full bg-emerald-600" aria-hidden />more than everyone</span><span className="flex items-center gap-1.5"><span className="h-3 w-0.5 rounded-full bg-slate-900" aria-hidden />everyone</span>{onMake && <span className="flex items-center gap-1"><Plus className="h-3.5 w-3.5 text-sky-700" aria-hidden />make more</span>}</span>
+        <p className="order-last w-full text-[12px] text-slate-600 @[44rem]:hidden">{offers ? 'The bold number: how often it is picked here when it is offered.' : 'The bold number: its share of the plays here.'}</p>
+        {steer && (untouched.length > 0 || changed.length > 0) && <div className="ml-auto flex flex-wrap justify-end gap-2 max-sm:w-full max-sm:justify-start max-sm:[&>button]:h-10">
+          {untouched.length > 0 && <Button size="sm" variant="outline" onClick={() => levels.mutate({ keys: untouched.map((r) => r.key), level: 'more' })}>Show more about {place} ({untouched.length})</Button>}
+          {changed.length > 0 && <Button size="sm" variant="ghost" onClick={() => setAsking(true)}>All back to normal</Button>}
+        </div>}
         <Dialog open={asking} onOpenChange={setAsking}>
           <DialogContent>
             <DialogHeader>
@@ -205,8 +231,8 @@ export function GameRows({ game, place, days, onMake, off }: { game: CountryGame
           </DialogContent>
         </Dialog>
       </div>
-      <div aria-hidden className={cn('hidden gap-x-5 border-t border-slate-100 px-4 py-2 text-[12px] font-medium text-slate-600 @[34rem]:grid', GRID, steer && GRID_CHOOSE)}>
-        <span>Category</span><span>{offers ? 'Picked when offered' : 'Share of plays'}</span><span className="text-right">Right</span>{steer && <span className="hidden @[52rem]:inline">How often {place} sees it</span>}
+      <div aria-hidden className={cn('sticky top-(--stays) z-[1] hidden items-end border-y border-slate-100 bg-white px-4 py-2 text-[12px] font-medium leading-4 text-slate-600 @[44rem]:grid', GRID, steer && GRID_CHOOSE)}>
+        <span>Category</span><span className="col-span-2">Questions</span><span className="text-right">{offers ? 'Picked here' : 'Played here'}</span><span className="text-right">Everyone</span><span className="text-right">Right</span>{steer && <span>How often {place} sees it</span>}
       </div>
       {own.length > 0 && <>{head(`About ${place}`)}{line(own)}</>}
       {rest.length > 0 && <>{own.length > 0 && head('Everything else')}{line(some)}</>}
@@ -224,10 +250,15 @@ export function GameRows({ game, place, days, onMake, off }: { game: CountryGame
   );
 }
 
-function Country({ code, days, onDays, game, onGame }: { code: string; days: Span; onDays: (d: Span) => void; game: string | null; onGame: (key: string) => void }) {
+const WHERE = { have: 'country-has', ideas: 'country-ideas', asked: 'country-asked', play: 'country-plays', like: 'country-likes' } as const;
+
+function Country({ list, code, days, onDays, game, onGame, onCountry }: { list: CountryList; code: string; days: Span; onDays: (d: Span) => void; game: string | null; onGame: (key: string) => void; onCountry: (code: string) => void }) {
   const view = useCountry(code, days);
   const now = useHqClock(30_000).getTime();
-  const [making, setMaking] = useState<AskStart | null>(null);
+  const top = useRef<HTMLDivElement>(null);
+  const [opened, setMaking] = useState<(AskStart & { market: string }) | null>(null);
+  const making = opened?.market === code ? opened : null;
+  const onAsk = (start: AskStart) => setMaking({ ...start, market: code });
   const { data: desk, error: deskError, refetch: readDesk } = useDesk(false);
   const wish = useCountryAsked(code === 'other' ? null : code);
   // What is on screen from before may have changed since: not good enough to say what nobody asked for.
@@ -237,60 +268,86 @@ function Country({ code, days, onDays, game, onGame }: { code: string; days: Spa
   const detail = useCountryGame(code, picked?.key ?? null, days);
   // Always the longer span: a week is too few people to take an idea from.
   const kickOff = useCountryGame(code, code === 'other' ? null : 'zone-match', 28);
-  if (!v) return view.error ? <LoadErrorState error={view.error} fallback="Could not load this country." onRetry={() => void view.refetch()} /> : <Loading />;
-  const place = code === 'other' ? 'the other countries' : inSentence(v.name);
+  const name = v?.name ?? list.countries.find((c) => c.code === code)!.name;
+  const place = code === 'other' ? 'the other countries' : inSentence(name);
   const picks = kickOff.error ? undefined : kickOff.data;
   // Until the desk has answered, the buttons would come in later and move the page.
-  const about = desk || deskError ? aboutRows(v, desk ? { ...desk, old: Boolean(deskError) } : null, picks, asked) : [];
+  const about = v && (desk || deskError) ? aboutRows(v, desk ? { ...desk, old: Boolean(deskError) } : null, picks, asked) : [];
   // An idea says what is missing or liked now, so nothing comes from a read that failed or is old.
   const sure = !deskError && !wish.error;
-  const ideas = desk && wish.data && sure ? ideasFor(view.error && v.local ? { ...v, local: { ...v.local, old: true } } : v, desk, picks, wish.data, now) : [];
+  const ideas = v && desk && wish.data && sure ? ideasFor(view.error && v.local ? { ...v, local: { ...v.local, old: true } } : v, desk, picks, wish.data, now) : [];
   const listed = wish.data?.asked ?? [];
   // The choices on screen may be gone by now, so no button that asks for something works until they are read again.
   const off = deskError ? 'desk-unread' : undefined;
   const readAgain = () => { void readDesk(); if (wish.error) void wish.refetch(); };
   const usual = detail.data ? usualChance(detail.data) : null;
+  const parts = !v ? [] : [
+    { id: WHERE.have, label: 'By game', on: about.length > 0 }, { id: WHERE.ideas, label: 'Ideas', on: ideas.length > 0 }, { id: WHERE.asked, label: 'Asked for', on: Boolean(desk) && listed.length > 0 },
+    { id: WHERE.play, label: 'What they play', on: true }, { id: WHERE.like, label: 'What they like', on: picked !== null },
+  ].filter((p) => p.on);
+  const { here, go, scrolled } = useWhere(parts.map((p) => p.id), code);
+  // Another country starts at its top, wherever the last one was left.
+  const pick = (next: string) => { onCountry(next); if (top.current && top.current.getBoundingClientRect().top < 0) goTo(top.current, 'auto'); };
   return (
-    <div className={cn('min-w-0 space-y-7 transition-opacity', view.isPlaceholderData && 'opacity-60')}>
-      {view.error && <RefreshErrorBanner />}
-      <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-        <div>
-          <h2 className="font-display text-2xl font-semibold text-slate-950 max-xl:sr-only">{v.name}</h2>
-          <p className="text-sm text-slate-600">
-            {v.counted === 0 ? 'Nobody is counted yet. The first numbers come tonight; what is shown can be set already.' : <><b className="font-semibold text-slate-950">{n(v.people)}</b> people in {v.counted < v.days ? `the ${v.counted} ${v.counted === 1 ? 'day' : 'days'} counted so far` : `${v.days} days`}, {ofHundred(v.share)} of 100 players.</>}
-          </p>
-        </div>
-        {code !== 'other' && desk && <Button disabled={off !== undefined} aria-describedby={off} onClick={() => setMaking({ game: picked && desk.games[askIn(picked.key)]?.offer.kind ? askIn(picked.key) : 'zone-match' })}><Plus className="h-4 w-4" aria-hidden />Ask for content</Button>}
-      </header>
+    <div ref={top} data-stays className="grid items-start gap-x-5 [--stays:10rem] md:[--stays:calc(var(--env-bar,0px)+6.75rem)] xl:[--stays:calc(var(--env-bar,0px)+4rem)] scroll-mt-18 md:scroll-mt-[calc(var(--env-bar,0px)+1rem)] xl:-mb-20 xl:grid-cols-[12.5rem_minmax(0,1fr)]">
+      <aside className={cn('sticky top-[calc(var(--env-bar,0px)+1rem)] flex flex-col gap-3 max-xl:hidden', scrolled ? 'max-h-[calc(100dvh-var(--env-bar,0px)-2rem)]' : 'max-h-[calc(100dvh-var(--env-bar,0px)-9.5rem)]')}>
+        <CountryRail list={list} code={code} onPick={pick} />
+        {parts.length > 1 && <PageLinks parts={parts} here={here} onGo={go} />}
+      </aside>
+      {/* The empty end of the page is in here, so the side does not have to give way to it. */}
+      <div className="min-w-0 xl:pb-20">
+        <header className="sticky top-14 z-[5] -mx-4 -mt-4 mb-1 border-b border-slate-200 bg-[#f4f5f7] px-4 pt-3 md:top-[var(--env-bar,0px)] md:-mx-6 md:px-6 md:pt-4 xl:-mx-2 xl:px-2 xl:pb-3">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="min-w-0 truncate font-display text-2xl font-semibold text-slate-950 max-xl:sr-only">{name}</h2>
+            <select aria-label="Country" value={code} onChange={(e) => pick(e.target.value)} className="h-11 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 text-base font-semibold text-slate-950 focus-visible:outline-2 focus-visible:outline-brand md:max-w-md xl:hidden">
+              {list.countries.map((c) => <option key={c.code} value={c.code}>{list.counted > 0 ? `${c.name} (${n(c.people)})` : c.name}</option>)}
+            </select>
+            {v && code !== 'other' && desk && <Button aria-label="Ask for content" className="max-xl:h-11" disabled={off !== undefined} aria-describedby={off} onClick={() => onAsk({ game: picked && desk.games[askIn(picked.key)]?.offer.kind ? askIn(picked.key) : 'zone-match' })}><Plus className="h-4 w-4" aria-hidden /><span>Ask<span className="max-sm:sr-only"> for content</span></span></Button>}
+          </div>
+          <PageLinks parts={parts} here={here} onGo={go} row />
+        </header>
+        {!v ? <div className="pt-4">{view.error ? <LoadErrorState error={view.error} fallback="Could not load this country." onRetry={() => void view.refetch()} /> : <Loading />}</div> : (
+          <div key={code} className={cn('space-y-7 pt-3 transition-opacity', view.isPlaceholderData && 'opacity-60')}>
+            {view.error && <RefreshErrorBanner />}
+            <p className="mb-5 text-sm text-slate-600">
+              {v.counted === 0 ? 'Nobody is counted yet. The first numbers come tonight; what is shown can be set already.' : <><b className="font-semibold text-slate-950">{n(v.people)}</b> people in {v.counted < v.days ? `the ${v.counted} ${v.counted === 1 ? 'day' : 'days'} counted so far` : `${v.days} days`}, {ofHundred(v.share)} of 100 players.</>}
+            </p>
 
-      {deskError && <div id="desk-unread"><LoadErrorState error={null} fallback={`What can be asked for could not be read just now, so nothing can be asked for here.${wish.error && listed.length ? ` What was asked for ${place} may be old too.` : ''}`} onRetry={readAgain} /></div>}
-      {v.local === null && code !== 'other' && <LoadErrorState error={null} fallback={`What each game has about ${place} could not be read just now.`} onRetry={() => void view.refetch()} />}
-      {v.local && partUnread(v.local) && <LoadErrorState error={null} fallback={`Some of what the games have about ${place} could not be read just now.`} onRetry={() => void view.refetch()} />}
-      {about.length > 0 && <AboutCountry place={place} rows={about} readAt={v.local?.old ? formatTbilisi(v.local.at) : null} off={off} onAsk={setMaking} />}
-      {ideas.length > 0 && <Ideas ideas={ideas} note={kickOff.error ? 'What people here pick could not be read just now, so ideas from that may be missing.' : null} onAsk={setMaking} />}
-      {desk && !deskError && wish.error && <LoadErrorState error={null} fallback={`What was asked for ${place} could not be read just now, so there are no ideas${listed.length ? ', and the list below may be old' : ''}.`} onRetry={() => void wish.refetch()} />}
-      {desk && listed.length > 0 && <Section title={`Asked for ${place}`}><AskedList asked={listed} desk={desk} now={now} hideCountry /></Section>}
+            {deskError && <div id="desk-unread"><LoadErrorState error={null} fallback={`What can be asked for could not be read just now, so nothing can be asked for here.${wish.error && listed.length ? ` What was asked for ${place} may be old too.` : ''}`} onRetry={readAgain} /></div>}
+            {v.local === null && code !== 'other' && <LoadErrorState error={null} fallback={`What each game has about ${place} could not be read just now.`} onRetry={() => void view.refetch()} />}
+            {v.local && partUnread(v.local) && <LoadErrorState error={null} fallback={`Some of what the games have about ${place} could not be read just now.`} onRetry={() => void view.refetch()} />}
+            {about.length > 0 && <Part id={WHERE.have}><AboutCountry place={place} rows={about} readAt={v.local?.old ? formatTbilisi(v.local.at) : null} off={off} onAsk={onAsk} /></Part>}
+            {ideas.length > 0 && <Part id={WHERE.ideas}><Ideas ideas={ideas} note={kickOff.error ? 'What people here pick could not be read just now, so ideas from that may be missing.' : null} onAsk={onAsk} /></Part>}
+            {desk && !deskError && wish.error && <LoadErrorState error={null} fallback={`What was asked for ${place} could not be read just now, so there are no ideas${listed.length ? ', and the list below may be old' : ''}.`} onRetry={() => void wish.refetch()} />}
+            {desk && listed.length > 0 && <Part id={WHERE.asked}><Section title={`Asked for ${place}`}><AskedList asked={listed} desk={desk} now={now} hideCountry /></Section></Part>}
 
-      <Section
-        title="What they play" description={<>The black mark is where everyone is. Click a game to open it.</>}
-        actions={(
-          <div role="group" aria-label="Days" className="flex rounded-lg bg-slate-200/70 p-0.5">
-            {SPANS.map((d) => <button key={d} type="button" aria-pressed={days === d} onClick={() => onDays(d)} className={cn('h-8 rounded-md px-3 text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-brand', days === d ? 'bg-white text-slate-950 shadow-sm' : 'text-slate-600 hover:text-slate-950')}>{d} days</button>)}
+            <Part id={WHERE.play}>
+              <Section
+                title="What they play" description={<>The black mark is where everyone is. Click a game to open it.</>}
+                actions={(
+                  <div role="group" aria-label="Days" className="flex rounded-lg bg-slate-200/70 p-0.5">
+                    {SPANS.map((d) => <button key={d} type="button" aria-pressed={days === d} onClick={() => onDays(d)} className={cn('h-10 rounded-md px-3 text-[13px] font-medium sm:h-8 focus-visible:outline-2 focus-visible:outline-brand', days === d ? 'bg-white text-slate-950 shadow-sm' : 'text-slate-600 hover:text-slate-950')}>{d} days</button>)}
+                  </div>
+                )}
+              >
+                <Games view={v} game={picked?.key ?? null} onPick={onGame} />
+              </Section>
+            </Part>
+
+            {picked && (
+              <Part id={WHERE.like}>
+                <Section
+                  title={`${picked.name}: what they like`}
+                  description={picked.steer === 'category' ? (detail.data?.offered ? `Players get ${detail.data.offered} categories before each match${usual === null ? '' : `, and each one comes up in ${ofHundred(usual)} of 100 matches`}. Choose what ${place} sees more or less of. New matches follow within two minutes.` : `Choose what ${place} sees more or less of. New games follow within two minutes.`) : picked.why}
+                >
+                  {detail.data ? (picked.steer === 'category' || detail.data.rows.length > 0) && <GameRows key={`${code}-${picked.key}`} game={detail.data} place={place} days={days} onMake={desk ? onAsk : undefined} off={off} /> : picked.steer !== 'category' ? null : detail.error ? <LoadErrorState error={detail.error} fallback="Could not load the categories." onRetry={() => void detail.refetch()} /> : <Loading />}
+                </Section>
+              </Part>
+            )}
           </div>
         )}
-      >
-        <Games view={v} game={picked?.key ?? null} onPick={onGame} />
-      </Section>
-
-      {picked && (
-        <Section
-          title={`${picked.name}: what they like`}
-          description={picked.steer === 'category' ? (detail.data?.offered ? `Players get ${detail.data.offered} categories before each match${usual === null ? '' : `, and each one comes up in ${ofHundred(usual)} of 100 matches`}. Choose what ${place} sees more or less of. New matches follow within two minutes.` : `Choose what ${place} sees more or less of. New games follow within two minutes.`) : picked.why}
-        >
-          {detail.data ? (picked.steer === 'category' || detail.data.rows.length > 0) && <GameRows key={`${code}-${picked.key}`} game={detail.data} place={place} days={days} onMake={desk ? setMaking : undefined} off={off} /> : picked.steer !== 'category' ? null : detail.error ? <LoadErrorState error={detail.error} fallback="Could not load the categories." onRetry={() => void detail.refetch()} /> : <Loading />}
-        </Section>
-      )}
-      {making && desk && <AskForContent desk={desk} start={{ ...making, market: code }} onClose={() => setMaking(null)} onReadAgain={deskError ? readAgain : undefined} />}
+      </div>
+      {making && desk && <AskForContent desk={desk} start={making} onClose={() => setMaking(null)} onReadAgain={deskError ? readAgain : undefined} />}
     </div>
   );
 }
@@ -303,10 +360,5 @@ export function Countries({ code: asked, game, onOpen }: { /** From the address.
   if (!list.data) return list.error ? <LoadErrorState error={list.error} fallback="Could not load the countries." onRetry={() => void list.refetch()} /> : <Loading />;
   const code = list.data.countries.some((c) => c.code === asked) ? asked! : list.data.countries[0]?.code;
   if (!code) return <EmptyState>There is no country to show.</EmptyState>;
-  return (
-    <div className="grid items-start gap-6 xl:grid-cols-[14rem_minmax(0,1fr)]">
-      <CountryPicker list={list.data} code={code} onPick={(c) => onOpen(c, game)} />
-      <Country key={code} code={code} days={days} onDays={setDays} game={game} onGame={(g) => onOpen(code, g)} />
-    </div>
-  );
+  return <Country list={list.data} code={code} days={days} onDays={setDays} game={game} onGame={(g) => onOpen(code, g)} onCountry={(c) => onOpen(c, game)} />;
 }
