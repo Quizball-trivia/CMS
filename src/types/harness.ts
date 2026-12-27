@@ -1164,6 +1164,8 @@ export interface HarnessDoubtChecker {
   agents: number;
   /** waiting: not taken up yet. The last three: ever. */
   counts: { waiting: number; checking: number; person: number; maker: number; fine: number; fixed: number; late: number };
+  /** Games the Play page does not show: their doubts are not looked up. */
+  leftOut?: string[];
   person: HarnessDoubtRow[];
   maker: HarnessDoubtRow[];
   done: HarnessDoubtRow[];

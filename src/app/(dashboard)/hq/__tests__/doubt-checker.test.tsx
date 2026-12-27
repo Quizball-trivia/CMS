@@ -110,6 +110,10 @@ describe('its page', () => {
     wrap(<DoubtCheckerPage />);
     expect(await screen.findByText('Nobody checks')).toBeTruthy();
     cleanup();
+    h.doubtChecker.mockResolvedValue(data({ leftOut: ['Moon Quiz', 'Crater Run'] }));
+    wrap(<DoubtCheckerPage />);
+    expect(await screen.findByText(/does not show them: Moon Quiz, Crater Run\./)).toBeTruthy();
+    cleanup();
     h.doubtChecker.mockResolvedValue(data({ agents: 1 }));
     wrap(<DoubtCheckerPage />);
     expect(await screen.findByRole('alert')).toBeTruthy();

@@ -34,6 +34,8 @@ export interface AgentPlan {
 const TYPED = ['football-grid', 'grid-daily', 'sky-shot', 'orshabatoba', 'pistas', 'tenable', 'darts501', 'name-chain', 'shared-player', 'squad-spin', 'daily-challenges'];
 /** Games the Quality Reader reads. */
 const READ_GAMES = ['ranked', 'friendly', 'party-quiz', 'free-kicks', 'weekend-league', 'daily-challenges', 'partner-games', 'orshabatoba', 'sky-shot', 'pistas', 'minuto', 'buscaminas', 'tenable', 'darts501', 'conexiones', 'dato-falso', 'shared-player', 'aproximado', 'duels', 'squad-spin', 'guess-the-goal'];
+/** Without the games that are not on the Play page (OFF_PLAY in the backend): their doubts are not looked up. */
+const DOUBT_GAMES = READ_GAMES.filter((g) => g !== 'free-kicks' && g !== 'squad-spin');
 const TEAM = 'The team, with Good and Bad. It reads the latest marks before it starts.';
 const BLIND: Pick<AgentPlan, 'does' | 'steps' | 'reads'> = {
   does: 'Answers our questions without seeing our answer.',
@@ -132,13 +134,13 @@ export const AGENT_PLAN: Readonly<Record<string, AgentPlan>> = {
   },
   'doubt-checker-claude': {
     group: 'reads', does: 'Looks up what the Quality Reader found untrue.',
-    steps: ['It gets the whole question or puzzle, and what looked untrue in it.', 'It looks it up on the web and says fine, wrong or not sure, with the pages.', 'A second AI looks it up too and is not told what the first one said. It is of another company. When that company cannot answer, a second AI of the same one may close a doubt, but nothing is changed.', 'When both say fine, the doubt is closed. When both name the same mistake, our program opens their pages. Only when it finds the right name or year there, it repairs the question or takes it out. You can undo that.', 'When that does not settle it, both are asked once more. What is still open then goes to a person.'],
-    reads: 'The whole question or puzzle, and web pages.', checkedBy: 'The other Doubt Checker, an AI of another company.', serves: READ_GAMES,
+    steps: ['It gets the whole question or puzzle, and what looked untrue in it. Games that are not on the Play page are left out.', 'It looks it up on the web and says fine, wrong or not sure, with the pages.', 'A second AI looks it up too and is not told what the first one said. It is of another company. When that company cannot answer, a second AI of the same one may close a doubt, but nothing is changed.', 'When both say fine, the doubt is closed. When both name the same mistake, our program opens their pages. Only when it finds the right name or year there, it repairs the question or takes it out. You can undo that.', 'When that does not settle it, both are asked once more. What is still open then goes to a person.'],
+    reads: 'The whole question or puzzle, and web pages.', checkedBy: 'The other Doubt Checker, an AI of another company.', serves: DOUBT_GAMES,
   },
   'doubt-checker-codex': {
     group: 'reads', does: 'Looks up the same doubt again, without knowing what the first Doubt Checker said.',
     steps: ['It is asked when the first Doubt Checker has answered, but it is not told the answer.', 'It looks the doubt up on the web and says fine, wrong or not sure, with the pages.', 'Our program compares the two. Nothing is changed when only one says wrong, or when they do not name the same mistake.'],
-    reads: 'The whole question or puzzle, and web pages.', checkedBy: 'The other Doubt Checker, an AI of another company.', serves: READ_GAMES,
+    reads: 'The whole question or puzzle, and web pages.', checkedBy: 'The other Doubt Checker, an AI of another company.', serves: DOUBT_GAMES,
   },
   'answer-tester': {
     group: 'reads', does: 'Plays every game where players type, to find right answers the game refuses.',
