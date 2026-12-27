@@ -21,7 +21,7 @@ describe('what was read', () => {
     expect([share(1, 5000), share(4999, 5000), share(0, 5), share(5, 5), share(0, 0), share(null, 5), share(null, null)]).toEqual(['1%', '99%', '0%', '100%', '100%', '', '']);
   });
   it('says when the oldest has its turn, or what keeps it from being read', () => {
-    expect(nextWords(row('a'), NOW)).toBe('Oldest waits since 1 Nov, next reading in 6h, all by 24 Jan');
+    expect(nextWords(row('a'), NOW)).toBe('Oldest waits since 1 Nov, next reading roughly in 6h, all in English by 24 Jan');
     expect(nextWords(row('a', { unit: 'day', oldest: '2027-01-12T00:00:00Z', turn: null, doneBy: null }), NOW)).toBe('First unread day: 12 Jan, too little read to say when all is');
     expect(nextWords(row('a', { turn: '2027-01-10T07:50:00Z' }), NOW)).toContain('next reading soon');
     expect(nextWords(row('a', { english: 200, languages: 200 }), NOW)).toBe('All read');
@@ -51,7 +51,7 @@ describe('what was read', () => {
     await screen.findByText('Moon Quiz');
     expect(screen.queryByRole('alert')).toBeNull();
     await client.refetchQueries();
-    expect((await screen.findByRole('alert')).textContent).toContain('The last count failed');
+    expect((await screen.findByRole('alert')).textContent).toContain('could not be loaded again');
     expect(screen.getByText('Moon Quiz')).toBeTruthy();
   });
   it('is not there on an older server, and says so when it cannot be read', async () => {
