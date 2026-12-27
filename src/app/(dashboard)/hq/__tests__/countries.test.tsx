@@ -793,6 +793,29 @@ describe('the page about a country', () => {
       expect(screen.queryByRole('dialog')).toBeTruthy();
     });
 
+    it('leaves the window open when the choice was changed before it arrived', async () => {
+      const { again, answer } = await reopened();
+      fireEvent.click(again.getByRole('button', { name: '10' }));
+      answer(wished());
+      await waitFor(() => expect(toast.success).toHaveBeenCalled());
+      expect((again.getByRole('button', { name: 'Make 10 questions' }) as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it('leaves the window it was sent from open when the choice was changed before it arrived', async () => {
+      let answer: (a: object) => void = () => undefined;
+      h.askCategories.mockResolvedValue({ categories: [{ id: 'ice', name: 'Ice Cup', home: 'aa', only: true }] });
+      h.askForContent.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+      show();
+      const dialog = await easy();
+      await waitFor(() => expect(make(dialog).disabled).toBe(false));
+      fireEvent.click(make(dialog));
+      await waitFor(() => expect(h.askForContent).toHaveBeenCalledTimes(1));
+      fireEvent.click(dialog.getByRole('button', { name: '10' }));
+      answer(wished());
+      await waitFor(() => expect(toast.success).toHaveBeenCalled());
+      expect(await dialog.findByRole('button', { name: 'Make 10 questions' })).toBeTruthy();
+    });
+
     it('does not stop a different one', async () => {
       const { again } = await reopened();
       fireEvent.click(again.getByRole('button', { name: '10' }));

@@ -62,8 +62,9 @@ function Choice<T extends string | number>({ label, options, value, onPick }: { 
 }
 
 /** Closes the window when the order it waits for has arrived, also one that was sent before the window was opened again. One for each order: another one that went well before says nothing about this one. */
-function CloseWhenSent({ status, onClose }: { status: string; onClose: () => void }) {
+function CloseWhenSent({ status, onShow, onClose }: { status: string; onShow: () => void; onClose: () => void }) {
   const waited = useRef(false);
+  useEffect(onShow, [onShow]);
   useEffect(() => {
     if (waited.current && status === 'success') onClose();
     waited.current = status === 'pending';
@@ -82,6 +83,8 @@ export function AskForContent({ desk, start, onClose, onReadAgain }: { desk: Con
   const [amount, setAmount] = useState<number | null>(start.amount ?? null);
   const [difficulty, setDifficulty] = useState<Difficulty>(start.difficulty ?? 'mixed');
   const { ask } = useAskForContent();
+  /** The order the window shows now: only that one closes it. */
+  const onScreen = useRef('');
   const sentBefore = useSentBefore();
   const offer = desk.games[game]?.offer;
   const list = useAskCategories(offer?.order ?? null);
@@ -115,15 +118,16 @@ export function AskForContent({ desk, start, onClose, onReadAgain }: { desk: Con
   // A category is sent only once the list says it still can be asked for.
   const checked = offer.kind !== 'questions' || !picked || Boolean(list.data);
   const body: AskContentBody = { game, market: place?.code ?? null, amount: many, ...(offer.words && { about: about.trim() }), ...(offer.kind === 'questions' && { difficulty, ...(picked && { categoryId: picked }) }) };
+  const order = JSON.stringify(body);
   const status = sentBefore.statusOf(body);
   const going = ask.isPending || status === 'pending';
   const ready = offer.kind !== null && many > 0 && needs === null && !unread && checked && !going;
-  const send = () => { if (!sentBefore.isGoing(body)) ask.mutate(body, { onSuccess: onClose }); };
+  const send = () => { if (!sentBefore.isGoing(body)) ask.mutate(body, { onSuccess: () => { if (onScreen.current === order) onClose(); } }); };
   const option = (m: { code: string; name: string; left: number | null }) => <option key={m.code} value={m.code}>{m.name}{m.left !== null && ` (${m.left} ${m.left === 1 ? 'day' : 'days'} possible)`}</option>;
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[92dvh] overflow-y-auto pb-0 sm:max-w-lg" onOpenAutoFocus={(e) => { e.preventDefault(); (e.currentTarget as HTMLElement).focus(); }}>
-        <CloseWhenSent key={JSON.stringify(body)} status={status} onClose={onClose} />
+        <CloseWhenSent key={order} status={status} onShow={() => { onScreen.current = order; }} onClose={onClose} />
         <DialogHeader className="pr-6 text-left">
           <DialogTitle>Ask for content</DialogTitle>
           <DialogDescription>Say what you want. HQ makes it, checks it and puts it into the game.</DialogDescription>
