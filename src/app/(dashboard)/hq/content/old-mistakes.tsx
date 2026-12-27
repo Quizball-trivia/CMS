@@ -27,6 +27,7 @@ export function lookedWords(b: Pick<HarnessHurtBoard, 'games' | 'without'>): str
   return [
     seen.length ? `${seen.reduce((n, g) => n + g.days, 0)} days looked at, the oldest look ${at}.` : 'No day looked at yet.',
     failed.length ? `The last look failed: ${names(failed)}.` : '', never.length && seen.length ? `Not looked at yet: ${names(never)}.` : '',
+    ...seen.filter((g) => g.unseen).map((g) => `${g.label}: ${g.unseen} ${g.unseen === 1 ? 'puzzle' : 'puzzles'} could not be compared.`),
     b.without.length ? `No such check for ${b.without.join(', ')}.` : '',
   ].filter(Boolean).join(' ');
 }

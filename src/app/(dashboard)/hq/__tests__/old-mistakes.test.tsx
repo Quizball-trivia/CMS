@@ -22,6 +22,7 @@ describe('old mistakes in stored days', () => {
     expect(lookedWords(board())).toBe('30 days looked at, the oldest look 1 Mar, 05:00. No such check for Football Race.');
     expect(lookedWords(board({ without: [], games: [game('Connections'), game('Top 10', { failed: true, lookedAt: '2027-02-20T01:00:00Z' }), game('Minesweeper', { lookedAt: null })] }))).toBe('60 days looked at, the oldest look 20 Feb, 05:00. The last look failed: Top 10. Not looked at yet: Minesweeper.');
     expect(lookedWords(board({ without: [], games: [game('Connections', { lookedAt: null })] }))).toBe('No day looked at yet.');
+    expect(lookedWords(board({ without: [], games: [game('Connections'), game('What Minute?', { unseen: 3 })] }))).toBe('60 days looked at, the oldest look 1 Mar, 05:00. What Minute?: 3 puzzles could not be compared.');
     const now = Date.parse('2027-03-01T10:00:00Z');
     const looked = (over: object[]) => allLooked({ games: over.map((o, i) => game(`g${i}`, o)) }, now);
     expect([looked([{}, {}]), looked([{}, { failed: true }]), looked([{}, { lookedAt: null }]), looked([{}, { lookedAt: '2027-02-26T01:00:00Z' }]), looked([])]).toEqual([true, false, false, false, false]);
