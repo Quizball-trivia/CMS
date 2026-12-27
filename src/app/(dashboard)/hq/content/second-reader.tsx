@@ -15,9 +15,6 @@ import { Meta, QuestionBody, useItemDecision } from './questions';
 
 const questions = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'question' : 'questions'}`;
 
-/** Pure: the language an objection is about: "ka, refused by the second reader: …". */
-export const refusedLanguage = (issues: readonly string[]) => LANGUAGES.find((l) => issues.some((i) => i.startsWith(`${l.code}, refused`)))?.code ?? 'en';
-
 export function SecondReader({ reader }: { reader: HarnessSecondReader | undefined }) {
   const [open, setOpen] = useState(false);
   const { run, pending } = useItemDecision();
@@ -43,22 +40,24 @@ export function SecondReader({ reader }: { reader: HarnessSecondReader | undefin
         <>
           <p className="mt-1 text-[13px] text-slate-600">Refused twice, so the agents make other questions instead. If the reader was wrong, you can still use one.{reader.setAsideTotal > reader.setAside.length ? ` The newest ${reader.setAside.length} of ${reader.setAsideTotal}.` : ''}</p>
           <div className="mt-3 grid gap-3 lg:grid-cols-2 [&>*]:min-w-0">
-            {reader.setAside.map((it) => {
-              const lang = refusedLanguage(it.issues);
-              return (
-                <Panel key={it.id} className="min-w-0 space-y-3 p-4">
-                  <Meta category={it.category} difficulty={it.difficulty} when={it.updatedAt} />
-                  {lang !== 'en' && <p className="text-[13px] text-slate-600">English: {it.question.prompt.en}</p>}
-                  <QuestionBody q={it.question} lang={lang} />
-                  <ul className="space-y-1 rounded-md bg-amber-50 px-3 py-2 text-[13px] text-amber-900">
-                    {it.issues.map((i, n) => <li key={n} className="[overflow-wrap:anywhere]">{i}</li>)}
-                  </ul>
-                  <Button size="sm" variant="outline" disabled={pending} onClick={() => run(it, 'use')}>
-                    <Check className="mr-1.5 h-4 w-4" /> Use it
-                  </Button>
-                </Panel>
-              );
-            })}
+            {reader.setAside.map((it) => (
+              <Panel key={it.id} className="min-w-0 space-y-3 p-4">
+                <Meta category={it.category} difficulty={it.difficulty} when={it.updatedAt} />
+                <p className="text-[13px] text-slate-600">English: {it.question.prompt.en}</p>
+                {it.languages.map((l) => (
+                  <div key={l} className="space-y-1">
+                    <p className="text-[12px] font-semibold text-slate-700">{LANGUAGES.find((x) => x.code === l)?.label ?? l}</p>
+                    <QuestionBody q={it.question} lang={l} />
+                  </div>
+                ))}
+                <ul className="space-y-1 rounded-md bg-amber-50 px-3 py-2 text-[13px] text-amber-900">
+                  {it.issues.map((i, n) => <li key={n} className="[overflow-wrap:anywhere]">{i}</li>)}
+                </ul>
+                <Button size="sm" variant="outline" disabled={pending} onClick={() => run(it, 'use')}>
+                  <Check className="mr-1.5 h-4 w-4" /> Use it
+                </Button>
+              </Panel>
+            ))}
           </div>
         </>
       )}

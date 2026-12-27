@@ -67,7 +67,8 @@ export interface HarnessSecondReader {
   /** Names of the categories it leaves with less than 30 days of questions. */
   short: string[];
   setAsideTotal: number;
-  setAside: HarnessNeedsYouItem[];
+  /** `languages`: every one somebody objected to. */
+  setAside: Array<HarnessNeedsYouItem & { languages: string[] }>;
 }
 
 export interface HarnessLiveItem {

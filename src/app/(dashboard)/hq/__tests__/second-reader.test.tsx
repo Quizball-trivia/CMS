@@ -4,17 +4,17 @@ import type { HarnessOverview, HarnessSecondReader } from '@/types';
 
 const act = vi.fn();
 vi.mock('@/hooks', () => ({ useHarnessItemAction: () => ({ mutate: act, isPending: false }) }));
-const { refusedLanguage, SecondReader } = await import('../content/second-reader');
+const { SecondReader } = await import('../content/second-reader');
 const { readerAlarm } = await import('../content/plain');
 const { needsYou } = await import('../home');
 afterEach(() => { cleanup(); act.mockClear(); });
 
-const all = (text: string) => ({ en: text, ka: `${text} (ka)` });
+const all = (text: string) => ({ en: text, ka: `${text} (ka)`, tr: `${text} (tr)` });
 const reader = (over: Partial<HarnessSecondReader> = {}): HarnessSecondReader => ({
   on: true, waiting: 0, since: null, red: false, late: false, short: [], setAsideTotal: 0, setAside: [], ...over,
 });
 const refused = {
-  id: 'i5', version: 9, category: 'Moon Cup', difficulty: 'easy' as const, updatedAt: '2026-12-26T10:00:00Z', issues: ['ka, refused by the second reader: another year'],
+  id: 'i5', version: 9, category: 'Moon Cup', difficulty: 'easy' as const, updatedAt: '2026-12-26T10:00:00Z', languages: ['ka', 'tr'], issues: ['ka, refused by the second reader: another year', 'clumsy'],
   question: { prompt: all('Who won the Moon Cup?'), explanation: {}, options: [{ text: all('Blip Rovers'), correct: true }, { text: all('Krill Town'), correct: false }] },
 };
 
@@ -45,9 +45,10 @@ it('lists what was refused twice in the refused language, with "Use it"', () => 
   render(<SecondReader reader={reader({ setAsideTotal: 1, setAside: [refused] })} />);
   expect(screen.queryByText('Use it')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: /1 question set aside/ }));
+  // Every language somebody objected to: "Use it" publishes them all.
   expect(screen.getByText('Who won the Moon Cup? (ka)')).toBeTruthy();
+  expect(screen.getByText('Who won the Moon Cup? (tr)')).toBeTruthy();
   expect(screen.getByText('English: Who won the Moon Cup?')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Use it' }));
   expect(act).toHaveBeenCalledWith({ itemId: 'i5', version: 9, action: 'use', note: '' }, expect.anything());
-  expect(refusedLanguage(['something else'])).toBe('en');
 });
