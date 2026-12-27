@@ -315,13 +315,13 @@ function Country({ list, code, days, onDays, game, onGame, onCountry }: { list: 
               {v.counted === 0 ? 'Nobody is counted yet. The first numbers come tonight; what is shown can be set already.' : <><b className="font-semibold text-slate-950">{n(v.people)}</b> people in {v.counted < v.days ? `the ${v.counted} ${v.counted === 1 ? 'day' : 'days'} counted so far` : `${v.days} days`}, {ofHundred(v.share)} of 100 players.</>}
             </p>
 
-            {deskError && <div id="desk-unread"><LoadErrorState error={null} fallback={`What can be asked for could not be read just now, so nothing can be asked for here.${wish.error && listed.length ? ` What was asked for ${place} may be old too.` : ''}`} onRetry={readAgain} /></div>}
+            {deskError && <div id="desk-unread"><LoadErrorState error={null} fallback="What can be asked for could not be read just now, so nothing can be asked for here." onRetry={readAgain} /></div>}
             {v.local === null && code !== 'other' && <LoadErrorState error={null} fallback={`What each game has about ${place} could not be read just now.`} onRetry={() => void view.refetch()} />}
             {v.local && partUnread(v.local) && <LoadErrorState error={null} fallback={`Some of what the games have about ${place} could not be read just now.`} onRetry={() => void view.refetch()} />}
             {about.length > 0 && <Part id={WHERE.have}><AboutCountry place={place} rows={about} readAt={v.local?.old ? formatTbilisi(v.local.at) : null} off={off} onAsk={onAsk} /></Part>}
             {ideas.length > 0 && <Part id={WHERE.ideas}><Ideas ideas={ideas} note={kickOff.error ? 'What people here pick could not be read just now, so ideas from that may be missing.' : null} onAsk={onAsk} /></Part>}
             {desk && !deskError && wish.error && !listed.length && <LoadErrorState error={null} fallback={`What was asked for ${place} could not be read just now, so there are no ideas.`} onRetry={() => void wish.refetch()} />}
-            {desk && listed.length > 0 && <Part id={WHERE.asked}><Section title={`Asked for ${place}`}>{(deskError || wish.error) && <LoadErrorState error={null} fallback={`This list could not be read just now and may be old${deskError ? '' : ', so there are no ideas'}.`} onRetry={readAgain} />}<AskedList asked={listed} desk={desk} now={now} hideCountry /></Section></Part>}
+            {desk && listed.length > 0 && <Part id={WHERE.asked}><Section title={`Asked for ${place}`}>{wish.error && <LoadErrorState error={null} fallback="This list could not be read just now and may be old, so there are no ideas." onRetry={() => void wish.refetch()} />}<AskedList asked={listed} desk={desk} now={now} hideCountry /></Section></Part>}
 
             <Part id={WHERE.play}>
               <Section

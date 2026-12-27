@@ -10,7 +10,7 @@ export interface PagePart { id: string; label: string }
 
 /** A part of the page that can be jumped to. It stops below what stays on screen (`--stays`, its height). */
 export function Part({ id, children }: { id: string; children: ReactNode }) {
-  return <div id={id} tabIndex={-1} className="scroll-mt-[calc(var(--stays)+1rem)] rounded-lg outline-offset-4 outline-brand focus-visible:outline-2">{children}</div>;
+  return <div id={id} tabIndex={-1} className="scroll-mt-[calc(var(--stays)+1rem)] rounded-lg outline-offset-4 outline-slate-900 focus-visible:outline-2">{children}</div>;
 }
 
 export function goTo(el: HTMLElement, behavior: ScrollBehavior): void {
