@@ -8,11 +8,11 @@ const dept = (key: string) => HQ_DEPARTMENTS.find((d) => d.key === key)!;
 describe('departments', () => {
   it('keeps the consolidated analytics pages under Analytics, Editor activity only for the allowed account', () => {
     const seen = (email: string | null) => HQ_ANALYTICS_TOOLS.filter((t) => canSeeTool(t, email)).map((t) => t.href);
-    expect(seen(ACTIVITY_ALLOWED_EMAIL)).toEqual(['/hq/analytics', '/analytics', '/analytics/persons', '/analytics/app-health', '/activity']);
-    expect(seen('someone@quizball.com')).toEqual(['/hq/analytics', '/analytics', '/analytics/persons', '/analytics/app-health']);
-    expect(seen(null)).toEqual(['/hq/analytics', '/analytics', '/analytics/persons', '/analytics/app-health']);
+    expect(seen(ACTIVITY_ALLOWED_EMAIL)).toEqual(['/analytics', '/analytics/app-health', '/activity']);
+    expect(seen('someone@quizball.com')).toEqual(['/analytics', '/analytics/app-health']);
+    expect(seen(null)).toEqual(['/analytics', '/analytics/app-health']);
     expect(canSeeTool({}, null)).toBe(true);
-    expect(dept('marketing').tools.map((t) => t.href)).toEqual(['/hq/marketing/shorts', '/retention', '/announcements', '/users', '/stats']);
+    expect(dept('marketing').tools.map((t) => t.href)).toEqual(['/hq/marketing/shorts', '/hq/marketing/shorts/posts', '/retention', '/announcements', '/users', '/stats']);
   });
 });
 

@@ -4,7 +4,6 @@
 
 import {
   Activity,
-  BarChart3,
   Bot,
   CalendarDays,
   ChartColumn,
@@ -107,7 +106,8 @@ export const HQ_DEPARTMENTS: HqDepartmentInfo[] = [
     mission: 'Brings new players in, brings old ones back, and tells the world what QuizBall is.',
     home: '/hq/marketing',
     tools: [
-      { title: 'Shorts', href: '/hq/marketing/shorts', icon: Clapperboard, description: 'Shorts cut from videos of people playing QuizBall: check, change, download.' },
+      { title: 'Shorts', href: '/hq/marketing/shorts', icon: Clapperboard, description: 'Shorts cut from videos of people playing QuizBall: check, change, approve.', exact: true },
+      { title: 'Posts', href: '/hq/marketing/shorts/posts', icon: Send, description: 'What goes out on our YouTube, Instagram, Facebook and TikTok, and what it brings.' },
       { title: 'Win-back emails', href: '/retention', icon: Mail, description: 'Emails to players who stopped playing, and who came back.' },
       { title: 'Announcements', href: '/announcements', icon: Megaphone, description: 'In-app news and banners for players.' },
       { title: 'Players', href: '/users', icon: Users, description: 'Look up and manage player accounts.' },
@@ -141,9 +141,7 @@ export const HQ_DEPARTMENTS: HqDepartmentInfo[] = [
 
 /** Consolidated Analytics tools listed under Analytics in the HQ sidebar. */
 export const HQ_ANALYTICS_TOOLS: HqDepartmentTool[] = [
-  { title: 'Overview', href: '/hq/analytics', icon: BarChart3, description: 'Unified players, retention, and website overview.', exact: true },
   { title: 'Dashboards', href: '/analytics', icon: ChartColumn, description: 'Curated topic dashboards from our own data.' },
-  { title: 'Persons', href: '/analytics/persons', icon: Users, description: 'Unified player & guest journey explorer (members, guests, Freecroco).' },
   { title: 'App health', href: '/analytics/app-health', icon: Smartphone, description: 'What players do in the mobile app, and what goes wrong there.' },
   // The page itself redirects anyone but ACTIVITY_ALLOWED_EMAIL, so only list it for them.
   { title: 'Editor activity', href: '/activity', icon: Activity, description: 'CMS staff content authoring and edits.', allowedEmails: [ACTIVITY_ALLOWED_EMAIL] },

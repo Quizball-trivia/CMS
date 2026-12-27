@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 
-/** Retired duplicate overview — consolidated into HQ Analytics Overview (`/hq/analytics`). */
+/** Retired duplicate overview: the numbers live in Dashboards (`/analytics`). */
 export default function AudienceRedirectPage() {
-  redirect('/hq/analytics');
+  redirect('/analytics');
 }

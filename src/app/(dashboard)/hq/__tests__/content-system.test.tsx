@@ -5,7 +5,7 @@ import { AnswerChecksView, changeOf, foundOf, totalsOf } from '../content/answer
 import { TrialResult, TryInGame, trialWords } from '../content/try-in-game';
 import { TryAnswerResult, whyOf } from '../content/try-answer';
 import { ClubList, ClubView, filterClubs, Fixer, FootballView, headline, PeopleList, SafetyCheck, Watch, yearsOf } from '../content/football';
-import { byDay, byGame, notCollected, range, RefusedView, sumOf, unread, weeksOf } from '../content/refused';
+import { byDay, byGame, notCollected, range, RefusedView, loadLine, sumOf, unread, weeksOf } from '../content/refused';
 import { MakersView, needLook, OffDialog, stateOf } from '../content/makers';
 
 // The search asks through react-query; these tests render without a client.
@@ -357,6 +357,19 @@ describe('refused answers', () => {
     expect(screen.getByText('1 of 1,200 tried')).toBeTruthy();
     expect(screen.getByText('3.7%')).toBeTruthy();
     expect(screen.getByText('2.4 to 4.9% wrongly refused. Still refused: 2.3%')).toBeTruthy();
+  });
+
+  it('says what went into the games by itself last night, and what was taken back', () => {
+    const loads = { on: true, spellings: 1, facts: 0, undone: 1, waiting: 4, note: '', items: [{ answer: 'Zerv Quill', means: 'Zerv Quillan', game: 'moss-run', state: 'in' as const, why: '' }, { answer: 'Olo Brindl', means: 'Ollo Brindle', game: 'pebble-toss', state: 'undone' as const, why: 'It let in Pim Dovarel.' }] };
+    expect(loadLine(loads)).toBe('1 spelling went in. 1 was taken back automatically. 4 more wait for the next night.');
+    expect(loadLine({ ...loads, on: false, waiting: 1 })).toBe('Switched off. 1 proven fix waits.');
+    expect(loadLine({ ...loads, spellings: 0, facts: 0, undone: 0, waiting: 0 })).toBe('Nothing went in.');
+    expect(loadLine({ ...loads, spellings: 0, facts: 0, undone: 2, waiting: 1 })).toBe('Nothing stayed in. 2 were taken back automatically. 1 more waits for the next night.');
+    expect(loadLine({ ...loads, spellings: 2, facts: 1, undone: 0, waiting: 0 })).toBe('2 spellings and 1 Tic Tac Toe fact went in.');
+    render(<RefusedView game="" onGame={vi.fn()} data={{ ...data, checks: [{ day: '2030-01-08', wrongMen: 1, wrongMenIn: 0, tests: 1, testsBroken: 0, skipped: 0, skippedRight: 0, late: 0, loads }] } as HarnessRefused} nameOf={(g) => g} busy={null} onDecide={vi.fn()} />);
+    expect(screen.getByText('Taken back')).toBeTruthy();
+    expect(screen.getByText('Show 2 fixes')).toBeTruthy();
+    expect(screen.getByText('It let in Pim Dovarel.')).toBeTruthy();
   });
 
   it('opens on what is wrongly refused and says who works on it; a person decides about the unsure ones', () => {

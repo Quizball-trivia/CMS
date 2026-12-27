@@ -48,7 +48,7 @@ export function MainNumbers() {
       title="Main numbers"
       description="Everyone who has come to QuizBall, how many of them played and registered, and how many played lately."
       actions={
-        <Link href="/hq/analytics" className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-900 shadow-sm transition hover:border-slate-300">
+        <Link href="/analytics" className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-900 shadow-sm transition hover:border-slate-300">
           View all <ArrowRight className="h-3.5 w-3.5" aria-hidden />
         </Link>
       }

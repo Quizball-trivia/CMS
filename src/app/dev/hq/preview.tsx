@@ -5,7 +5,6 @@ import { usePathname } from 'next/navigation';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import HqDepartmentPage from '@/app/(dashboard)/hq/[department]/page';
 import HqAgentsPage from '@/app/(dashboard)/hq/agents/page';
-import HqAnalyticsPage from '@/app/(dashboard)/hq/analytics/page';
 import HqContentGapsPage from '@/app/(dashboard)/hq/content-gaps/page';
 import HqContentOldPage from '@/app/(dashboard)/hq/content/old/page';
 import HqContentPage from '@/app/(dashboard)/hq/content/page';
@@ -234,7 +233,7 @@ function scheduleUninstall(): void {
 }
 
 /** HQ pages the preview can show, by the path they have in the real dashboard. */
-const PREVIEW_PATH = /^\/hq(?:\/(content-gaps|content\/old|content|games|analytics|agents|feedback|engineering|revenue|studio|competitions|marketing|partners\/table-derby|partners|investors))?\/?(\?.*)?$/;
+const PREVIEW_PATH = /^\/hq(?:\/(content-gaps|content\/old|content|games|agents|feedback|engineering|revenue|studio|competitions|marketing|partners\/table-derby|partners|investors))?\/?(\?.*)?$/;
 
 /**
  * Every link out of a preview page is a full page load: an HQ page opens as its preview (/hq/games → /dev/hq/games),
@@ -253,7 +252,6 @@ const PAGES = {
   home: HqHomePage,
   content: HqContentPage,
   games: HqGamesPage,
-  analytics: HqAnalyticsPage,
   'content-gaps': HqContentGapsPage,
   agents: HqAgentsPage,
   feedback: HqFeedbackPage,
