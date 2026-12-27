@@ -264,7 +264,7 @@ function Country({ code, days, onDays, game, onGame }: { code: string; days: Spa
       </header>
 
       {deskError && <div id="desk-unread"><LoadErrorState error={null} fallback={`What can be asked for could not be read just now, so nothing can be asked for here.${wish.error && listed.length ? ` What was asked for ${place} may be old too.` : ''}`} onRetry={readAgain} /></div>}
-      {v.local === null && code !== 'other' && <EmptyState>What each game has about {place} could not be read. Try again in a few minutes.</EmptyState>}
+      {v.local === null && code !== 'other' && <LoadErrorState error={null} fallback={`What each game has about ${place} could not be read just now.`} onRetry={() => void view.refetch()} />}
       {about.length > 0 && <AboutCountry place={place} rows={about} readAt={v.local?.old ? formatTbilisi(v.local.at) : null} off={off} onAsk={setMaking} />}
       {ideas.length > 0 && <Ideas ideas={ideas} note={kickOff.error ? 'What people here pick could not be read just now, so ideas from that may be missing.' : null} onAsk={setMaking} />}
       {desk && !deskError && wish.error && <LoadErrorState error={null} fallback={`What was asked for ${place} could not be read just now, so there are no ideas${listed.length ? ', and the list below may be old' : ''}.`} onRetry={() => void wish.refetch()} />}

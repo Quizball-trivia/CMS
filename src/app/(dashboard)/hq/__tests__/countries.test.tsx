@@ -1,5 +1,5 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AskedContent, ContentDesk, CountryCategory, CountryGame, CountryLocal, CountryRow, CountryView } from '@/types';
 
@@ -203,7 +203,7 @@ describe('content asked for a country', () => {
   });
 
   it('shows only what was asked for this country', async () => {
-    const one = { id: 'o1', kind: 'questions', game: 'zone-match', market: 'aa', about: 'Moon keepers', category: 'Moon League', unit: ['question', 'questions'], wanted: 20, made: 12, ready: 9, out: 2, days: [], plain: 0, status: 'writing', by: 'Tester', at: AT };
+    const one = { id: 'o1', kind: 'questions', game: 'zone-match', market: 'aa', about: 'Moon keepers', category: 'Moon League', unit: ['question', 'questions'], wanted: 20, made: 12, ready: 9, out: 2, days: [], held: 0, plain: 0, status: 'writing', by: 'Tester', at: AT };
     h.desk.mockResolvedValue(desk([{ ...one, id: 'o2', market: 'bb', about: 'Star keepers' }]));
     h.countryAsked.mockImplementation((market: string) => Promise.resolve({ asked: market === 'aa' ? [one] : [], peopleLately: false }));
     show();
@@ -262,7 +262,7 @@ const fullDesk = () => ({
 }) as unknown as ContentDesk;
 const moon = (over: Partial<CountryLocal> = {}, name = 'Moonland') => view('aa', name, { local: local(over), own: [{ id: 'moon', name: 'Moon League', questions: 60, inKickOff: true }] });
 const nobody = { asked: [], peopleLately: false };
-const wished = (over: Partial<AskedContent> = {}) => ({ id: 'o', kind: 'questions', game: 'zone-match', market: 'aa', about: null, category: 'Sun League', unit: ['question', 'questions'], days: [], plain: 0, made: 0, out: 0, by: 'Tester', status: 'writing', at: AT, wanted: 20, ready: 0, ...over }) as unknown as AskedContent;
+const wished = (over: Partial<AskedContent> = {}) => ({ id: 'o', kind: 'questions', game: 'zone-match', market: 'aa', about: null, category: 'Sun League', unit: ['question', 'questions'], days: [], held: 0, plain: 0, made: 0, out: 0, by: 'Tester', status: 'writing', at: AT, wanted: 20, ready: 0, ...over }) as unknown as AskedContent;
 
 describe('what each game has about the country', () => {
   const table = (v: CountryView, game: CountryGame = kickOff(), asked: AskedContent[] | null | undefined = []) => new Map(aboutRows(v, fullDesk(), game, asked).map((r) => [r.key, r]));
@@ -328,11 +328,29 @@ describe('what each game has about the country', () => {
     expect(r.get('quiz')!.says).toBe('This could not be read just now.');
     // One of three is known to be empty, the others are not known.
     expect(rows({ quiz: { 'free-kicks': [], 'party-quiz': null, 'daily-challenges': null } }).get('quiz')!).toMatchObject({ much: 'unread', says: 'Nothing about Moonland in Free Kicks.', also: ['Party Quiz and Daily challenges could not be read just now.'] });
+    // A server that leaves one of them out, or all.
+    expect(rows({ quiz: { 'free-kicks': [], 'party-quiz': [] } }).get('quiz')!).toMatchObject({ much: 'unread', also: ['Daily challenges could not be read just now.'] });
+    expect(rows({ quiz: undefined }).get('quiz')!).toMatchObject({ much: 'unread', says: 'This could not be read just now.', also: [], has: [] });
     expect(table(moon(), kickOff(), null).get('pistas')!.also).toEqual(['What was asked for could not be read just now.']);
-    expect(table(moon(), kickOff(), [wished({ game: 'pistas', category: null, wanted: 5, ready: 2 })]).get('pistas')!.also).toEqual(['Asked for Moonland: 5, ready: 2.']);
+    expect(table(moon(), kickOff(), [wished({ game: 'pistas', category: null, wanted: 5, ready: 2 })]).get('pistas')!.also).toEqual(['Asked for Moonland: 5 footballers, 2 ready.']);
     const noDesk = aboutRows(moon(), null, kickOff(), []);
     expect(noDesk).toHaveLength(8);
     expect(noDesk.every((x) => x.ask === null)).toBe(true);
+  });
+
+  it('says what the count of footballers covers once the list is full', () => {
+    const people = (count: number, orders = 0) => table(moon(), kickOff(), [...Array.from({ length: orders }, (_, i) => wished({ id: `q${i}` })), ...Array.from({ length: count }, (_, i) => wished({ id: `p${i}`, kind: 'people', game: 'pistas', wanted: 5, ready: 1 }))]).get('pistas')!.also;
+    // Orders for questions come on top and do not fill it.
+    expect(people(199, 50)).toEqual(['Asked for Moonland: 995 footballers, 199 ready.']);
+    expect(people(200)).toEqual(['In the newest 200 requests of the last 90 days: 1,000 footballers, 200 ready.']);
+  });
+
+  it('puts a line for several games where the most played of them stands', () => {
+    const order = (games: CountryView['games']) => aboutRows({ ...moon(), games }, fullDesk(), kickOff(), []).map((r) => r.key).slice(0, 3);
+    const share = (key: string, v: number) => game(key, key, v);
+    expect(order([share('auction', 0.3), share('tenable', 0.2), share('quiz', 0.1), share('free-kicks', 0.05), share('daily-challenges', 0.05)])).toEqual(['auction', 'tenable', 'quiz']);
+    expect(order([share('auction', 0.3), share('tenable', 0.2), share('quiz', 0.1), share('daily-challenges', 0.25)])).toEqual(['auction', 'quiz', 'tenable']);
+    expect(order([share('auction', 0.3), share('tenable', 0.2), share('football-grid', 0.1), share('grid-daily', 0.4)])).toEqual(['football-grid', 'auction', 'tenable']);
   });
 
   it('knows for each game whether something is about the country, and when it does not know', () => {
@@ -395,6 +413,12 @@ describe('ideas', () => {
   it('asks for footballers from here only in a category that is about no country', () => {
     const few = (over: Partial<CountryRow>) => ideasFor(moon(), fullDesk(), kickOff({ rows: [row('x', 'Dust Derby', { questions: 12, ...over }), row('a', 'A'), row('b', 'B')] }), nobody, NOW).find((i) => i.key === 'few-x')!.title;
     expect([few({}), few({ home: 'bb' }), few({ worldCup: 'part' })]).toEqual(['Dust Derby, with footballers from Moonland', 'More for Dust Derby', 'More for Dust Derby']);
+  });
+
+  it('says of a small category its count and what half of them have, and of footballers only that nobody asked', () => {
+    const ideas = ideasFor(moon(), fullDesk(), kickOff({ rows: [row('cup', 'Galaxy Cup', { worldCup: 'card', questions: 900 }), row('x', 'Dust Derby', { questions: 12 }), row('a', 'A'), row('b', 'B')] }), nobody, NOW);
+    expect(ideas.find((i) => i.key === 'few-x')!.why).toBe('Dust Derby has 12 questions. Half of the categories have 40 or more.');
+    expect(ideas.find((i) => i.key === 'people')!.why).toBe('Nobody asked for footballers here in the last two weeks, or it was cancelled.');
   });
 
   it('takes nothing from fewer than 100 offers or answers here', () => {
@@ -564,16 +588,73 @@ describe('the page about a country', () => {
     expect(topic(next).value).toBe('');
   });
 
-  it('reads what was asked for once, not again and again', async () => {
+  it('follows what is on its way every minute until it is ready, and reads again when somebody comes back', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
+      const reads = () => h.countryAsked.mock.calls.length;
       h.countryAsked.mockResolvedValue({ asked: [wished()], peopleLately: false });
-      h.desk.mockResolvedValue({ ...fullDesk(), asked: [wished()] });
       show();
-      expect(await screen.findByRole('heading', { name: 'Asked for Moonland' })).toBeTruthy();
-      await vi.advanceTimersByTimeAsync(95_000);
-      expect([h.countryAsked.mock.calls.length, h.desk.mock.calls.length]).toEqual([1, 1]);
-    } finally { vi.useRealTimers(); }
+      expect(await screen.findByText('Being made')).toBeTruthy();
+      await vi.advanceTimersByTimeAsync(50_000);
+      expect(reads()).toBe(1);
+      h.countryAsked.mockResolvedValue({ asked: [wished({ status: 'done', ready: 20 })], peopleLately: false });
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(await screen.findByText('Finished')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: /^Cancel/ })).toBeNull();
+      await vi.advanceTimersByTimeAsync(180_000);
+      expect([reads(), h.desk.mock.calls.length]).toEqual([2, 1]);
+      act(() => focusManager.setFocused(false));
+      act(() => focusManager.setFocused(true));
+      await waitFor(() => expect(reads()).toBe(3));
+    } finally { focusManager.setFocused(undefined); vi.useRealTimers(); }
+  });
+
+  describe('an order on its way', () => {
+    const reopened = async () => {
+      let answer: (a: object) => void = () => undefined;
+      let refuse: (e: Error) => void = () => undefined;
+      h.askCategories.mockResolvedValue({ categories: [{ id: 'ice', name: 'Ice Cup', home: 'aa', only: true }] });
+      h.askForContent.mockReturnValueOnce(new Promise((resolve, reject) => { answer = resolve; refuse = reject; })).mockResolvedValue({});
+      show();
+      const first = await easy();
+      await waitFor(() => expect(make(first).disabled).toBe(false));
+      // Two clicks before the page is drawn again.
+      act(() => { make(first).click(); make(first).click(); });
+      await waitFor(() => expect(h.askForContent).toHaveBeenCalledTimes(1));
+      fireEvent.click(first.getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      const again = await easy();
+      await again.findByRole('option', { name: 'Ice Cup' });
+      expect(again.getByText('This is being sent now.')).toBeTruthy();
+      expect(make(again).disabled).toBe(true);
+      return { again, answer, refuse };
+    };
+
+    it('cannot be sent twice from a window opened again, which closes when it has arrived', async () => {
+      const { again, answer } = await reopened();
+      fireEvent.click(make(again));
+      answer(wished());
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(h.askForContent).toHaveBeenCalledTimes(1);
+      // What has arrived does not close the next window, and does not stop an order for more.
+      const next = await easy();
+      await waitFor(() => expect(make(next).disabled).toBe(false));
+    });
+
+    it('can be sent again once it has failed', async () => {
+      const { again, refuse } = await reopened();
+      refuse(new Error('No connection'));
+      await waitFor(() => expect(make(again).disabled).toBe(false));
+      fireEvent.click(make(again));
+      await waitFor(() => expect(h.askForContent).toHaveBeenCalledTimes(2));
+    });
+
+    it('does not stop a different one', async () => {
+      const { again } = await reopened();
+      fireEvent.click(again.getByRole('button', { name: '10' }));
+      const ten = again.getByRole('button', { name: 'Make 10 questions' }) as HTMLButtonElement;
+      expect(ten.disabled).toBe(false);
+    });
   });
 
   it('says so when what the games have could not be read, or not again', async () => {
@@ -583,9 +664,8 @@ describe('the page about a country', () => {
     expect(await screen.findByText(/What each game has about Moonland could not be read/)).toBeTruthy();
     expect(screen.getByRole('button', { name: /^Tic Tac Toe/ }).textContent).toContain('Could not be read');
     expect(screen.getByRole('button', { name: /^Name Chain/ }).textContent).toContain('Same for everyone');
-    cleanup();
     h.country.mockResolvedValue({ ...moon({ old: true }), games });
-    show();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByText(/It could not be read again since/)).toBeTruthy();
     expect(screen.getByRole('button', { name: /^Tic Tac Toe/ }).textContent).toContain('Some is about them');
   });

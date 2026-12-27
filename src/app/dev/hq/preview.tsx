@@ -131,7 +131,7 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
     },
     // What is asked for lives here until a reload.
     desk: async () => { const desk = (await saved('desk')) as ContentDesk; return { ...desk, asked: [...asked, ...desk.asked] }; },
-    countryAsked: async (market: unknown) => { const desk = (await saved('desk')) as ContentDesk; const mine = [...asked, ...desk.asked].filter((a) => a.market === market); return { asked: mine, peopleLately: mine.some((a) => a.kind === 'people' && a.status !== 'cancelled') }; },
+    countryAsked: async (market: unknown) => { const desk = (await saved('desk')) as ContentDesk; const mine = [...asked, ...desk.asked].filter((a) => a.market === market); return { asked: mine, peopleLately: mine.some((a) => a.kind === 'people' && a.status !== 'cancelled' && Date.now() - Date.parse(a.at) < 14 * 86_400_000) }; },
     askCategories: async () => {
       const { games } = (await saved('countries')) as SavedCountries;
       return { categories: (games['tr/zone-match']?.rows ?? []).filter((r) => !r.worldCup).map((r) => ({ id: r.key, name: r.name, home: r.home, only: false, questions: r.questions })) };
@@ -140,7 +140,7 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
       const a = body as AskContentBody;
       const desk = (await saved('desk')) as ContentDesk;
       const offer = desk.games[a.game]!.offer;
-      const one: AskedContent = { id: `new-${asked.length}`, kind: offer.kind!, game: a.game, market: a.market, about: a.about ?? '', category: null, unit: offer.unit, wanted: a.amount, made: 0, ready: 0, out: 0, days: [], plain: 0, status: 'planned', by: 'You, in the preview', at: new Date().toISOString() };
+      const one: AskedContent = { id: `new-${asked.length}`, kind: offer.kind!, game: a.game, market: a.market, about: a.about ?? '', category: null, unit: offer.unit, wanted: a.amount, made: 0, ready: 0, out: 0, days: [], held: 0, plain: 0, status: 'planned', by: 'You, in the preview', at: new Date().toISOString() };
       asked.unshift(one);
       return one;
     },

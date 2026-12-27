@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -12,7 +12,7 @@ import { formatRelative } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
 import type { AskCategory, AskContentBody, AskedContent, ContentDesk, ContentOffer } from '@/types';
 import { errorMessage, Panel } from '../hq-ui';
-import { isRunning, useAskCategories, useAskForContent } from './use-desk';
+import { isRunning, useAskCategories, useAskForContent, useSentBefore } from './use-desk';
 
 // One window to ask for content: which game, for whom, what and how much. And the list of what was asked for.
 
@@ -61,6 +61,16 @@ function Choice<T extends string | number>({ label, options, value, onPick }: { 
   );
 }
 
+/** Closes the window when the order it waits for has arrived, also one that was sent before the window was opened again. */
+function CloseWhenSent({ status, onClose }: { status: string; onClose: () => void }) {
+  const waited = useRef(false);
+  useEffect(() => {
+    if (waited.current && status === 'success') onClose();
+    waited.current = status === 'pending';
+  }, [status, onClose]);
+  return null;
+}
+
 /** `onReadAgain`: set when `desk` could not be read again, so nothing can be sent before it is. */
 export function AskForContent({ desk, start, onClose, onReadAgain }: { desk: ContentDesk; start: AskStart; onClose: () => void; onReadAgain?: () => void }) {
   const groups = askGroups(desk);
@@ -72,6 +82,7 @@ export function AskForContent({ desk, start, onClose, onReadAgain }: { desk: Con
   const [amount, setAmount] = useState<number | null>(start.amount ?? null);
   const [difficulty, setDifficulty] = useState<Difficulty>(start.difficulty ?? 'mixed');
   const { ask } = useAskForContent();
+  const sentBefore = useSentBefore();
   const offer = desk.games[game]?.offer;
   const list = useAskCategories(offer?.order ?? null);
   if (!offer) return null;
@@ -103,15 +114,16 @@ export function AskForContent({ desk, start, onClose, onReadAgain }: { desk: Con
     : offer.kind === 'questions' && list.isError ? { says: 'The categories could not be read just now.', again: () => void list.refetch() } : null;
   // A category is sent only once the list says it still can be asked for.
   const checked = offer.kind !== 'questions' || !picked || Boolean(list.data);
-  const ready = offer.kind !== null && many > 0 && needs === null && !unread && checked && !ask.isPending;
-  const send = () =>
-    ask.mutate({ game, market: place?.code ?? null, amount: many, ...(offer.words && { about: about.trim() }), ...(offer.kind === 'questions' && { difficulty, ...(picked && { categoryId: picked }) }) }, {
-      onSuccess: onClose,
-    });
+  const body: AskContentBody = { game, market: place?.code ?? null, amount: many, ...(offer.words && { about: about.trim() }), ...(offer.kind === 'questions' && { difficulty, ...(picked && { categoryId: picked }) }) };
+  const status = sentBefore.statusOf(body);
+  const going = ask.isPending || status === 'pending';
+  const ready = offer.kind !== null && many > 0 && needs === null && !unread && checked && !going;
+  const send = () => { if (!sentBefore.isGoing(body)) ask.mutate(body, { onSuccess: onClose }); };
   const option = (m: { code: string; name: string; left: number | null }) => <option key={m.code} value={m.code}>{m.name}{m.left !== null && ` (${m.left} ${m.left === 1 ? 'day' : 'days'} possible)`}</option>;
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[92dvh] overflow-y-auto pb-0 sm:max-w-lg" onOpenAutoFocus={(e) => { e.preventDefault(); (e.currentTarget as HTMLElement).focus(); }}>
+        <CloseWhenSent status={status} onClose={onClose} />
         <DialogHeader className="pr-6 text-left">
           <DialogTitle>Ask for content</DialogTitle>
           <DialogDescription>Say what you want. HQ makes it, checks it and puts it into the game.</DialogDescription>
@@ -166,9 +178,9 @@ export function AskForContent({ desk, start, onClose, onReadAgain }: { desk: Con
         <DialogFooter className="sticky bottom-0 -mx-6 items-center border-t border-slate-200 bg-background px-6 py-4 max-sm:[&>button]:w-full">
           {offer.kind !== null && unread
             ? <p id="ask-unread" role="alert" className="text-[13px] text-red-700 sm:mr-auto">{unread.says} <button type="button" onClick={unread.again} className="rounded font-medium underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-brand">Retry</button></p>
-            : needs && <p id="ask-needs" className="text-[13px] text-slate-600 sm:mr-auto">{needs}</p>}
+            : (needs || going) && <p id="ask-needs" className="text-[13px] text-slate-600 sm:mr-auto">{going ? 'This is being sent now.' : needs}</p>}
           <Button variant="outline" onClick={onClose}>{offer.kind === null ? 'Close' : 'Cancel'}</Button>
-          {offer.kind !== null && <Button disabled={!ready} aria-describedby={unread ? 'ask-unread' : needs ? 'ask-needs' : undefined} onClick={send}>{ask.isPending && <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden />}Make {many || ''} {unit}</Button>}
+          {offer.kind !== null && <Button disabled={!ready} aria-describedby={unread ? 'ask-unread' : needs || going ? 'ask-needs' : undefined} onClick={send}>{going && <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden />}Make {many || ''} {unit}</Button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>

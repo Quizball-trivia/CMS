@@ -1714,8 +1714,8 @@ export interface CountryLocal {
   teams: number;
   /** Null: could not be read. */
   categories: CountryCategory[] | null;
-  /** Its categories in each quiz game, with the questions that game can deal. Null: could not be read. */
-  quiz: Record<'free-kicks' | 'party-quiz' | 'daily-challenges', Array<{ id: string; name: string; questions: number }> | null>;
+  /** Its categories in each quiz game, with the questions that game can deal. Null or not there: could not be read. */
+  quiz?: Partial<Record<'free-kicks' | 'party-quiz' | 'daily-challenges', Array<{ id: string; name: string; questions: number }> | null>>;
   boards: number;
   packs: Array<{ name: string; footballers: number; /** Also for people who play in its language. */ languages: boolean }>;
   /** How many of the next `days` days have something about it. */
@@ -1769,6 +1769,8 @@ export interface AskedContent {
   ready: number;
   out: number;
   days: string[];
+  /** Days a board is held for that is not in the game yet. */
+  held: number;
   /** How many of its days are like any other: too little about the country was left. */
   plain: number;
   status: 'planned' | 'writing' | 'done' | 'cancelled';

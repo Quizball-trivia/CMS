@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { hashKey, useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { harnessKeys } from '@/hooks/use-harness';
 import { harnessApi } from '@/lib/harness-api';
@@ -11,9 +11,24 @@ export const isRunning = (a: Pick<AskedContent, 'status'>): boolean => a.status 
 
 /** What can be asked for in every game, and what was asked for. What is on its way moves by itself, unless the page does not `follow` it. */
 export const useDesk = (follow = true) => useQuery({ queryKey: KEY, queryFn: () => harnessApi.desk(), staleTime: 30_000, retry: 1, refetchInterval: (q) => (follow && q.state.data?.asked.some(isRunning) ? 30_000 : false) });
-/** What was asked for one country: read when it is opened and after an order. */
-export const useCountryAsked = (market: string | null) => useQuery({ queryKey: [...KEY, 'asked', market], queryFn: () => harnessApi.countryAsked(market!), enabled: market !== null, staleTime: 30_000, retry: 1, refetchOnWindowFocus: false });
+/** What was asked for one country: read again when somebody comes back to the page, and every minute while something of it is on its way. */
+export const useCountryAsked = (market: string | null) => useQuery({ queryKey: [...KEY, 'asked', market], queryFn: () => harnessApi.countryAsked(market!), enabled: market !== null, staleTime: 30_000, retry: 1, refetchOnWindowFocus: true, refetchInterval: (q) => (q.state.data?.asked.some(isRunning) ? 60_000 : false) });
 export const useAskCategories = (order: 'kick-off' | 'quiz' | null) => useQuery({ queryKey: [...KEY, 'categories', order], queryFn: () => harnessApi.askCategories(order!), enabled: order !== null, staleTime: 5 * 60_000 });
+
+const ASK = [...KEY, 'ask'] as const;
+const sameOrder = (a: unknown, b: AskContentBody): boolean => hashKey([a]) === hashKey([b]);
+/**
+ * How the last send of exactly this order went. Kept by the page, not by the window, so a window opened again knows it
+ * too. `isGoing` asks at once: a second click can come before the page is drawn again.
+ */
+export function useSentBefore() {
+  const client = useQueryClient();
+  const sent = useMutationState({ filters: { mutationKey: ASK }, select: (m) => ({ order: m.state.variables, status: m.state.status }) });
+  return {
+    statusOf: (body: AskContentBody) => sent.findLast((s) => sameOrder(s.order, body))?.status ?? 'idle',
+    isGoing: (body: AskContentBody): boolean => client.isMutating({ mutationKey: ASK, predicate: (m) => sameOrder(m.state.variables, body) }) > 0,
+  };
+}
 
 export function useAskForContent() {
   const client = useQueryClient();
@@ -22,6 +37,7 @@ export function useAskForContent() {
   return {
     // Said here, so it is also heard when the window was closed meanwhile.
     ask: useMutation({
+      mutationKey: ASK,
       mutationFn: (body: AskContentBody) => harnessApi.askForContent(body),
       onSuccess: (a) => { toast.success(a.kind === 'days' ? 'Asked. The new days are played from three days on.' : 'Asked. The agents make it next.'); again(); },
       // Refused because something changed since: the choices are read again.
