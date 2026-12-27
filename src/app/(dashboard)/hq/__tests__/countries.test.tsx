@@ -540,6 +540,26 @@ describe('the page about a country', () => {
     expect(screen.queryByText(/None were added or are on the way/)).toBeNull();
   });
 
+  it('says nothing about that list on an older server, which has none', async () => {
+    h.countryAsked.mockRejectedValue(new Error('Not found'));
+    h.country.mockResolvedValue(view('aa', 'Moonland'));
+    show();
+    expect(await screen.findByText(/people in 28 days/)).toBeTruthy();
+    await waitFor(() => expect(h.countryAsked.mock.calls.length).toBeGreaterThan(1), { timeout: 4000 });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByText(/could not be read just now/)).toBeNull();
+  });
+
+  it('can read again what people pick, whichever game is open and with or without ideas', async () => {
+    h.country.mockResolvedValue(moon());
+    h.countryGame.mockImplementation((code: string, key: string) => (key === 'zone-match' ? Promise.reject(new Error('')) : Promise.resolve(kickOff({ code }))));
+    show({ game: 'chain' });
+    const said = await screen.findByText('What people here pick could not be read just now, so ideas from that may be missing.', {}, { timeout: 4000 });
+    h.countryGame.mockImplementation((code: string) => Promise.resolve(kickOff({ code })));
+    fireEvent.click(within(said.closest('[role=alert]') as HTMLElement).getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.queryByText(/What people here pick could not be read/)).toBeNull());
+  });
+
   it('says in the list itself that it may be old, where its link leads', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     h.countryAsked.mockResolvedValue({ asked: [wished()], peopleLately: false });
@@ -747,6 +767,30 @@ describe('the page about a country', () => {
       await waitFor(() => expect(make(again).disabled).toBe(false));
       fireEvent.click(make(again));
       await waitFor(() => expect(h.askForContent).toHaveBeenCalledTimes(2));
+    });
+
+    it('leaves the window open when another choice was sent and arrived before', async () => {
+      h.askCategories.mockResolvedValue({ categories: [{ id: 'ice', name: 'Ice Cup', home: 'aa', only: true }] });
+      h.askForContent.mockResolvedValueOnce({}).mockReturnValue(new Promise(() => undefined));
+      show();
+      const first = await easy();
+      await waitFor(() => expect(make(first).disabled).toBe(false));
+      fireEvent.click(make(first));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      const second = await easy();
+      await second.findByRole('option', { name: 'Ice Cup' });
+      fireEvent.click(second.getByRole('button', { name: '10' }));
+      fireEvent.click(second.getByRole('button', { name: 'Make 10 questions' }));
+      await waitFor(() => expect(h.askForContent).toHaveBeenCalledTimes(2));
+      fireEvent.click(second.getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      const again = await easy();
+      await again.findByRole('option', { name: 'Ice Cup' });
+      fireEvent.click(again.getByRole('button', { name: '10' }));
+      expect(await again.findByText('This is being sent now.')).toBeTruthy();
+      fireEvent.click(again.getByRole('button', { name: '20' }));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(screen.queryByRole('dialog')).toBeTruthy();
     });
 
     it('does not stop a different one', async () => {

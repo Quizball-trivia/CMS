@@ -61,7 +61,7 @@ function Choice<T extends string | number>({ label, options, value, onPick }: { 
   );
 }
 
-/** Closes the window when the order it waits for has arrived, also one that was sent before the window was opened again. */
+/** Closes the window when the order it waits for has arrived, also one that was sent before the window was opened again. One for each order: another one that went well before says nothing about this one. */
 function CloseWhenSent({ status, onClose }: { status: string; onClose: () => void }) {
   const waited = useRef(false);
   useEffect(() => {
@@ -123,7 +123,7 @@ export function AskForContent({ desk, start, onClose, onReadAgain }: { desk: Con
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[92dvh] overflow-y-auto pb-0 sm:max-w-lg" onOpenAutoFocus={(e) => { e.preventDefault(); (e.currentTarget as HTMLElement).focus(); }}>
-        <CloseWhenSent status={status} onClose={onClose} />
+        <CloseWhenSent key={JSON.stringify(body)} status={status} onClose={onClose} />
         <DialogHeader className="pr-6 text-left">
           <DialogTitle>Ask for content</DialogTitle>
           <DialogDescription>Say what you want. HQ makes it, checks it and puts it into the game.</DialogDescription>

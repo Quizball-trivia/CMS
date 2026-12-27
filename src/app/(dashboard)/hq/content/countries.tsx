@@ -263,13 +263,17 @@ function Country({ list, code, days, onDays, game, onGame, onCountry }: { list: 
   const onAsk = (start: AskStart) => setMaking({ ...start, market: code });
   const { data: desk, error: deskError, refetch: readDesk } = useDesk(false);
   const wish = useCountryAsked(code === 'other' ? null : code);
-  // What is on screen from before may have changed since: not good enough to say what nobody asked for.
-  const asked = wish.error ? null : wish.data?.asked;
   const v = view.data;
+  // An older server has no such list, so there is nothing that could not be read.
+  const older = v !== undefined && v.local === undefined;
+  // What is on screen from before may have changed since: not good enough to say what nobody asked for.
+  const asked = wish.error ? (older ? undefined : null) : wish.data?.asked;
   const picked = v?.games.find((g) => g.key === game) ?? [...(v?.games ?? [])].filter((g) => g.steer === 'category').sort((a, b) => b.share - a.share)[0] ?? null;
   const detail = useCountryGame(code, picked?.key ?? null, days);
   // Always the longer span: a week is too few people to take an idea from.
   const kickOff = useCountryGame(code, code === 'other' ? null : 'zone-match', 28);
+  // The same read as the one of the game that is open: its own message has the Retry.
+  const saidBelow = picked?.key === 'zone-match' && days === 28 && !detail.data;
   const name = v?.name ?? list.countries.find((c) => c.code === code)!.name;
   const place = code === 'other' ? 'the other countries' : inSentence(name);
   const picks = kickOff.error ? undefined : kickOff.data;
@@ -319,8 +323,9 @@ function Country({ list, code, days, onDays, game, onGame, onCountry }: { list: 
             {v.local === null && code !== 'other' && <LoadErrorState error={null} fallback={`What each game has about ${place} could not be read just now.`} onRetry={() => void view.refetch()} />}
             {v.local && partUnread(v.local) && <LoadErrorState error={null} fallback={`Some of what the games have about ${place} could not be read just now.`} onRetry={() => void view.refetch()} />}
             {about.length > 0 && <Part id={WHERE.have}><AboutCountry place={place} rows={about} readAt={v.local?.old ? formatTbilisi(v.local.at) : null} off={off} onAsk={onAsk} /></Part>}
-            {ideas.length > 0 && <Part id={WHERE.ideas}><Ideas ideas={ideas} note={kickOff.error ? 'What people here pick could not be read just now, so ideas from that may be missing.' : null} onAsk={onAsk} /></Part>}
-            {desk && !deskError && wish.error && !listed.length && <LoadErrorState error={null} fallback={`What was asked for ${place} could not be read just now, so there are no ideas.`} onRetry={() => void wish.refetch()} />}
+            {kickOff.error && !saidBelow && <LoadErrorState error={null} fallback="What people here pick could not be read just now, so ideas from that may be missing." onRetry={() => void kickOff.refetch()} />}
+            {ideas.length > 0 && <Part id={WHERE.ideas}><Ideas ideas={ideas} onAsk={onAsk} /></Part>}
+            {desk && !deskError && wish.error && !listed.length && !older && <LoadErrorState error={null} fallback={`What was asked for ${place} could not be read just now, so there are no ideas.`} onRetry={() => void wish.refetch()} />}
             {desk && listed.length > 0 && <Part id={WHERE.asked}><Section title={`Asked for ${place}`}>{wish.error && <LoadErrorState error={null} fallback="This list could not be read just now and may be old, so there are no ideas." onRetry={() => void wish.refetch()} />}<AskedList asked={listed} desk={desk} now={now} hideCountry /></Section></Part>}
 
             <Part id={WHERE.play}>

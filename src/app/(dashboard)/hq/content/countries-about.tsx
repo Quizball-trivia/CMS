@@ -64,10 +64,9 @@ export function AboutCountry({ place, rows, readAt, off, onAsk }: { place: strin
   );
 }
 
-export function Ideas({ ideas, note, onAsk }: { ideas: readonly Idea[]; /** What is missing here. */ note: string | null; onAsk: (start: AskStart) => void }) {
+export function Ideas({ ideas, onAsk }: { ideas: readonly Idea[]; onAsk: (start: AskStart) => void }) {
   return (
     <Section title="Ideas" description="A button opens the window, already filled in. Nothing is made before you say so there.">
-      {note && <p role="status" className="mb-2.5 text-[13px] text-slate-600">{note}</p>}
       <div className="@container">
         <ul className="grid gap-3 @[34rem]:grid-cols-2 @[46rem]:grid-cols-3">
           {ideas.map((i) => (
