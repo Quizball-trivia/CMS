@@ -507,6 +507,10 @@ export function useUndoGoal() {
 export function useHarnessMakers() {
   return useQuery({ queryKey: [...harnessKeys.all, 'makers'] as const, queryFn: () => harnessApi.makers(), refetchInterval: HARNESS_REFETCH_MS, retry: 1 });
 }
+/** What really came out for every game. An older server has no such page, so it is asked once. */
+export function useHarnessOutput() {
+  return useQuery({ queryKey: [...harnessKeys.all, 'output'] as const, queryFn: () => harnessApi.output(), refetchInterval: 5 * 60_000, retry: false });
+}
 export function useSwitchMaker() {
   return useHarnessMutation((v: { id: string; on: boolean }) => harnessApi.switchMaker(v.id, v.on));
 }

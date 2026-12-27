@@ -1,0 +1,48 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { HarnessOutput, HarnessOutputBoard } from '@/types';
+
+const h = vi.hoisted(() => ({ output: vi.fn() }));
+vi.mock('@/lib/harness-api', () => ({ harnessApi: h }));
+vi.mock('@/services', () => ({ apiClient: {}, ApiClientError: class extends Error {} }));
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+const { CameOut, inOrder, StandsStill, stockOf } = await import('../content/came-out');
+
+const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+const line = (key: string, over: Partial<HarnessOutput> = {}): HarnessOutput => ({
+  key, name: key, unit: ['day', 'days'], state: 'ok', lastAt: ago(5), have: 23, want: 30, waiting: 0, waitingSince: null, since: null, why: '', ...over,
+});
+const board = (over: Partial<HarnessOutputBoard> = {}): HarnessOutputBoard => ({
+  at: ago(0), paused: false, seats: [],
+  outputs: [line('Moon Quiz'), line('Crater Cup', { state: 'stopped', lastAt: ago(80), why: 'AI account Moon is empty until 13 Mar 02:02' }), line('Tide Test', { state: 'off', lastAt: null })],
+  alarms: [{ key: 'output:crater', name: 'Crater Cup', level: 'red', text: 'Crater Cup: nothing new since 6 Mar 13:00.' }], ...over,
+});
+const show = (what: React.ReactNode) => render(<QueryClientProvider client={new QueryClient()}>{what}</QueryClientProvider>);
+afterEach(cleanup);
+
+describe('what came out', () => {
+  it('puts the game that stands still first and says why', async () => {
+    h.output.mockResolvedValue(board());
+    show(<CameOut />);
+    expect(await screen.findByText('AI account Moon is empty until 13 Mar 02:02')).toBeTruthy();
+    expect(screen.getAllByRole('listitem').map((li) => li.textContent?.slice(0, 9))).toEqual(['Crater Cu', 'Moon Quiz', 'Tide Test']);
+    expect(screen.getAllByText('23 of 30 days')).toHaveLength(3);
+    expect(screen.getByText('never')).toBeTruthy();
+  });
+  it('shows alarms only when there are any, and nothing on a server that has no such page', async () => {
+    h.output.mockResolvedValue(board());
+    show(<StandsStill />);
+    expect(await screen.findByText(/nothing new since 6 Mar/)).toBeTruthy();
+    cleanup();
+    h.output.mockRejectedValue(new Error('404'));
+    const { container } = show(<><StandsStill /><CameOut /></>);
+    await vi.waitFor(() => expect(h.output).toHaveBeenCalledTimes(3));
+    expect(container.textContent).toBe('');
+  });
+  it('counts a stock, or what is on its way', () => {
+    expect(stockOf(line('a', { have: null, want: null, waiting: 4 }))).toBe('4 on the way');
+    expect(stockOf(line('a', { have: null, want: null }))).toBe('');
+    expect(inOrder([line('a', { lastAt: ago(1) }), line('b', { lastAt: ago(9) })]).map((o) => o.key)).toEqual(['b', 'a']);
+  });
+});
