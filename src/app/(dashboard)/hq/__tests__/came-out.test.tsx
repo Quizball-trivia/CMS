@@ -7,14 +7,14 @@ const h = vi.hoisted(() => ({ output: vi.fn() }));
 vi.mock('@/lib/harness-api', () => ({ harnessApi: h }));
 vi.mock('@/services', () => ({ apiClient: {}, ApiClientError: class extends Error {} }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
-const { CameOut, inOrder, StandsStill, stockOf } = await import('../content/came-out');
+const { CameOut, inOrder, listWords, StandsStill, stockOf } = await import('../content/came-out');
 
 const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
 const line = (key: string, over: Partial<HarnessOutput> = {}): HarnessOutput => ({
   key, name: key, unit: ['day', 'days'], state: 'ok', lastAt: ago(5), have: 23, want: 30, waiting: 0, waitingSince: null, since: null, why: '', ...over,
 });
 const board = (over: Partial<HarnessOutputBoard> = {}): HarnessOutputBoard => ({
-  at: ago(0), paused: false, seats: [],
+  at: ago(0), paused: false, seats: [], lists: { games: [], unfinished: null },
   outputs: [line('Moon Quiz'), line('Crater Cup', { state: 'stopped', lastAt: ago(80), why: 'AI account Moon is empty until 13 Mar 02:02' }), line('Tide Test', { state: 'off', lastAt: null })],
   alarms: [{ key: 'output:crater', name: 'Crater Cup', level: 'red', text: 'Crater Cup: nothing new since 6 Mar 13:00.' }], ...over,
 });
@@ -44,5 +44,11 @@ describe('what came out', () => {
     expect(stockOf(line('a', { have: null, want: null, waiting: 4 }))).toBe('4 on the way');
     expect(stockOf(line('a', { have: null, want: null }))).toBe('');
     expect(inOrder([line('a', { lastAt: ago(1) }), line('b', { lastAt: ago(9) })]).map((o) => o.key)).toEqual(['b', 'a']);
+  });
+  it('says in one line which list of names the new days use', () => {
+    const game = { key: 'moon', name: 'Moon Quiz', kind: 'player', newest: 'moon-2', days: 0, rooms: 9, wrong: false };
+    expect(listWords({ games: [game], unfinished: null })).toBe('New days use the newest list of names in every game.');
+    expect(listWords({ games: [{ ...game, days: 3 }], unfinished: null })).toBe('New days use the newest list of names in every game. 3 stored days keep their older one.');
+    expect(listWords({ games: [game, { ...game, key: 'tide', name: 'Tide Test', wrong: true }], unfinished: null })).toBe('New days are still made with an old list of names: Tide Test.');
   });
 });

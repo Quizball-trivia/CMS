@@ -1431,6 +1431,8 @@ export interface HarnessOutputBoard {
   paused: boolean;
   outputs: HarnessOutput[];
   seats: Array<{ id: string; name: string; provider: string; state: 'ok' | 'empty' | 'refused'; since: string | null; backAt: string | null; waiting: number }>;
+  /** The list of names each game's new days are made with. `days`, `rooms`: stored on an older one, which they keep. */
+  lists: { games: Array<{ key: string; name: string; kind: string; newest: string; days: number; rooms: number; wrong: boolean }>; unfinished: { id: string; at: string } | null };
   /** What Telegram says too. */
   alarms: Array<{ key: string; name: string; level: 'red' | 'orange'; text: string }>;
 }

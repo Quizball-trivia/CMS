@@ -45,6 +45,14 @@ export function StandsStill() {
   return alarms?.length ? <AlarmList alarms={alarms} /> : null;
 }
 
+/** Pure: whether every game's new days take the newest list of names, in one line. */
+export function listWords(lists: HarnessOutputBoard['lists']): string {
+  const wrong = [...new Set(lists.games.filter((g) => g.wrong).map((g) => g.name))];
+  if (wrong.length) return `New days are still made with an old list of names: ${wrong.join(', ')}.`;
+  const older = lists.games.reduce((n, g) => n + g.days, 0);
+  return `New days use the newest list of names in every game.${older ? ` ${older} stored ${older === 1 ? 'day keeps its' : 'days keep their'} older one.` : ''}`;
+}
+
 export function OutputTable({ outputs, now }: { outputs: readonly HarnessOutput[]; now: number }) {
   return (
     <Panel className="overflow-hidden">
@@ -72,6 +80,7 @@ export function CameOut() {
   return (
     <Section title="Last new one" description="When something new last went into each game.">
       <OutputTable outputs={data.outputs} now={now} />
+      <p className="mt-2 px-1 text-xs text-slate-500">{listWords(data.lists)}</p>
     </Section>
   );
 }
