@@ -73,10 +73,12 @@ const WORK: Record<string, string> = { urgent: 'refused answers and reports', fa
 function GptWeek({ seat }: { seat: Seat }) {
   const waits = (seat.windows?.seven_day?.waits ?? []).map((w) => WORK[w] ?? w);
   const gap = seat.gap?.instead ? seat.gap : null;
-  if (!waits.length && !gap) return null;
+  const one = seat.gap?.oneMaker ? seat.gap : null;
+  if (!waits.length && !gap && !one) return null;
   return (
     <div className="space-y-1 text-[12px] text-slate-600">
       {waits.length > 0 && <p>Over their share for now, so they wait or go to Claude: {waits.join(', ')}.</p>}
+      {one && <p className="font-medium text-amber-800">No second maker for {one.oneMaker} of {one.checks} checks in 24 hours: a Claude checked what a Claude wrote.</p>}
       {gap && (
         <p>
           In 7 days a second Claude read {gap.instead} questions instead of GPT.{gap.again > 0 && ` GPT read ${gap.again} of them again and objected to ${gap.objected}.`}
