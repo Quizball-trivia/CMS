@@ -1392,14 +1392,15 @@ export interface HarnessReadRow {
   live: number | null;
   english: number | null;
   languages: number | null;
-  /** The oldest that nobody has read, when it is read, and when all of it is, as things go now. */
+  /** The oldest that nobody has read, when the game is read again, and when all of it is, as things go now. */
   oldest: string | null;
   turn: string | null;
   doneBy: string | null;
   why: string;
   bad: boolean;
 }
-export interface HarnessReadsBoard { at: string; on: boolean; rows: HarnessReadRow[] }
+/** `old`: the last count failed, and this is the one before. */
+export interface HarnessReadsBoard { at: string; on: boolean; old?: boolean; rows: HarnessReadRow[] }
 export interface HarnessOutputBoard {
   at: string;
   /** When the slow numbers were counted: what is still wanted, and the lists of names. */
