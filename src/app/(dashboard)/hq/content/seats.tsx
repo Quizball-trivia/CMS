@@ -67,7 +67,7 @@ export function Seats({ data }: { data: HarnessOverview }) {
   );
 }
 
-const WORK: Record<string, string> = { urgent: 'refused answers and reports', facts: 'new questions', rounds: 'new daily rounds', rest: 'other work', stored: 'second readings' };
+const WORK: Record<string, string> = { urgent: 'refused answers and reports', new: 'new questions', facts: 'facts of the daily games', rounds: 'new daily rounds', rest: 'other work', stored: 'second readings' };
 
 /** The one GPT account is spent in an order over the week: what has used its share, and what a second Claude read instead. */
 function GptWeek({ seat }: { seat: Seat }) {
