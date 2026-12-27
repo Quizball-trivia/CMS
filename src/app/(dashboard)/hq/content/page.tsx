@@ -40,6 +40,7 @@ import { RankedRunway } from './ranked-runway';
 import { PlayerReports } from './player-reports';
 import { Refused } from './refused';
 import { CameOut } from './came-out';
+import { OldMistakes } from './old-mistakes';
 import { WasRead } from './was-read';
 import { StandsStill } from './stands-still';
 import { Runway } from './runway';
@@ -343,6 +344,7 @@ export default function HqContentPage() {
               <Runway rows={data.runway} expanded />
               <CameOut />
               <WasRead />
+              <OldMistakes />
               <DayBuilder allPaused={data.settings.paused} />
               <GameMap onOpenTab={goPage} />
               <p className="text-sm text-slate-600">

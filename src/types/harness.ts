@@ -1400,6 +1400,26 @@ export interface HarnessReadRow {
   bad: boolean;
 }
 export interface HarnessReadsBoard { at: string; on: boolean; rows: HarnessReadRow[] }
+/** Stored days still to come that today's facts say are wrong. */
+export interface HarnessHurtDay {
+  game: string;
+  label: string;
+  day: string;
+  version: string;
+  what: string[];
+  state: 'found' | 'asked' | 'done' | 'person' | 'gone';
+  note: string;
+  foundAt: string;
+  canRemake: boolean;
+  canUndo: boolean;
+}
+export interface HarnessHurtBoard {
+  auto: boolean;
+  /** Games nothing can be held against. */
+  without: string[];
+  games: Array<{ game: string; label: string; remake: boolean; lookedAt: string | null; days: number; failed: boolean }>;
+  days: HarnessHurtDay[];
+}
 export interface HarnessOutputBoard {
   at: string;
   /** When the slow numbers were counted: what is still wanted, and the lists of names. */

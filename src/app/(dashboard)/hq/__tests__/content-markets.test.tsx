@@ -18,6 +18,8 @@ vi.mock('../content/ranked-runway', () => ({ RankedRunway: () => null }));
 vi.mock('@/hooks', () => ({
   useHarnessOutput: () => ({ data: undefined, error: null }),
   useHarnessReads: () => ({ data: undefined, error: null }),
+  useHarnessHurtDays: () => ({ data: undefined, error: null }),
+  useChangeHurtDay: () => ({ mutate: vi.fn(), isPending: false }),
   useHarnessDays: () => ({ data: { games: [] }, error: null }),
   useHarnessContentMap: () => ({ data: h.map, error: null }),
   useHarnessContentDay: () => ({ data: undefined, error: null, isLoading: false }),

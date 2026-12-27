@@ -1,6 +1,6 @@
 // Data layer for the HQ Content tab (`/admin/harness`), through the shared apiClient like hq-api.ts.
 import { apiClient } from '@/services';
-import type { HarnessOutputBoard, HarnessReadsBoard, HarnessAgentLatest, HarnessAgentsWork, HarnessMade, HarnessMadeQuery, HarnessMadeText, HarnessGameLines, HarnessGameLineDetail, HarnessShelfPage, HarnessAnswerChecks, HarnessTransfers, HarnessTransferScout, HarnessTransfersQuery, HarnessTriedAnswer, HarnessFlow, HarnessFootball, HarnessFootballClubDetail, HarnessFootballPeople, HarnessMakers, HarnessRefused, HarnessRefusedAnswer, HarnessReportedPage, HarnessShowEmail, HarnessContentDay, HarnessContentMap, HarnessEngTask, HarnessEngTaskStatus, HarnessEngTasks, HarnessDayRound, HarnessDays, HarnessFeedback, HarnessFeedbackPastEmails, HarnessFeedbackRead, HarnessIdeaKind, HarnessMarket, HarnessGameChange, HarnessGameChanges, HarnessGames, HarnessReport, HarnessReports, HarnessCreateEvent, HarnessCreateRequest, HarnessItemAction, HarnessOverview, HarnessPriority, HarnessSettings, HarnessUpdateSettingsRequest, HarnessOutreach, HarnessOutreachMessage, HarnessOutreachSettings, HarnessOutreachUpdate, HarnessInvestorStatus, HarnessReplyDecision, HarnessItemMark, HarnessMarks, HarnessShelfItem, QuestionChecker, QuestionPutBack, HarnessAnswerFind, HarnessAnswerTester, HarnessTrial, HarnessTrialGame, HarnessTrialTitle, CountryGame, CountryLevel, CountryList, CountryView, AskCategory, AskContentBody, AskedContent, ContentDesk, CountryAsked, GoalBoards, GoalDecision, GoalState } from '@/types';
+import type { HarnessHurtBoard, HarnessHurtDay, HarnessOutputBoard, HarnessReadsBoard, HarnessAgentLatest, HarnessAgentsWork, HarnessMade, HarnessMadeQuery, HarnessMadeText, HarnessGameLines, HarnessGameLineDetail, HarnessShelfPage, HarnessAnswerChecks, HarnessTransfers, HarnessTransferScout, HarnessTransfersQuery, HarnessTriedAnswer, HarnessFlow, HarnessFootball, HarnessFootballClubDetail, HarnessFootballPeople, HarnessMakers, HarnessRefused, HarnessRefusedAnswer, HarnessReportedPage, HarnessShowEmail, HarnessContentDay, HarnessContentMap, HarnessEngTask, HarnessEngTaskStatus, HarnessEngTasks, HarnessDayRound, HarnessDays, HarnessFeedback, HarnessFeedbackPastEmails, HarnessFeedbackRead, HarnessIdeaKind, HarnessMarket, HarnessGameChange, HarnessGameChanges, HarnessGames, HarnessReport, HarnessReports, HarnessCreateEvent, HarnessCreateRequest, HarnessItemAction, HarnessOverview, HarnessPriority, HarnessSettings, HarnessUpdateSettingsRequest, HarnessOutreach, HarnessOutreachMessage, HarnessOutreachSettings, HarnessOutreachUpdate, HarnessInvestorStatus, HarnessReplyDecision, HarnessItemMark, HarnessMarks, HarnessShelfItem, QuestionChecker, QuestionPutBack, HarnessAnswerFind, HarnessAnswerTester, HarnessTrial, HarnessTrialGame, HarnessTrialTitle, CountryGame, CountryLevel, CountryList, CountryView, AskCategory, AskContentBody, AskedContent, ContentDesk, CountryAsked, GoalBoards, GoalDecision, GoalState } from '@/types';
 
 const BASE = '/admin/harness';
 
@@ -187,6 +187,13 @@ export const harnessApi = {
   /** How much of what players get was read by a checker. */
   reads(): Promise<HarnessReadsBoard> {
     return apiClient.get<HarnessReadsBoard>(`${BASE}/reads`);
+  },
+  /** Stored days with an old mistake; one is made again, or put back as it was. */
+  hurtDays(): Promise<HarnessHurtBoard> {
+    return apiClient.get<HarnessHurtBoard>(`${BASE}/hurt-days`);
+  },
+  changeHurtDay({ game, day, version }: Pick<HarnessHurtDay, 'game' | 'day' | 'version'>, what: 'remake' | 'undo') {
+    return apiClient.post<{ asked?: boolean; undone?: boolean }>(`${BASE}/hurt-days/${encodeURIComponent(game)}/${encodeURIComponent(day)}/${what}`, { version });
   },
   switchMaker(id: string, on: boolean) {
     return apiClient.put<{ id: string; on: boolean }>(`${BASE}/makers/${encodeURIComponent(id)}/on`, { on });
