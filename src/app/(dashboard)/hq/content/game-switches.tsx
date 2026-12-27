@@ -32,7 +32,7 @@ const SWITCHES: Readonly<Record<string, readonly GameSwitch[]>> = {
   }],
   'zone-match': [{
     key: 'classic.second_reader.on', name: 'Second reader of translations',
-    on: 'When the language check rewrites a translation of a new question, an AI of the other maker reads it first. Refused twice, the question is set aside and the agents make another one. With no free subscription of that maker the question waits.',
+    on: 'When the language check rewrites a translation of a new question, or of a round of Football Clues, Último or Minuto, an AI of the other maker reads it first. Refused twice, the question is set aside (a round is dropped) and the agents make another one. With no free subscription of that maker it waits.',
     off: 'What the language check rewrites goes into the game without another look.',
   }],
   'partner-games': [{
