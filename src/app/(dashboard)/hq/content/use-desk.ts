@@ -32,8 +32,8 @@ export function useSentBefore() {
 
 export function useAskForContent() {
   const client = useQueryClient();
-  // Nobody waits for the lists to be read again.
-  const again = () => { void client.invalidateQueries({ queryKey: KEY }); void client.invalidateQueries({ queryKey: [...harnessKeys.all, 'countries'] }); };
+  // Nobody waits for the lists to be read again. A read begun before the order does not know it: it is dropped first.
+  const again = () => { void client.cancelQueries({ queryKey: KEY }).then(() => client.invalidateQueries({ queryKey: KEY })); void client.invalidateQueries({ queryKey: [...harnessKeys.all, 'countries'] }); };
   return {
     // Said here, so it is also heard when the window was closed meanwhile.
     ask: useMutation({

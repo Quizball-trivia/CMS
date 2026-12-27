@@ -210,7 +210,7 @@ export function aboutRows(view: CountryView, desk: Desk | null, kickOff: Country
     daily('football-race', 'Horserace', (d) => `${several ? `One of ${their} national teams` : 'Its national team'} runs on ${d} ${next}.`, `${nothing} Nothing about ${place} can be made for this game yet.`, (l) => `${some(l, 'more day')} can be made.`),
     row({
       key: 'pistas', name: called('pistas', 'Who Am I?'), much: 'unknown', says: 'Footballers are not counted by country here.',
-      also: asked === null ? ['What was asked for could not be read just now.'] : people.length ? [`${cut ? `In the newest ${MOST_ASKED} requests of the last 90 days` : `Asked for ${place}`}: ${some(wanted, 'footballer')}, ${n(ready)} ready.`] : [],
+      also: asked === null ? ['What was asked for could not be read just now.'] : people.length ? [`Asked for ${place} in the last 90 days${cut ? ` (newest ${MOST_ASKED} requests)` : ''}: ${some(wanted, 'footballer')}, ${n(ready)} ready.`] : [],
       ask: can('pistas') ? { game: 'pistas', about: `Well-known footballers from ${place}`, amount: 5 } : null, button: 'Ask for footballers',
     }),
     row({

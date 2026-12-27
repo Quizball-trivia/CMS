@@ -332,7 +332,7 @@ describe('what each game has about the country', () => {
     expect(rows({ quiz: { 'free-kicks': [], 'party-quiz': [] } }).get('quiz')!).toMatchObject({ much: 'unread', also: ['Daily challenges could not be read just now.'] });
     expect(rows({ quiz: undefined }).get('quiz')!).toMatchObject({ much: 'unread', says: 'This could not be read just now.', also: [], has: [] });
     expect(table(moon(), kickOff(), null).get('pistas')!.also).toEqual(['What was asked for could not be read just now.']);
-    expect(table(moon(), kickOff(), [wished({ game: 'pistas', category: null, wanted: 5, ready: 2 })]).get('pistas')!.also).toEqual(['Asked for Moonland: 5 footballers, 2 ready.']);
+    expect(table(moon(), kickOff(), [wished({ game: 'pistas', category: null, wanted: 5, ready: 2 })]).get('pistas')!.also).toEqual(['Asked for Moonland in the last 90 days: 5 footballers, 2 ready.']);
     const noDesk = aboutRows(moon(), null, kickOff(), []);
     expect(noDesk).toHaveLength(8);
     expect(noDesk.every((x) => x.ask === null)).toBe(true);
@@ -341,8 +341,8 @@ describe('what each game has about the country', () => {
   it('says what the count of footballers covers once the list is full', () => {
     const people = (count: number, orders = 0) => table(moon(), kickOff(), [...Array.from({ length: orders }, (_, i) => wished({ id: `q${i}` })), ...Array.from({ length: count }, (_, i) => wished({ id: `p${i}`, kind: 'people', game: 'pistas', wanted: 5, ready: 1 }))]).get('pistas')!.also;
     // Orders for questions come on top and do not fill it.
-    expect(people(199, 50)).toEqual(['Asked for Moonland: 995 footballers, 199 ready.']);
-    expect(people(200)).toEqual(['In the newest 200 requests of the last 90 days: 1,000 footballers, 200 ready.']);
+    expect(people(199, 50)).toEqual(['Asked for Moonland in the last 90 days: 995 footballers, 199 ready.']);
+    expect(people(200)).toEqual(['Asked for Moonland in the last 90 days (newest 200 requests): 1,000 footballers, 200 ready.']);
   });
 
   it('puts a line for several games where the most played of them stands', () => {
@@ -607,6 +607,24 @@ describe('the page about a country', () => {
       act(() => focusManager.setFocused(true));
       await waitFor(() => expect(reads()).toBe(3));
     } finally { focusManager.setFocused(undefined); vi.useRealTimers(); }
+  });
+
+  it('shows a new order also when the list was still being read before it', async () => {
+    let late: (a: object) => void = () => undefined;
+    h.askCategories.mockResolvedValue({ categories: [{ id: 'ice', name: 'Ice Cup', home: 'aa', only: true }] });
+    h.countryAsked.mockReturnValueOnce(new Promise((resolve) => { late = resolve; })).mockResolvedValue({ asked: [wished()], peopleLately: false });
+    h.askForContent.mockResolvedValue({ kind: 'questions' });
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Ask for content' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Ask for content' }));
+    await dialog.findByRole('option', { name: 'Ice Cup' });
+    fireEvent.change(topic(dialog), { target: { value: 'Late goals' } });
+    fireEvent.change(dialog.getByLabelText('Category'), { target: { value: 'ice' } });
+    await waitFor(() => expect(make(dialog).disabled).toBe(false));
+    fireEvent.click(make(dialog));
+    await waitFor(() => expect(h.askForContent).toHaveBeenCalled());
+    late({ asked: [], peopleLately: false });
+    expect(await screen.findByText('Being made')).toBeTruthy();
   });
 
   describe('an order on its way', () => {
