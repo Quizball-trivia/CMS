@@ -15,10 +15,6 @@ vi.mock('@/hooks', () => ({
   useHarnessReports: () => ({ data: undefined, error: null }),
   useHarnessDays: () => ({ data: undefined, error: null }),
   useHarnessFeedback: () => ({ data: undefined, error: null }),
-  // The comedian has his own test; here he is not set up, so the page is as it was.
-  useHarnessComedian: () => ({ data: undefined, error: null }),
-  useAskComedian: () => ({ mutate: () => undefined, isPending: false, error: null }),
-  useReactToComedian: () => ({ mutate: () => undefined, isPending: false, error: null }),
 }));
 
 const { default: HqHomePage } = await import('../page');
@@ -119,7 +115,7 @@ const main = (over: Partial<HqMainNumbers> = {}): HqMainNumbers => ({
   ...over,
 });
 
-it('shows the main numbers under the roast: visitors, players, registered, who played lately, and the top countries', () => {
+it('shows the main numbers: visitors, players, registered, who played lately, and the top countries', () => {
   h.overview = overview();
   h.main = main();
   render(<HqHomePage />);

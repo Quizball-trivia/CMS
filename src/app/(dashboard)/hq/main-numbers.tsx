@@ -8,7 +8,7 @@ import { countryFlag, countryName } from '@/lib/hq-analytics';
 import type { HqMainNumbers } from '@/types';
 import { EmptyState, HQ_LABEL, Panel, Section, Stat } from './hq-ui';
 
-// The main numbers, right under the roast: how many people ever came, how many of them played, how many
+// The main numbers, at the top of the HQ home page: how many people ever came, how many of them played, how many
 // registered, how many played lately, and the ten biggest countries. Everything else is one click away in Analytics.
 
 const n = (v: number) => v.toLocaleString('en-US');
