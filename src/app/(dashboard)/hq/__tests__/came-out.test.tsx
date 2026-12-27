@@ -35,10 +35,14 @@ describe('what came out', () => {
     show(<StandsStill />);
     expect(await screen.findByText(/nothing new since 6 Mar/)).toBeTruthy();
     cleanup();
-    h.output.mockRejectedValue(new Error('404'));
+    h.output.mockRejectedValue(Object.assign(new Error('Not found'), { status: 404 }));
     const { container } = show(<><StandsStill /><CameOut /></>);
     await vi.waitFor(() => expect(h.output).toHaveBeenCalledTimes(3));
     expect(container.textContent).toBe('');
+    cleanup();
+    h.output.mockRejectedValue(Object.assign(new Error('Down'), { status: 503 }));
+    show(<StandsStill />);
+    expect((await screen.findByRole('alert')).textContent).toContain('could not be read');
   });
   it('counts a stock, or what is on its way', () => {
     expect(stockOf(line('a', { have: null, want: null, waiting: 4 }))).toBe('4 on the way');

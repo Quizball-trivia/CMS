@@ -39,10 +39,17 @@ export function AlarmList({ alarms }: { alarms: HarnessOutputBoard['alarms'] }) 
   );
 }
 
-/** Only there when something stands still. */
+/** What could not be asked is not "all is well". A server from before this page has nothing to say. */
+function NotKnown({ error }: { error: unknown }) {
+  if (!error || (error as { status?: number }).status === 404) return null;
+  return <p role="alert" className="px-1 text-sm text-red-700">What stands still could not be read. It is asked again every five minutes.</p>;
+}
+
+/** Only there when something stands still, or when nobody knows. */
 export function StandsStill() {
-  const alarms = useHarnessOutput().data?.alarms;
-  return alarms?.length ? <AlarmList alarms={alarms} /> : null;
+  const { data, error } = useHarnessOutput();
+  if (!data) return <NotKnown error={error} />;
+  return data.alarms.length ? <AlarmList alarms={data.alarms} /> : null;
 }
 
 /** Pure: whether every game's new days take the newest list of names, in one line. */
