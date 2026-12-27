@@ -1392,20 +1392,23 @@ export interface HarnessReadRow {
   live: number | null;
   english: number | null;
   languages: number | null;
-  /** The oldest that nobody has read, when it is read, and when all of it is, as things go now. */
+  /** The oldest that nobody has read, when the game is read again, and when all of it is, as things go now. */
   oldest: string | null;
   turn: string | null;
   doneBy: string | null;
   why: string;
   bad: boolean;
 }
-export interface HarnessReadsBoard { at: string; on: boolean; rows: HarnessReadRow[] }
+/** `old`: the last count failed, and this is the one before. */
+export interface HarnessReadsBoard { at: string; on: boolean; old?: boolean; rows: HarnessReadRow[] }
 /** Stored days still to come that today's facts say are wrong. */
 export interface HarnessHurtDay {
   game: string;
   label: string;
   day: string;
   version: string;
+  /** The remake that stands now: what Undo takes back. */
+  plan: string | null;
   what: string[];
   state: 'found' | 'asked' | 'done' | 'person' | 'gone';
   note: string;
@@ -1418,6 +1421,8 @@ export interface HarnessHurtBoard {
   /** Games nothing can be held against. */
   without: string[];
   games: Array<{ game: string; label: string; remake: boolean; lookedAt: string | null; days: number; failed: boolean }>;
+  /** With a mistake too, but not in the list. */
+  more: number;
   days: HarnessHurtDay[];
 }
 export interface HarnessOutputBoard {

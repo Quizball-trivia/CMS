@@ -192,8 +192,8 @@ export const harnessApi = {
   hurtDays(): Promise<HarnessHurtBoard> {
     return apiClient.get<HarnessHurtBoard>(`${BASE}/hurt-days`);
   },
-  changeHurtDay({ game, day, version }: Pick<HarnessHurtDay, 'game' | 'day' | 'version'>, what: 'remake' | 'undo') {
-    return apiClient.post<{ asked?: boolean; undone?: boolean }>(`${BASE}/hurt-days/${encodeURIComponent(game)}/${encodeURIComponent(day)}/${what}`, { version });
+  changeHurtDay({ game, day, version, plan }: Pick<HarnessHurtDay, 'game' | 'day' | 'version' | 'plan'>, what: 'remake' | 'undo') {
+    return apiClient.post<{ asked?: boolean; undone?: boolean }>(`${BASE}/hurt-days/${encodeURIComponent(game)}/${encodeURIComponent(day)}/${what}`, what === 'undo' ? { version, plan } : { version });
   },
   switchMaker(id: string, on: boolean) {
     return apiClient.put<{ id: string; on: boolean }>(`${BASE}/makers/${encodeURIComponent(id)}/on`, { on });

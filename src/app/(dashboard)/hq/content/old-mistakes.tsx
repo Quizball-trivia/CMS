@@ -1,7 +1,7 @@
 'use client';
 
 import { toast } from 'sonner';
-import { useChangeHurtDay, useHarnessHurtDays } from '@/hooks';
+import { useChangeHurtDay, useHarnessHurtDays, useHqClock } from '@/hooks';
 import { HQ_TIMEZONE } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
 import type { HarnessHurtBoard, HarnessHurtDay } from '@/types';
@@ -12,16 +12,20 @@ import { errorMessage, Panel, Section } from '../hq-ui';
 const dayWords = (day: string): string => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(`${day}T00:00:00Z`));
 const STATE: Record<HarnessHurtDay['state'], string> = { found: '', asked: 'Being made again', done: 'Made again', person: 'Needs a person', gone: '' };
 
-/** Pure: what was looked at last night, and what was not. */
+const LATE_MS = 48 * 3_600_000;
+/** Pure: every game was looked at, lately, and the last look of each worked. Only then does an empty list say something. */
+export const allLooked = (b: Pick<HarnessHurtBoard, 'games'>, now: number): boolean => b.games.length > 0 && b.games.every((g) => g.lookedAt && !g.failed && now - Date.parse(g.lookedAt) < LATE_MS);
+
+/** Pure: what was looked at, the longest ago first, and what was not. */
 export function lookedWords(b: Pick<HarnessHurtBoard, 'games' | 'without'>): string {
   const seen = b.games.filter((g) => g.lookedAt);
-  const last = seen.map((g) => g.lookedAt!).sort().at(-1);
-  const at = last && new Intl.DateTimeFormat('en-GB', { timeZone: HQ_TIMEZONE, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(last));
+  const first = seen.map((g) => g.lookedAt!).sort()[0];
+  const at = first && new Intl.DateTimeFormat('en-GB', { timeZone: HQ_TIMEZONE, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(first));
   const names = (games: HarnessHurtBoard['games']) => games.map((g) => g.label).join(', ');
   const failed = b.games.filter((g) => g.failed);
   const never = b.games.filter((g) => !g.lookedAt && !g.failed);
   return [
-    seen.length ? `${seen.reduce((n, g) => n + g.days, 0)} days looked at, last ${at}.` : 'No day looked at yet.',
+    seen.length ? `${seen.reduce((n, g) => n + g.days, 0)} days looked at, the oldest look ${at}.` : 'No day looked at yet.',
     failed.length ? `The last look failed: ${names(failed)}.` : '', never.length && seen.length ? `Not looked at yet: ${names(never)}.` : '',
     b.without.length ? `No such check for ${b.without.join(', ')}.` : '',
   ].filter(Boolean).join(' ');
@@ -44,7 +48,7 @@ function HurtDay({ d }: { d: HarnessHurtDay }) {
         <button
           type="button"
           disabled={change.isPending}
-          onClick={() => change.mutate({ day: d, what }, { onSuccess: () => toast.success(d.canUndo ? 'The old day is back.' : 'It is made again and read first. That takes a few hours.'), onError: (e) => toast.error(errorMessage(e)) })}
+          onClick={() => change.mutate({ day: d, what }, { onSuccess: () => toast.success(d.canUndo ? 'The old day is back.' : 'Asked. It changes only once a new day is made and read.'), onError: (e) => toast.error(errorMessage(e, d.canUndo ? 'It could not be put back.' : 'It could not be asked for.')) })}
           className="inline-flex h-8 items-center rounded-lg border border-slate-300 bg-white px-3 text-[13px] font-medium text-slate-900 transition hover:bg-slate-50 disabled:opacity-50"
         >
           {d.canUndo ? 'Undo' : 'Make again'}
@@ -56,6 +60,7 @@ function HurtDay({ d }: { d: HarnessHurtDay }) {
 
 export function OldMistakes() {
   const { data, error } = useHarnessHurtDays();
+  const now = useHqClock(60_000).getTime();
   // An older server has no such page.
   if (!data && (!error || (error as { status?: number }).status === 404)) return null;
   return (
@@ -64,8 +69,9 @@ export function OldMistakes() {
         <p role="alert" className="text-sm text-red-700">These days could not be loaded.</p>
       ) : (
         <>
+          {error && <p role="alert" className="mb-2 text-sm text-red-700">These days could not be loaded again. This is the list from before.</p>}
           {data.days.length > 0 && <Panel className="overflow-hidden"><ul className="divide-y divide-slate-100">{data.days.map((d) => <HurtDay key={`${d.game}-${d.day}-${d.version}`} d={d} />)}</ul></Panel>}
-          <p className="mt-2 px-1 text-xs text-slate-500">{data.days.length === 0 && data.games.some((g) => g.lookedAt) ? 'Nothing wrong found. ' : ''}{lookedWords(data)}</p>
+          <p className="mt-2 px-1 text-xs text-slate-500">{data.more > 0 ? `${data.more} more are not shown. ` : ''}{data.days.length === 0 && !error && allLooked(data, now) ? 'Nothing wrong found. ' : ''}{lookedWords(data)}</p>
         </>
       )}
     </Section>

@@ -24,13 +24,13 @@ export const worstFirst = (rows: readonly HarnessReadRow[]): HarnessReadRow[] =>
 /** A day alone, for people. */
 const dayOf = (iso: string): string => new Intl.DateTimeFormat('en-GB', { timeZone: HQ_TIMEZONE, day: 'numeric', month: 'short' }).format(new Date(iso));
 
-/** Pure: when the oldest unread one has its turn, and when all is read. */
+/** Pure: since when the oldest unread one waits, when the game is read again, and when all is read. */
 export function nextWords(r: HarnessReadRow, now: number): string {
   if (r.why) return r.why;
-  if (r.live === r.english) return 'All read';
+  if (r.live === r.english) return r.languages === r.live ? 'All read' : 'All read in English';
   const oldest = r.oldest ? (r.unit === 'day' ? `First unread day: ${dayOf(r.oldest)}` : `Oldest waits since ${dayOf(r.oldest)}`) : '';
-  const turn = r.turn ? `its turn ${Date.parse(r.turn) > now ? formatRelative(r.turn, now) : 'now'}` : '';
-  return [oldest, turn, r.doneBy ? `all by ${dayOf(r.doneBy)}` : 'nothing read this week'].filter(Boolean).join(', ');
+  const turn = r.turn ? `next reading ${Date.parse(r.turn) > now ? formatRelative(r.turn, now) : 'soon'}` : '';
+  return [oldest, turn, r.doneBy ? `all by ${dayOf(r.doneBy)}` : 'too little read to say when all is'].filter(Boolean).join(', ');
 }
 
 export function ReadTable({ rows, now }: { rows: readonly HarnessReadRow[]; now: number }) {
@@ -66,7 +66,9 @@ export function WasRead() {
   return (
     <Section title="What was read" description="How much of what players get a checker has read.">
       {data ? <ReadTable rows={data.rows} now={now} /> : <p role="alert" className="text-sm text-red-700">How much was read could not be counted.</p>}
-      {data && <p className="mt-2 px-1 text-xs text-slate-500">Counted {formatTbilisi(data.at)}.</p>}
+      {data && (error || data.old
+        ? <p role="alert" className="mt-2 px-1 text-xs text-red-700">The last count failed. This one is from {formatTbilisi(data.at)}.</p>
+        : <p className="mt-2 px-1 text-xs text-slate-500">Counted {formatTbilisi(data.at)}.</p>)}
     </Section>
   );
 }

@@ -7,25 +7,28 @@ const h = vi.hoisted(() => ({ hurtDays: vi.fn(), changeHurtDay: vi.fn() }));
 vi.mock('@/lib/harness-api', () => ({ harnessApi: h }));
 vi.mock('@/services', () => ({ apiClient: {}, ApiClientError: class extends Error {} }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
-const { lookedWords, OldMistakes } = await import('../content/old-mistakes');
+const { allLooked, lookedWords, OldMistakes } = await import('../content/old-mistakes');
 
 const day = (over: Partial<HarnessHurtDay> = {}): HarnessHurtDay => ({
-  game: 'conexiones', label: 'Connections', day: '2027-03-04', version: '11', what: ['Zor Quib is under “Played for Vlem FC”, which the career page rules out'], state: 'found', note: '', foundAt: '2027-03-01T01:00:00Z', canRemake: true, canUndo: false, ...over,
+  game: 'conexiones', label: 'Connections', day: '2027-03-04', version: '11', plan: null, what: ['Zor Quib is under “Played for Vlem FC”, which the career page rules out'], state: 'found', note: '', foundAt: '2027-03-01T01:00:00Z', canRemake: true, canUndo: false, ...over,
 });
 const game = (label: string, over = {}) => ({ game: label, label, remake: true, lookedAt: '2027-03-01T01:00:00Z' as string | null, days: 30, failed: false, ...over });
-const board = (over: Partial<HarnessHurtBoard> = {}): HarnessHurtBoard => ({ auto: false, without: ['Football Race'], games: [game('Connections')], days: [], ...over });
+const board = (over: Partial<HarnessHurtBoard> = {}): HarnessHurtBoard => ({ auto: false, without: ['Football Race'], games: [game('Connections')], more: 0, days: [], ...over });
 const show = () => render(<QueryClientProvider client={new QueryClient()}><OldMistakes /></QueryClientProvider>);
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 describe('old mistakes in stored days', () => {
   it('says what was looked at, and never takes a failed look for nothing found', () => {
-    expect(lookedWords(board())).toBe('30 days looked at, last 1 Mar, 05:00. No such check for Football Race.');
-    expect(lookedWords(board({ without: [], games: [game('Connections'), game('Top 10', { failed: true }), game('Minesweeper', { lookedAt: null })] }))).toBe('60 days looked at, last 1 Mar, 05:00. The last look failed: Top 10. Not looked at yet: Minesweeper.');
+    expect(lookedWords(board())).toBe('30 days looked at, the oldest look 1 Mar, 05:00. No such check for Football Race.');
+    expect(lookedWords(board({ without: [], games: [game('Connections'), game('Top 10', { failed: true, lookedAt: '2027-02-20T01:00:00Z' }), game('Minesweeper', { lookedAt: null })] }))).toBe('60 days looked at, the oldest look 20 Feb, 05:00. The last look failed: Top 10. Not looked at yet: Minesweeper.');
     expect(lookedWords(board({ without: [], games: [game('Connections', { lookedAt: null })] }))).toBe('No day looked at yet.');
+    const now = Date.parse('2027-03-01T10:00:00Z');
+    const looked = (over: object[]) => allLooked({ games: over.map((o, i) => game(`g${i}`, o)) }, now);
+    expect([looked([{}, {}]), looked([{}, { failed: true }]), looked([{}, { lookedAt: null }]), looked([{}, { lookedAt: '2027-02-26T01:00:00Z' }]), looked([])]).toEqual([true, false, false, false, false]);
   });
 
   it('shows the days with why, and sends the one that is clicked with the version that was seen', async () => {
-    h.hurtDays.mockResolvedValue(board({ days: [day(), day({ day: '2027-03-06', version: '12', state: 'done', canRemake: false, canUndo: true }), day({ game: 'tenable', label: 'Top 10', day: '2027-03-07', what: ['Its list was taken out'], canRemake: false }), day({ day: '2027-03-09', state: 'person', note: 'Left alone: somebody played it' })] }));
+    h.hurtDays.mockResolvedValue(board({ days: [day(), day({ day: '2027-03-06', version: '12', plan: 'p1', state: 'done', canRemake: false, canUndo: true }), day({ game: 'tenable', label: 'Top 10', day: '2027-03-07', what: ['Its list was taken out'], canRemake: false }), day({ day: '2027-03-09', state: 'person', note: 'Left alone: somebody played it' })] }));
     h.changeHurtDay.mockResolvedValue({ asked: true });
     show();
     const first = within(await screen.findByRole('listitem', { name: 'Connections, 2027-03-04' }));
@@ -33,19 +36,29 @@ describe('old mistakes in stored days', () => {
     fireEvent.click(first.getByRole('button', { name: 'Make again' }));
     await waitFor(() => expect(h.changeHurtDay).toHaveBeenCalledWith(expect.objectContaining({ game: 'conexiones', day: '2027-03-04', version: '11' }), 'remake'));
     fireEvent.click(within(screen.getByRole('listitem', { name: 'Connections, 2027-03-06' })).getByRole('button', { name: 'Undo' }));
-    await waitFor(() => expect(h.changeHurtDay).toHaveBeenCalledWith(expect.objectContaining({ version: '12' }), 'undo'));
+    await waitFor(() => expect(h.changeHurtDay).toHaveBeenCalledWith(expect.objectContaining({ version: '12', plan: 'p1' }), 'undo'));
     expect(within(screen.getByRole('listitem', { name: 'Top 10, 2027-03-07' })).queryByRole('button')).toBeNull();
     expect(screen.getByText('Left alone: somebody played it')).toBeTruthy();
   });
 
   it('says that nothing is wrong only when something was looked at, stays away on an older server and says when it cannot load', async () => {
-    h.hurtDays.mockResolvedValue(board());
-    const { unmount } = show();
+    const lately = { lookedAt: new Date(Date.now() - 3_600_000).toISOString() };
+    h.hurtDays.mockResolvedValueOnce(board({ games: [game('Connections', lately)] })).mockRejectedValue(new Error('down'));
+    const client = new QueryClient();
+    const { unmount } = render(<QueryClientProvider client={client}><OldMistakes /></QueryClientProvider>);
     expect(await screen.findByText(/^Nothing wrong found\. 30 days/)).toBeTruthy();
+    // The list stays, and nothing is promised any more.
+    await client.refetchQueries();
+    expect((await screen.findByRole('alert')).textContent).toContain('could not be loaded again');
+    expect(screen.queryByText(/Nothing wrong found/)).toBeNull();
     unmount();
+    h.hurtDays.mockResolvedValue(board({ more: 4, games: [game('Connections', { ...lately, failed: true })] }));
+    const half = show();
+    expect((await screen.findByText(/^4 more are not shown\. 30 days/)).textContent).not.toContain('Nothing wrong');
+    half.unmount();
     h.hurtDays.mockRejectedValue(Object.assign(new Error('no'), { status: 404 }));
     const old = show();
-    await waitFor(() => expect(h.hurtDays).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(h.hurtDays).toHaveBeenCalledTimes(4));
     expect(old.container.textContent).toBe('');
     old.unmount();
     h.hurtDays.mockRejectedValue(Object.assign(new Error('no'), { status: 500 }));
