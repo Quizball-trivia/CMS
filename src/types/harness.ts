@@ -1537,6 +1537,8 @@ export interface HarnessReportedItem {
   lastAt: string;
   /** The latest few. */
   comments: string[];
+  /** Only where players' answers themselves look wrong (`strange`): how many chose our answer, the commonest other one, and any. */
+  picked?: { right: number; wrong: number; all: number } | null;
   /** It is an item of ours that a Bad mark does something to. */
   canMark: boolean;
 }
