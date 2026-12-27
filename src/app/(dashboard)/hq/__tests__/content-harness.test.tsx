@@ -354,6 +354,13 @@ describe('subscription cards', () => {
     expect(screen.getByText(/no weekly reset time yet/)).toBeTruthy();
   });
 
+  it('says what has used its share of the GPT week, and how many questions a second Claude read instead', () => {
+    show([seat({ id: 'gpt', provider: 'codex', label: 'GPT', windows: { seven_day: { status: 'allowed', utilization: 0.48, resets_at: '2026-11-28T20:00:00Z', waits: ['rest', 'stored'] } }, gap: { instead: 312, again: 16, objected: 1 } })]);
+    expect(screen.getByText(/48% used/)).toBeTruthy();
+    expect(screen.getByText('Over their share for now, so they wait or go to Claude: other work, second readings.')).toBeTruthy();
+    expect(screen.getByText('In 7 days a second Claude read 312 questions instead of GPT. GPT read 16 of them again and objected to 1.')).toBeTruthy();
+  });
+
   it('shows no login line when the backend does not send one yet', () => {
     show([seat({})]);
     expect(screen.queryByText('Login not set yet')).toBeNull();

@@ -33,7 +33,7 @@ export function Seats({ data }: { data: HarnessOverview }) {
       title="Subscriptions"
       count={usedUp}
       countTone="attention"
-      description="The agents use every subscription. When one is busy or used up, work moves to the next; a used-up one comes back by itself when its allowance resets."
+      description="The agents use every subscription. When one is used up, work moves to the next; a used-up one comes back by itself when its allowance resets."
     >
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {seats.map((a) => {
@@ -53,7 +53,8 @@ export function Seats({ data }: { data: HarnessOverview }) {
               {rows.map((r) => (
                 <Allowance key={r.key} row={r} softPct={a.softPct} />
               ))}
-              {a.provider === 'codex' && rows.length === 0 && <p className="text-[12px] text-slate-500">Codex does not tell us how much of its allowance is used.</p>}
+              {a.provider === 'codex' && rows.length === 0 && <p className="text-[12px] text-slate-500">Codex has not said how much of its allowance is used.</p>}
+              <GptWeek seat={a} />
               <p className="text-[12px] tabular-nums text-slate-500">
                 {a.runsToday ?? 0} runs today
                 {st.kind !== 'working' && (a.running ?? 0) > 0 ? ` · ${a.running} still finishing` : ''}
@@ -63,6 +64,25 @@ export function Seats({ data }: { data: HarnessOverview }) {
         })}
       </div>
     </Section>
+  );
+}
+
+const WORK: Record<string, string> = { urgent: 'refused answers and reports', facts: 'new questions', rounds: 'new daily rounds', rest: 'other work', stored: 'second readings' };
+
+/** The one GPT account is spent in an order over the week: what has used its share, and what a second Claude read instead. */
+function GptWeek({ seat }: { seat: Seat }) {
+  const waits = (seat.windows?.seven_day?.waits ?? []).map((w) => WORK[w] ?? w);
+  const gap = seat.gap?.instead ? seat.gap : null;
+  if (!waits.length && !gap) return null;
+  return (
+    <div className="space-y-1 text-[12px] text-slate-600">
+      {waits.length > 0 && <p>Over their share for now, so they wait or go to Claude: {waits.join(', ')}.</p>}
+      {gap && (
+        <p>
+          In 7 days a second Claude read {gap.instead} questions instead of GPT.{gap.again > 0 && ` GPT read ${gap.again} of them again and objected to ${gap.objected}.`}
+        </p>
+      )}
+    </div>
   );
 }
 
