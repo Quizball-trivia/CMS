@@ -20,7 +20,7 @@ import { contentGapsApi } from '@/lib/content-gaps-api';
 import { harnessApi } from '@/lib/harness-api';
 import { hqApi } from '@/lib/hq-api';
 import { AuthContext } from '@/providers/auth-provider';
-import type { AskContentBody, AskedContent, ContentDesk, CountryGame, CountryLevel, CountryList, CountryView, HarnessAgentLatest, HarnessMade, HarnessMadeQuery, HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessEngTask, HarnessFeedback, HarnessGameChange, HarnessGames, HarnessMaker, HarnessMakers, HarnessTransfers, HarnessTransferScout, HarnessOverview, HarnessRefused, HarnessRefusedAnswer, HarnessReports, HqAnalytics, HqMainNumbers, HqMoney, HqPurchase, HqStripeMoney, HqTableDerby, GoalBoards, GoalCard, GoalDecision } from '@/types';
+import type { AskContentBody, AskedContent, ContentDesk, CountryGame, CountryLevel, CountryList, CountryView, HarnessAgentLatest, HarnessMade, HarnessMadeQuery, HarnessContentDay, HarnessContentMap, HarnessEngTask, HarnessFeedback, HarnessGameChange, HarnessGames, HarnessMaker, HarnessMakers, HarnessTransfers, HarnessTransferScout, HarnessOverview, HarnessRefused, HarnessRefusedAnswer, HarnessReports, HqAnalytics, HqMainNumbers, HqMoney, HqPurchase, HqStripeMoney, HqTableDerby, GoalBoards, GoalCard, GoalDecision } from '@/types';
 
 export interface HqSnapshot {
   takenAt: string;
@@ -44,8 +44,6 @@ export interface HqSnapshot {
   tableDerby?: HqTableDerby;
   /** Optional: GET /admin/hq/money, its purchases and /money/stripe, for /dev/hq/revenue. */
   money?: { sales: HqMoney; purchases: HqPurchase[]; stripe: HqStripeMoney };
-  /** Optional: GET /admin/harness/comedian. Without it the home page shows no comedian. */
-  comedian?: HarnessComedian;
 }
 
 type Api = Record<string, (...args: unknown[]) => Promise<unknown>>;
@@ -80,7 +78,6 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
     gameChanges: async () => ({ items: structuredClone(snapshot.gameChanges ?? []) }),
     reports: async () => structuredClone(snapshot.reports ?? { items: [], agents: [], profile: '' }),
     engineering: async () => ({ tasks: structuredClone(snapshot.engineering ?? []) }),
-    comedian: async () => structuredClone(snapshot.comedian ?? { name: '', status: null, writing: false, failed: null, sets: [] }),
     days: async () => ({ games: [] }),
     contentMap: async (days: unknown) => {
       if (!snapshot.contentMap) throw new Error('No content map in the snapshot');
