@@ -13,11 +13,11 @@ import { EmptyState, errorMessage, LoadErrorState, Panel, RefreshErrorBanner, Se
 import { AskDialog, type Ask } from './question-checker';
 
 // HQ → Content → Doubt Checker: what the Quality Reader found untrue is looked up on the web by two AIs of different makers.
-// Both "fine" closes it, both "wrong" repairs it or takes it out, and what they cannot settle waits here for a person.
+// Both "fine" closes it, one mistake both name and prove repairs it or takes it out, and what they cannot settle waits here for a person.
 
 const n = (v: number) => v.toLocaleString('en-US');
 const SAYS = { fine: ['fine', 'text-emerald-800'], wrong: ['wrong', 'text-red-700'], unsure: ['could not find out', 'text-slate-700'] } as const;
-const PER_DAY = [5, 10, 20, 40, 60, 100];
+const PER_DAY = [5, 10, 20, 35, 60, 100];
 type Action = 'fine' | 'out' | 'undo';
 
 /** Pure: where a doubt stands, in one sentence. */
@@ -59,7 +59,7 @@ export function DoubtCheck({ check: c, closed = true }: { check: HarnessDoubtChe
         <div className="flex flex-wrap gap-2 pt-1">
           {(c.state === 'person' || c.state === 'maker') && <Button size="sm" variant="outline" disabled={decide.isPending} onClick={() => go('fine')}>{busy('fine')}It is fine</Button>}
           {c.canOut && <Button size="sm" variant="outline" disabled={decide.isPending} onClick={() => setAsk({ title: 'Is it wrong?', text: 'It is put right where a program can do that. Else it leaves the game, or its day is made again. You can undo it here.', yes: 'It is wrong', go: () => go('out') })}>{busy('out')}It is wrong</Button>}
-          {c.canUndo && <Button size="sm" variant="outline" disabled={decide.isPending} onClick={() => setAsk({ title: 'Put it back as it was?', text: 'Players get it again as it was before, and this doubt is closed.', yes: 'Put back', go: () => go('undo') })}>{busy('undo')}Undo</Button>}
+          {c.canUndo && <Button size="sm" variant="outline" disabled={decide.isPending} onClick={() => setAsk({ title: 'Put it back as it was?', text: 'Players get it again exactly as it was before, and this doubt is closed. If somebody has changed it since, nothing happens.', yes: 'Put back', go: () => go('undo') })}>{busy('undo')}Undo</Button>}
         </div>
       )}
       <AskDialog ask={ask} onClose={() => setAsk(null)} />
@@ -97,9 +97,9 @@ export function DoubtCheckerView({ data, busy, onPolicy }: { data: HarnessDoubtC
           <p className="text-base font-semibold text-slate-950">{!data.on ? 'Off' : asleep ? 'On, but nothing starts' : 'On'}</p>
           {asleep && <p role="alert" className="mt-0.5 text-sm text-red-700">One of its two agents is paused. Switch it on under Agents.</p>}
           <p className="mt-0.5 max-w-2xl text-sm text-slate-600">
-            When the Quality Reader finds something that looks untrue, two AIs from different makers look it up on the web, and neither is told what the other said. When both say it is fine, the doubt is closed. When both say it is wrong, it is put right or leaves the game, and you can undo that here. When they do not agree, both look once more, and then a person decides.
+            When the Quality Reader finds something that looks untrue, two AIs from different makers look it up on the web, and neither is told what the other said. When both say it is fine, the doubt is closed. When both name the same mistake, and our program finds the right name or number on their pages, it is put right or leaves the game. In all other cases both look once more, and then a person decides.
           </p>
-          <p className="mt-2 max-w-2xl text-sm text-slate-600">It never changes a day that was played, today or tomorrow, and it deletes nothing.</p>
+          <p className="mt-2 max-w-2xl text-sm text-slate-600">You can undo here what it changed, unless somebody has changed the question since. It never changes a day that was played, today or tomorrow, it deletes nothing, and it takes nothing out of a game that would have too few left. Sky Shot questions, goals and the Monday show are only corrected by a person.</p>
         </div>
         <div className="flex items-center gap-3">
           <label className="flex items-center gap-2 text-sm text-slate-700">

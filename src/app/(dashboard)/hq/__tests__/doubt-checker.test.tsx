@@ -22,7 +22,7 @@ const check = (over: Partial<HarnessDoubtCheck> = {}): HarnessDoubtCheck => ({
   ], ...over,
 });
 const row = (over: Partial<HarnessDoubtRow> = {}): HarnessDoubtRow => ({ ...check(), game: 'a', name: 'Moon Quiz', shelf: 'days', item: '2030-02-03:0', title: 'What do Moon Rovers wear?', ...over });
-const data = (over: Partial<HarnessDoubtChecker> = {}): HarnessDoubtChecker => ({ on: true, perDay: 20, agents: 2, counts: { waiting: 7, checking: 2, person: 1, maker: 0, fine: 30, fixed: 1, late: 0 }, person: [row()], maker: [], done: [row({ id: 'c2', state: 'fixed', note: 'Taken out of the game.', canOut: false, canUndo: true, title: 'Name a crater' })], ...over });
+const data = (over: Partial<HarnessDoubtChecker> = {}): HarnessDoubtChecker => ({ on: true, perDay: 35, agents: 2, counts: { waiting: 7, checking: 2, person: 1, maker: 0, fine: 30, fixed: 1, late: 0 }, person: [row()], maker: [], done: [row({ id: 'c2', state: 'fixed', note: 'Taken out of the game.', canOut: false, canUndo: true, title: 'Name a crater' })], ...over });
 const wrap = (node: React.ReactNode) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 } } })}>{node}</QueryClientProvider>);
 
 beforeEach(() => {
@@ -102,8 +102,8 @@ describe('its page', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Switch off' }));
     await waitFor(() => expect(h.setPolicy).toHaveBeenCalledWith('doubts.on', false));
     await waitFor(() => expect((screen.getByRole('combobox') as HTMLSelectElement).disabled).toBe(false));
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: '40' } });
-    await waitFor(() => expect(h.setPolicy).toHaveBeenLastCalledWith('doubts.per_day', 40));
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '60' } });
+    await waitFor(() => expect(h.setPolicy).toHaveBeenLastCalledWith('doubts.per_day', 60));
   });
   it('says so when it is off, or when one of its agents is', async () => {
     h.doubtChecker.mockResolvedValue(data({ on: false }));
