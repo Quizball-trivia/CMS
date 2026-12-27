@@ -113,6 +113,7 @@ const DONE: Record<HarnessItemAction, string> = {
   reject: 'Rejected',
   send_back: 'Sent back to the writer',
   flag: 'Taken out of Kickoff',
+  use: 'It goes into the game',
 };
 
 export function useItemDecision() {

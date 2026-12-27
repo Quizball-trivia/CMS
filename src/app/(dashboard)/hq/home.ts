@@ -2,7 +2,7 @@
 // across every department, and the product's pulse as two whole weeks compared.
 
 import type { HarnessDays, HarnessFeedback, HarnessGames, HarnessOverview, HqAnalytics } from '@/types';
-import { seatState } from './content/plain';
+import { readerAlarm, seatState } from './content/plain';
 import { worthALook } from './games/games';
 
 export interface NeedsYouItem {
@@ -55,6 +55,8 @@ export function needsYou(
     }
     const stuck = o.stages.filter((s) => s.stage === 'escalated').reduce((n, s) => n + s.count, 0);
     if (stuck > 0) out.push({ key: 'stuck', area: 'Content', text: `${plural(stuck, 'question is', 'questions are')} stuck after several tries and ${stuck === 1 ? 'needs' : 'need'} a decision.`, href: '/hq/content?tab=questions&state=person', action: 'Decide' });
+    const reader = readerAlarm(o.secondReader);
+    if (reader) out.push({ key: 'second-reader', area: 'Content', text: reader, href: '/hq/content?tab=questions', action: 'Look' });
     const answered = o.asks.filter((a) => a.status === 'answered').length;
     if (answered > 0) out.push({ key: 'asks', area: 'Content', text: `${plural(answered, 'answer', 'answers')} from Ask HQ ${answered === 1 ? 'is' : 'are'} waiting for you to apply or dismiss.`, href: '/hq/content?tab=orders', action: 'Open Ask HQ' });
     const short = o.runway.filter((r) => r.daysLeft < 14);

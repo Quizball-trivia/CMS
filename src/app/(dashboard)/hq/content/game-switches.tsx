@@ -30,6 +30,11 @@ const SWITCHES: Readonly<Record<string, readonly GameSwitch[]>> = {
     on: 'A second AI of another make watches the clip without our drawing. When it sees the same passes, places, times and finish, and our football database has the same scorer, minute and score, the goal goes into the game, two a day at most. Any difference is drawn once more, then it waits here with the reason. Each goal stays here next to its clip, and "Take out of the game" works as always. Needs the Goal maker to be on.',
     off: 'Every goal waits here, and only a person puts it in the game. Those that went in by themselves stay.',
   }],
+  'zone-match': [{
+    key: 'classic.second_reader.on', name: 'Second reader of translations',
+    on: 'When the language check rewrites a translation of a new question, an AI of the other maker reads it first. Refused twice, the question is set aside and the agents make another one. With no free subscription of that maker the question waits.',
+    off: 'What the language check rewrites goes into the game without another look.',
+  }],
   'partner-games': [{
     key: 'types.partner', name: 'Give new daily questions to the partner games',
     on: 'A question the Daily questions maker puts in the game also goes to the partner games that ask its kind, the next day at the latest.',

@@ -42,6 +42,7 @@ import { Refused } from './refused';
 import { Runway } from './runway';
 import { LiveCheck } from './live-check';
 import { Seats } from './seats';
+import { SecondReader } from './second-reader';
 import { Show } from './show';
 import { CategoryBoard, Orders, QuietCategories } from './steering';
 import { Transfers } from './transfers';
@@ -194,6 +195,7 @@ function Questions({ data, filter, onFilter, onGame }: { data: HarnessOverview; 
           <ArrowRight className="h-4 w-4 shrink-0" aria-hidden />
         </button>
       ))}
+      <SecondReader reader={data.secondReader} />
       <section aria-labelledby="made-day" className="space-y-3">
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5">
           <h3 id="made-day" className="font-display text-lg font-semibold text-slate-950">{dayName(day, today)}</h3>

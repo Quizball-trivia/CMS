@@ -8,7 +8,7 @@ import { everybody, type Team } from './agents-team';
 import { waitingIdeas } from './ideas';
 import { isWaiting } from './makers';
 import type { PageKey } from './pages';
-import { seatState, stuckCount } from './plain';
+import { readerAlarm, seatState, stuckCount } from './plain';
 
 // What only a person can settle, behind one button on Now.
 
@@ -31,6 +31,7 @@ export function needsList({ data, team, games, checker, check, makers = [], goal
   const programs = everybody(team.programs).filter((w) => (w.state === 'failed' || w.state === 'look') && !(watch.length && w.group === 'facts'));
   const logins = data.accounts.filter((a) => seatState(a, now).kind === 'login');
   const stuck = stuckCount(data);
+  const reader = readerAlarm(data.secondReader);
   const answered = data.asks.filter((a) => a.status === 'answered').length;
   const ideas = waitingIdeas(data.ideas, { market: 'all', withEveryone: true }).length;
   const person = checker?.counts.person ?? 0;
@@ -44,6 +45,7 @@ export function needsList({ data, team, games, checker, check, makers = [], goal
     ...(data.show?.pack?.status === 'ready' ? [{ key: 'show', text: 'The Monday show is ready to approve', detail: 'Read its questions and approve them', to: 'show' as const }] : []),
     ...(answered ? [{ key: 'asks', text: `${some(answered, 'answer', 'answers')} from the assistant ${answered === 1 ? 'waits' : 'wait'} for your yes`, detail: 'Tick what to do and apply it', to: 'orders' as const }] : []),
     ...(stuck ? [{ key: 'stuck', text: `${some(stuck, 'question was', 'questions were')} not checked`, detail: data.settings.paused ? 'The checking program broke off. HQ is paused' : 'HQ tries up to three times, then a person decides', to: 'questions' as const, more: { state: 'person' } }] : []),
+    ...(reader ? [{ key: 'second-reader', text: 'Translations wait too long for the second reader', detail: reader, to: 'questions' as const }] : []),
     ...(person ? [{ key: 'person', text: `${some(person, 'old question', 'old questions')} could not be repaired`, detail: 'Taken out of the games. A person has to look', to: 'checker' as const }] : []),
     ...(goals ? [{ key: 'goals', text: `${some(goals, 'goal waits', 'goals wait')} for your yes`, detail: 'Guess the Goal: the clip and the drawing side by side', to: 'goals' as const }] : []),
     ...(waits.length ? [{ key: 'waits', text: `${some(waits.length, 'built job waits', 'built jobs wait')} for your yes`, detail: names(waits), to: 'makers' as const }] : []),
