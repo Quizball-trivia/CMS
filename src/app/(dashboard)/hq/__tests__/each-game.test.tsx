@@ -84,7 +84,7 @@ describe('how good the questions are', () => {
     expect(items.mock.calls.at(-1)![2]).toEqual({ group: 'good', q: undefined });
     fireEvent.click(screen.getByRole('button', { name: 'See 3' }));
     expect(items.mock.calls.at(-1)![2]).toEqual({ group: 'bad', q: undefined });
-    fireEvent.click(screen.getByRole('button', { name: 'Check it' }));
+    fireEvent.click(screen.getByRole('button', { name: 'See it' }));
     expect(items.mock.calls.at(-1)![2]).toEqual({ group: 'doubt', q: undefined });
     fireEvent.click(screen.getByRole('button', { name: /^room/ }));
     expect(items.mock.calls.at(-1)!.slice(0, 3)).toEqual(['a', 'room', { group: undefined, q: undefined }]);

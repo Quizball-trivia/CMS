@@ -526,6 +526,13 @@ export const questionCheckerKey = [...harnessKeys.all, 'question-checker'] as co
 export function useQuestionChecker() {
   return useQuery({ queryKey: questionCheckerKey, queryFn: () => harnessApi.questionChecker(), staleTime: 60_000, refetchInterval: 60_000, retry: 1 });
 }
+/** The Doubt Checker: what looks untrue, looked up by two AIs. */
+export function useDoubtChecker() {
+  return useQuery({ queryKey: [...harnessKeys.all, 'doubt-checker'] as const, queryFn: () => harnessApi.doubtChecker(), staleTime: 60_000, refetchInterval: 60_000, retry: 1 });
+}
+export function useDecideDoubt() {
+  return useHarnessMutation(({ id, action }: { id: string; action: 'fine' | 'out' | 'undo' }) => harnessApi.decideDoubt(id, action));
+}
 /** What the agents wrote on a day. A new filter keeps the old list on screen until the new one is here. */
 export function useHarnessMade(query: Omit<HarnessMadeQuery, 'page'>) {
   return useInfiniteQuery({

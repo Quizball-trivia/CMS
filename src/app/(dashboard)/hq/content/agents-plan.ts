@@ -32,6 +32,8 @@ export interface AgentPlan {
 
 /** Games where the player types a name. */
 const TYPED = ['football-grid', 'grid-daily', 'sky-shot', 'orshabatoba', 'pistas', 'tenable', 'darts501', 'name-chain', 'shared-player', 'squad-spin', 'daily-challenges'];
+/** Games the Quality Reader reads. */
+const READ_GAMES = ['ranked', 'friendly', 'party-quiz', 'free-kicks', 'weekend-league', 'daily-challenges', 'partner-games', 'orshabatoba', 'sky-shot', 'pistas', 'minuto', 'buscaminas', 'tenable', 'darts501', 'conexiones', 'dato-falso', 'shared-player', 'aproximado', 'duels', 'squad-spin', 'guess-the-goal'];
 const TEAM = 'The team, with Good and Bad. It reads the latest marks before it starts.';
 const BLIND: Pick<AgentPlan, 'does' | 'steps' | 'reads'> = {
   does: 'Answers our questions without seeing our answer.',
@@ -124,9 +126,19 @@ export const AGENT_PLAN: Readonly<Record<string, AgentPlan>> = {
   },
   'quality-reader': {
     group: 'reads', does: 'Reads what players are asked today and says how good it is.',
-    steps: ['Every day it gets a part of every game, about 20 things at a time, new ones first.', 'It calls each one good, so-so or weak, and says why.', 'It also says when something looks untrue.', 'It takes nothing out of a game. A person decides.'],
+    steps: ['Every day it gets a part of every game, about 20 things at a time, new ones first.', 'It calls each one good, so-so or weak, and says why.', 'It also says when something looks untrue.', 'It takes nothing out of a game. What looks untrue goes to the Doubt Checker.'],
     reads: 'Questions and puzzles that are in the games now.', checkedBy: 'The team, with Good and Bad.',
-    serves: ['ranked', 'friendly', 'party-quiz', 'free-kicks', 'weekend-league', 'daily-challenges', 'partner-games', 'orshabatoba', 'sky-shot', 'pistas', 'minuto', 'buscaminas', 'tenable', 'darts501', 'conexiones', 'dato-falso', 'shared-player', 'aproximado', 'duels', 'squad-spin', 'guess-the-goal'],
+    serves: READ_GAMES,
+  },
+  'doubt-checker-claude': {
+    group: 'reads', does: 'Looks up what the Quality Reader found untrue.',
+    steps: ['It gets the whole question or puzzle, and what looked untrue in it.', 'It looks it up on the web and says fine, wrong or not sure, with the pages.', 'A second AI of another company looks it up too and is not told what the first one said.', 'When both say fine, the doubt is closed. When both say wrong, our program repairs it or takes it out. You can undo that.', 'When they do not agree, both are asked once more. After that a person decides.'],
+    reads: 'The whole question or puzzle, and web pages.', checkedBy: 'The other Doubt Checker, an AI of another company.', serves: READ_GAMES,
+  },
+  'doubt-checker-codex': {
+    group: 'reads', does: 'Looks up the same doubt again, without knowing what the first Doubt Checker said.',
+    steps: ['It is asked when the first Doubt Checker has answered, but it is not told the answer.', 'It looks the doubt up on the web and says fine, wrong or not sure, with the pages.', 'Our program compares the two. Nothing is changed when only one says wrong.'],
+    reads: 'The whole question or puzzle, and web pages.', checkedBy: 'The other Doubt Checker, an AI of another company.', serves: READ_GAMES,
   },
   'answer-tester': {
     group: 'reads', does: 'Plays every game where players type, to find right answers the game refuses.',

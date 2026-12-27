@@ -99,7 +99,7 @@ export const REPAIRS: ReadonlyArray<{ key: string; title: string; steps: Readonl
   },
   {
     key: 'wrong', title: 'A question is wrong', steps: [
-      { at: 'learn', does: 'A check, a player’s report or a changed fact points to it' },
+      { at: 'learn', does: 'A check, a player’s report or a changed fact points to it. What only looks untrue is looked up by two AIs first' },
       { at: 'publish', does: 'It leaves the game at once' },
       { at: 'build', does: 'It is written again from stored facts' },
       { at: 'check', does: 'Two AIs answer it blind; then all 12 languages are checked' },
