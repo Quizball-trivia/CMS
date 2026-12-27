@@ -16,6 +16,7 @@ vi.mock('next/navigation', () => import('./address'));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('../content/ranked-runway', () => ({ RankedRunway: () => null }));
 vi.mock('@/hooks', () => ({
+  useHarnessOutput: () => ({ data: undefined, error: null }),
   useHarnessDays: () => ({ data: { games: [] }, error: null }),
   useHarnessContentMap: () => ({ data: h.map, error: null }),
   useHarnessContentDay: () => ({ data: undefined, error: null, isLoading: false }),
