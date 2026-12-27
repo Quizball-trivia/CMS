@@ -23,7 +23,7 @@ const game = (key: string, over: Partial<HarnessGameLine> = {}, tone: HarnessGam
 });
 const offer = (over: Partial<ContentOffer> = {}): ContentOffer => ({ kind: 'questions', order: 'kick-off', unit: ['question', 'questions'], amounts: [10, 20, 40], words: true, markets: null, says: 'Agents write them.', ...over });
 const DAYS = offer({ kind: 'days', order: null, unit: ['day', 'days'], amounts: [1, 3, 5], words: false, markets: [{ market: 'aa', left: 3 }], says: 'The list is about its league.' });
-const asked = (over: Partial<AskedContent> = {}): AskedContent => ({ id: 'w1', kind: 'questions', game: 'zone-match', market: 'aa', about: 'Moon keepers', category: 'Moon League', unit: ['question', 'questions'], wanted: 20, made: 12, ready: 9, out: 2, days: [], plain: 0, status: 'writing', by: 'Tester', at: AT, ...over });
+const asked = (over: Partial<AskedContent> = {}): AskedContent => ({ id: 'w1', kind: 'questions', game: 'zone-match', market: 'aa', about: 'Moon keepers', category: 'Moon League', unit: ['question', 'questions'], wanted: 20, made: 12, ready: 9, out: 2, days: [], held: 0, plain: 0, status: 'writing', by: 'Tester', at: AT, ...over });
 const desk = (over: Partial<ContentDesk> = {}): ContentDesk => ({
   games: {
     'zone-match': { name: 'Kick Off', keeps: null, offer: offer() },

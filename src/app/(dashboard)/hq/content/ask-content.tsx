@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -12,12 +12,12 @@ import { formatRelative } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
 import type { AskCategory, AskContentBody, AskedContent, ContentDesk, ContentOffer } from '@/types';
 import { errorMessage, Panel } from '../hq-ui';
-import { isRunning, useAskCategories, useAskForContent } from './use-desk';
+import { isRunning, useAskCategories, useAskForContent, useSentBefore } from './use-desk';
 
 // One window to ask for content: which game, for whom, what and how much. And the list of what was asked for.
 
-export interface AskStart { game?: string; market?: string; category?: { id: string; name: string } }
 type Difficulty = NonNullable<AskContentBody['difficulty']>;
+export interface AskStart { game?: string; market?: string; category?: { id: string; name: string }; about?: string; amount?: number; difficulty?: Difficulty }
 const HARD: ReadonlyArray<readonly [Difficulty, string]> = [['mixed', 'Mixed'], ['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']];
 const FIELD = 'h-10 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-brand';
 /** Games where a country can be shown a category more or less often. */
@@ -61,19 +61,37 @@ function Choice<T extends string | number>({ label, options, value, onPick }: { 
   );
 }
 
-export function AskForContent({ desk, start, onClose }: { desk: ContentDesk; start: AskStart; onClose: () => void }) {
+/** Closes the window when the order it waits for has arrived, also one that was sent before the window was opened again. One for each order: another one that went well before says nothing about this one. */
+function CloseWhenSent({ status, onShow, onClose }: { status: string; onShow: () => void; onClose: () => void }) {
+  const waited = useRef(false);
+  useEffect(onShow, [onShow]);
+  useEffect(() => {
+    if (waited.current && status === 'success') onClose();
+    waited.current = status === 'pending';
+  }, [status, onClose]);
+  return null;
+}
+
+/** `onReadAgain`: set when `desk` could not be read again, so nothing can be sent before it is. */
+export function AskForContent({ desk, start, onClose, onReadAgain }: { desk: ContentDesk; start: AskStart; onClose: () => void; onReadAgain?: () => void }) {
   const groups = askGroups(desk);
   const [game, setGame] = useState([start.game, 'zone-match'].find((g) => g && desk.games[g]) ?? groups[0]?.games[0]?.key ?? '');
   const [market, setMarket] = useState(start.market ?? '');
-  const [about, setAbout] = useState('');
+  const [about, setAbout] = useState(start.about ?? '');
+  const [typed, setTyped] = useState(false);
   const [category, setCategory] = useState(start.category?.id ?? '');
-  const [amount, setAmount] = useState<number | null>(null);
-  const [difficulty, setDifficulty] = useState<Difficulty>('mixed');
+  const [amount, setAmount] = useState<number | null>(start.amount ?? null);
+  const [difficulty, setDifficulty] = useState<Difficulty>(start.difficulty ?? 'mixed');
   const { ask } = useAskForContent();
+  /** The order the window shows now: only that one closes it. */
+  const onScreen = useRef('');
+  const sentBefore = useSentBefore();
   const offer = desk.games[game]?.offer;
   const list = useAskCategories(offer?.order ?? null);
   if (!offer) return null;
 
+  // The topic a button brought speaks of its country, and of the category if it brought one, so it goes with them. The person's own words stay.
+  const dropTopic = () => { if (!typed) setAbout(''); };
   const markets = marketsOf(offer, desk.markets);
   // Days are about one country; everything else can also be for everybody.
   const needsMarket = offer.kind === 'days';
@@ -84,23 +102,32 @@ export function AskForContent({ desk, start, onClose }: { desk: ContentDesk; sta
   const unit = offer.unit[many === 1 ? 0 : 1];
   const cats = categoriesFor(list.data?.categories ?? [], place?.code ?? null);
   const known = [...cats.own, ...cats.others].some((c) => c.id === category);
-  // The category a button brought stays chosen, also when the list is not there or does not name it.
-  const brought = start.category?.id === category && !known ? start.category : null;
+  // The category a button brought stays chosen for its country while the list is not there. The list has the last word.
+  const brought = start.category?.id === category && !known && !list.data && market === (start.market ?? '') ? start.category : null;
   const picked = known || brought ? category : '';
-  const needsCategory = offer.kind === 'questions' && cats.own.length === 0;
+  // One that was chosen and cannot be for this country is not swapped for another without a word.
+  const dropped = offer.kind === 'questions' && category !== '' && !picked && !list.isPending && !list.isError;
+  const needsCategory = offer.kind === 'questions' && (cats.own.length === 0 || dropped);
   const needs = offer.kind === null ? null
     : missing || (needsMarket && !place) ? 'Choose a country first.'
-      : offer.words && about.trim().length < 3 ? 'Write what it should be about.'
-        : needsCategory && !picked ? 'Choose a category.' : null;
-  const ready = offer.kind !== null && many > 0 && needs === null && !ask.isPending;
-  const send = () =>
-    ask.mutate({ game, market: place?.code ?? null, amount: many, ...(offer.words && { about: about.trim() }), ...(offer.kind === 'questions' && { difficulty, ...(picked && { categoryId: picked }) }) }, {
-      onSuccess: onClose,
-    });
+      : dropped ? `The category you had is not for ${place?.name ?? 'everybody'}. Choose another one.`
+        : offer.words && about.trim().length < 3 ? 'Write what it should be about.'
+          : needsCategory && !picked && !list.isError ? 'Choose a category.' : null;
+  const unread = onReadAgain ? { says: 'What can be asked for could not be read just now.', again: onReadAgain }
+    : offer.kind === 'questions' && list.isError ? { says: 'The categories could not be read just now.', again: () => void list.refetch() } : null;
+  // A category is sent only once the list says it still can be asked for.
+  const checked = offer.kind !== 'questions' || !picked || Boolean(list.data);
+  const body: AskContentBody = { game, market: place?.code ?? null, amount: many, ...(offer.words && { about: about.trim() }), ...(offer.kind === 'questions' && { difficulty, ...(picked && { categoryId: picked }) }) };
+  const order = JSON.stringify(body);
+  const status = sentBefore.statusOf(body);
+  const going = ask.isPending || status === 'pending';
+  const ready = offer.kind !== null && many > 0 && needs === null && !unread && checked && !going;
+  const send = () => { if (!sentBefore.isGoing(body)) ask.mutate(body, { onSuccess: () => { if (onScreen.current === order) onClose(); } }); };
   const option = (m: { code: string; name: string; left: number | null }) => <option key={m.code} value={m.code}>{m.name}{m.left !== null && ` (${m.left} ${m.left === 1 ? 'day' : 'days'} possible)`}</option>;
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[92dvh] overflow-y-auto pb-0 sm:max-w-lg" onOpenAutoFocus={(e) => { e.preventDefault(); (e.currentTarget as HTMLElement).focus(); }}>
+        <CloseWhenSent key={order} status={status} onShow={() => { onScreen.current = order; }} onClose={onClose} />
         <DialogHeader className="pr-6 text-left">
           <DialogTitle>Ask for content</DialogTitle>
           <DialogDescription>Say what you want. HQ makes it, checks it and puts it into the game.</DialogDescription>
@@ -109,14 +136,14 @@ export function AskForContent({ desk, start, onClose }: { desk: ContentDesk; sta
           <div className={cn('grid gap-4', offer.kind !== null && 'sm:grid-cols-2')}>
             <div className="grid content-start gap-1.5">
               <Label htmlFor="ask-game">Game</Label>
-              <select id="ask-game" value={game} onChange={(e) => { setGame(e.target.value); setCategory(''); setAmount(null); }} className={FIELD}>
+              <select id="ask-game" value={game} onChange={(e) => { setGame(e.target.value); if (start.category) dropTopic(); setCategory(''); setAmount(null); }} className={FIELD}>
                 {groups.map((g) => <optgroup key={g.title} label={g.title}>{g.games.map((x) => <option key={x.key} value={x.key}>{x.name}</option>)}</optgroup>)}
               </select>
             </div>
             {offer.kind !== null && (
               <div className="grid content-start gap-1.5">
                 <Label htmlFor="ask-market">{needsMarket ? 'About' : 'For'}</Label>
-                <select id="ask-market" value={missing ? '' : market} onChange={(e) => { setMarket(e.target.value); setAmount(null); }} className={FIELD}>
+                <select id="ask-market" value={missing ? '' : market} onChange={(e) => { setMarket(e.target.value); dropTopic(); setAmount(null); }} className={FIELD}>
                   <option value="" disabled={needsMarket}>{needsMarket ? 'Choose a country' : 'Everybody'}</option>
                   {markets.map(option)}
                 </select>
@@ -130,19 +157,18 @@ export function AskForContent({ desk, start, onClose }: { desk: ContentDesk; sta
           {offer.words && (
             <div className="grid gap-1.5">
               <Label htmlFor="ask-about">What should it be about?</Label>
-              <Textarea id="ask-about" rows={3} maxLength={300} value={about} onChange={(e) => setAbout(e.target.value)} placeholder={offer.kind === 'people' ? 'Goalkeepers of the nineties. In your own words.' : 'A club, a derby, a player, a year. In your own words.'} />
+              <Textarea id="ask-about" rows={3} maxLength={300} value={about} onChange={(e) => { setAbout(e.target.value); setTyped(true); }} placeholder={offer.kind === 'people' ? 'Goalkeepers of the nineties. In your own words.' : 'A club, a derby, a player, a year. In your own words.'} />
             </div>
           )}
           {offer.kind === 'questions' && (
             <div className="grid gap-1.5">
               <Label htmlFor="ask-category">Category</Label>
-              <select id="ask-category" value={picked} onChange={(e) => setCategory(e.target.value)} className={FIELD}>
+              <select id="ask-category" value={picked} onChange={(e) => { setCategory(e.target.value); if (start.category) dropTopic(); }} className={FIELD}>
                 <option value="" disabled={needsCategory}>{list.isPending ? 'Loading…' : needsCategory ? 'Choose a category' : 'Let HQ choose'}</option>
                 {brought && <option value={brought.id}>{brought.name}</option>}
                 {cats.own.length > 0 && <optgroup label={`About ${place!.name}`}>{cats.own.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</optgroup>}
                 {cats.others.length > 0 && <optgroup label={cats.own.length ? 'All others' : 'Categories'}>{cats.others.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</optgroup>}
               </select>
-              {list.isError && <p role="alert" className="flex flex-wrap items-center gap-2 text-[13px] text-red-700">The categories could not be loaded.<button type="button" onClick={() => void list.refetch()} className="rounded font-medium underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-brand">Try again</button></p>}
             </div>
           )}
           {amounts.length > 0 && (!needsMarket || place) && (
@@ -152,10 +178,13 @@ export function AskForContent({ desk, start, onClose }: { desk: ContentDesk; sta
             </div>
           )}
         </div>
+        {ask.error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-700">{errorMessage(ask.error, 'It was not sent. Ask again.')}</p>}
         <DialogFooter className="sticky bottom-0 -mx-6 items-center border-t border-slate-200 bg-background px-6 py-4 max-sm:[&>button]:w-full">
-          {needs && <p id="ask-needs" className="text-[13px] text-slate-600 sm:mr-auto">{needs}</p>}
+          {offer.kind !== null && unread
+            ? <p id="ask-unread" role="alert" className="text-[13px] text-red-700 sm:mr-auto">{unread.says} <button type="button" onClick={unread.again} className="rounded font-medium underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-brand">Retry</button></p>
+            : (needs || going) && <p id="ask-needs" className="text-[13px] text-slate-600 sm:mr-auto">{going ? 'This is being sent now.' : needs}</p>}
           <Button variant="outline" onClick={onClose}>{offer.kind === null ? 'Close' : 'Cancel'}</Button>
-          {offer.kind !== null && <Button disabled={!ready} aria-describedby={needs ? 'ask-needs' : undefined} onClick={send}>{ask.isPending && <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden />}Make {many || ''} {unit}</Button>}
+          {offer.kind !== null && <Button disabled={!ready} aria-describedby={unread ? 'ask-unread' : needs || going ? 'ask-needs' : undefined} onClick={send}>{going && <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden />}Make {many || ''} {unit}</Button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>
