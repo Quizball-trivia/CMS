@@ -1383,6 +1383,23 @@ export interface HarnessOutput {
   since: string | null;
   why: string;
 }
+/** How much of one part of a game a checker has read. Null in a number: it could not be counted, or nobody reads the other languages there. */
+export interface HarnessReadRow {
+  key: string;
+  game: string;
+  name: string;
+  unit: 'question' | 'day';
+  live: number | null;
+  english: number | null;
+  languages: number | null;
+  /** The oldest that nobody has read, when it is read, and when all of it is, as things go now. */
+  oldest: string | null;
+  turn: string | null;
+  doneBy: string | null;
+  why: string;
+  bad: boolean;
+}
+export interface HarnessReadsBoard { at: string; on: boolean; rows: HarnessReadRow[] }
 export interface HarnessOutputBoard {
   at: string;
   /** When the slow numbers were counted: what is still wanted, and the lists of names. */

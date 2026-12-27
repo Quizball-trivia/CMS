@@ -40,6 +40,7 @@ import { RankedRunway } from './ranked-runway';
 import { PlayerReports } from './player-reports';
 import { Refused } from './refused';
 import { CameOut } from './came-out';
+import { WasRead } from './was-read';
 import { StandsStill } from './stands-still';
 import { Runway } from './runway';
 import { LiveCheck } from './live-check';
@@ -341,6 +342,7 @@ export default function HqContentPage() {
             <div hidden={page !== 'days'} className="space-y-9">
               <Runway rows={data.runway} expanded />
               <CameOut />
+              <WasRead />
               <DayBuilder allPaused={data.settings.paused} />
               <GameMap onOpenTab={goPage} />
               <p className="text-sm text-slate-600">
