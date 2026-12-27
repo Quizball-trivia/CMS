@@ -48,8 +48,8 @@ function NotKnown({ error }: { error: unknown }) {
 /** Only there when something stands still, or when nobody knows. */
 export function StandsStill() {
   const { data, error } = useHarnessOutput();
-  if (!data) return <NotKnown error={error} />;
-  return data.alarms.length ? <AlarmList alarms={data.alarms} /> : null;
+  // An answer from before stays on the page, and so does the word that it is not today's.
+  return <><NotKnown error={error} />{data?.alarms.length ? <AlarmList alarms={data.alarms} /> : null}</>;
 }
 
 /** Pure: whether every game's new days take the newest list of names, in one line. */
