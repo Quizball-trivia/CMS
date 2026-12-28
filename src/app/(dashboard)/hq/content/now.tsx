@@ -2,13 +2,14 @@
 
 import { useState } from 'react';
 import { ChevronDown, ChevronRight, Loader2 } from 'lucide-react';
-import { useGoalBoards, useHarnessAnswerChecks, useHarnessGameLines } from '@/hooks';
+import { useDoubtChecker, useGoalBoards, useHarnessAnswerChecks, useHarnessGameLines, useHarnessOutput } from '@/hooks';
 import { formatTbilisi } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
 import type { ContentDesk, HarnessGameLine, HarnessMade, HarnessOverview } from '@/types';
 import { Panel } from '../hq-ui';
 import { AgentPanel } from './agent-panel';
 import { shortDays } from './all-games';
+import { alarmRows } from './alarm';
 import { AllRight } from './all-right';
 import { everybody } from './agents-team';
 import { DayLine } from './day-line';
@@ -21,6 +22,7 @@ import { daysOf, inGame, n, newToday, runningOut, some, writtenIn, type Days } f
 import { PICTURES, type PageKey, type Picture } from './pages';
 import { shownGames } from './play';
 import { standOf } from './stand';
+import { tooOld } from './stands-still';
 import { useSwitches } from './switches';
 import { PageTop } from './top';
 import { comesBack } from './trouble';
@@ -96,14 +98,18 @@ export function Now({ data, picture, onPicture, agent, onAgent, onPage }: NowPro
   const checks = useHarnessAnswerChecks().data ?? null;
   const drawn = useGoalBoards().data;
   const lines = useHarnessGameLines().data;
+  const output = useHarnessOutput();
+  const doubts = useDoubtChecker();
   const { switches, dialog } = useSwitches(games);
   const [step, setStep] = useState<WayKey | null>(null);
   if (pending || !lines) return <p className="flex min-h-[60vh] items-start gap-2 text-sm text-slate-600"><Loader2 className="h-4 w-4 motion-safe:animate-spin" /> Loading…</p>;
   const paused = data.settings.paused;
   // "Nothing" may only be said when everybody was asked.
-  const known = fresh && Boolean(makers.data && flow.data && football && checker && drawn);
+  const lost = [output, doubts].some((q) => q.error && !tooOld(q.error));
+  const known = fresh && !lost && Boolean(makers.data && flow.data && football && checker && drawn);
+  const alarms = output.data?.alarms ?? [];
   const goals = drawn?.cards.filter((c) => c.state === 'waiting').length;
-  const needs = needsList({ data, team, games, checker, check: football?.check, makers: makers.data?.makers, goals, now });
+  const needs = needsList({ data, team, games, checker, check: football?.check, makers: makers.data?.makers, goals, doubts: doubts.data?.counts.person, alarms, now });
   const broken = brokenIn(needs);
   const decide = decisionsIn(needs);
   const shown = everybody(team.agents).filter(forPlayers);
@@ -121,7 +127,7 @@ export function Now({ data, picture, onPicture, agent, onAgent, onPage }: NowPro
       <div className="space-y-4">
         <PageTop tone={stand.tone} title={stand.title} about="How the questions in our games are doing today, and who makes them." />
         <Needs needs={needs} known={known} onPage={onPage} />
-        <AllRight rows={stand.rows} onPage={onPage} />
+        <AllRight rows={[...stand.rows, ...alarmRows(alarms, new Set(games.map((g) => g.key)))]} onPage={onPage} />
       </div>
 
       <section aria-labelledby="by-game" className="space-y-3">

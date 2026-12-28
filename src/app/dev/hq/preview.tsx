@@ -21,7 +21,7 @@ import { contentGapsApi } from '@/lib/content-gaps-api';
 import { harnessApi } from '@/lib/harness-api';
 import { hqApi } from '@/lib/hq-api';
 import { AuthContext } from '@/providers/auth-provider';
-import type { AskContentBody, AskedContent, ContentDesk, CountryGame, CountryLevel, CountryList, CountryView, HarnessAgentLatest, HarnessMade, HarnessMadeQuery, HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessEngTask, HarnessFeedback, HarnessGameChange, HarnessGameLineDetail, HarnessGameLines, HarnessGames, HarnessShelfPage, HarnessMaker, HarnessMakers, HarnessTransfers, HarnessTransferScout, HarnessOverview, HarnessRefused, HarnessRefusedAnswer, HarnessReports, HqAnalytics, HqMainNumbers, HqMoney, HqPurchase, HqStripeMoney, HqTableDerby, GoalBoards, GoalCard, GoalDecision } from '@/types';
+import type { AskContentBody, AskedContent, ContentDesk, CountryGame, CountryLevel, CountryList, CountryView, HarnessAgentLatest, HarnessMade, HarnessMadeQuery, HarnessContentDay, HarnessContentMap, HarnessEngTask, HarnessFeedback, HarnessGameChange, HarnessGameLineDetail, HarnessGameLines, HarnessGames, HarnessShelfPage, HarnessMaker, HarnessMakers, HarnessTransfers, HarnessTransferScout, HarnessOverview, HarnessRefused, HarnessRefusedAnswer, HarnessReports, HqAnalytics, HqMainNumbers, HqMoney, HqPurchase, HqStripeMoney, HqTableDerby, GoalBoards, GoalCard, GoalDecision } from '@/types';
 
 export interface HqSnapshot {
   takenAt: string;
@@ -45,8 +45,6 @@ export interface HqSnapshot {
   tableDerby?: HqTableDerby;
   /** Optional: GET /admin/hq/money, its purchases and /money/stripe, for /dev/hq/revenue. */
   money?: { sales: HqMoney; purchases: HqPurchase[]; stripe: HqStripeMoney };
-  /** Optional: GET /admin/harness/comedian. Without it the home page shows no comedian. */
-  comedian?: HarnessComedian;
 }
 
 type Api = Record<string, (...args: unknown[]) => Promise<unknown>>;
@@ -70,6 +68,8 @@ async function withWriters(page: HarnessShelfPage): Promise<HarnessShelfPage> {
     }),
   };
 }
+/** What this copy was saved without: the pages treat it like a server from before. */
+const notThere = () => Promise.reject(Object.assign(new Error('Not in the preview snapshot'), { status: 404 }));
 const offline = () => Promise.reject(new Error('Not in the preview snapshot'));
 const moved = new Map<string, Partial<HarnessMaker>>();
 const decided = new Map<string, Partial<HarnessRefusedAnswer>>();
@@ -101,7 +101,6 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
     gameChanges: async () => ({ items: structuredClone(snapshot.gameChanges ?? []) }),
     reports: async () => structuredClone(snapshot.reports ?? { items: [], agents: [], profile: '' }),
     engineering: async () => ({ tasks: structuredClone(snapshot.engineering ?? []) }),
-    comedian: async () => structuredClone(snapshot.comedian ?? { name: '', status: null, writing: false, failed: null, sets: [] }),
     days: async () => ({ games: [] }),
     contentMap: async (days: unknown) => {
       if (!snapshot.contentMap) throw new Error('No content map in the snapshot');
@@ -212,6 +211,9 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
     },
     madeTexts: async (id: unknown) => ({ texts: ((await saved('made-texts')) as Record<string, unknown>)[String(id)] ?? {} }),
     questionChecker: () => saved('question-checker'),
+    doubtChecker: () => saved('doubt-checker').catch(notThere),
+    output: () => saved('output').catch(notThere),
+    reads: () => saved('reads').catch(notThere),
     agentsWork: () => saved('agents-work'),
     agentLatest: async (slug: unknown) => ((await saved('agent-latest')) as Record<string, HarnessAgentLatest>)[String(slug)] ?? { agent: slug, outputs: [] },
     switchAgent: async (slug: unknown, on: unknown) => {

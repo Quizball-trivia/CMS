@@ -1,6 +1,6 @@
 // Data layer for the HQ Content tab (`/admin/harness`), through the shared apiClient like hq-api.ts.
 import { apiClient } from '@/services';
-import type { HarnessAgentLatest, HarnessAgentsWork, HarnessMade, HarnessMadeQuery, HarnessMadeText, HarnessGameLines, HarnessGameLineDetail, HarnessShelfPage, HarnessAnswerChecks, HarnessTransfers, HarnessTransferScout, HarnessTransfersQuery, HarnessTriedAnswer, HarnessFlow, HarnessFootball, HarnessFootballClubDetail, HarnessFootballPeople, HarnessMakers, HarnessRefused, HarnessRefusedAnswer, HarnessReportedPage, HarnessShowEmail, HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessComedianReaction, HarnessEngTask, HarnessEngTaskStatus, HarnessEngTasks, HarnessDayRound, HarnessDays, HarnessFeedback, HarnessFeedbackPastEmails, HarnessFeedbackRead, HarnessIdeaKind, HarnessMarket, HarnessGameChange, HarnessGameChanges, HarnessGames, HarnessReport, HarnessReports, HarnessCreateEvent, HarnessCreateRequest, HarnessItemAction, HarnessOverview, HarnessPriority, HarnessSettings, HarnessUpdateSettingsRequest, HarnessOutreach, HarnessOutreachMessage, HarnessOutreachSettings, HarnessOutreachUpdate, HarnessInvestorStatus, HarnessReplyDecision, HarnessItemMark, HarnessMarks, HarnessShelfItem, QuestionChecker, QuestionPutBack, HarnessAnswerFind, HarnessAnswerTester, HarnessTrial, HarnessTrialGame, HarnessTrialTitle, CountryGame, CountryLevel, CountryList, CountryView, AskCategory, AskContentBody, AskedContent, ContentDesk, CountryAsked, GoalBoards, GoalDecision, GoalState } from '@/types';
+import type { HarnessOutputBoard, HarnessReadsBoard, HarnessAgentLatest, HarnessAgentsWork, HarnessMade, HarnessMadeQuery, HarnessMadeText, HarnessGameLines, HarnessGameLineDetail, HarnessShelfPage, HarnessAnswerChecks, HarnessTransfers, HarnessTransferScout, HarnessTransfersQuery, HarnessTriedAnswer, HarnessFlow, HarnessFootball, HarnessFootballClubDetail, HarnessFootballPeople, HarnessMakers, HarnessRefused, HarnessRefusedAnswer, HarnessReportedPage, HarnessShowEmail, HarnessContentDay, HarnessContentMap, HarnessEngTask, HarnessEngTaskStatus, HarnessEngTasks, HarnessDayRound, HarnessDays, HarnessFeedback, HarnessFeedbackPastEmails, HarnessFeedbackRead, HarnessIdeaKind, HarnessMarket, HarnessGameChange, HarnessGameChanges, HarnessGames, HarnessReport, HarnessReports, HarnessCreateEvent, HarnessCreateRequest, HarnessItemAction, HarnessOverview, HarnessPriority, HarnessSettings, HarnessUpdateSettingsRequest, HarnessOutreach, HarnessOutreachMessage, HarnessOutreachSettings, HarnessOutreachUpdate, HarnessInvestorStatus, HarnessReplyDecision, HarnessItemMark, HarnessMarks, HarnessShelfItem, QuestionChecker, QuestionPutBack, HarnessAnswerFind, HarnessAnswerTester, HarnessTrial, HarnessTrialGame, HarnessTrialTitle, CountryGame, CountryLevel, CountryList, CountryView, AskCategory, AskContentBody, AskedContent, ContentDesk, CountryAsked, GoalBoards, GoalDecision, GoalState, HarnessDoubtChecker } from '@/types';
 
 const BASE = '/admin/harness';
 
@@ -147,6 +147,13 @@ export const harnessApi = {
   putQuestionBack(id: string) {
     return apiClient.post<QuestionPutBack>(`/admin/question-checker/questions/${encodeURIComponent(id)}/back`, {});
   },
+  /** What the Quality Reader found untrue, looked up by two AIs: what waits for a person, and what they did. */
+  doubtChecker(): Promise<HarnessDoubtChecker> {
+    return apiClient.get<HarnessDoubtChecker>('/admin/doubt-checker');
+  },
+  decideDoubt(id: string, action: 'fine' | 'out' | 'undo') {
+    return apiClient.put<{ state: string; note: string }>(`/admin/doubt-checker/${encodeURIComponent(id)}/decision`, { action });
+  },
   /** What the players of each country play, and what they are shown more or less of. */
   countries(days: number): Promise<CountryList> {
     return apiClient.get<CountryList>(`${BASE}/countries?days=${days}`);
@@ -179,6 +186,14 @@ export const harnessApi = {
   /** Everything that makes content outside HQ's own agents, with its switch and its last runs. */
   makers(): Promise<HarnessMakers> {
     return apiClient.get<HarnessMakers>(`${BASE}/makers`);
+  },
+  /** What really came out for every game, and what stands still. */
+  output(): Promise<HarnessOutputBoard> {
+    return apiClient.get<HarnessOutputBoard>(`${BASE}/output`);
+  },
+  /** How much of what players get was read by a checker. */
+  reads(): Promise<HarnessReadsBoard> {
+    return apiClient.get<HarnessReadsBoard>(`${BASE}/reads`);
   },
   switchMaker(id: string, on: boolean) {
     return apiClient.put<{ id: string; on: boolean }>(`${BASE}/makers/${encodeURIComponent(id)}/on`, { on });
@@ -253,15 +268,6 @@ export const harnessApi = {
   },
   archiveReport(id: string) {
     return apiClient.post<{ id: string; status: 'archived' }>(`${BASE}/reports/${encodeURIComponent(id)}/archive`, {});
-  },
-  comedian(): Promise<HarnessComedian> {
-    return apiClient.get<HarnessComedian>(`${BASE}/comedian`);
-  },
-  askComedian() {
-    return apiClient.post<HarnessReport>(`${BASE}/comedian`, {});
-  },
-  reactToComedian(id: string, reaction: HarnessComedianReaction | null) {
-    return apiClient.post<{ id: string; laughed: number; crickets: number; mine: HarnessComedianReaction | null }>(`${BASE}/comedian/${encodeURIComponent(id)}/reaction`, { reaction });
   },
   buildGameChange(id: string) {
     return apiClient.post<HarnessGameChange>(`${BASE}/games/changes/${encodeURIComponent(id)}/build`, {});

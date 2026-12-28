@@ -24,6 +24,7 @@ export const MORE_PAGES = [
     pages: [
       { key: 'refused', label: 'Refused answers', note: 'What players typed and a game did not take' },
       { key: 'checker', label: 'Question Checker', note: 'Old questions, answered again every night' },
+      { key: 'doubts', label: 'Doubt Checker', note: 'What looks untrue, looked up by two AIs' },
       { key: 'tester', label: 'Answer Tester', note: 'Looks for right answers our games refuse' },
       { key: 'judging', label: 'How games judge answers', note: 'The rule of every game, and try one' },
     ],

@@ -529,50 +529,6 @@ export interface HarnessReports {
   profile: string;
 }
 
-// ── The comedian (HQ home page) ────────────────────────────────────────────
-
-export type HarnessComedianReaction = 'laughed' | 'crickets';
-
-/** One stand-up set: the bits in order, and what is true behind them. */
-export interface HarnessComedianSet {
-  id: string;
-  /** The Tbilisi day it was written, YYYY-MM-DD. */
-  day: string;
-  /** His best line of the set. */
-  teaser: string;
-  lines: string[];
-  facts: string[];
-  laughed: number;
-  crickets: number;
-  /** Who on the team marked it, in the order they did. Everyone sees these. */
-  laughedBy: string[];
-  cricketsBy: string[];
-  /** The reader's own mark. */
-  mine: HarnessComedianReaction | null;
-  /** His voice, when the roast was recorded: the sound, and when in it each sentence (in the order they are said) begins. */
-  audio?: HarnessComedianAudio | null;
-}
-
-export interface HarnessComedianAudio {
-  url: string;
-  /** One per sentence, in seconds from the start. `laughAt`: when, after a punchline, he starts laughing. */
-  beats: Array<{ at: number; laughAt?: number }>;
-  /** Other sounds for the room around him than the site's own (its murmur, the chuckles as a punchline comes, the big laugh). Normally absent. */
-  crowd?: { room?: string; chuckle?: string; laugh?: string } | null;
-}
-
-export interface HarnessComedian {
-  /** His stage name; empty until the owners pick one. */
-  name: string;
-  /** null: the agent is not set up on this server. */
-  status: 'on' | 'paused' | null;
-  writing: boolean;
-  /** Why his newest try did not work, when it did not. */
-  failed: string | null;
-  /** Newest first. */
-  sets: HarnessComedianSet[];
-}
-
 // ── Feedback from players ──────────────────────────────────────────────────
 
 export interface HarnessFeedbackItem {
@@ -1071,8 +1027,12 @@ export interface HarnessGameQuality {
   good: number;
   medium: number;
   bad: number;
-  /** Something in it looks untrue. */
+  /** Something in it looks untrue, and nobody has settled it. */
   doubts: number;
+  /** Of them: two AIs look them up (none while that is off), only a person can decide, the program that makes them corrects them. Missing: this server has no Doubt Checker. */
+  checking?: number;
+  person?: number;
+  maker?: number;
   lastAt: string;
   /** Why the weak ones are weak, the most common first. */
   why: Array<{ reason: string; n: number }>;
@@ -1134,12 +1094,42 @@ export interface HarnessShelfItem {
   /** What the team said about it. Missing: this server cannot keep marks, or could not read them. */
   marks?: HarnessItemMark[];
   /** What the AI editor said. `right`: of 100 fans, how many would get it right. `doubt`: what looks untrue in it. */
-  quality?: { verdict: HarnessReadVerdict; reasons: string[]; right: number | null; doubt: string; why: string; at: string };
+  quality?: { verdict: HarnessReadVerdict; reasons: string[]; right: number | null; doubt: string; why: string; at: string; /** What became of the doubt. */ check?: HarnessDoubtCheck };
   /** The list it is kept in, where it is shown in another one. */
   shelf?: string;
   /** The agent or person that wrote it, and who checked it. Missing: this server does not say. */
   writer?: string;
   checkers?: string[];
+}
+/** One doubt of the Quality Reader, looked up by two AIs of different makers. */
+export interface HarnessDoubtCheck {
+  id: string;
+  /** wrong: both say so, and it is being put right. late: its day began first. maker: the program that makes it corrects it. */
+  state: 'checking' | 'wrong' | 'fine' | 'fixed' | 'late' | 'person' | 'maker' | 'dropped';
+  round: number;
+  doubt: string;
+  note: string;
+  opinions: Array<{ round: number; model: string; verdict: 'fine' | 'wrong' | 'unsure'; why: string; right: string; links: Array<{ url: string; says: string }> }>;
+  /** The person who had the last word. */
+  by: string | null;
+  canOut: boolean;
+  canUndo: boolean;
+  at: string;
+}
+export interface HarnessDoubtRow extends HarnessDoubtCheck { game: string; name: string; shelf: string; item: string; title: string }
+/** GET /admin/doubt-checker. */
+export interface HarnessDoubtChecker {
+  on: boolean;
+  perDay: number;
+  /** How many of its two agents are switched on. */
+  agents: number;
+  /** waiting: not taken up yet. The last three: ever. */
+  counts: { waiting: number; checking: number; person: number; maker: number; fine: number; fixed: number; late: number };
+  /** Games the Play page does not show: their doubts are not looked up. */
+  leftOut?: string[];
+  person: HarnessDoubtRow[];
+  maker: HarnessDoubtRow[];
+  done: HarnessDoubtRow[];
 }
 export interface HarnessItemMark { mark: 'good' | 'bad'; reasons: string[]; note: string; by: string; at: string; /** The reader's own. */ mine: boolean }
 /** GET /admin/harness/content/marks. */
@@ -1419,6 +1409,52 @@ export interface HarnessAnswerTester {
   counts: Partial<Record<HarnessAnswerFind['state'], number>>;
 }
 
+/** What really came out for one game: a stored day, a live question, an added answer. Never what a job says of itself. */
+export interface HarnessOutput {
+  key: string;
+  name: string;
+  unit: [string, string];
+  /** missing: today, or a day between two others, has no round. seen: only the last one is known. */
+  state: 'missing' | 'ok' | 'full' | 'stopped' | 'person' | 'off' | 'seen';
+  lastAt: string | null;
+  have: number | null;
+  want: number | null;
+  waiting: number;
+  waitingSince: string | null;
+  since: string | null;
+  why: string;
+}
+/** How much of one part of a game a checker has read. Null in a number: it could not be counted, or nobody reads the other languages there. */
+export interface HarnessReadRow {
+  key: string;
+  game: string;
+  name: string;
+  unit: 'question' | 'day';
+  live: number | null;
+  english: number | null;
+  languages: number | null;
+  /** The oldest that nobody has read, when the game is read again, and when all of it is, as things go now. */
+  oldest: string | null;
+  turn: string | null;
+  doneBy: string | null;
+  why: string;
+  bad: boolean;
+}
+/** `old`: the last count failed, and this is the one before. */
+export interface HarnessReadsBoard { at: string; on: boolean; old?: boolean; rows: HarnessReadRow[] }
+export interface HarnessOutputBoard {
+  at: string;
+  /** When the slow numbers were counted: what is still wanted, and the lists of names. */
+  countedAt: string;
+  paused: boolean;
+  outputs: HarnessOutput[];
+  seats: Array<{ id: string; name: string; provider: string; state: 'ok' | 'empty' | 'refused'; since: string | null; backAt: string | null; waiting: number }>;
+  /** The list of names each game's new days are made with. `days`, `rooms`: stored on an older one, which they keep. `lacks`: these games have no list with all its names. */
+  lists: { games: Array<{ key: string; name: string; kind: string; newest: string; days: number; rooms: number; wrong: boolean; byHand: boolean }>; unfinished: { id: string; at: string } | null; lacks?: { list: string | null; games: string[] } | null };
+  /** What Telegram says too. */
+  alarms: Array<{ key: string; name: string; level: 'red' | 'orange'; text: string }>;
+}
+
 export interface HarnessMakers {
   at: string;
   makers: HarnessMaker[];
@@ -1559,6 +1595,8 @@ export interface HarnessTransfer {
   league: string | null;
   kind: 'move' | 'loan';
   day: string | null;
+  /** news: only the day of the story the list cites, not of the move. An older server does not say. */
+  dayKind?: 'moved' | 'news' | null;
   games: number;
   state: HarnessTransferState;
   /** What he is not counted for, in words. */

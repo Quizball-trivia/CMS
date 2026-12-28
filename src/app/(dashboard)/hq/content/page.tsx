@@ -37,11 +37,13 @@ import { twoNumbers } from './way-plan';
 import { addressOf, FOOTBALL_VIEWS, HAS_MARKET, MAIN_PAGES, isDay, MORE_PAGES, ON_PHONE, pageLabel, pageOf, PICTURES, type PageKey } from './pages';
 import { stuckCount } from './plain';
 import { Events, NewCategories } from './plans';
+import { DoubtCheckerPage } from './doubt-checker';
 import { QuestionCheckerPage } from './question-checker';
 import { NeedsYou } from './questions';
 import { RankedRunway } from './ranked-runway';
 import { PlayerReports } from './player-reports';
 import { Refused } from './refused';
+import { StandsStill } from './stands-still';
 import { LiveCheck } from './live-check';
 import { LimitsTop, Seats } from './seats';
 import { Show } from './show';
@@ -327,6 +329,7 @@ export default function HqContentPage() {
           {/* Markets belong to the question bank's categories: the games and their days are the same for everyone. */}
           {HAS_MARKET.has(page) && <MarketSwitcher scope={scope} onChange={setScope} counts={waitingByMarket(data.ideas)} />}
 
+          {page === 'days' && <StandsStill only={/^(today|hole|list):/} />}
           {page === 'now' && <Now data={data} picture={picture} onPicture={(p) => go('now', { view: p === 'steps' ? null : p }, { over: true, replace: true })} agent={params.get('agent')} onAgent={openOver('agent')} onPage={goPage} />}
           {page === 'questions' && <Questions data={data} filter={{ day, state, game: params.get('game') ?? undefined }} every={every} onFilter={(f) => go('questions', { day: f.day, state: f.state ?? 'all', game: f.game }, { over: true, replace: true })} onOver={(d) => go('questions', { day: d })} onGameDay={(f) => go('questions', { day: f.day, game: f.game, state: 'all' })} onGame={(game) => go('games', { game })} />}
           {page === 'games' && (params.get('game')
@@ -345,6 +348,7 @@ export default function HqContentPage() {
           {page === 'refused' && <PlayerReports />}
           {page === 'refused' && <Refused />}
           {page === 'checker' && <QuestionCheckerPage />}
+          {page === 'doubts' && <DoubtCheckerPage />}
           {page === 'tester' && <AnswerTesterPage />}
           {page === 'goals' && <GoalsPage />}
           {page === 'judging' && <AnswerChecks game={params.get('game')} />}

@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { harnessApi } from '@/lib/harness-api';
 import { ApiClientError } from '@/services';
 import { categoryKeys } from './use-categories';
-import type { HarnessComedianReaction, HarnessCreateEvent, HarnessCreateRequest, HarnessEngTaskStatus, HarnessIdeaKind, HarnessItemAction, HarnessMarket, HarnessPriority, HarnessUpdateSettingsRequest, HarnessOutreachUpdate, HarnessReplyDecision, HarnessGameLineDetail, HarnessGameLines, HarnessMade, HarnessMadeQuery, HarnessShelfPage, HarnessTransfersQuery, GoalDecision } from '@/types';
+import type { HarnessCreateEvent, HarnessCreateRequest, HarnessEngTaskStatus, HarnessIdeaKind, HarnessItemAction, HarnessMarket, HarnessPriority, HarnessUpdateSettingsRequest, HarnessOutreachUpdate, HarnessReplyDecision, HarnessGameLineDetail, HarnessGameLines, HarnessMade, HarnessMadeQuery, HarnessShelfPage, HarnessTransfersQuery, GoalDecision } from '@/types';
 
 // The Content tab polls: agents work in the background.
 export const HARNESS_REFETCH_MS = 10_000;
@@ -273,23 +273,6 @@ export function useArchiveReport() {
   return useHarnessMutation((id: string) => harnessApi.archiveReport(id));
 }
 
-/** The comedian who opens the home page. Refreshes quickly while he is writing. */
-export function useHarnessComedian() {
-  return useQuery({
-    queryKey: [...harnessKeys.all, 'comedian'] as const,
-    queryFn: () => harnessApi.comedian(),
-    refetchInterval: (q) => (q.state.data?.writing ? HARNESS_REFETCH_MS : 5 * 60_000),
-  });
-}
-
-export function useAskComedian() {
-  return useHarnessMutation<void, unknown>(() => harnessApi.askComedian());
-}
-
-export function useReactToComedian() {
-  return useHarnessMutation((v: { id: string; reaction: HarnessComedianReaction | null }) => harnessApi.reactToComedian(v.id, v.reaction));
-}
-
 /** Work on the game that the engineers build by hand. */
 export function useHarnessEngineering() {
   return useQuery({
@@ -507,6 +490,14 @@ export function useUndoGoal() {
 export function useHarnessMakers() {
   return useQuery({ queryKey: [...harnessKeys.all, 'makers'] as const, queryFn: () => harnessApi.makers(), refetchInterval: HARNESS_REFETCH_MS, retry: 1 });
 }
+/** What really came out for every game. An older server has no such page, so it is asked once. */
+export function useHarnessOutput() {
+  return useQuery({ queryKey: [...harnessKeys.all, 'output'] as const, queryFn: () => harnessApi.output(), refetchInterval: 5 * 60_000, retry: false });
+}
+/** How much was read. Counted every half hour; an older server has no such page. */
+export function useHarnessReads() {
+  return useQuery({ queryKey: [...harnessKeys.all, 'reads'] as const, queryFn: () => harnessApi.reads(), refetchInterval: 30 * 60_000, retry: false });
+}
 export function useSwitchMaker() {
   return useHarnessMutation((v: { id: string; on: boolean }) => harnessApi.switchMaker(v.id, v.on));
 }
@@ -525,6 +516,13 @@ export function useHarnessAgentsWork() {
 export const questionCheckerKey = [...harnessKeys.all, 'question-checker'] as const;
 export function useQuestionChecker() {
   return useQuery({ queryKey: questionCheckerKey, queryFn: () => harnessApi.questionChecker(), staleTime: 60_000, refetchInterval: 60_000, retry: 1 });
+}
+/** The Doubt Checker: what looks untrue, looked up by two AIs. */
+export function useDoubtChecker() {
+  return useQuery({ queryKey: [...harnessKeys.all, 'doubt-checker'] as const, queryFn: () => harnessApi.doubtChecker(), staleTime: 60_000, refetchInterval: 60_000, retry: 1 });
+}
+export function useDecideDoubt() {
+  return useHarnessMutation(({ id, action }: { id: string; action: 'fine' | 'out' | 'undo' }) => harnessApi.decideDoubt(id, action));
 }
 /** What the agents wrote on a day. A new filter keeps the old list on screen until the new one is here. */
 export function useHarnessMade(query: Omit<HarnessMadeQuery, 'page'>) {

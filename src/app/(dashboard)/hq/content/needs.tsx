@@ -5,6 +5,7 @@ import { ChevronDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { HarnessFlow, HarnessFootball, HarnessMaker, HarnessOverview, QuestionChecker } from '@/types';
+import { alarmNeeds, type Alarm } from './alarm';
 import { isTestCopy } from './agents-plan';
 import { everybody, type Team } from './agents-team';
 import { waitingIdeas } from './ideas';
@@ -20,8 +21,6 @@ import { forPlayers } from './way-plan';
 // first and is red; what waits for a decision is not red, because nothing is wrong with it.
 
 export interface Need { key: string; kind: 'broken' | 'decide'; /** How many things this line stands for. */ n: number; text: string; detail: string; to: PageKey; more?: Record<string, string>; /** What the button does. */ act: string; /** Said in "decide on …". */ what?: string }
-/** An alarm of the server about what really came out: a job that usually brings something and brought nothing. */
-export interface Alarm { key: string; name: string; level: 'red' | 'orange'; text: string }
 
 const names = (list: ReadonlyArray<{ name: string }>) => listed([...list.slice(0, 3).map((x) => x.name), ...(list.length > 3 ? [`${list.length - 3} more`] : [])]);
 
@@ -36,12 +35,15 @@ export interface NeedsInput {
   makers?: readonly HarnessMaker[];
   /** Drawn from their clips and not decided on. */
   goals?: number;
+  /** Doubts about a question that two AIs could not settle. */
+  doubts?: number;
+  /** What the server says stands still. */
   alarms?: readonly Alarm[];
   now: number;
 }
 
 /** Pure: the most pressing first. Empty: nothing to do. */
-export function needsList({ data, team, games, checker, check, makers = [], goals = 0, alarms = [], now }: NeedsInput): Need[] {
+export function needsList({ data, team, games, checker, check, makers = [], goals = 0, doubts = 0, alarms = [], now }: NeedsInput): Need[] {
   const refused = check && !check.passed ? check.tests.filter((t) => !t.ok) : null;
   const waits = makers.filter((m) => isWaiting(m) && !isTestCopy(m.id)).map((m) => ({ name: nameOf(m) }));
   const low = games.filter((g) => g.daysLeft !== null && g.daysLeft < URGENT_DAYS && isShown(g.key)).sort((a, b) => a.daysLeft! - b.daysLeft!);
@@ -52,9 +54,8 @@ export function needsList({ data, team, games, checker, check, makers = [], goal
   const ideas = waitingIdeas(data.ideas, { market: 'all', withEveryone: true }).length;
   const person = checker?.counts.person ?? 0;
   const them = (v: number, one: string, many: string) => (v === 1 ? one : many);
-  return [
+  const own: Need[] = [
     ...low.map((g): Need => ({ key: `low-${g.key}`, kind: 'broken', n: 1, text: g.daysLeft === 0 ? `${g.name} has nothing after today` : `${g.name} runs out in ${some(g.daysLeft!, 'day')}`, detail: 'After that players find an empty game', to: 'games', more: { game: g.key }, act: 'Open the game' })),
-    ...alarms.filter((a) => a.level === 'red').map((a): Need => ({ key: `alarm-${a.key}`, kind: 'broken', n: 1, text: a.name, detail: a.text, to: 'games', more: { game: a.key }, act: 'Open the game' })),
     ...(logins.length ? [{ key: 'login', kind: 'broken' as const, n: logins.length, text: `${some(logins.length, 'AI account needs', 'AI accounts need')} a new login`, detail: names(logins.map((a) => ({ name: a.label }))), to: 'engine' as const, act: 'Open the accounts' }] : []),
     ...(broken.length > 2 ? [{ key: 'broken', kind: 'broken' as const, n: broken.length, text: `${broken.length} agents and programs failed`, detail: names(broken), to: 'agents' as const, more: { state: 'needs' }, act: `See the ${broken.length}` }]
       : broken.map((w): Need => ({ key: `broken-${w.id}`, kind: 'broken', n: 1, text: `${w.name} is broken: its last try failed`, detail: w.group === 'facts' ? 'The games go on with the last good copy' : w.does.replace(/\.$/, ''), to: 'agents', more: { state: 'needs', agent: w.id }, act: 'See why' }))),
@@ -64,9 +65,12 @@ export function needsList({ data, team, games, checker, check, makers = [], goal
     ...(answered ? [{ key: 'asks', kind: 'decide' as const, n: 1, what: `${some(answered, 'answer')} from the assistant`, text: `${some(answered, 'answer', 'answers')} from the assistant`, detail: 'It does only what you tick', to: 'orders' as const, act: them(answered, 'Read the answer', 'Read the answers') }] : []),
     ...(person ? [{ key: 'person', kind: 'decide' as const, n: 1, what: some(person, 'wrong question'), text: `${some(person, 'wrong question', 'wrong questions')} could not be repaired`, detail: `${them(person, 'It is', 'They are')} out of the games. You decide what goes back`, to: 'checker' as const, act: them(person, 'Read it', `Read the ${num(person)}`) }] : []),
     ...(goals ? [{ key: 'goals', kind: 'decide' as const, n: 1, what: some(goals, 'goal'), text: `${some(goals, 'goal waits', 'goals wait')} for your yes`, detail: 'Yes puts a goal into Guess the Goal', to: 'goals' as const, act: them(goals, 'Watch it', `Watch the ${num(goals)}`) }] : []),
+    ...(doubts ? [{ key: 'doubts', kind: 'decide' as const, n: 1, what: some(doubts, 'doubt'), text: `${some(doubts, 'question looks', 'questions look')} untrue`, detail: `Two AIs looked ${them(doubts, 'it', 'them')} up and could not settle it`, to: 'doubts' as const, act: them(doubts, 'Read it', `Read the ${num(doubts)}`) }] : []),
     ...(waits.length ? [{ key: 'waits', kind: 'decide' as const, n: 1, what: some(waits.length, 'new program'), text: `${some(waits.length, 'new program waits', 'new programs wait')} for your yes`, detail: `${names(waits)}. It is ready and has never run`, to: 'agents' as const, more: { state: 'yes' }, act: 'Read what it does' }] : []),
     ...(ideas ? [{ key: 'ideas', kind: 'decide' as const, n: 1, what: some(ideas, 'idea'), text: `${some(ideas, 'idea waits', 'ideas wait')} for a yes or no`, detail: 'From the agents and the team', to: 'ideas' as const, act: them(ideas, 'Read it', 'Read the ideas') }] : []),
   ];
+  const stands = alarmNeeds(alarms, own, new Set(games.map((g) => g.key)));
+  return [...own.filter((x) => x.kind === 'broken'), ...stands, ...own.filter((x) => x.kind === 'decide')];
 }
 /** Pure: how many things are broken. The dot over the page and this list say the same. */
 export const brokenIn = (needs: readonly Need[]): number => needs.reduce((t, x) => t + (x.kind === 'broken' ? x.n : 0), 0);

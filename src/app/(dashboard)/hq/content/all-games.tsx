@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils';
 import type { ContentDesk, HarnessGameLine, HarnessGameNeed } from '@/types';
 import { LoadErrorState, Panel, RefreshErrorBanner } from '../hq-ui';
 import { AskedList, realOrders } from './ask-content';
+import { CameOut } from './came-out';
 import { Fold } from './fold';
 import { needRows } from './game-needs';
 import { fillsWith } from './games-list';
@@ -16,6 +17,7 @@ import { hiddenGames, listed, ownGames, shownGames } from './play';
 import { emptyGames } from './stand';
 import { PageTop } from './top';
 import { isRunning, useDesk, useFillNow } from './use-desk';
+import { WasRead } from './was-read';
 
 // HQ → Content → Games: which game runs out first. The games with a calendar stand under each other by the days they
 // have left; the others draw from a library that does not run out on a day.
@@ -195,6 +197,8 @@ export function AllGames({ now, onOpen, onGoals }: { now: number; onOpen: (game:
             <dl className="space-y-2.5 text-sm">{lacks.map((x) => <div key={x.name}><dt className="font-semibold text-slate-950">{x.name}</dt><dd className="text-slate-700">{listed(x.games)}</dd></div>)}</dl>
           </Fold>
         )}
+        <CameOut />
+        <WasRead />
         {off.length > 0 && (
           <Fold title="Not shown to players" says={`${some(off.length, 'game')} that players cannot open`}>
             <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">{off.map((g) => <button key={g.key} type="button" onClick={() => onOpen(g.key)} className="min-h-9 rounded text-slate-950 underline decoration-slate-300 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-brand">{g.name}</button>)}</p>
