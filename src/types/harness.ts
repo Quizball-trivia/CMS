@@ -1402,6 +1402,34 @@ export interface HarnessAnswerTester {
   counts: Partial<Record<HarnessAnswerFind['state'], number>>;
 }
 
+/** What really came out for one game: a stored day, a live question, an added answer. Never what a job says of itself. */
+export interface HarnessOutput {
+  key: string;
+  name: string;
+  unit: [string, string];
+  /** missing: today, or a day between two others, has no round. seen: only the last one is known. */
+  state: 'missing' | 'ok' | 'full' | 'stopped' | 'person' | 'off' | 'seen';
+  lastAt: string | null;
+  have: number | null;
+  want: number | null;
+  waiting: number;
+  waitingSince: string | null;
+  since: string | null;
+  why: string;
+}
+export interface HarnessOutputBoard {
+  at: string;
+  /** When the slow numbers were counted: what is still wanted, and the lists of names. */
+  countedAt: string;
+  paused: boolean;
+  outputs: HarnessOutput[];
+  seats: Array<{ id: string; name: string; provider: string; state: 'ok' | 'empty' | 'refused'; since: string | null; backAt: string | null; waiting: number }>;
+  /** The list of names each game's new days are made with. `days`, `rooms`: stored on an older one, which they keep. `lacks`: these games have no list with all its names. */
+  lists: { games: Array<{ key: string; name: string; kind: string; newest: string; days: number; rooms: number; wrong: boolean; byHand: boolean }>; unfinished: { id: string; at: string } | null; lacks?: { list: string | null; games: string[] } | null };
+  /** What Telegram says too. */
+  alarms: Array<{ key: string; name: string; level: 'red' | 'orange'; text: string }>;
+}
+
 export interface HarnessMakers {
   at: string;
   makers: HarnessMaker[];

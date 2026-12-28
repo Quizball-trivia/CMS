@@ -40,6 +40,8 @@ import { NeedsYou } from './questions';
 import { RankedRunway } from './ranked-runway';
 import { PlayerReports } from './player-reports';
 import { Refused } from './refused';
+import { CameOut } from './came-out';
+import { StandsStill } from './stands-still';
 import { Runway } from './runway';
 import { LiveCheck } from './live-check';
 import { Seats } from './seats';
@@ -287,6 +289,7 @@ export default function HqContentPage() {
           {/* Markets belong to the question bank's categories: the games and their days are the same for everyone. */}
           {HAS_MARKET.has(page) && <MarketSwitcher scope={scope} onChange={setScope} counts={waitingByMarket(data.ideas)} />}
 
+          {(page === 'now' || page === 'days') && <StandsStill />}
           {page === 'now' && <Now data={data} picture={picture} onPicture={(p) => go('now', { view: p === 'steps' ? null : p }, { over: true, replace: true })} agent={params.get('agent')} onAgent={openOver('agent')} onPage={goPage} />}
           {page === 'questions' && <Questions data={data} filter={{ day, state, game: params.get('game') ?? undefined }} onFilter={(f) => go('questions', { day: f.day, state: f.state, game: f.game }, { over: true, replace: true })} onGame={(game) => go('games', { game })} />}
           {page === 'games' && <EachGame game={params.get('game')} onGame={(game) => go('games', { game })} />}
@@ -339,6 +342,7 @@ export default function HqContentPage() {
           {opened.has('days') && (
             <div hidden={page !== 'days'} className="space-y-9">
               <Runway rows={data.runway} expanded />
+              <CameOut />
               <DayBuilder allPaused={data.settings.paused} />
               <GameMap onOpenTab={goPage} />
               <p className="text-sm text-slate-600">
