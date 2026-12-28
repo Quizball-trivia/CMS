@@ -475,7 +475,7 @@ function PlayerEditor({ player, line, onClose }: { player: AuctionPackPlayer; li
             </div>
             {!photoStarted ? <p className="text-xs text-red-600">Without a photo he is not dealt in any match.</p> : null}
             {photoStarted && !photoComplete ? <p className="text-xs text-red-600">A photo needs its image address, where it comes from, and its licence.</p> : null}
-            <p className="text-xs text-slate-500">Only pictures we are free to use: the source and licence are shown on the credits page. An uploaded picture is cut to a square from its top, so the face should be in the upper part.</p>
+            <p className="text-xs text-slate-500">Only pictures we are free to use: the source and licence are shown on the credits page. Only a picture of him alone: one that shows more than one face is refused, even if he is the one in front. An uploaded picture is cut to a square from its top, so the face should be in the upper part.</p>
           </section>
         </div>
 

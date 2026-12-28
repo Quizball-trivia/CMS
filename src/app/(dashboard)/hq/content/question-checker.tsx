@@ -55,9 +55,9 @@ function QuestionLink({ id, children }: { id: string; children: string | null })
   return <Link href={`/questions/${id}`} className="font-semibold text-slate-950 underline decoration-slate-300 underline-offset-2 hover:decoration-slate-900">{children ?? 'No English text'}</Link>;
 }
 
-type Ask = { title: string; text: string; yes: string; go: () => void };
+export type Ask = { title: string; text: string; yes: string; go: () => void };
 /** What changes the live games is asked twice. */
-function AskDialog({ ask, onClose }: { ask: Ask | null; onClose: () => void }) {
+export function AskDialog({ ask, onClose }: { ask: Ask | null; onClose: () => void }) {
   return (
     <Dialog open={ask !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent>

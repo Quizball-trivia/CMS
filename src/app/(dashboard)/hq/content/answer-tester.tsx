@@ -12,7 +12,7 @@ import type { HarnessAnswerFind, HarnessAnswerHunt, HarnessAnswerTester, Harness
 import { EmptyState, errorMessage, HQ_LABEL, LoadErrorState, Panel, RefreshErrorBanner, Section, Stat } from '../hq-ui';
 
 // HQ → Content → Answer Tester: every day an agent answers questions of every typing game without seeing our answers.
-// What a game refuses and a second agent finds right goes into the game, by itself or by a person here.
+// What a game refuses and a second agent finds right goes into the game: a spelling by itself, a new answer by a person here.
 
 const n = (v: number) => v.toLocaleString('en-US');
 
@@ -151,7 +151,7 @@ export function AnswerTesterView({ data, shows, found, busy, onPolicy, onDecide,
     : onPolicy('on', true));
   const flipAdd = () => (data.adds
     ? onPolicy('add', false)
-    : setAsk({ title: 'Let it add answers by itself?', text: `Up to ${data.perDay} a day go into the live games without a person: only what two agents found right. New answers also need a page as proof, and every one can be taken out here.`, yes: 'Let it add', go: () => onPolicy('add', true) }));
+    : setAsk({ title: 'Let it add spellings by itself?', text: `Up to ${data.perDay} a day go into the live games without a person: only new spellings of answers a game has, which two agents found right. New answers wait here for you. Every one can be taken out here.`, yes: 'Let it add', go: () => onPolicy('add', true) }));
   return (
     <div className="space-y-8">
       <Panel className="divide-y divide-slate-100">
