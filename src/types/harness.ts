@@ -1028,8 +1028,12 @@ export interface HarnessGameQuality {
   good: number;
   medium: number;
   bad: number;
-  /** Something in it looks untrue. */
+  /** Something in it looks untrue, and nobody has settled it. */
   doubts: number;
+  /** Of them: two AIs look them up (none while that is off), only a person can decide, the program that makes them corrects them. Missing: this server has no Doubt Checker. */
+  checking?: number;
+  person?: number;
+  maker?: number;
   lastAt: string;
   /** Why the weak ones are weak, the most common first. */
   why: Array<{ reason: string; n: number }>;
@@ -1091,9 +1095,39 @@ export interface HarnessShelfItem {
   /** What the team said about it. Missing: this server cannot keep marks, or could not read them. */
   marks?: HarnessItemMark[];
   /** What the AI editor said. `right`: of 100 fans, how many would get it right. `doubt`: what looks untrue in it. */
-  quality?: { verdict: HarnessReadVerdict; reasons: string[]; right: number | null; doubt: string; why: string; at: string };
+  quality?: { verdict: HarnessReadVerdict; reasons: string[]; right: number | null; doubt: string; why: string; at: string; /** What became of the doubt. */ check?: HarnessDoubtCheck };
   /** The list it is kept in, where it is shown in another one. */
   shelf?: string;
+}
+/** One doubt of the Quality Reader, looked up by two AIs of different makers. */
+export interface HarnessDoubtCheck {
+  id: string;
+  /** wrong: both say so, and it is being put right. late: its day began first. maker: the program that makes it corrects it. */
+  state: 'checking' | 'wrong' | 'fine' | 'fixed' | 'late' | 'person' | 'maker' | 'dropped';
+  round: number;
+  doubt: string;
+  note: string;
+  opinions: Array<{ round: number; model: string; verdict: 'fine' | 'wrong' | 'unsure'; why: string; right: string; links: Array<{ url: string; says: string }> }>;
+  /** The person who had the last word. */
+  by: string | null;
+  canOut: boolean;
+  canUndo: boolean;
+  at: string;
+}
+export interface HarnessDoubtRow extends HarnessDoubtCheck { game: string; name: string; shelf: string; item: string; title: string }
+/** GET /admin/doubt-checker. */
+export interface HarnessDoubtChecker {
+  on: boolean;
+  perDay: number;
+  /** How many of its two agents are switched on. */
+  agents: number;
+  /** waiting: not taken up yet. The last three: ever. */
+  counts: { waiting: number; checking: number; person: number; maker: number; fine: number; fixed: number; late: number };
+  /** Games the Play page does not show: their doubts are not looked up. */
+  leftOut?: string[];
+  person: HarnessDoubtRow[];
+  maker: HarnessDoubtRow[];
+  done: HarnessDoubtRow[];
 }
 export interface HarnessItemMark { mark: 'good' | 'bad'; reasons: string[]; note: string; by: string; at: string; /** The reader's own. */ mine: boolean }
 /** GET /admin/harness/content/marks. */
@@ -1584,6 +1618,8 @@ export interface HarnessTransfer {
   league: string | null;
   kind: 'move' | 'loan';
   day: string | null;
+  /** news: only the day of the story the list cites, not of the move. An older server does not say. */
+  dayKind?: 'moved' | 'news' | null;
   games: number;
   state: HarnessTransferState;
   /** What he is not counted for, in words. */

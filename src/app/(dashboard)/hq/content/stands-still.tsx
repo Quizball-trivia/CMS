@@ -22,15 +22,19 @@ export function AlarmList({ alarms }: { alarms: HarnessOutputBoard['alarms'] }) 
   );
 }
 
-/** What could not be asked is not "all is well". A server from before this page has nothing to say. */
+/** A server from before this page has nothing to say, also when a newer one answered a moment ago. */
+export const tooOld = (error: unknown) => (error as { status?: number } | null)?.status === 404;
+
+/** What could not be asked is not "all is well". */
 function NotKnown({ error }: { error: unknown }) {
-  if (!error || (error as { status?: number }).status === 404) return null;
+  if (!error) return null;
   return <p role="alert" className="px-1 text-sm text-red-700">What stands still could not be read. It is asked again every five minutes.</p>;
 }
 
 /** Only there when something stands still, or when nobody knows. */
 export function StandsStill() {
   const { data, error } = useHarnessOutput();
+  if (tooOld(error)) return null;
   // An answer from before stays on the page, and so does the word that it is not today's.
   return <><NotKnown error={error} />{data?.alarms.length ? <AlarmList alarms={data.alarms} /> : null}</>;
 }

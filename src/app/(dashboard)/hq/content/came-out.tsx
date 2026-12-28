@@ -5,6 +5,7 @@ import { formatRelative, formatTbilisi } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
 import type { HarnessOutput, HarnessOutputBoard } from '@/types';
 import { Panel, Section } from '../hq-ui';
+import { tooOld } from './stands-still';
 
 // What really came out, game by game: a stored day, a live question, an added answer. The alarms are in stands-still.tsx.
 
@@ -65,9 +66,9 @@ export function OutputTable({ outputs, now }: { outputs: readonly HarnessOutput[
 }
 
 export function CameOut() {
-  const { data } = useHarnessOutput();
+  const { data, error } = useHarnessOutput();
   const now = useHqClock(60_000).getTime();
-  if (!data) return null;
+  if (!data || tooOld(error)) return null;
   return (
     <Section title="Last new one" description="When something new last went into each game.">
       <OutputTable outputs={data.outputs} now={now} />
