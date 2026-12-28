@@ -20,6 +20,10 @@ const SWITCHES: Readonly<Record<string, readonly GameSwitch[]>> = {
     key: 'types.on', name: 'Daily questions maker',
     on: 'Each day HQ takes some of the waiting drafts. Agents judge each one, answer it without seeing our answer, check its facts on web pages and read all 12 languages. The good ones go into the game by themselves; the others are kept under "Drafts the checkers turned down", with the reason.',
     off: 'The waiting drafts stay where they are, and no agent works on them. Turned off after it was on, what is already in the game stays. A question somebody calls bad leaves the game within half an hour, and players without an account may still get it until 04:00 at night (Georgia), because their set of the day is already made.',
+  }, {
+    key: 'types.pass_chain', name: 'New puzzles for Pass Chain',
+    on: 'The Daily questions maker also takes the puzzles that wait. One agent looks for a club both footballers played for, without seeing our way, another proves each man at each club of the way on web pages, and all 12 languages are read. Works only while the Daily questions maker is on.',
+    off: 'The puzzles stay where they are, and no agent works on them. Those in the game stay.',
   }],
   'guess-the-goal': [{
     key: 'goals.on', name: 'Goal maker',
