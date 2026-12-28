@@ -3,8 +3,11 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { HarnessOverview, HarnessSecondReader } from '@/types';
 
 const act = vi.fn();
+const done = vi.hoisted(() => vi.fn());
+vi.mock('sonner', () => ({ toast: { success: done, error: vi.fn() } }));
 vi.mock('@/hooks', () => ({ useHarnessItemAction: () => ({ mutate: act, isPending: false }) }));
 const { SecondReader } = await import('../content/second-reader');
+const { NeedsYou } = await import('../content/questions');
 const { readerAlarm } = await import('../content/plain');
 const { needsYou } = await import('../home');
 afterEach(() => { cleanup(); act.mockClear(); });
@@ -51,4 +54,13 @@ it('lists what was refused twice in the refused language, with "Use it"', () => 
   expect(screen.getByText('English: Who won the Moon Cup?')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Use it' }));
   expect(act).toHaveBeenCalledWith({ itemId: 'i5', version: 9, action: 'use', note: '' }, expect.anything());
+});
+
+it('says after "Approve" whether the question goes into the games or its translations are read first', () => {
+  render(<NeedsYou items={[{ ...refused, tries: 3 }]} total={1} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+  const { onSuccess } = act.mock.calls[0]![1];
+  onSuccess({ id: 'i5', stage: 'localized' });
+  onSuccess({ id: 'i5', stage: 'approved' });
+  expect(done.mock.calls).toEqual([['Its translations are checked first, then it goes into the games'], ['Approved: it goes into the games']]);
 });
