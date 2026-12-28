@@ -5,7 +5,7 @@ import type { HarnessGameLine, HarnessGameLineDetail, HarnessLineMaker, HarnessL
 const items = vi.fn((..._args: unknown[]) => ({ data: { pages: [{ total: 1, items: [thing()] }] }, isPending: false, isError: false, hasNextPage: false }));
 vi.mock('@/hooks', () => ({ useHarnessGameItems: (...a: unknown[]) => items(...a), useHarnessGameLine: vi.fn(), useHarnessGameLines: vi.fn(), useHqClock: () => Date.now(), useWarmHarnessGames: () => vi.fn(), useHarnessMarks: () => ({}), useSetHarnessMark: () => ({}), useSettleHarnessMark: () => ({}) }));
 
-const { GameLineView, HowMade, ItemCard, modelVersion, stepState } = await import('../content/each-game');
+const { firstGroup, GameLineView, HowMade, ItemCard, modelVersion, stepState } = await import('../content/each-game');
 const { shareText } = await import('../content/quality');
 
 // Invented games.
@@ -122,5 +122,14 @@ describe('how it is made', () => {
     expect(screen.queryByText(/not switched on/)).toBeNull();
     rerender(<HowMade makers={[maker()]} recipe={null} />);
     expect(container.innerHTML).toBe('');
+  });
+});
+
+describe('which day of a calendar HQ opens first', () => {
+  const days = (...notes: string[]) => ({ key: 'days', title: 'Days', group: ['day', 'days'] as [string, string], item: ['part', 'parts'] as [string, string], href: null, search: false,
+    groups: notes.map((note, i) => ({ key: `2027-03-0${i + 1}`, name: `Day ${i + 1}`, live: 1, off: 0, fresh: 0, lastAt: null, split: [], note })) });
+  it('is today, also when today holds a weak puzzle', () => {
+    expect(firstGroup(days('Played', 'Today', ''))).toBe('2027-03-02');
+    expect(firstGroup(days('Played', 'Today · One weak puzzle', 'One weak puzzle'))).toBe('2027-03-02');
   });
 });

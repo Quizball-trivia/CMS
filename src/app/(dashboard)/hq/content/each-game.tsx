@@ -196,7 +196,7 @@ const isCalendar = (shelf: HarnessShelf) => shelf.key === 'days' || shelf.key ==
 /** What the AI editor said: one question can stand in two of its groups, so the groups are not added up. */
 const isJudged = (shelf: HarnessShelf) => shelf.key === 'judged';
 /** Pure: what is opened first: today for a calendar, what looks wrong for the editor's word, else everything, the newest first. */
-export const firstGroup = (shelf: HarnessShelf): string => (isCalendar(shelf) ? (shelf.groups.find((g) => g.note === 'Today') ?? shelf.groups[0])?.key ?? '' : isJudged(shelf) ? shelf.groups[0]?.key ?? '' : '');
+export const firstGroup = (shelf: HarnessShelf): string => (isCalendar(shelf) ? (shelf.groups.find((g) => g.note.split(' · ')[0] === 'Today') ?? shelf.groups[0])?.key ?? '' : isJudged(shelf) ? shelf.groups[0]?.key ?? '' : '');
 const sizeOf = (shelf: HarnessShelf) => shelf.groups.filter((g) => !isJudged(shelf) || g.key !== 'doubt').reduce((t, g) => t + g.live + g.off, 0);
 
 function Shelf({ game, maker, shelf, first, open: opened }: { game: string; /** Who makes it, for an item that does not say. */ maker: string; shelf: HarnessShelf; first?: { group: string; page: HarnessShelfPage; at: string }; /** The group to start with. */ open?: string }) {
