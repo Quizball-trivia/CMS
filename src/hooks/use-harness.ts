@@ -494,6 +494,10 @@ export function useHarnessMakers() {
 export function useHarnessOutput() {
   return useQuery({ queryKey: [...harnessKeys.all, 'output'] as const, queryFn: () => harnessApi.output(), refetchInterval: 5 * 60_000, retry: false });
 }
+/** How much was read. Counted every half hour; an older server has no such page. */
+export function useHarnessReads() {
+  return useQuery({ queryKey: [...harnessKeys.all, 'reads'] as const, queryFn: () => harnessApi.reads(), refetchInterval: 30 * 60_000, retry: false });
+}
 export function useSwitchMaker() {
   return useHarnessMutation((v: { id: string; on: boolean }) => harnessApi.switchMaker(v.id, v.on));
 }
