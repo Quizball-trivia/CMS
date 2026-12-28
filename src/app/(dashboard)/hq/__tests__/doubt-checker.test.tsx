@@ -99,7 +99,8 @@ describe('its page', () => {
   });
   it('is switched and slowed down by its policies', async () => {
     wrap(<DoubtCheckerPage />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Switch off' }));
+    fireEvent.click(await screen.findByRole('button', { name: /How it works/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Switch off' }));
     await waitFor(() => expect(h.setPolicy).toHaveBeenCalledWith('doubts.on', false));
     await waitFor(() => expect((screen.getByRole('combobox') as HTMLSelectElement).disabled).toBe(false));
     fireEvent.change(screen.getByRole('combobox'), { target: { value: '60' } });
@@ -108,10 +109,11 @@ describe('its page', () => {
   it('says so when it is off, or when one of its agents is', async () => {
     h.doubtChecker.mockResolvedValue(data({ on: false }));
     wrap(<DoubtCheckerPage />);
-    expect(await screen.findByText('Nobody checks')).toBeTruthy();
+    expect(await screen.findByText('The Doubt Checker is switched off.')).toBeTruthy();
     cleanup();
     h.doubtChecker.mockResolvedValue(data({ leftOut: ['Moon Quiz', 'Crater Run'] }));
     wrap(<DoubtCheckerPage />);
+    fireEvent.click(await screen.findByRole('button', { name: /How it works/ }));
     expect(await screen.findByText(/does not show them: Moon Quiz, Crater Run\./)).toBeTruthy();
     cleanup();
     h.doubtChecker.mockResolvedValue(data({ agents: 1 }));

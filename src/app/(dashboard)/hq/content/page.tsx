@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { ArrowLeft, ArrowRight, ChevronDown, Loader2, Pause, Play, Plus } from 'lucide-react';
 import { toast } from 'sonner';
@@ -31,10 +31,10 @@ import { dayName, FILTERS, MadeFilters, MadeList, MadeOverview, todayInGeorgia, 
 import { inScope, isMarket, MarketNote, MarketSwitcher, type MarketScope } from './markets';
 import { Now } from './now';
 import { GamePage } from './one-game';
-import { some, takenIn, writtenTitle } from './numbers';
+import { some, takenIn, writtenRest, writtenTitle } from './numbers';
 import { playName } from './play';
 import { twoNumbers } from './way-plan';
-import { addressOf, FOOTBALL_VIEWS, HAS_MARKET, MAIN_PAGES, isDay, MORE_PAGES, ON_PHONE, pageLabel, pageOf, PICTURES, type PageKey } from './pages';
+import { addressOf, FOOTBALL_VIEWS, HAS_MARKET, MAIN_PAGES, isDay, MORE_PAGES, pageLabel, pageOf, PICTURES, type PageKey } from './pages';
 import { stuckCount } from './plain';
 import { Events, NewCategories } from './plans';
 import { DoubtCheckerPage } from './doubt-checker';
@@ -151,13 +151,18 @@ function AskButton({ start }: { start: AskStart }) {
 
 /** The page of switches is the list of agents now. */
 const mainOf = (page: PageKey): PageKey => (page === 'makers' ? 'agents' : page);
-/** Under "More" on a phone, where the pages of the row have a line of their own too. */
-const APART_NOTE: Partial<Record<PageKey, string>> = { questions: 'Every question, day by day', countries: 'What our games have about each country', football: 'The facts our right answers come from' };
 function PageRow({ page, onPage, badges }: { page: PageKey; onPage: (page: PageKey) => void; badges: Partial<Record<PageKey, number>> }) {
   const inMore = MORE_PAGES.some((g) => g.pages.some((p) => p.key === page));
-  // On a phone the row keeps the pages whose names fit whole. The others are the first ones under "More".
-  const apart = MAIN_PAGES.filter((p) => !ON_PHONE.has(p.key));
-  const isApart = apart.some((p) => p.key === page);
+  // On a phone the row is wider than the screen: the open page is moved into sight, "More" never leaves it.
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const [box, at] = [row.current, row.current?.querySelector<HTMLElement>('[aria-current]')];
+    if (!box || !at) return;
+    // It starts at a whole name: a name cut on the left cannot be read, one cut on the right says there is more.
+    const from = at.offsetLeft + at.offsetWidth - box.offsetLeft - box.clientWidth + 28;
+    const first = [...box.children].map((x) => (x as HTMLElement).offsetLeft - box.offsetLeft).find((x) => x - 16 >= from) ?? 0;
+    box.scrollLeft = from <= 0 ? 0 : first - 16;
+  }, [page]);
   const item = (p: { key: PageKey; label: string; note?: string }, className?: string) => (
     <DropdownMenuItem key={p.key} onSelect={() => onPage(p.key)} className={cn('flex-col items-start gap-0 rounded-md', page === p.key && 'bg-slate-100', className)}>
       <span className="flex items-center gap-1.5 text-sm font-medium text-slate-950">{p.label}{(badges[p.key] ?? 0) > 0 && <span className="rounded-full bg-slate-950 px-1.5 text-[11px] font-semibold leading-4 text-white">{badges[p.key]}</span>}</span>
@@ -165,19 +170,20 @@ function PageRow({ page, onPage, badges }: { page: PageKey; onPage: (page: PageK
     </DropdownMenuItem>
   );
   return (
-    <nav aria-label="Content pages" className="flex min-w-0 flex-wrap items-center gap-0.5">
+    <nav aria-label="Content pages" className="flex min-w-0 items-center gap-0.5 max-sm:-ml-4 max-sm:w-[calc(100%+1rem)] sm:flex-wrap">
+      <div ref={row} className="flex min-w-0 items-center gap-0.5 max-sm:flex-1 max-sm:overflow-x-auto max-sm:pl-4 max-sm:pr-6 max-sm:[mask-image:linear-gradient(to_right,transparent,black_1rem,black_calc(100%-1.75rem),transparent)] max-sm:[scrollbar-width:none] sm:contents">
       {MAIN_PAGES.map((p) => (
-        <button key={p.key} type="button" aria-current={mainOf(page) === p.key ? 'page' : undefined} onClick={() => onPage(p.key)} className={cn(LINK, 'shrink-0', !ON_PHONE.has(p.key) && 'max-sm:hidden', mainOf(page) === p.key ? 'bg-slate-950 text-white' : 'text-slate-700 hover:bg-slate-200/70 hover:text-slate-950')}>
+        <button key={p.key} type="button" aria-current={mainOf(page) === p.key ? 'page' : undefined} onClick={() => onPage(p.key)} className={cn(LINK, 'shrink-0', mainOf(page) === p.key ? 'bg-slate-950 text-white' : 'text-slate-700 hover:bg-slate-200/70 hover:text-slate-950')}>
           {p.label}
         </button>
       ))}
+      </div>
       <DropdownMenu>
-        <DropdownMenuTrigger aria-current={inMore ? 'page' : undefined} className={cn(LINK, 'inline-flex shrink-0 items-center justify-center gap-1', inMore ? 'bg-slate-950 text-white' : cn('text-slate-700 hover:bg-slate-200/70 hover:text-slate-950', isApart && 'max-sm:bg-slate-950 max-sm:text-white'))}>
-          <span className={cn(inMore && 'max-sm:hidden')}>{inMore ? pageLabel(page) : 'More'}</span>{inMore && <span className="sm:hidden">More</span>}<ChevronDown className="h-4 w-4" aria-hidden />
+        <DropdownMenuTrigger aria-current={inMore ? 'page' : undefined} className={cn(LINK, 'inline-flex shrink-0 items-center justify-center gap-1', inMore ? 'bg-slate-950 text-white' : 'text-slate-700 hover:bg-slate-200/70 hover:text-slate-950')}>
+          <span className="max-sm:max-w-36 max-sm:truncate">{inMore ? pageLabel(page) : 'More'}</span><ChevronDown className="h-4 w-4" aria-hidden />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="center" collisionPadding={16} className="max-h-[min(40rem,82dvh)] w-[min(60rem,calc(100vw-2rem))] overflow-y-auto p-2">
           <div className="grid gap-x-2 max-sm:divide-y max-sm:divide-slate-100 max-sm:[&_[role=menuitem]]:py-[3px] sm:grid-cols-2 sm:gap-y-2 lg:grid-cols-4">
-            <div className="sm:hidden">{apart.map((p) => item({ ...p, note: APART_NOTE[p.key] }))}</div>
             {MORE_PAGES.map((g) => (
               <div key={g.title}>
                 <DropdownMenuLabel className="text-[12px] font-medium text-slate-500 max-sm:hidden">{g.title}</DropdownMenuLabel>
@@ -192,7 +198,6 @@ function PageRow({ page, onPage, badges }: { page: PageKey; onPage: (page: PageK
           </div>
         </DropdownMenuContent>
       </DropdownMenu>
-      {(inMore || isApart) && <p className="w-full pt-1 text-[13px] text-slate-600 sm:hidden">More: <b className="font-semibold text-slate-950">{pageLabel(page)}</b></p>}
     </nav>
   );
 }
@@ -221,7 +226,7 @@ function Questions({ data, filter: asked, every, onFilter, onOver, onGameDay, on
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <PageTop
           tone={stuck > 0 ? 'bad' : 'good'} title={made ? `${filter.game ? `${playName({ key: filter.game, name: made.games.find((g) => g.key === filter.game)?.name ?? filter.game.replaceAll('-', ' ') })}: ` : ''}${writtenTitle(made.counts, dayName(day, today).toLowerCase(), Boolean(filter.game))}` : 'What the agents made'}
-          about={filter.game ? 'What the agents started for this game, and how far each one is.' : 'Every question and puzzle the agents started, day by day. What programs added stands under it.'}
+          about={`${made ? writtenRest(made.counts) : ''}${filter.game ? '' : ' Press a game to read what is new in it.'}`.trim()}
           note={why}
           todo={stuck > 0 && `decide on ${some(stuck, 'question', 'questions')} that could not be checked.`}
         />

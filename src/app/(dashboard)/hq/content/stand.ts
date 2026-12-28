@@ -67,6 +67,7 @@ export function standOf({ lines, broken, brokenNames = [], decide, known, paused
 export function standLine(rows: readonly StandRow[]): { tone: Tone; lines: Array<{ head: string; text: string }> } {
   const heads = rows.filter((r) => (r.tone === 'bad' || r.tone === 'soon') && r.head);
   const bad = rows.some((r) => r.tone === 'bad');
-  if (heads.length > 0) return { tone: bad ? 'bad' : 'soon', lines: heads.map((r) => ({ head: r.head!, text: r.line ?? r.then ?? 'The games go on.' })) };
+  // What is broken stands in the card above, so it does not make these red.
+  if (heads.length > 0) return { tone: heads.some((r) => r.tone === 'bad') ? 'bad' : 'soon', lines: heads.map((r) => ({ head: r.head!, text: r.line ?? r.then ?? 'The games go on.' })) };
   return { tone: bad ? 'bad' : rows.length > 0 && rows.every((r) => r.tone === 'off') ? 'off' : 'good', lines: [{ head: '', text: bad ? 'The rest is all right.' : 'All the rest is all right.' }] };
 }

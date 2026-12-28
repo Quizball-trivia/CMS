@@ -12,7 +12,7 @@ const { gamesToday, noneSays } = await import('../content/now');
 const { hiddenGames, isShown, listed, shownGames } = await import('../content/play');
 const { faultText, stepStands } = await import('../content/way');
 const { firstStep, forPlayers, inOrder, lightOf, refusedLately, stepOf, wayOf, whoSay } = await import('../content/way-plan');
-const { oldSources, jobsOf, settled } = await import('../content/trouble');
+const { lateFacts, oldSources, jobsOf, settled } = await import('../content/trouble');
 const { stopsWhat } = await import('../content/switches');
 const { shortLine } = await import('../content/all-games');
 const { boardOf } = await import('../content/each-game');
@@ -113,10 +113,10 @@ it('reads a 3×3 board out of its text, and nothing else', () => {
 it('says what every game got today, and of the rest which one is short', () => {
   const lines = [game(), game({ key: 'krill', name: 'Krill Days', daysLeft: 20, made: [{ day: 'b', n: 1 }], unit: ['day', 'days'] }), game({ key: 'zorb', name: 'Zorb', daysLeft: 4 }), game({ key: 'full', name: 'Full One' }), game({ key: 'ultimo', name: 'Hidden' }), game({ key: 'copy', sameAs: 'moon' })];
   const { got, none } = gamesToday(lines, { games: [{ key: 'moon', name: '', n: 12, live: 7, moving: 3, out: 2 }] } as never, { games: { krill: { keeps: 30 }, zorb: { keeps: 30 } } } as never);
-  expect(got.map((r) => [r.name, r.written, r.fresh.says, r.days?.left ?? r.live])).toEqual([['Krill Days', null, '1 new day', 20]]);
+  expect(got.map((r) => [r.name, r.written, r.fresh.says, r.days?.left ?? r.live])).toEqual([['Zorb', null, 'nothing new', 4], ['Krill Days', null, '1 new day', 20]]);
   // Written today, but not in the game yet: the drawing does not count it as new either.
-  expect(none.map((r) => [r.name, r.written])).toEqual([['Zorb', null], ['Full One', null], ['Moon Quiz', { all: 12, passed: 7, moving: 3, out: 2 }]]);
-  expect([noneSays(none), noneSays(none.slice(2)), noneSays([...none, none[1]!].slice(1))]).toEqual(['', 'It has enough.', 'They all have enough.']);
+  expect(none.map((r) => [r.name, r.written])).toEqual([['Full One', null], ['Moon Quiz', { all: 12, passed: 7, moving: 3, out: 2 }]]);
+  expect([noneSays(none.slice(1)), noneSays(none)]).toEqual(['It has enough.', 'They all have enough.']);
   // An older server does not say what is on its way.
   expect(gamesToday(lines, { games: [{ key: 'moon', name: '', n: 12, live: 7 }] } as never, undefined).none.find((r) => r.key === 'moon')!.written).toEqual({ all: 12, passed: 7, moving: null, out: null });
 });
@@ -131,6 +131,12 @@ describe('what is broken', () => {
     expect(jobsOf(watch, now).map((j) => [j.id, j.state])).toEqual([['pebbles', 'solved'], ['moss', 'off'], ['sand', 'new'], ['source-old', 'known'], ['lost', 'new'], ['good', 'fine'], ['told', 'known']]);
     const after = settled(now, { at: ago(5), watch } as never).programs[0]!.workers;
     expect(after.map((w) => [w.id, lightOf(w)])).toEqual([['job:lost', 'needs'], ['pebbles', 'fine'], ['moss', 'off'], ['sand', 'needs']]);
+  });
+  it('says what of the football is late, and since when, and nothing it has no day for', () => {
+    const old = (id: string, detail: string, state = 'known') => ({ id, detail, state }) as never;
+    expect(lateFacts([old('source-last_match', 'Played on 4 Mar, 90 days ago'), old('source-match_records', 'The newest was read on 1 Mar, 93 days ago'), old('source-krill_seasons', 'No day here'), old('source-moss', 'The newest was read on 2 Mar')]))
+      .toEqual([{ name: 'Line-ups and goals', since: 'Most since 4 Mar' }, { name: 'Results', since: 'Last read 1 Mar' }]);
+    expect(lateFacts([old('source-last_match', 'Played on 4 Mar', 'fine')])).toEqual([]);
   });
   it('is red again when it breaks after the watchman looked', () => {
     const watch = [job('pebbles', { detail: 'A person looked and mended it' })];

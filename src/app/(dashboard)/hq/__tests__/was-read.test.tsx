@@ -52,11 +52,11 @@ describe('what was read', () => {
     const client = new QueryClient();
     render(<QueryClientProvider client={client}><WasRead /></QueryClientProvider>);
     await open();
-    await screen.findByText('Moon Quiz');
+    await screen.findAllByText('Moon Quiz');
     expect(screen.queryByRole('alert')).toBeNull();
     await client.refetchQueries();
     expect((await screen.findByRole('alert')).textContent).toContain('could not be loaded again');
-    expect(screen.getByText('Moon Quiz')).toBeTruthy();
+    expect(screen.getAllByText('Moon Quiz')).toHaveLength(2);
   });
   it('is not there on an older server, and says so when it cannot be read', async () => {
     h.reads.mockRejectedValue(Object.assign(new Error('Not found'), { status: 404 }));

@@ -8,7 +8,6 @@ import { cn } from '@/lib/utils';
 import { Panel, Section } from '../hq-ui';
 import type { AskStart } from './ask-content';
 import type { AboutRow, Idea } from './countries-local';
-import { listed } from './play';
 
 // What each game has about a country, with what can be asked for there.
 
@@ -50,11 +49,11 @@ export function AboutCountry({ place, rows, ideas, readAt, off, onAsk, steered, 
   const flip = (key: string) => setOpen((was) => { const now = new Set(was); if (!now.delete(key)) now.add(key); return now; });
   const counted = rows.filter((r) => r.much !== 'unknown');
   const unsure = rows.filter((r) => r.much === 'unknown');
-  const apart = ideas.filter((i) => unsure.some((r) => r.key === rowOf(i)));
   const line = (r: AboutRow) => {
     const on = open.has(r.key);
     const mine = ideas.filter((i) => rowOf(i) === r.key);
-    const bare = r.much === 'nothing';
+    const bare = r.much === 'nothing' || r.much === 'unknown' || r.much === 'making';
+    const act = r.much === 'nothing' ? 'Ask for this' : r.ask?.game === 'pistas' ? `Ask for ${r.ask.amount} footballers` : 'Ask for more';
     // Without a button the line itself says how something gets in.
     const short = r.short !== 'Nothing yet' ? r.short : r.ask ? '' : (r.also[0] ?? '');
     return (
@@ -64,7 +63,7 @@ export function AboutCountry({ place, rows, ideas, readAt, off, onAsk, steered, 
             <span className="text-sm font-semibold text-slate-950">{r.name}</span>
             {short && <span className="text-[13px] text-slate-700">{short}</span>}
           </button>
-          {bare && r.ask && <Button variant="outline" disabled={off !== undefined} aria-describedby={off} aria-label={`Ask for this: ${r.name}`} onClick={() => onAsk(r.ask!)} className={ASK}>Ask for this</Button>}
+          {bare && r.ask && <Button variant="outline" disabled={off !== undefined} aria-describedby={off} aria-label={`${act}: ${r.name}`} onClick={() => onAsk(r.ask!)} className={ASK}>{act}</Button>}
           <ChevronDown className={cn('h-4 w-4 shrink-0 text-slate-500 transition-transform motion-reduce:transition-none', on && 'rotate-180')} aria-hidden />
         </div>
         <div id={`about-${r.key}`} hidden={!on} className="space-y-2 bg-slate-50 px-4 pb-3.5 pt-2.5 text-sm text-slate-700">
@@ -88,12 +87,11 @@ export function AboutCountry({ place, rows, ideas, readAt, off, onAsk, steered, 
     <div className="space-y-6">
       {readAt && <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-amber-900">Read {readAt}. It could not be read again since, so some of it may have changed.</p>}
       {group('Nothing yet', counted.filter((r) => r.much === 'nothing'))}
+      {group('Being made', counted.filter((r) => r.much === 'making'))}
       {group('Has something', counted.filter((r) => r.much === 'good' || r.much === 'little'))}
       {group('Could not be read', counted.filter((r) => r.much === 'unread'))}
-      <div className="space-y-2.5">
-        <p className="text-[13px] text-slate-600">{unsure.length > 0 && `HQ does not count the countries in ${listed(unsure.map((r) => r.name))}`.replace(/([^?])$/, '$1.') + ' '}The other games are the same for every country.</p>
-        {apart.length > 0 && <IdeaList named ideas={apart} onAsk={onAsk} />}
-      </div>
+      {group('We do not know', unsure)}
+      <p className="text-[13px] text-slate-600">The other games are the same for every country.</p>
     </div>
   );
 }

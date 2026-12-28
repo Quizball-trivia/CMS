@@ -339,6 +339,8 @@ describe('what each game has about the country', () => {
     expect(r.get('party-quiz')!.has.map((x) => x.name)).toEqual(['Moon League']);
     // One order fills both, so only one of them has the button.
     expect([r.get('party-quiz')!.ask?.game, r.get('daily-challenges')!.ask, r.get('daily-challenges')!.also]).toEqual(['party-quiz', null, ['What is asked for Party quiz goes in here too.']]);
+    const none = rows({ quiz: { 'free-kicks': [], 'party-quiz': [], 'daily-challenges': [] } });
+    expect([none.get('party-quiz')!.name, none.get('party-quiz')!.games, none.has('daily-challenges')]).toEqual(['Party quiz and Daily challenges', 2, false]);
     const lot = [{ id: 'moon', name: 'Moon League', questions: 150 }];
     expect(rows({ quiz: { 'free-kicks': lot, 'party-quiz': lot, 'daily-challenges': lot } }).get('daily-challenges')!.much).toBe('good');
   });
@@ -411,12 +413,14 @@ describe('what each game has about the country', () => {
   it('says each game in a few words, and never more than was read', () => {
     const short = (over: Partial<CountryLocal> = {}, asked: AskedContent[] = []) => Object.fromEntries([...table(moon(over), kickOff(), asked)].map(([k, r]) => [k, r.short]));
     expect(short()).toEqual({
-      'zone-match': '1 category, 40 questions', 'football-grid': '12 boards, no daily puzzle', auction: '“Moon walkers”, 120 footballers', tenable: '4 of the next 30 days', 'football-race': '1 of the next 30 days',
-      'shared-player': 'None in the next 30 days', pistas: 'Not split by country', 'party-quiz': '60 questions', 'daily-challenges': 'Nothing yet',
+      'zone-match': '1 category, 40 questions', 'football-grid': '12 boards, no daily puzzle', auction: '120 footballers', tenable: 'On 4 of the next 30 days', 'football-race': 'On 1 of the next 30 days',
+      'shared-player': 'Not in the next 30 days', pistas: 'HQ does not count the countries here', 'party-quiz': '60 questions', 'daily-challenges': 'Nothing yet',
     });
     const quiz = { 'free-kicks': [], 'party-quiz': [], 'daily-challenges': [] };
-    expect(short({ boards: 0, packs: [], categories: [closed('Crater Rovers')], quiz }, [wished({ game: 'pistas', category: null, wanted: 5, ready: 2 })])).toMatchObject({ 'zone-match': 'Nothing yet: 1 category not finished', 'football-grid': 'Nothing yet', auction: 'Nothing yet', pistas: '5 asked for, 2 ready', 'party-quiz': 'Nothing yet' });
-    expect(short({ boards: 0, ahead: { ...local().ahead, 'grid-daily': 1 }, packs: [{ name: 'A', footballers: 1, languages: false }, { name: 'B', footballers: 30, languages: false }], categories: [] })).toMatchObject({ 'zone-match': 'Nothing yet', 'football-grid': '0 boards, 1 daily puzzle', auction: '2 packs, 31 footballers' });
+    expect(short({ boards: 0, packs: [], categories: [closed('Crater Rovers')], quiz }, [wished({ game: 'pistas', category: null, wanted: 5, ready: 2 })])).toMatchObject({ 'zone-match': 'Nothing yet', 'football-grid': 'Nothing yet', auction: 'Nothing yet', pistas: '5 asked for, 2 ready', 'party-quiz': 'Nothing yet' });
+    const written = { ...closed('Crater Rovers'), bank: 90 };
+    expect([short({ categories: [written] })['zone-match'], table(moon({ categories: [written] }), kickOff(), []).get('zone-match')!.much]).toEqual(['90 questions written, not in the game yet', 'making']);
+    expect(short({ boards: 0, ahead: { ...local().ahead, 'grid-daily': 1 }, packs: [{ name: 'A', footballers: 1, languages: false }, { name: 'B', footballers: 30, languages: false }], categories: [] })).toMatchObject({ 'zone-match': 'Nothing yet', 'football-grid': '0 boards, 1 daily puzzle', auction: '31 footballers in 2 packs' });
     expect(short({ categories: null, quiz: { ...quiz, 'party-quiz': null } })).toMatchObject({ 'zone-match': 'This could not be read just now.', 'party-quiz': 'This could not be read just now.', 'daily-challenges': 'Nothing yet' });
     expect(short({ quiz: undefined })['party-quiz']).toBe('This could not be read just now.');
   });

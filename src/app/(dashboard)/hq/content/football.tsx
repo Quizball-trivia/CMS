@@ -8,7 +8,7 @@ import { formatTbilisi } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
 import type { HarnessFootball, HarnessFootballClub, HarnessFootballClubDetail, HarnessFootballFault, HarnessFootballFixes, HarnessFootballPeople, HarnessFootballPerson, HarnessFootballPlayer, HarnessFootballTest } from '@/types';
 import { EmptyState, HQ_LABEL, LoadErrorState, Panel, RefreshErrorBanner, Section, Spark, Stat } from '../hq-ui';
-import { lastNight, lookedAt, missingAnswers, newsOf, plainWords, sortFaults, titleOf, toCompare } from './faults';
+import { BEHIND, lastNight, lookedAt, missingAnswers, newsOf, plainWords, sortFaults, titleOf, toCompare } from './faults';
 import { Fold } from './fold';
 import { some } from './numbers';
 import { listed } from './play';
@@ -373,7 +373,7 @@ function TestRow({ t }: { t: HarnessFootballTest }) {
 }
 
 const PAGE = 15;
-export function FootballView({ data, onOpen, onPrograms, onTransfers, transfers, comes = [], broken, behind: late }: { /** What still comes in every day. */ comes?: readonly string[]; data: HarnessFootball; /** "6 of our 43 sources are out of date" */ behind?: string; onOpen: (id: string) => void; onPrograms?: () => void; onTransfers?: () => void; /** New ones confirmed today. */ transfers?: number; /** The jobs that need a person. Missing: every one that is not fine. */ broken?: ReadonlyArray<{ title: string }> }) {
+export function FootballView({ data, onOpen, onPrograms, onTransfers, transfers, comes = [], late: facts = [], broken, behind: late }: { /** What of the football is missing, and since when. */ late?: ReadonlyArray<{ name: string; since: string }>;  /** What still comes in every day. */ comes?: readonly string[]; data: HarnessFootball; /** "6 of our 43 sources are out of date" */ behind?: string; onOpen: (id: string) => void; onPrograms?: () => void; onTransfers?: () => void; /** New ones confirmed today. */ transfers?: number; /** The jobs that need a person. Missing: every one that is not fine. */ broken?: ReadonlyArray<{ title: string }> }) {
   const [filter, setFilter] = useState<ClubFilter>({ text: '', country: '', show: '', sort: 'players' });
   const [shown, setShown] = useState(PAGE);
   const set = (part: Partial<ClubFilter>) => { setFilter({ ...filter, ...part }); setShown(PAGE); };
@@ -407,8 +407,13 @@ export function FootballView({ data, onOpen, onPrograms, onTransfers, transfers,
       )}
       <Section title="Do our games know this footballer?">
         <FindFootballer onOpen={onOpen} />
-        {missing !== undefined && missing > 0 && <p className="max-w-2xl text-sm text-slate-800"><b className="font-semibold text-slate-950">{n(missing)} right answers</b> are still missing in Tic Tac Toe. A player who types one can be told it is wrong.</p>}
       </Section>
+
+      {(facts.length > 0 || Boolean(missing)) && (
+        <Section title="What is missing" description={BEHIND}>
+          <Panel><dl className="divide-y divide-slate-100">{[...facts, ...(missing ? [{ name: 'Right answers in Tic Tac Toe', since: n(missing) }] : [])].map((x) => <div key={x.name} className="flex items-baseline justify-between gap-4 px-4 py-3 text-sm"><dt className="font-semibold text-slate-950">{x.name}</dt><dd className="shrink-0 tabular-nums text-slate-700">{x.since}</dd></div>)}</dl></Panel>
+        </Section>
+      )}
 
       <Section title="New since yesterday" description={comes.length > 0 ? `New ${listed(comes)} come in every day.` : undefined}>
         <Panel>

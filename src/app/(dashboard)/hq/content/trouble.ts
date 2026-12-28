@@ -1,4 +1,5 @@
 import type { HarnessFootball, HarnessFootballTest } from '@/types';
+import { BEHIND } from './faults';
 import { everybody, type Group, type Team, type Worker } from './agents-team';
 
 // What is broken now and needs a hand, told apart from what a person has solved, what is switched off, and old sources
@@ -53,12 +54,22 @@ export function missingSince(jobs: ReadonlyArray<Pick<Job, 'state'> & Partial<Pi
   const day = jobs.find((j) => j.id === 'source-last_match' && j.state === 'known')?.detail?.match(/^Played on (\d{1,2} [A-Z][a-z]{2})\b/)?.[1];
   return day ? `Most line-ups and goals since ${day} are missing.` : 'Some new matches can be missing.';
 }
+/** What is late, for somebody who knows football and not our programs. Those that say nothing about a day are left out. */
+const LATE: ReadonlyArray<readonly [(j: Pick<Job, 'id'>) => boolean, string, (day: string) => string]> = [
+  [(j) => j.id === 'source-last_match', 'Line-ups and goals', (day) => `Most since ${day}`],
+  [(j) => j.id === 'source-match_records', 'Results', (day) => `Last read ${day}`],
+  [(j) => /^source-.*_seasons$/.test(j.id), 'Games and goals per season', (day) => `Last read ${day}`],
+];
+/** Pure: what of the football is missing, and since when. */
+export const lateFacts = (jobs: ReadonlyArray<Pick<Job, 'id' | 'state' | 'detail'>>): Array<{ name: string; since: string }> => LATE.flatMap(([is, name, says]) => {
+  const day = jobs.find((j) => is(j) && j.state === 'known')?.detail.match(/\b(?:on|since) (\d{1,2} [A-Z][a-z]{2})\b/)?.[1];
+  return day ? [{ name, since: says(day) }] : [];
+});
 /** What still comes in every day, by the job that brings it. */
-const COMES_IN: ReadonlyArray<readonly [string, string]> = [['quizball-transfers', 'transfers'], ['world-refresh', 'careers'], ['quizball-geo-teams', 'matches in Georgia'], ['quizball-german-goals', 'goals in Germany']];
+const COMES_IN: ReadonlyArray<readonly [string, string]> = [['quizball-transfers', 'transfers'], ['world-refresh', 'careers']];
 /** Pure: of these, what came in as it should, in words. */
 export const stillIn = (jobs: ReadonlyArray<Pick<Job, 'state' | 'id'>>): string[] => COMES_IN.filter(([id]) => jobs.some((j) => j.id === id && j.state === 'fine')).map(([, what]) => what);
-/** What that does. */
-export const BEHIND = 'The games go on, but a right answer about a new match can be refused.';
+export { BEHIND };
 
 /** What a few programs are called on these pages: by what they do, not by how they run. */
 const NAMES: Readonly<Record<string, string>> = {

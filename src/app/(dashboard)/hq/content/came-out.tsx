@@ -51,14 +51,14 @@ export function OutputTable({ outputs, now }: { outputs: readonly HarnessOutput[
     <Panel className="overflow-hidden">
       <ul className="divide-y divide-slate-100">
         {inOrder(outputs).map((o) => (
-          <li key={o.key} className="flex flex-wrap items-center gap-x-4 gap-y-0.5 px-4 py-2.5 text-[13px]">
-            <span className="w-44 shrink-0 truncate text-sm font-semibold text-slate-950">{o.name}</span>
-            <span className={cn('flex min-w-0 flex-1 items-center gap-2', LOOK[o.state].text)}>
+          <li key={o.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-0.5 px-4 py-2.5 text-[13px] sm:grid-cols-[11rem_minmax(0,1fr)_8rem_6rem]">
+            <span className="text-sm font-semibold text-slate-950 sm:truncate">{o.name}</span>
+            <span className="text-right text-slate-600 sm:order-last" title={o.lastAt ? formatTbilisi(o.lastAt) : undefined}>{o.lastAt ? formatRelative(o.lastAt, now) : 'never'}</span>
+            <span className={cn('flex min-w-0 items-baseline gap-2', LOOK[o.state].text)}>
               <span className={cn('h-2 w-2 shrink-0 rounded-full', LOOK[o.state].dot)} aria-hidden />
               <span className="min-w-0">{o.why || LOOK[o.state].word}</span>
             </span>
-            <span className="w-32 shrink-0 tabular-nums text-slate-600">{stockOf(o)}</span>
-            <span className="w-32 shrink-0 text-right text-slate-500" title={o.lastAt ? formatTbilisi(o.lastAt) : undefined}>{o.lastAt ? formatRelative(o.lastAt, now) : 'never'}</span>
+            <span className="text-right tabular-nums text-slate-600 sm:text-left">{stockOf(o)}</span>
           </li>
         ))}
       </ul>

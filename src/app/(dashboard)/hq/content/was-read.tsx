@@ -36,8 +36,16 @@ export function nextWords(r: HarnessReadRow, now: number): string {
 
 export function ReadTable({ rows, now }: { rows: readonly HarnessReadRow[]; now: number }) {
   return (
-    <Panel className="overflow-x-auto">
-      <table className="w-full min-w-[640px] text-left text-[13px]">
+    <Panel className="overflow-hidden">
+      <ul className="divide-y divide-slate-100 md:hidden">
+        {worstFirst(rows).map((r) => (
+          <li key={r.key} className="px-4 py-2.5 text-[13px] text-slate-600">
+            <p className="flex items-baseline justify-between gap-4 text-sm"><b className="font-semibold text-slate-950">{r.name}</b><span className="shrink-0 tabular-nums text-slate-950">{share(r.english, r.live) ? `${share(r.english, r.live)} read` : 'not known'}</span></p>
+            <p className={cn(r.bad && 'text-red-700')}>{nextWords(r, now)}</p>
+          </li>
+        ))}
+      </ul>
+      <table className="hidden w-full text-left text-[13px] md:table">
         <thead>
           <tr className="border-b border-slate-100 text-xs text-slate-500">
             {['Game', 'In the game', 'English', 'Other languages', 'What was not read'].map((h, i) => <th key={h} scope="col" className={cn('px-4 py-2 font-medium', i > 0 && i < 4 && 'text-right')}>{h}</th>)}

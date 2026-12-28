@@ -15,7 +15,7 @@ import { MarkItem } from './marks';
 import { LANGUAGES } from './plain';
 import { playName } from './play';
 import { LanguagePicker } from './questions';
-import { some, writtenIn, writtenWord } from './numbers';
+import { shortDay, some, takenIn, writtenIn, writtenWord } from './numbers';
 import { sayMatch } from './say-match';
 
 // HQ → Content: the questions and puzzles the agents wrote on a day, one line each with every step it went through. A
@@ -245,18 +245,18 @@ export function dayName(day: string, today: string): string {
 export const todayInGeorgia = (now: number): string => new Date(now + 4 * 3_600_000).toISOString().slice(0, 10);
 
 /** Pure: how a day of one game, or of all, went: "117 passed, 3 thrown out, 2 on the way". */
-export function wentSays(live: number, out: number | null | undefined, moving: number | null | undefined): string {
-  return [live || !(out || moving) ? `${n(live)} passed` : '', out ? `${n(out)} thrown out` : '', moving ? `${n(moving)} on the way` : ''].filter(Boolean).join(', ');
+export function wentSays(out: number | null | undefined, moving: number | null | undefined): string {
+  return [out ? `${n(out)} thrown out` : '', moving ? `${n(moving)} on the way` : ''].filter(Boolean).join(', ');
 }
 const LINE = 'group flex min-h-13 w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand';
 function OverLine({ name, many, says, onOpen }: { name: string; many: string; says: string; onOpen: () => void }) {
   return (
     <li>
       <button type="button" onClick={onOpen} className={LINE}>
-        <span className="grid min-w-0 flex-1 gap-x-4 sm:grid-cols-[13rem_10rem_minmax(0,1fr)] sm:items-center">
+        <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 sm:grid-cols-[13rem_9rem_minmax(0,1fr)]">
           <span className="text-sm font-semibold text-slate-950">{name}</span>
-          <span className="text-sm tabular-nums text-slate-950">{many}</span>
-          <span className="text-[13px] tabular-nums text-slate-600">{says}</span>
+          <span className="text-right text-sm font-medium tabular-nums text-slate-950 sm:text-left">{many}</span>
+          {says && <span className="text-[13px] tabular-nums text-slate-600 max-sm:col-span-2">{says}</span>}
         </span>
         <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden />
       </button>
@@ -273,25 +273,19 @@ export function MadeOverview({ data, today, onFilter }: { data: HarnessMade; tod
   return (
     <div className="space-y-6">
       <Panel className="overflow-hidden">
-        {data.games.length === 0 ? <EmptyState className="px-4 py-5">The agents wrote nothing on that day.</EmptyState> : (
+        {data.games.length === 0 ? <EmptyState className="px-4 py-5">The agents wrote nothing on that day.</EmptyState> : null}
+        {data.games.length + others.filled.length > 0 && (
           <ul className="divide-y divide-slate-100">
-            {data.games.map((g) => { const w = writtenIn(g); return <OverLine key={g.key} name={playName(g)} many={`${n(g.n)} ${ITEMS[g.key]?.[g.n === 1 ? 0 : 1] ?? writtenWord(g.key, g.n)}`} says={wentSays(g.live, w?.out, w?.moving)} onOpen={() => onFilter({ day, game: g.key })} />; })}
+            {data.games.map((g) => { const [w, waits] = [writtenIn(g), takenIn(g)?.waits]; return <OverLine key={g.key} name={playName(g)} many={g.live > 0 ? `${n(g.live)} ${ITEMS[g.key]?.[g.live === 1 ? 0 : 1] ?? writtenWord(g.key, g.live)}` : 'none yet'} says={[wentSays(w?.out, w?.moving), waits ? `${n(waits)} not in the game yet` : ''].filter(Boolean).join(', ')} onOpen={() => onFilter({ day, game: g.key })} />; })}
+            {others.filled.map((g) => <OverLine key={g.key} name={playName(g)} many={some(g.n ?? 0, g.unit[0], g.unit[1])} says="" onOpen={() => onFilter({ day, game: g.key })} />)}
           </ul>
         )}
       </Panel>
-      {others.filled.length > 0 && (
-        <section aria-labelledby="by-programs" className="space-y-3">
-          <h3 id="by-programs" className="font-display text-lg font-semibold text-slate-950">Also added, by programs</h3>
-          <Panel className="overflow-hidden"><ul className="divide-y divide-slate-100">
-            {others.filled.map((g) => <OverLine key={g.key} name={playName(g)} many={some(g.n ?? 0, g.unit[0], g.unit[1])} says="" onOpen={() => onFilter({ day, game: g.key })} />)}
-          </ul></Panel>
-        </section>
-      )}
       {days.length > 0 && (
         <section aria-labelledby="other-days" className="space-y-3">
           <h3 id="other-days" className="font-display text-lg font-semibold text-slate-950">Other days</h3>
           <Panel className="overflow-hidden"><ul className="divide-y divide-slate-100">
-            {shown.map((d) => <OverLine key={d.day} name={dayName(d.day, today)} many={some(d.n, 'question')} says={wentSays(d.live, d.out, d.n - d.live - d.out)} onOpen={() => onFilter({ day: d.day === today ? undefined : d.day })} />)}
+            {shown.map((d) => <OverLine key={d.day} name={dayName(d.day, today).replace('Yesterday', `Yesterday, ${shortDay(d.day)}`)} many={some(d.live, 'question')} says={wentSays(d.out, d.n - d.live - d.out)} onOpen={() => onFilter({ day: d.day === today ? undefined : d.day })} />)}
             {shown.length < days.length && <li><button type="button" onClick={() => setOlder(true)} className={cn(LINE, 'text-sm font-medium text-slate-950')}>{some(days.length - shown.length, 'older day')}</button></li>}
           </ul></Panel>
         </section>
@@ -331,6 +325,8 @@ export function MadeFilters({ data, filter, over = false, onFilter }: { data: Ha
         {FILTERS.map((f) => {
           const count = data?.counts[f.key ?? 'all'];
           const on = (over ? null : filter.state ?? null) === f.key;
+          // The overview counts what passed, and holds more than the agents' own.
+          if (over && !f.key) return null;
           if (f.key && !on && (f.key === 'person' ? !count : count === 0)) return null;
           return (
             <button key={f.label} type="button" aria-pressed={on} onClick={() => onFilter({ ...filter, state: f.key ?? undefined })} className={cn('h-9 rounded-lg border px-1.5 text-[12px] font-medium sm:px-3 sm:text-[13px] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand', on ? 'border-slate-950 bg-slate-950 text-white' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-400')}>
@@ -339,7 +335,7 @@ export function MadeFilters({ data, filter, over = false, onFilter }: { data: Ha
           );
         })}
       </div>}
-      <GameSelect games={data?.games ?? []} others={others} filter={filter} onFilter={onFilter} className="h-9 rounded-lg border border-slate-200 bg-white pl-2.5 text-[13px] text-slate-900 xl:hidden" />
+      {!over && <GameSelect games={data?.games ?? []} others={others} filter={filter} onFilter={onFilter} className="h-9 rounded-lg border border-slate-200 bg-white pl-2.5 text-[13px] text-slate-900 xl:hidden" />}
     </div>
   );
 }

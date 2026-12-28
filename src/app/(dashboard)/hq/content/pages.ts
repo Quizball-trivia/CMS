@@ -39,9 +39,6 @@ export const MORE_PAGES = [
   { title: 'Behind it', pages: [{ key: 'engine', label: 'AI limits', note: 'How much of this week is used, and our accounts' }] },
 ] as const;
 
-/** On a phone only these fit in the row, so that no name is cut; the others stand first under "More" there. */
-export const ON_PHONE: ReadonlySet<string> = new Set(['now', 'games', 'agents', 'days']);
-
 /** `makers` was a page of switches of its own; its address opens the list of agents, where every switch is. */
 const AGENT_PAGES = [{ key: 'agents', label: 'Agents' }, { key: 'makers', label: 'Agents' }] as const;
 

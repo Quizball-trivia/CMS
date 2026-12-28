@@ -33,11 +33,18 @@ export function takenIn(g: MadeGame | undefined): { in: number; waits: number; n
 }
 export const writtenWord = (game: string, v: number): string => (game === 'guess-the-goal' ? (v === 1 ? 'goal' : 'goals') : v === 1 ? 'question' : 'questions');
 
-/** Pure: a day of questions in one sentence. "Passed" is not "in the game": a game can take one in later. */
+/** Pure: the day's questions in one sentence: what passed. "Passed" is not "in the game": a game can take one in later. */
 export function writtenTitle(c: HarnessMade['counts'], when: string, oneGame = false): string {
   const w = writtenOf(c);
-  if (w.all === 0) return `Nothing was started ${when}${oneGame ? ' for this game' : ''}.`;
-  return `${n(w.all)} started by agents ${/^\w{3} \d/.test(when) ? `on ${when}` : when}. ${[`${n(w.passed)} passed`, `${n(w.out)} thrown out`, w.moving + w.person > 0 && `${n(w.moving + w.person)} on the way`].filter(Boolean).join(', ')}.`;
+  const day = /^\w{3} \d/.test(when) ? `on ${when}` : when;
+  if (w.all === 0) return `The agents wrote nothing ${day}${oneGame ? ' for this game' : ''}.`;
+  return `${w.passed === 0 ? 'No question' : some(w.passed, 'question')} passed the checks ${day}.`;
+}
+/** Pure: and what became of the others. */
+export function writtenRest(c: HarnessMade['counts']): string {
+  const w = writtenOf(c);
+  const says = [w.out > 0 && `${n(w.out)} ${w.out === 1 ? 'was' : 'were'} thrown out`, w.moving + w.person > 0 && `${n(w.moving + w.person)} ${w.moving + w.person === 1 ? 'is' : 'are'} on the way`].filter(Boolean).join(', ');
+  return says && `${says}.`;
 }
 
 // ── new in a game ──

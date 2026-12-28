@@ -5,6 +5,9 @@ import { listed } from './play';
 // The faults of the football data: which ones a program repairs by itself, which only a person can settle, which were
 // not looked at again, and what got better last night. Pure.
 
+/** What it does that the newest matches are missing. */
+export const BEHIND = 'The games go on, but a right answer about a new match can be refused.';
+
 type Fault = Pick<HarnessFootballFault, 'id' | 'title' | 'status' | 'count' | 'checkedAt' | 'history'>;
 /** HQ has no page to settle these yet. */
 const BY_PERSON: ReadonlySet<string> = new Set(['clubs_stored_twice', 'same_man_twice', 'stars_split_in_two', 'two_men_merged']);

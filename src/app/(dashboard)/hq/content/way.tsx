@@ -71,8 +71,7 @@ export function WorkerRow({ w, games, ago, onOpen, wide }: { w: Worker; games: H
       <span className="flex h-5 items-center"><LightDot light={light} /></span>
       <div className="min-w-0">
         <button type="button" id={cardId(w.id)} onClick={() => onOpen(w.id)} className="block rounded text-left text-sm font-semibold leading-5 text-slate-950 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-brand">{w.name}</button>
-        <p className="text-[13px] leading-snug text-slate-700">{wide && <span className="text-slate-600">{kindOf(w)}. </span>}{w.does}</p>
-        <p className="text-[13px] leading-snug text-slate-600 max-sm:hidden">For {worksFor(w, games)}</p>
+        <p className="text-[13px] leading-snug text-slate-700"><span className="text-slate-600">{wide ? kindOf(w) : 'Works'} for {worksFor(w, games)}. </span>{w.does}</p>
       </div>
       <p className={cn('col-start-2 text-[13px] leading-5 tabular-nums [overflow-wrap:anywhere]', wide && 'lg:col-start-3', ON_WHITE[light].ink)}>{light === 'working' && <b className="font-semibold">Now: </b>}{light === 'working' ? lineOf(w, games, ago).replace(/^./, (c) => c.toLowerCase()) : lineOf(w, games, ago)}</p>
     </li>
@@ -273,7 +272,7 @@ export function Way({ steps, game, open, onStep, games, now, onWorker, onQuestio
                 <span className="text-[13px] leading-[1.125rem] text-white/75 max-xl:col-span-2 xl:mt-1 xl:block xl:flex-1">{s.more}</span>
                 <span className="flex flex-wrap items-center gap-x-2 text-[13px] max-xl:col-span-2 max-xl:mt-1.5 xl:mt-3 xl:min-h-[5.75rem] xl:content-start xl:border-t xl:border-white/10 xl:pt-2.5">
                   <span className="flex items-baseline gap-x-2"><LightDot light={s.light} dark /><span className={cn('leading-5', ON_DARK[s.light].ink)}>{s.says}</span></span>
-                  {does && <span className="leading-5 text-white/65 xl:w-full">{does}</span>}
+                  {does && <span className="w-full leading-5 text-white/65 max-xl:hidden">{does}</span>}
                 </span>
               </button>
               {i < steps.length - 1 && (

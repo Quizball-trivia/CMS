@@ -8,7 +8,7 @@ import { FactsChecks, Football } from './football';
 import { Jobs } from './jobs';
 import { some } from './numbers';
 import { PageTop } from './top';
-import { BEHIND, missingSince, sourcesBehind, stillIn } from './trouble';
+import { lateFacts, missingSince, sourcesBehind, stillIn } from './trouble';
 import { useHq } from './use-hq';
 import { forPlayers, waitsForYes } from './way-plan';
 
@@ -19,7 +19,7 @@ const ofFacts = (g: { key: string }) => g.key === 'facts' || g.key === 'answers'
 export function FootballClubs({ data, ...more }: { data: HarnessOverview; club: string | null; onClub: (id: string | null) => void; onPrograms: () => void; onTransfers: () => void }) {
   const { jobs } = useHq(data);
   const transfers = useHarnessTransferScout().data?.today.confirmed;
-  return <Football {...more} transfers={transfers} comes={stillIn(jobs)} broken={jobs.filter((j) => j.state === 'new')} behind={jobs.some((j) => j.state === 'known') ? sourcesBehind(jobs) : undefined} />;
+  return <Football {...more} transfers={transfers} late={lateFacts(jobs)} comes={stillIn(jobs)} broken={jobs.filter((j) => j.state === 'new')} behind={jobs.some((j) => j.state === 'known') ? sourcesBehind(jobs) : undefined} />;
 }
 
 /** Over all three parts of Football data. */
@@ -36,12 +36,11 @@ export function FootballTop({ data, onSources, onYes, onBack }: { data: HarnessO
     <PageTop
       tone={broken ? 'bad' : old ? 'soon' : 'good'}
       title={[
-        ...(!onBack && totals.people ? [{ text: `We know ${some(totals.people, 'footballer')}${totals.clubs ? ` and ${some(totals.clubs, 'club')}` : ''}.`, tone: 'good' as const }] : []),
+        ...(!onBack && totals.people ? [{ text: `We know ${some(totals.people, 'footballer')}.` }] : []),
         ...(broken ? [{ text: `${some(broken, 'thing is', 'things are')} broken.`, bad: true }] : []),
-        ...(old ? [{ text: onBack ? `${sourcesBehind(jobs)}.` : missingSince(jobs), ...(!onBack && { tone: 'soon' as const }) }] : broken ? [] : [{ text: 'Nothing is broken.', ...(!onBack && { tone: 'good' as const }) }]),
+        ...(old ? [{ text: onBack ? `${sourcesBehind(jobs)}.` : missingSince(jobs) }] : broken ? [] : [{ text: 'Nothing is broken.' }]),
       ]}
-      about="Who played where, who won and who scored. Our games take their right answers from here."
-      note={old > 0 && BEHIND}
+      about="Where our games take their right answers from: who played where, who won and who scored."
       todo={broken ? 'look at what is broken.' : yes ? `say yes or no to ${some(yes, 'new program')}.` : null}
       act={onSources && broken > 0 ? { label: 'See what is broken', onClick: onSources } : !broken && yes ? { label: 'Read what it does', onClick: onYes } : undefined}
     />

@@ -94,7 +94,7 @@ function Items({ game, shelf, start }: { game: HarnessGameLineDetail; shelf: Har
             <input type="search" value={text} onChange={(e) => { setText(e.target.value); setMost(ROWS); }} placeholder={`Search in the ${shelf.item[1]}`} aria-label={`Search in the ${shelf.item[1]}`} className={cn(FIELD, 'w-full pl-9 pr-3 placeholder:text-slate-500')} />
           </label>
         )}
-        {items.data && counted && <span role="status" className="text-[13px] tabular-nums text-slate-600">{n(total)} {shelf.item[total === 1 ? 0 : 1]}{onlyLive ? ' in the game' : ''}</span>}
+        {items.data && counted && (q || group || shelf.groups.length < 2) && <span role="status" className="text-[13px] tabular-nums text-slate-600">{n(total)} {shelf.item[total === 1 ? 0 : 1]}{onlyLive ? ' in the game' : ''}</span>}
         {mixed && (
           <label className="flex min-h-9 items-center gap-2 text-[13px] text-slate-700 sm:ml-3">
             <input type="checkbox" checked={removed} onChange={(e) => { setRemoved(e.target.checked); setOpen(null); }} className="h-4 w-4 accent-slate-950" />Show the {n(off)} taken out too
@@ -112,11 +112,11 @@ function Items({ game, shelf, start }: { game: HarnessGameLineDetail; shelf: Har
                 const right = i.lines.filter((l) => l.mark === 'right');
                 const answer = right.length === 1 || (right.length > 0 && i.lines.some((l) => l.mark === 'wrong'));
                 const board = boardOf(i);
-                const says = board ? `Against ${board.across.join(', ')}. The hardest square has ${some(Math.min(...board.down.flatMap((d) => d.answers)), 'right answer')}` : answer ? right.map((l) => l.text).join(', ') : i.lines[0]?.text;
+                const says = board ? <><span className="text-slate-500">Columns: </span>{board.across.join(', ')}</> : answer ? right.map((l) => l.text).join(', ') : i.lines[0]?.text;
                 return (
                   <li key={`${i.shelf ?? ''}:${i.id}`} className="relative flex items-center gap-3 px-4 py-2.5 hover:bg-slate-50">
                     <div className="min-w-0 flex-1">
-                      <button type="button" onClick={() => show(k)} className="line-clamp-2 rounded text-left text-sm font-medium leading-snug text-slate-950 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-brand">{board ? board.down.map((d) => d.name).join(', ') : i.title}</button>
+                      <button type="button" onClick={() => show(k)} className="line-clamp-2 rounded text-left text-sm font-medium leading-snug text-slate-950 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-brand">{board ? <><span className="font-normal text-slate-500">Rows: </span>{board.down.map((d) => d.name).join(', ')}</> : i.title}</button>
                       {!i.live && <p className="text-[13px] font-medium text-slate-600">Taken out of the game</p>}
                       {says && <p className={cn('text-[13px]', !board && 'truncate', answer && !board ? 'text-emerald-800' : 'text-slate-600')}>{says}</p>}
                     </div>
@@ -209,7 +209,7 @@ function OneGame({ data, game, waiting, failed: missing, back, agent, onAgent, o
         <section aria-labelledby="more-about" className="space-y-3">
           <h2 id="more-about" className="font-display text-lg font-semibold text-slate-950">More about this game</h2>
           <Panel className="overflow-hidden">
-            <Fold title={`New ${game.unit[1]}`} says={lately === null ? `${some(newToday(game).n, game.unit[0], game.unit[1])} today. HQ cannot tell when the older ones came` : lately ? `${some(lately, game.unit[0], game.unit[1])} in the last 14 days` : game.lastMadeAt ? `None in the last 14 days. The last came ${formatRelative(game.lastMadeAt, now)}` : 'None in the last 14 days'}>{lately === null ? <p className="text-sm text-slate-700">The whole list was loaded anew not long ago, so every {game.unit[0]} carries the date of that day. {n(inGame(game).live ?? game.stock)} {game.unit[1]} are in the game now.</p> : <Panel className="p-4"><MadeChart game={game} /></Panel>}</Fold>
+            <Fold title={`New ${game.unit[1]}`} says={lately === null ? `${some(newToday(game).n, game.unit[0], game.unit[1])} today` : lately ? `${some(lately, game.unit[0], game.unit[1])} in the last 14 days` : game.lastMadeAt ? `None in the last 14 days. The last came ${formatRelative(game.lastMadeAt, now)}` : 'None in the last 14 days'}>{lately === null ? <p className="text-sm text-slate-700">The whole list was loaded anew not long ago, so every {game.unit[0]} carries the date of that day. {n(inGame(game).live ?? game.stock)} {game.unit[1]} are in the game now.</p> : <Panel className="p-4"><MadeChart game={game} /></Panel>}</Fold>
             {failed > 0 && (
               <Fold title="What went wrong" says={`${n(failed)} failed in 24 hours`}>
                 <ul className="space-y-1.5 text-[13px] text-slate-800">{game.problems.map((p) => <li key={`${p.step}${p.agentName}${p.why}`}><b className="font-semibold">{p.step}, {agentName(p.agentName)}, {some(p.n, 'time')}:</b> {p.why}</li>)}</ul>

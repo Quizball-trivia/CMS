@@ -1,14 +1,13 @@
 'use client';
 
 import { useState } from 'react';
-import { ChevronDown, ChevronRight, Loader2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Loader2, TriangleAlert } from 'lucide-react';
 import { useDoubtChecker, useGoalBoards, useHarnessAnswerChecks, useHarnessGameLines, useHarnessOutput } from '@/hooks';
 import { formatTbilisi } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
 import type { ContentDesk, HarnessGameLine, HarnessMade, HarnessOverview } from '@/types';
 import { Panel } from '../hq-ui';
 import { AgentPanel } from './agent-panel';
-import { shortDays } from './all-games';
 import { alarmRows } from './alarm';
 import { AllRight } from './all-right';
 import { everybody } from './agents-team';
@@ -34,20 +33,21 @@ import { forPlayers, type WayKey } from './way-plan';
 // HQ → Content → Today: is it running, what needs a person, the way from source to player, and what every game got today.
 
 export interface GameToday { key: string; name: string; /** What agents wrote today, in questions. */ written: ReturnType<typeof writtenIn>; /** What came into the game today, in its own unit. */ fresh: ReturnType<typeof newToday>; /** Null: it does not run out on a day. */ days: Days | null; live: number | null; unit: readonly [string, string] }
-/** Pure: every game today. Those that got something first, the most written on top; of the others what runs out first. */
+/** Pure: every game today. Those short of days first, then those that got something, the most written on top. */
 export function gamesToday(lines: readonly HarnessGameLine[], made: Pick<HarnessMade, 'games'> | null, desk: Pick<ContentDesk, 'games'> | undefined): { got: GameToday[]; none: GameToday[] } {
   const rows = shownGames(lines).filter((g) => !g.sameAs).map((g): GameToday => ({ key: g.key, name: g.name, written: writtenIn(made?.games.find((x) => x.key === g.key)), fresh: newToday(g), days: daysOf(g, desk), live: inGame(g).live, unit: g.unit }));
   const left = (r: GameToday) => r.days?.left ?? Infinity;
   const isNew = (r: GameToday) => r.fresh.n > 0;
+  // A game that is short is never hidden, also on a day when nothing came.
+  const isShort = (r: GameToday) => Boolean(r.days?.short || r.days?.urgent);
   return {
-    got: rows.filter(isNew).sort((a, b) => (b.written?.all ?? 0) - (a.written?.all ?? 0) || a.name.localeCompare(b.name)),
-    none: rows.filter((r) => !isNew(r)).sort((a, b) => Number(b.days?.short ?? false) - Number(a.days?.short ?? false) || left(a) - left(b) || a.name.localeCompare(b.name)),
+    got: [...rows.filter(isShort).sort((a, b) => left(a) - left(b)), ...rows.filter((r) => isNew(r) && !isShort(r)).sort((a, b) => (b.written?.all ?? 0) - (a.written?.all ?? 0) || a.name.localeCompare(b.name))],
+    none: rows.filter((r) => !isNew(r) && !isShort(r)).sort((a, b) => left(a) - left(b) || a.name.localeCompare(b.name)),
   };
 }
-/** Pure: what a quiet day means for the games that got nothing. "Enough" is said only when it is true for each of them; who is short stands over the list. */
+/** Pure: what a quiet day means for the games that got nothing. Who is short stands in the list itself, so these have enough. */
 export function noneSays(none: readonly GameToday[]): string {
-  const short = none.filter((r) => r.days?.short || r.days?.urgent);
-  return short.length > 0 ? '' : none.length === 1 ? 'It has enough.' : 'They all have enough.';
+  return none.length === 1 ? 'It has enough.' : 'They all have enough.';
 }
 
 /** Every game in one line: what is new in it today, and what players can get now. */
@@ -59,7 +59,7 @@ function ByGame({ rows, goals = 0, onGame }: { rows: ReturnType<typeof gamesToda
       <li key={r.key} className="relative flex min-h-11 items-center gap-x-1.5 px-4 py-2 hover:bg-slate-50 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_1rem] md:gap-x-3">
         <button type="button" onClick={() => onGame(r.key)} className="min-w-0 rounded text-left text-sm font-semibold text-slate-950 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-brand max-md:flex-1">{r.name}</button>
         <span className="text-[13px] tabular-nums text-slate-700">{r.fresh.n > 0 ? <b className="font-semibold text-slate-950">{n(r.fresh.n)} new {r.unit[r.fresh.n === 1 ? 0 : 1]}</b> : goals > 0 && r.key === 'guess-the-goal' ? <b className="font-semibold text-slate-950">{n(goals)} {goals === 1 ? 'waits' : 'wait'} for you</b> : moving > 0 ? `${n(moving)} on the way` : <span className="max-md:hidden">nothing new</span>}</span>
-        <span className={cn('text-right text-[13px] tabular-nums max-md:w-[4.9rem] md:text-left', r.days?.urgent ? 'font-semibold text-red-700' : 'text-slate-700')}>{r.days ? <>{n(r.days.left)}<span className={cn(r.fresh.n > 0 && 'max-md:hidden')}> {r.days.left === 1 ? 'day' : 'days'}</span> ready</> : r.live === null ? '' : <>{n(r.live)}<span className={cn(r.fresh.n > 0 && 'max-md:hidden')}> {r.unit[r.live === 1 ? 0 : 1]}</span>{r.fresh.n > 0 && <span className="md:hidden"> in all</span>}</>}</span>
+        <span className={cn('text-right text-[13px] tabular-nums max-md:w-[4.9rem] md:text-left', r.days?.urgent ? 'font-semibold text-red-700' : 'text-slate-700')}>{r.days ? <>{r.days.short && !r.days.urgent && <TriangleAlert className="mr-1 inline h-3.5 w-3.5 align-[-2px] text-slate-600" role="img" aria-label="Fewer days than we want:" />}{n(r.days.left)}<span className="max-md:hidden"> {r.days.left === 1 ? 'day' : 'days'}</span> ready</> : r.live === null ? '' : <>{n(r.live)}<span className={cn(r.fresh.n > 0 && 'max-md:hidden')}> {r.unit[r.live === 1 ? 0 : 1]}</span>{r.fresh.n > 0 && <span className="md:hidden"> in all</span>}</>}</span>
         <ChevronRight className="h-4 w-4 shrink-0 text-slate-400 max-md:-ml-2" aria-hidden />
       </li>
     );
@@ -134,7 +134,7 @@ export function Now({ data, picture, onPicture, agent, onAgent, onPage }: NowPro
         <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
           <div>
             <h2 id="by-game" className="font-display text-lg font-semibold text-slate-950">The games today</h2>
-            {desk && <p className="text-sm text-slate-600">{shortDays(runningOut(lines.games, desk), true)}</p>}
+            <p className="text-sm text-slate-600">What came in today, and how much each game has.{desk && runningOut(lines.games, desk).some((g) => g.days.short) && <> <span className="whitespace-nowrap"><TriangleAlert className="mr-1 inline h-3.5 w-3.5 align-[-2px]" aria-hidden />fewer than the 30 days we want.</span></>}</p>
           </div>
           <button type="button" onClick={() => onPage('questions')} className="flex min-h-9 items-center gap-1 rounded text-sm font-medium text-slate-950 underline decoration-slate-300 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">Read the new questions<ChevronRight className="h-4 w-4" aria-hidden /></button>
         </div>

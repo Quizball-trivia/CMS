@@ -261,12 +261,12 @@ describe('the questions of a day', () => {
     goTo('?tab=questions');
     await page();
     expect(screen.queryByRole('button', { name: 'Who won the Moon Cup?' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /^Moon Quiz ?60 questions/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Moon Quiz ?\d+ questions?/ }));
     expect(window.location.search).toBe('?tab=questions&game=quiz&state=all');
     expect(screen.getByRole('button', { name: 'Who won the Moon Cup?' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Today, game by game' }));
     expect(window.location.search).toBe('?tab=questions');
-    fireEvent.click(screen.getByRole('button', { name: /^Yesterday ?12 questions ?9 passed, 3 thrown out/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Yesterday, 24 Dec ?9 questions ?3 thrown out/ }));
     expect(window.location.search).toBe('?tab=questions&day=2026-12-24');
     expect(h.asked.at(-1)).toMatchObject({ day: '2026-12-24' });
   });

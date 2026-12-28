@@ -13,11 +13,13 @@ const listed = (names: readonly string[]) => (names.length < 2 ? names.join('') 
 /** Pure: a country, or a group of them, as it stands in a sentence. */
 export const inSentence = (name: string): string => (/^(Rest of|Arab|United|USA|Netherlands|Nordic)\b/.test(name) ? `the ${name.replace(/^Rest/, 'rest')}` : name);
 
-/** `unread`: it could not be read, so nothing is said about it. */
-export type Much = 'good' | 'little' | 'nothing' | 'unknown' | 'unread';
+/** `unread`: it could not be read, so nothing is said about it. `making`: there are questions, but players cannot get them yet. */
+export type Much = 'good' | 'little' | 'making' | 'nothing' | 'unknown' | 'unread';
 export interface AboutRow {
   key: string;
   name: string;
+  /** How many games stand in this line. */
+  games: number;
   much: Much;
   /** The line while it is closed. */
   short: string;
@@ -157,7 +159,7 @@ export function aboutRows(view: CountryView, desk: Desk | null, kickOff: Country
   const can = (game: string) => Boolean(desk?.games[game]?.offer.kind);
   // As the Ask window calls it.
   const called = (game: string, plain: string) => desk?.games[game]?.name ?? plain;
-  const row = (r: Partial<AboutRow> & Pick<AboutRow, 'key' | 'name' | 'much' | 'short' | 'says'>): AboutRow => ({ also: [], has: [], ask: null, button: '', link: null, ...r });
+  const row = (r: Partial<AboutRow> & Pick<AboutRow, 'key' | 'name' | 'much' | 'short' | 'says'>): AboutRow => ({ games: 1, also: [], has: [], ask: null, button: '', link: null, ...r });
   const questions = { button: 'Ask for questions' };
   const next = `of the next ${local.days} days`;
   const nothing = `Nothing in the next ${local.days} days.`;
@@ -168,7 +170,7 @@ export function aboutRows(view: CountryView, desk: Desk | null, kickOff: Country
     // Only a read that is fresh knows that nothing is left.
     const noneLeft = left === undefined && off === null && Boolean(desk?.games[game]) && !desk?.old;
     return row({
-      key: game, name: called(game, name), much: muchOf(days, GOOD_DAYS), short: days ? `${days} ${next}` : `None in the next ${local.days} days`, says: days ? on(days) : noneLeft ? none : nothing,
+      key: game, name: called(game, name), much: muchOf(days, GOOD_DAYS), short: days ? `On ${days} ${next}` : `Not in the next ${local.days} days`, says: days ? on(days) : noneLeft ? none : nothing,
       also: off !== null ? [off] : left == null || desk?.old ? [] : [stock(left)], ask: left === undefined ? null : { game, amount: 1 }, button: 'Ask for days',
     });
   };
@@ -176,6 +178,7 @@ export function aboutRows(view: CountryView, desk: Desk | null, kickOff: Country
   const open = local.categories?.filter((c) => c.state === 'open') ?? [];
   const closed = local.categories?.filter((c) => c.state !== 'open') ?? [];
   const all = open.reduce((t, c) => t + c.questions, 0);
+  const waiting = closed.reduce((t, c) => t + (c.state === 'filling' ? c.questions : c.bank), 0);
   const takes = (order: 'kick-off' | 'quiz') => local.categories?.some((c) => c.takes?.[order]) ?? false;
   const kickOffAsk = questionsFor('zone-match', place, local, takes('kick-off'), kickOff);
   const boards = leftFor(desk, 'grid-daily', view.code);
@@ -186,10 +189,12 @@ export function aboutRows(view: CountryView, desk: Desk | null, kickOff: Country
   // The server sends orders for questions apart from the others, and stops at the newest of those.
   const cut = (asked?.filter((a) => a.kind !== 'questions').length ?? 0) >= MOST_ASKED;
 
+  const each = QUIZZES.map(([key, name]) => ({ key: key as string, name: name as string, more: [] as string[], ...quizRow(local, place, key) }));
+  const quizzes = each.every((x) => x.much === 'nothing') && each[0]?.key === 'party-quiz' ? [{ ...each[0], more: each.slice(1).map((x) => x.name) }] : each;
   const rows: AboutRow[] = [
     row({
-      key: 'zone-match', name: called('zone-match', 'Kick Off'), much: !local.categories ? 'unread' : open.length ? muchOf(all, GOOD_QUESTIONS) : 'nothing', has: open,
-      short: !local.categories ? UNREAD : open.length ? `${some(open.length, 'category', 'categories')}, ${some(all, 'question')}` : closed.length ? `Nothing yet: ${some(closed.length, 'category', 'categories')} not finished` : 'Nothing yet',
+      key: 'zone-match', name: called('zone-match', 'Kick Off'), much: !local.categories ? 'unread' : open.length ? muchOf(all, GOOD_QUESTIONS) : waiting > 0 ? 'making' : 'nothing', has: open,
+      short: !local.categories ? UNREAD : open.length ? `${some(open.length, 'category', 'categories')}, ${some(all, 'question')}` : waiting > 0 ? `${some(waiting, 'question')} written, not in the game yet` : 'Nothing yet',
       says: !local.categories ? UNREAD : open.length ? `${some(open.length, 'category', 'categories')} about ${place}, ${some(all, 'question')}.`
         : `No category about ${place} is in the game.${can('zone-match') && !takes('kick-off') ? ` New questions can go into another one${kickOffAsk.category ? `, like ${kickOffAsk.category.name}` : ''}.` : ''}`,
       also: whyClosed(closed), ask: local.categories && can('zone-match') ? kickOffAsk : null, ...questions,
@@ -203,7 +208,7 @@ export function aboutRows(view: CountryView, desk: Desk | null, kickOff: Country
     }),
     row({
       key: 'auction', name: called('auction', 'Auction'), much: muchOf(local.packs.reduce((t, p) => t + p.footballers, 0), GOOD_PACK),
-      short: local.packs.length ? `${local.packs.length === 1 ? `“${local.packs[0]!.name}”` : some(local.packs.length, 'pack')}, ${some(local.packs.reduce((t, p) => t + p.footballers, 0), 'footballer')}` : 'Nothing yet',
+      short: local.packs.length ? `${some(local.packs.reduce((t, p) => t + p.footballers, 0), 'footballer')}${local.packs.length > 1 ? ` in ${local.packs.length} packs` : ''}` : 'Nothing yet',
       says: local.packs.length ? `${listed(local.packs.map((p) => `“${p.name}”, ${some(p.footballers, 'footballer')}`))}. One of the packs that can come up when everybody at the table is from ${place}${local.packs.some((p) => p.languages) ? ` or plays in ${their} language` : ''}.` : `No pack kept for ${place}.`,
       link: { href: '/auction/packs', label: 'Open the packs' },
     }),
@@ -211,14 +216,15 @@ export function aboutRows(view: CountryView, desk: Desk | null, kickOff: Country
     daily('tenable', 'Top 10', (d) => `A list about ${place} on ${d} ${next}.`, `${nothing} No list about ${place} is left to use.`, (l) => `${some(l, 'more list')} can be used.`),
     daily('football-race', 'Horserace', (d) => `${several ? `One of ${their} national teams` : 'Its national team'} runs on ${d} ${next}.`, `${nothing} Nothing about ${place} can be made for this game yet.`, (l) => `${some(l, 'more day')} can be made.`),
     row({
-      key: 'pistas', name: called('pistas', 'Who Am I?'), much: 'unknown', short: people.length ? `${n(wanted)} asked for, ${n(ready)} ready` : 'Not split by country', says: 'Footballers are not counted by country here.',
+      key: 'pistas', name: called('pistas', 'Who Am I?'), much: 'unknown', short: people.length ? `${n(wanted)} asked for, ${n(ready)} ready` : 'HQ does not count the countries here', says: 'HQ does not count from which country its footballers are.',
       also: asked === null ? ['What was asked for could not be read just now.'] : people.length ? [`Asked for ${place} in the last 90 days${cut ? ` (newest ${MOST_ASKED} requests)` : ''}: ${some(wanted, 'footballer')}, ${n(ready)} ready.`] : [],
       ask: can('pistas') ? { game: 'pistas', about: `Well-known footballers from ${place}`, amount: 5 } : null, button: 'Ask for footballers',
     }),
-    // One order fills both of them.
-    ...QUIZZES.map(([key, name]) => row({
-      key, name, ...quizRow(local, place, key), ...(key !== 'party-quiz' && { also: ['What is asked for Party quiz goes in here too.'] }),
+    // One order fills them all, so while none has anything they are one line.
+    ...quizzes.map(({ key, name, more, ...what }) => row({
+      key, name: listed([name, ...more]), games: 1 + more.length, ...what,
       ask: key === 'party-quiz' && local.categories && can('party-quiz') ? questionsFor('party-quiz', place, local, takes('quiz'), kickOff) : null, ...questions,
+      ...(key !== 'party-quiz' && { also: ['What is asked for Party quiz goes in here too.'] }),
     })),
   ];
   // A line for several games stands where the most played of them does.
