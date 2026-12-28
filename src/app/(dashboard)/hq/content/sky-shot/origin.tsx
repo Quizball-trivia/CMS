@@ -9,7 +9,7 @@ import { EmptyState, HQ_LABEL, LoadErrorState, Panel, Section } from '../../hq-u
 // Where the content comes from and how it grows: for the whole library, and for one question answer by answer.
 
 const FROM: Record<string, string> = {
-  data: 'our football data', lists: 'published lists', sweep: 'web, region by region', memory: 'AI memory', fans: 'simulated fans', players: 'a player typed it',
+  data: 'our football data', lists: 'published lists', sweep: 'web, region by region', memory: 'the AI knew it', fans: 'simulated fans', players: 'a player typed it',
 };
 const POINTS = [10, 30, 60, 85, 100];
 const ACTOR: Record<SkyChange['actor'], string> = { pipeline: 'Question builder', learner: 'Learning from players', hq: 'A person in HQ' };
