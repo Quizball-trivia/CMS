@@ -24,6 +24,10 @@ const SWITCHES: Readonly<Record<string, readonly GameSwitch[]>> = {
     key: 'types.missing_xi', name: 'New line-ups for Missing XI',
     on: 'The Daily questions maker also takes the line-ups that wait. One agent names the eleven without seeing ours, another checks the match, the men, their shirts and places on web pages, and all 12 languages are read. Works only while the Daily questions maker is on.',
     off: 'The line-ups stay where they are, and no agent works on them. Those in the game stay.',
+  }, {
+    key: 'types.pass_chain', name: 'New puzzles for Pass Chain',
+    on: 'The Daily questions maker also takes the puzzles that wait. One agent looks for a club both footballers played for, without seeing our way, another proves each man at each club of the way on web pages, and all 12 languages are read. Works only while the Daily questions maker is on.',
+    off: 'The puzzles stay where they are, and no agent works on them. Those in the game stay.',
   }],
   'guess-the-goal': [{
     key: 'goals.on', name: 'Goal maker',
