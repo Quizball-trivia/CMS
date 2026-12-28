@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Loader2, Plus } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ChevronDown, Loader2, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useHqClock } from '@/hooks';
@@ -11,11 +11,13 @@ import { cn } from '@/lib/utils';
 import type { CountryGame, CountryLevel, CountryList, CountryRow, CountryView } from '@/types';
 import { EmptyState, HQ_LABEL, LoadErrorState, Panel, RefreshErrorBanner, Section } from '../hq-ui';
 import { against, askIn, inOrder, likingOf, ofHundred, usualChance, type RowOrder } from './countries-plan';
-import { AboutCountry, Ideas } from './countries-about';
+import { AboutCountry, IdeaList } from './countries-about';
 import { aboutRows, hasLocal, ideasFor, inSentence, partUnread } from './countries-local';
-import { AskedList, AskForContent, type AskStart } from './ask-content';
+import { AskedList, AskForContent, realOrders, type AskStart } from './ask-content';
 import { useCountryAsked, useDesk } from './use-desk';
-import { goTo, PageLinks, Part, useWhere } from './countries-parts';
+import { PageTop } from './top';
+import { isShown, listed as names, playName } from './play';
+import { goTo, Part, useScrolled } from './countries-parts';
 import { useCountries, useCountry, useCountryGame, useCountryLevels } from './use-countries';
 
 // HQ → Content → Countries: pick a country, see what each game has about it, have more made, and show its players more or
@@ -39,7 +41,6 @@ function Bar({ here, everyone, tone = 'bg-sky-500' }: { here: number; everyone: 
 /** Every country, one line each; the list scrolls by itself. */
 function CountryRail({ list, code, onPick }: { list: CountryList; code: string; onPick: (code: string) => void }) {
   const box = useRef<HTMLUListElement>(null);
-  const top = Math.max(1, ...list.countries.map((c) => c.people));
   // The chosen one stays in view, also when the list gets shorter. Only the list moves, never the page.
   useEffect(() => {
     const ul = box.current;
@@ -59,16 +60,15 @@ function CountryRail({ list, code, onPick }: { list: CountryList; code: string; 
   return (
     <Panel className="flex min-h-0 flex-col overflow-hidden">
       <nav aria-label="Countries" className="flex min-h-0 flex-col">
-        <p className={cn(HQ_LABEL, 'border-b border-slate-100 px-3 pb-1.5 pt-2.5')}>{list.countries.length} countries</p>
+        <p className="border-b border-slate-100 px-3 pb-1.5 pt-2.5 text-[12px] text-slate-600">{list.counted > 0 ? 'Most players first' : 'Country'}</p>
         <ul ref={box} className="relative min-h-0 overflow-y-auto overscroll-contain">
           {list.countries.map((c) => {
             const on = c.code === code;
             return (
               <li key={c.code}>
                 <button type="button" aria-current={on ? 'true' : undefined} onClick={() => onPick(c.code)} className={cn('relative block w-full px-3 py-[5px] text-left text-[13px] leading-5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand', on ? 'bg-slate-950 text-white' : 'text-slate-900 hover:bg-slate-50')}>
-                  <span className="flex gap-2"><span aria-hidden>{countryFlag(c.countries.length === 1 ? c.countries[0] : null)}</span><span className="min-w-0 flex-1 font-medium">{c.name}</span>{list.counted > 0 && <span className={cn('tabular-nums', on ? 'text-white/75' : 'text-slate-600')}>{n(c.people)}</span>}</span>
+                  <span className="flex gap-2"><span aria-hidden>{countryFlag(c.countries.length === 1 ? c.countries[0] : null)}</span><span className="min-w-0 flex-1 font-medium">{c.name}</span></span>
                   {(c.changed > 0 || c.orders > 0) && <span className={cn('block pl-7 text-[12px] leading-4', on ? 'text-white/75' : 'text-slate-600')}>{[c.changed > 0 && `${c.changed} changed`, c.orders > 0 && `${c.orders} ${c.orders === 1 ? 'order' : 'orders'} running`].filter(Boolean).join(', ')}</span>}
-                  <span className="absolute inset-x-3 bottom-0 h-0.5" aria-hidden><span className={cn('block h-full rounded-full', on ? 'bg-brand' : 'bg-slate-300')} style={{ width: `${(100 * c.people) / top}%` }} /></span>
                 </button>
               </li>
             );
@@ -84,12 +84,12 @@ const GAMES_SHOWN = 6;
 function sameOrNot(view: CountryView, game: string): string {
   if (view.code === 'other' || view.local === undefined) return '';
   const has = hasLocal(view.local, game);
-  return has === null ? 'Could not be read' : has ? 'Some is about them' : 'Same for everyone';
+  return has === null ? 'Could not be read' : has ? 'Partly about them' : 'Same for everyone';
 }
 function Games({ view, game, onPick }: { view: CountryView; game: string | null; onPick: (key: string) => void }) {
   const [all, setAll] = useState(false);
   const counted = view.counted > 0;
-  const games = [...view.games].filter((g) => g.plays > 0 || g.steer).sort((a, b) => b.share - a.share);
+  const games = [...view.games].filter((g) => (g.plays > 0 || g.steer) && isShown(g.key)).sort((a, b) => b.share - a.share);
   const shown = all ? games : games.filter((g, i) => i < GAMES_SHOWN || g.key === game);
   if (games.length === 0) return <EmptyState>Nobody from here has played in these days.</EmptyState>;
   return (
@@ -100,7 +100,7 @@ function Games({ view, game, onPick }: { view: CountryView; game: string | null;
           return (
             <li key={g.key}>
               <button type="button" aria-pressed={on} onClick={() => onPick(g.key)} className={cn('grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-5 gap-y-1 px-4 py-2.5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand sm:grid-cols-[13rem_minmax(0,1fr)_7rem_8.5rem] sm:py-2 lg:grid-cols-[16rem_minmax(0,1fr)_6rem_8.5rem]', on ? 'bg-slate-100' : 'hover:bg-slate-50')}>
-                <span className="min-w-0 truncate text-sm font-medium text-slate-950">{g.name}</span>
+                <span className="min-w-0 text-sm font-medium text-slate-950">{gameName(g)}</span>
                 <span className="max-sm:order-1">{counted && <Bar here={g.share} everyone={g.everyone} />}</span>
                 <span className="text-right text-[13px] tabular-nums text-slate-600">{counted && <><b className="font-semibold text-slate-950">{ofHundred(g.share)}%</b> of plays<span className="sr-only">, everyone {ofHundred(g.everyone)}%</span></>}</span>
                 <span className="text-right text-[13px] max-sm:order-2">{g.changed > 0 ? <span className="font-medium text-emerald-700">{g.changed} changed</span> : g.steer === 'category' ? <span className="text-sky-700">Choose what it shows</span> : <span className="text-slate-600">{sameOrNot(view, g.key)}</span>}</span>
@@ -109,7 +109,7 @@ function Games({ view, game, onPick }: { view: CountryView; game: string | null;
           );
         })}
       </ul>
-      {games.length > shown.length && <button type="button" onClick={() => setAll(true)} className="w-full border-t border-slate-100 px-4 py-2.5 text-left text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">Show all {games.length} games</button>}
+      {games.length > shown.length && <button type="button" onClick={() => setAll(true)} className="w-full border-t border-slate-100 px-4 py-2.5 text-left text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">Show all of them</button>}
     </Panel>
   );
 }
@@ -142,19 +142,24 @@ const GRID_CHOOSE = '@[44rem]:grid-cols-[minmax(0,1fr)_2.75rem_1.75rem_5.25rem_3
 /** A word that the head of the table says where there is one. */
 const Said = ({ children }: { children: string }) => <span className="@[44rem]:sr-only">{children}</span>;
 function Row({ row, game, scale, onLevel, onMake, off }: { row: CountryRow; game: CountryGame; /** The share that fills the bar. */ scale: number; onLevel: ((level: CountryLevel) => void) | null; onMake: (() => void) | null; off?: string }) {
+  const [open, setOpen] = useState(false);
   const l = likingOf(row, game);
   const how = against(l.here, l.everyone);
   const set = row.level === 'normal' ? '' : [row.chance !== null && `In ${ofHundred(row.chance)} of 100 matches`, row.by && `set by ${row.by}`].filter(Boolean).join(', ');
   return (
-    <li className={cn('grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-2.5 text-[13px] tabular-nums text-slate-600 @[44rem]:py-1.5', GRID, onLevel && GRID_CHOOSE)}>
+    <li className={cn('relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-2.5 text-[13px] tabular-nums text-slate-600 @[44rem]:py-1.5', GRID, onLevel && GRID_CHOOSE)}>
       <p className="min-w-0 text-sm font-medium leading-5 text-slate-950 [overflow-wrap:anywhere]">{row.name}</p>
+      <button type="button" aria-expanded={open} aria-label={`Open ${row.name}`} onClick={() => setOpen(!open)} className="flex min-h-7 items-center gap-3 after:absolute after:inset-x-0 after:top-0 after:h-12 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-brand @[44rem]:hidden">
+        <span>{row.level !== 'normal' ? <b className="font-semibold text-slate-950">{LEVELS.find((x) => x.key === row.level)!.label}</b> : l.here === null ? 'too few plays' : `${ofHundred(l.here)}% of plays`}</span>
+        <ChevronDown className={cn('h-4 w-4 shrink-0 text-slate-500 transition-transform', open && 'rotate-180')} aria-hidden />
+      </button>
       {onMake && (
-        <button type="button" onClick={onMake} disabled={off !== undefined} aria-describedby={off} aria-label={`Make more questions: ${row.name}`} title="Make more questions" className="flex min-h-10 items-center justify-center gap-1 rounded-md px-1 font-medium text-sky-700 hover:bg-sky-50 disabled:pointer-events-none disabled:text-slate-400 @[44rem]:col-start-3 @[44rem]:row-start-1 @[44rem]:min-h-7 focus-visible:outline-2 focus-visible:outline-brand">
-          <Plus className="h-4 w-4" aria-hidden /><span className="@[44rem]:hidden">make more</span>
+        <button type="button" onClick={onMake} disabled={off !== undefined} aria-describedby={off} aria-label={`Make more questions: ${row.name}`} title="Make more questions" className={cn(!open && '@max-[44rem]:hidden', "flex min-h-10 items-center justify-center gap-1 rounded-md px-1 font-medium text-sky-700 hover:bg-sky-50 disabled:pointer-events-none disabled:text-slate-400 @[44rem]:col-start-3 @[44rem]:row-start-1 @[44rem]:min-h-7 focus-visible:outline-2 focus-visible:outline-brand @max-[44rem]:order-last @max-[44rem]:col-span-2 @max-[44rem]:mt-2 @max-[44rem]:border @max-[44rem]:border-slate-300")}>
+          <Plus className="h-4 w-4" aria-hidden /><span className="@[44rem]:hidden">Make more questions about it</span>
         </button>
       )}
       {/* One line of words where it is narrow, a cell each where there is room. */}
-      <div className="col-span-2 @[44rem]:contents">
+      <div className={cn('col-span-2 @[44rem]:contents', open ? '@max-[44rem]:pt-2.5' : '@max-[44rem]:hidden')}>
         <span className="@[44rem]:col-start-2 @[44rem]:row-start-1 @[44rem]:text-right">{n(row.questions)}<Said>{' questions · '}</Said></span>
         {l.here === null ? <span className="@[44rem]:col-span-2 @[44rem]:col-start-4 @[44rem]:row-start-1">Too few plays to say</span> : (
           <>
@@ -168,7 +173,7 @@ function Row({ row, game, scale, onLevel, onMake, off }: { row: CountryRow; game
         {row.answered >= 20 && <span className="@[44rem]:col-start-6 @[44rem]:row-start-1 @[44rem]:text-right"><Said> · </Said>{ofHundred(row.correct / row.answered)}%<Said> right</Said></span>}
       </div>
       {onLevel && (
-        <div className="col-span-2 mt-2 @[44rem]:col-span-1 @[44rem]:col-start-7 @[44rem]:row-start-1 @[44rem]:mt-0">
+        <div className={cn(!open && '@max-[44rem]:hidden', "col-span-2 mt-2 @[44rem]:col-span-1 @[44rem]:col-start-7 @[44rem]:row-start-1 @[44rem]:mt-0")}>
           <Level row={row} onPick={onLevel} />
           {set && <p className="mt-1 text-[12px]">{set}</p>}
         </div>
@@ -213,7 +218,7 @@ export function GameRows({ game, place, days, onMake, off }: { game: CountryGame
         </select>
         <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Find a category" aria-label="Find a category" className="h-10 w-44 min-w-0 rounded-lg border border-slate-300 bg-white px-2.5 text-[13px] text-slate-900 placeholder:text-slate-500 max-sm:order-first max-sm:w-full focus-visible:outline-2 focus-visible:outline-brand" />
         <span className="hidden items-center gap-3 text-[12px] text-slate-600 @[44rem]:flex"><span className="flex items-center gap-1.5"><span className="h-2 w-4 rounded-full bg-emerald-600" aria-hidden />more than everyone</span><span className="flex items-center gap-1.5"><span className="h-3 w-0.5 rounded-full bg-slate-900" aria-hidden />everyone</span>{onMake && <span className="flex items-center gap-1"><Plus className="h-3.5 w-3.5 text-sky-700" aria-hidden />make more</span>}</span>
-        <p className="order-last w-full text-[12px] text-slate-600 @[44rem]:hidden">{offers ? 'The bold number: how often it is picked here when it is offered.' : 'The bold number: its share of the plays here.'}</p>
+        <p className="order-last w-full text-[13px] text-slate-600 @[44rem]:hidden">Press one to show it more or less{offers ? '. The number: how often it is picked here when it is offered.' : '.'}</p>
         {steer && (untouched.length > 0 || changed.length > 0) && <div className="ml-auto flex flex-wrap justify-end gap-2 max-sm:w-full max-sm:justify-start max-sm:[&>button]:h-10">
           {untouched.length > 0 && <Button size="sm" variant="outline" onClick={() => levels.mutate({ keys: untouched.map((r) => r.key), level: 'more' })}>Show more about {place} ({untouched.length})</Button>}
           {changed.length > 0 && <Button size="sm" variant="ghost" onClick={() => setAsking(true)}>All back to normal</Button>}
@@ -250,9 +255,12 @@ export function GameRows({ game, place, days, onMake, off }: { game: CountryGame
   );
 }
 
-const WHERE = { have: 'country-has', ideas: 'country-ideas', asked: 'country-asked', play: 'country-plays', like: 'country-likes' } as const;
+/** The quizzes that share one set of categories, by the names players know. */
+const gameName = (g: { key: string; name: string }): string => (g.key === 'quiz' ? 'Party quiz' : playName(g));
+const WHERE = { have: 'country-has', play: 'country-plays', like: 'country-likes' } as const;
+const BACK = 'inline-flex min-h-9 items-center gap-1.5 rounded text-[13px] font-medium text-slate-700 hover:text-slate-950 focus-visible:outline-2 focus-visible:outline-brand';
 
-function Country({ list, code, days, onDays, game, onGame, onCountry }: { list: CountryList; code: string; days: Span; onDays: (d: Span) => void; game: string | null; onGame: (key: string) => void; onCountry: (code: string) => void }) {
+function Country({ askAbove, list, code, days, onDays, game, onGame, onCountry }: { askAbove: boolean; list: CountryList; code: string; days: Span; onDays: (d: Span) => void; game: string | null; onGame: (key: string) => void; onCountry: (code: string) => void }) {
   const view = useCountry(code, days);
   const now = useHqClock(30_000).getTime();
   const top = useRef<HTMLDivElement>(null);
@@ -279,74 +287,95 @@ function Country({ list, code, days, onDays, game, onGame, onCountry }: { list: 
   const picks = kickOff.error ? undefined : kickOff.data;
   // Until the desk has answered, the buttons would come in later and move the page.
   const about = v && (desk || deskError) ? aboutRows(v, desk ? { ...desk, old: Boolean(deskError) } : null, picks, asked) : [];
+  const bare = about.filter((r) => r.much === 'nothing').map((r) => r.name);
+  const dark = about.filter((r) => r.much === 'unknown' || r.much === 'unread').map((r) => r.name);
   // An idea says what is missing or liked now, so nothing comes from a read that failed or is old.
   const sure = !deskError && !wish.error;
   const ideas = v && desk && wish.data && sure ? ideasFor(view.error && v.local ? { ...v, local: { ...v.local, old: true } } : v, desk, picks, wish.data, now) : [];
-  const listed = wish.data?.asked ?? [];
+  // Only what is about the country itself belongs to its games; the rest stands with the categories its people play.
+  const own = ideas.filter((i) => !i.ask.category || i.ask.about?.includes(place));
+  const others = picked?.key === 'zone-match' ? ideas.filter((i) => !own.includes(i)) : [];
+  const listed = realOrders(wish.data?.asked ?? []);
   // The choices on screen may be gone by now, so no button that asks for something works until they are read again.
   const off = deskError ? 'desk-unread' : undefined;
   const readAgain = () => { void readDesk(); if (wish.error) void wish.refetch(); };
   const usual = detail.data ? usualChance(detail.data) : null;
-  const parts = !v ? [] : [
-    { id: WHERE.have, label: 'By game', on: about.length > 0 }, { id: WHERE.ideas, label: 'Ideas', on: ideas.length > 0 }, { id: WHERE.asked, label: 'Asked for', on: Boolean(desk) && listed.length > 0 },
-    { id: WHERE.play, label: 'What they play', on: true }, { id: WHERE.like, label: 'What they like', on: picked !== null },
-  ].filter((p) => p.on);
-  const { here, go, scrolled } = useWhere(parts.map((p) => p.id), code);
+  // What people play is one press away; without anything to say about the games it is all there is.
+  const [chosen, setChosen] = useState<{ part: string; from: string } | null>(null);
+  const asking = Boolean(v?.local) && !desk && !deskError;
+  const main = about.length > 0 || asking;
+  const here = chosen?.part === WHERE.like && picked ? WHERE.like : chosen || !main ? WHERE.play : WHERE.have;
+  const show = (part: string | null) => { setChosen(part === null ? null : { part, from: here }); if (top.current && top.current.getBoundingClientRect().top < 0) goTo(top.current, 'auto'); };
+  // Party quiz stands for all quizzes that share one set of categories.
+  const steerable = (row: string) => v?.games.find((g) => g.key === (row === 'party-quiz' ? 'quiz' : row) && g.steer === 'category');
+  const steered = new Set(about.map((r) => r.key).filter(steerable));
+  const back = (to: string | null) => (to === null ? main : true) && <button type="button" onClick={() => show(to)} className={BACK}><ArrowLeft className="h-4 w-4" aria-hidden />{to === null ? `What our games have about ${place}` : `What people in ${place} play`}</button>;
+  const scrolled = useScrolled();
   // Another country starts at its top, wherever the last one was left.
   const pick = (next: string) => { onCountry(next); if (top.current && top.current.getBoundingClientRect().top < 0) goTo(top.current, 'auto'); };
   return (
-    <div ref={top} data-stays className="grid items-start gap-x-5 [--stays:10rem] md:[--stays:calc(var(--env-bar,0px)+6.75rem)] xl:[--stays:calc(var(--env-bar,0px)+4rem)] scroll-mt-18 md:scroll-mt-[calc(var(--env-bar,0px)+1rem)] xl:-mb-20 xl:grid-cols-[12.5rem_minmax(0,1fr)]">
+    <div ref={top} data-stays className="grid items-start gap-x-5 [--stays:8rem] md:[--stays:calc(var(--env-bar,0px)+4.5rem)] xl:[--stays:calc(var(--env-bar,0px)+4rem)] scroll-mt-18 md:scroll-mt-[calc(var(--env-bar,0px)+1rem)] xl:-mb-20 xl:grid-cols-[12.5rem_minmax(0,1fr)]">
       <aside className={cn('sticky top-[calc(var(--env-bar,0px)+1rem)] flex flex-col gap-3 max-xl:hidden', scrolled ? 'max-h-[calc(100dvh-var(--env-bar,0px)-2rem)]' : 'max-h-[calc(100dvh-var(--env-bar,0px)-9.5rem)]')}>
         <CountryRail list={list} code={code} onPick={pick} />
-        {parts.length > 1 && <PageLinks parts={parts} here={here} onGo={go} />}
       </aside>
       {/* The empty end of the page is in here, so the side does not have to give way to it. */}
       <div className="min-w-0 xl:pb-20">
-        <header className="sticky top-14 z-[5] -mx-4 -mt-4 mb-1 border-b border-slate-200 bg-[#f4f5f7] px-4 pt-3 md:top-[var(--env-bar,0px)] md:-mx-6 md:px-6 md:pt-4 xl:-mx-2 xl:px-2 xl:pb-3">
+        <header className="sticky top-14 z-[5] -mx-4 -mt-4 mb-1 border-b border-slate-200 bg-[#f4f5f7] px-4 py-3 md:top-[var(--env-bar,0px)] md:-mx-6 md:px-6 xl:-mx-2 xl:px-2">
           <div className="flex items-center justify-between gap-3">
             <h2 className="min-w-0 truncate font-display text-2xl font-semibold text-slate-950 max-xl:sr-only">{name}</h2>
             <select aria-label="Country" value={code} onChange={(e) => pick(e.target.value)} className="h-11 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 text-base font-semibold text-slate-950 focus-visible:outline-2 focus-visible:outline-brand md:max-w-md xl:hidden">
-              {list.countries.map((c) => <option key={c.code} value={c.code}>{list.counted > 0 ? `${c.name} (${n(c.people)})` : c.name}</option>)}
+              {list.countries.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
             </select>
-            {v && code !== 'other' && desk && <Button aria-label="Ask for content" className="max-xl:h-11" disabled={off !== undefined} aria-describedby={off} onClick={() => onAsk({ game: picked && desk.games[askIn(picked.key)]?.offer.kind ? askIn(picked.key) : 'zone-match' })}><Plus className="h-4 w-4" aria-hidden /><span>Ask<span className="max-sm:sr-only"> for content</span></span></Button>}
+            {!askAbove && v && code !== 'other' && desk && <Button aria-label="Ask for content" className="max-xl:h-11" disabled={off !== undefined} aria-describedby={off} onClick={() => onAsk({ game: picked && desk.games[askIn(picked.key)]?.offer.kind ? askIn(picked.key) : 'zone-match' })}><Plus className="h-4 w-4" aria-hidden /><span>Ask<span className="max-sm:sr-only"> for content</span></span></Button>}
           </div>
-          <PageLinks parts={parts} here={here} onGo={go} row />
         </header>
         {!v ? <div className="pt-4">{view.error ? <LoadErrorState error={view.error} fallback="Could not load this country." onRetry={() => void view.refetch()} /> : <Loading />}</div> : (
           <div key={code} className={cn('space-y-7 pt-3 transition-opacity [&_:is(a,button,input,select,summary)]:scroll-mt-[calc(var(--stays)+3rem)]', view.isPlaceholderData && 'opacity-60')}>
             {view.error && <RefreshErrorBanner />}
-            <p className="mb-5 text-sm text-slate-600">
-              {v.counted === 0 ? 'Nobody is counted yet. The first numbers come tonight; what is shown can be set already.' : <><b className="font-semibold text-slate-950">{n(v.people)}</b> people in {v.counted < v.days ? `the ${v.counted} ${v.counted === 1 ? 'day' : 'days'} counted so far` : `${v.days} days`}, {ofHundred(v.share)} of 100 players.</>}
-            </p>
+            {askAbove && here === WHERE.have && about.length > 0 && (
+              <PageTop
+                tone={bare.length > 0 ? 'soon' : 'good'} title={bare.length === 0 && dark.length === 0 ? `Every game has something about ${place}.` : `${about.length - bare.length - dark.length} games have something about ${place}${bare.length > 0 ? `, ${bare.length} ${bare.length === 1 ? 'has' : 'have'} nothing yet` : ''}.`}
+                about={`What our games ask about ${place}. Press a game to see more.${v.local && partUnread(v.local) ? ` HQ could not read it for ${names(dark)}.` : ''}`}
+              />
+            )}
 
             {deskError && <div id="desk-unread"><LoadErrorState error={null} fallback="What can be asked for could not be read just now, so nothing can be asked for here." onRetry={readAgain} /></div>}
             {v.local === null && code !== 'other' && <LoadErrorState error={null} fallback={`What each game has about ${place} could not be read just now.`} onRetry={() => void view.refetch()} />}
             {v.local && partUnread(v.local) && <LoadErrorState error={null} fallback={`Some of what the games have about ${place} could not be read just now.`} onRetry={() => void view.refetch()} />}
-            {about.length > 0 && <Part id={WHERE.have}><AboutCountry place={place} rows={about} readAt={v.local?.old ? formatTbilisi(v.local.at) : null} off={off} onAsk={onAsk} /></Part>}
             {kickOff.error && !saidBelow && <LoadErrorState error={null} fallback="What people here pick could not be read just now, so ideas from that may be missing." onRetry={() => void kickOff.refetch()} />}
-            {ideas.length > 0 && <Part id={WHERE.ideas}><Ideas ideas={ideas} onAsk={onAsk} /></Part>}
             {desk && !deskError && wish.error && !listed.length && !older && <LoadErrorState error={null} fallback={`What was asked for ${place} could not be read just now, so there are no ideas.`} onRetry={() => void wish.refetch()} />}
-            {desk && listed.length > 0 && <Part id={WHERE.asked}><Section title={`Asked for ${place}`}>{wish.error && <LoadErrorState error={null} fallback="This list could not be read just now and may be old, so there are no ideas." onRetry={() => void wish.refetch()} />}<AskedList asked={listed} desk={desk} now={now} hideCountry /></Section></Part>}
+            {(main || listed.length > 0) && (
+              <Part id={WHERE.have} here={here}>
+                <div className="space-y-7">
+                  {asking ? <Loading /> : <AboutCountry place={place} rows={about} ideas={own} readAt={v.local?.old ? formatTbilisi(v.local.at) : null} off={off} onAsk={onAsk} steered={steered} onSteer={(row) => { onGame(steerable(row)!.key); show(WHERE.like); }} />}
+                  {desk && listed.length > 0 && <Section title={`Asked for ${place}`}>{wish.error && <LoadErrorState error={null} fallback="This list could not be read just now and may be old, so there are no ideas." onRetry={() => void wish.refetch()} />}<AskedList asked={listed} desk={desk} now={now} hideCountry /></Section>}
+                  <button type="button" onClick={() => show(WHERE.play)} className="inline-flex min-h-11 items-center gap-1.5 rounded text-sm font-medium text-slate-950 underline decoration-slate-300 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">What people in {place} play<ArrowRight className="h-4 w-4" aria-hidden /></button>
+                </div>
+              </Part>
+            )}
 
-            <Part id={WHERE.play}>
+            <Part id={WHERE.play} here={here}>
+              {back(null)}
               <Section
-                title="What they play" description={<>The black mark is where everyone is. Click a game to open it.</>}
+                title={`What people in ${place} play`} description={<>{v.counted === 0 ? 'Nobody is counted yet. The first numbers come tonight; what is shown can be set already.' : <><b className="font-semibold text-slate-950">{n(v.people)}</b> people in {v.counted < v.days ? `the ${v.counted} ${v.counted === 1 ? 'day' : 'days'} counted so far` : `${v.days} days`}, {ofHundred(v.share)} of every 100 players.</>} The black line is the average of all countries. Press a game to read more about it.</>}
                 actions={(
                   <div role="group" aria-label="Days" className="flex rounded-lg bg-slate-200/70 p-0.5">
                     {SPANS.map((d) => <button key={d} type="button" aria-pressed={days === d} onClick={() => onDays(d)} className={cn('h-10 rounded-md px-3 text-[13px] font-medium sm:h-8 focus-visible:outline-2 focus-visible:outline-brand', days === d ? 'bg-white text-slate-950 shadow-sm' : 'text-slate-600 hover:text-slate-950')}>{d} days</button>)}
                   </div>
                 )}
               >
-                <Games view={v} game={picked?.key ?? null} onPick={onGame} />
+                <Games view={v} game={picked?.key ?? null} onPick={(key) => { onGame(key); show(WHERE.like); }} />
               </Section>
             </Part>
 
             {picked && (
-              <Part id={WHERE.like}>
+              <Part id={WHERE.like} here={here}>
+                {back(chosen?.from === WHERE.have ? null : WHERE.play)}
                 <Section
-                  title={`${picked.name}: what they like`}
-                  description={picked.steer === 'category' ? (detail.data?.offered ? `Players get ${detail.data.offered} categories before each match${usual === null ? '' : `, and each one comes up in ${ofHundred(usual)} of 100 matches`}. Choose what ${place} sees more or less of. New matches follow within two minutes.` : `Choose what ${place} sees more or less of. New games follow within two minutes.`) : picked.why}
+                  title={`${gameName(picked)}: categories they like`}
+                  description={picked.steer === 'category' ? (detail.data?.offered ? `Players get ${detail.data.offered} categories before each match${usual === null ? '' : `, and each one comes up in ${ofHundred(usual)} of 100 matches`}. Choose what ${place} sees more or less of. New matches follow within two minutes.` : `Choose what ${place} sees more or less of. New rounds follow within two minutes.`) : picked.why}
                 >
+                  {others.length > 0 && <div className="mb-3 space-y-2"><p className="text-sm font-semibold text-slate-950">Worth asking for</p><IdeaList ideas={others} onAsk={onAsk} /></div>}
                   {detail.data ? (picked.steer === 'category' || detail.data.rows.length > 0) && <GameRows key={`${code}-${picked.key}`} game={detail.data} place={place} days={days} onMake={desk ? onAsk : undefined} off={off} /> : picked.steer !== 'category' ? null : detail.error ? <LoadErrorState error={detail.error} fallback="Could not load the categories." onRetry={() => void detail.refetch()} /> : <Loading />}
                 </Section>
               </Part>
@@ -361,11 +390,11 @@ function Country({ list, code, days, onDays, game, onGame, onCountry }: { list: 
 
 const Loading = () => <p className="flex items-center gap-2 text-sm text-slate-600"><Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden /> Loading…</p>;
 
-export function Countries({ code: asked, game, onOpen }: { /** From the address. */ code: string | null; game: string | null; onOpen: (code: string, game: string | null) => void }) {
+export function Countries({ code: asked, game, onOpen, askAbove = false }: { /** The page has the button to ask with already. */ askAbove?: boolean; /** From the address. */ code: string | null; game: string | null; onOpen: (code: string, game: string | null) => void }) {
   const [days, setDays] = useState<Span>(28);
   const list = useCountries(days);
   if (!list.data) return list.error ? <LoadErrorState error={list.error} fallback="Could not load the countries." onRetry={() => void list.refetch()} /> : <Loading />;
   const code = list.data.countries.some((c) => c.code === asked) ? asked! : list.data.countries[0]?.code;
   if (!code) return <EmptyState>There is no country to show.</EmptyState>;
-  return <Country list={list.data} code={code} days={days} onDays={setDays} game={game} onGame={(g) => onOpen(code, g)} onCountry={(c) => onOpen(c, game)} />;
+  return <Country askAbove={askAbove} list={list.data} code={code} days={days} onDays={setDays} game={game} onGame={(g) => onOpen(code, g)} onCountry={(c) => onOpen(c, game)} />;
 }

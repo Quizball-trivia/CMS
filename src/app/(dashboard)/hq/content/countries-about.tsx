@@ -2,85 +2,98 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { ChevronDown, CircleAlert, CircleCheck, CircleHelp, CircleX, CloudOff, Plus, type LucideIcon } from 'lucide-react';
+import { ChevronDown, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { HQ_LABEL, Panel, Section } from '../hq-ui';
+import { Panel, Section } from '../hq-ui';
 import type { AskStart } from './ask-content';
-import type { AboutRow, Idea, Much } from './countries-local';
+import type { AboutRow, Idea } from './countries-local';
+import { listed } from './play';
 
-// The first two parts of a country: what each game has about it, and ideas that are ready to ask for.
+// What each game has about a country, with what can be asked for there.
 
-const MUCH: Record<Much, { word: string; icon: LucideIcon; tone: string }> = {
-  good: { word: 'Good', icon: CircleCheck, tone: 'text-emerald-700' },
-  little: { word: 'A little', icon: CircleAlert, tone: 'text-amber-700' },
-  nothing: { word: 'Nothing', icon: CircleX, tone: 'text-red-700' },
-  unread: { word: 'Not read', icon: CloudOff, tone: 'text-slate-600' },
-  unknown: { word: 'Not counted', icon: CircleHelp, tone: 'text-slate-600' },
-};
-/** The first word alone where the list is narrow; a screen reader hears its own full name. */
-function Words({ children }: { children: string }) {
-  const [first, ...rest] = children.split(' ');
-  return <span>{first}<span className="hidden @[44rem]:inline"> {rest.join(' ')}</span></span>;
-}
-const ACT = '@max-[44rem]:h-11 @[44rem]:w-40';
 const number = (v: number) => v.toLocaleString('en-US');
 
-export function AboutCountry({ place, rows, readAt, off, onAsk }: { place: string; rows: readonly AboutRow[]; /** Set when it could not be read again since. */ readAt: string | null; /** Set while nothing can be asked for: the id of the reason on the page. */ off?: string; onAsk: (start: AskStart) => void }) {
-  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
-  const flip = (key: string) => setOpen((was) => { const now = new Set(was); if (!now.delete(key)) now.add(key); return now; });
-  const empty = rows.filter((r) => r.much === 'nothing').length;
+/** The row an idea belongs to: one about the daily puzzle stands with its game. */
+const rowOf = (i: Idea) => (i.ask.game === 'grid-daily' ? 'football-grid' : i.ask.game);
+const ASK = 'relative z-10 h-10 shrink-0 sm:h-9';
+
+export function IdeaList({ ideas, named, onAsk }: { ideas: readonly Idea[]; /** Say which game gets it. */ named?: boolean; onAsk: (start: AskStart) => void }) {
   return (
-    <Section title={`About ${place}, by game`} description={`What is about them, the most played game first. Click a game to read more.${empty ? ` ${empty} ${empty === 1 ? 'game has' : 'games have'} nothing.` : ''}`}>
-      {readAt && <p role="status" className="mb-2.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-amber-900">Read {readAt}. It could not be read again since, so some of it may have changed.</p>}
-      <Panel className="@container overflow-hidden">
-        <ul className="divide-y divide-slate-100">
-          {rows.map((r) => {
-            const { word, icon: Icon, tone } = MUCH[r.much];
-            const on = open.has(r.key);
-            return (
-              <li key={r.key}>
-                <div className="flex items-center gap-2 pr-3 hover:bg-slate-50 @[44rem]:pr-4">
-                  <button type="button" aria-expanded={on} aria-controls={`about-${r.key}`} onClick={() => flip(r.key)} className="grid min-h-14 min-w-0 flex-1 grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-2.5 py-1.5 pl-3 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand @[44rem]:min-h-11 @[44rem]:grid-cols-[1rem_11.5rem_7rem_minmax(0,1fr)] @[44rem]:pl-4">
-                    <ChevronDown className={cn('h-4 w-4 text-slate-500 transition-transform motion-reduce:transition-none', !on && '-rotate-90')} aria-hidden />
-                    <span className="truncate text-sm font-semibold text-slate-950">{r.name}</span>
-                    <span className={cn('flex items-center gap-1.5 whitespace-nowrap text-[13px] font-medium', tone)}><Icon className="h-4 w-4 shrink-0" aria-hidden />{word}</span>
-                    <span className="truncate text-[13px] text-slate-700 @max-[44rem]:col-span-2 @max-[44rem]:col-start-2">{r.short}</span>
-                  </button>
-                  {r.ask && <Button variant="outline" size="sm" disabled={off !== undefined} aria-describedby={off} aria-label={`${r.button}: ${r.name}`} onClick={() => onAsk(r.ask!)} className={ACT}><Plus className="h-4 w-4" aria-hidden /><Words>{r.button}</Words></Button>}
-                  {r.link && <Button asChild variant="outline" size="sm" className={ACT}><Link href={r.link.href} aria-label={r.link.label}><Words>{r.link.label}</Words></Link></Button>}
-                </div>
-                <div id={`about-${r.key}`} hidden={!on} className="space-y-1.5 pb-3.5 pl-9.5 pr-4 text-sm text-slate-700 @[44rem]:pl-10.5">
-                  <p className="max-w-[44rem]">{r.says}</p>
-                  {r.has.length > 0 && <ul className="flex flex-wrap gap-1.5 py-0.5">{r.has.map((c) => <li key={c.name} className="rounded-md bg-slate-100 px-2 py-0.5 text-[13px] text-slate-800">{c.name}{c.questions !== null && <span className="tabular-nums text-slate-600"> {number(c.questions)}</span>}</li>)}</ul>}
-                  {r.also.map((line) => <p key={line} className="max-w-[44rem] text-[13px] text-slate-600">{line}</p>)}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      </Panel>
-    </Section>
+    <ul aria-label="Ideas" className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
+      {ideas.map((i) => (
+        <li key={i.key} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5">
+          <span className="min-w-0 flex-1 basis-64"><b className="block text-sm font-semibold text-slate-950">{named ? `${i.title}, for ${i.game}` : i.title}</b><span className="text-[13px] text-slate-600">{i.why}</span></span>
+          <Button variant="outline" aria-label={`${i.button}: ${i.title}`} onClick={() => onAsk(i.ask)} className="h-10 max-sm:w-full sm:h-9">{i.button}</Button>
+        </li>
+      ))}
+    </ul>
   );
 }
 
-export function Ideas({ ideas, onAsk }: { ideas: readonly Idea[]; onAsk: (start: AskStart) => void }) {
+export interface AboutProps {
+  place: string;
+  rows: readonly AboutRow[];
+  ideas: readonly Idea[];
+  /** Set when it could not be read again since. */
+  readAt: string | null;
+  /** Set while nothing can be asked for: the id of the reason on the page. */
+  off?: string;
+  onAsk: (start: AskStart) => void;
+  /** The games where a person sets how often the country sees a category, and the way there. */
+  steered: ReadonlySet<string>;
+  onSteer: (row: string) => void;
+}
+/** What our games have about a country, in two groups: nothing yet, and what is there. */
+export function AboutCountry({ place, rows, ideas, readAt, off, onAsk, steered, onSteer }: AboutProps) {
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const flip = (key: string) => setOpen((was) => { const now = new Set(was); if (!now.delete(key)) now.add(key); return now; });
+  const counted = rows.filter((r) => r.much !== 'unknown');
+  const unsure = rows.filter((r) => r.much === 'unknown');
+  const apart = ideas.filter((i) => unsure.some((r) => r.key === rowOf(i)));
+  const line = (r: AboutRow) => {
+    const on = open.has(r.key);
+    const mine = ideas.filter((i) => rowOf(i) === r.key);
+    const bare = r.much === 'nothing';
+    // Without a button the line itself says how something gets in.
+    const short = r.short !== 'Nothing yet' ? r.short : r.ask ? '' : (r.also[0] ?? '');
+    return (
+      <li key={r.key}>
+        <div className="relative flex min-h-13 items-center gap-3 px-4 py-2 hover:bg-slate-50">
+          <button type="button" aria-expanded={on} aria-controls={`about-${r.key}`} onClick={() => flip(r.key)} className="grid min-w-0 flex-1 rounded text-left after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-brand @[44rem]:grid-cols-[13rem_minmax(0,1fr)] @[44rem]:items-center">
+            <span className="text-sm font-semibold text-slate-950">{r.name}</span>
+            {short && <span className="text-[13px] text-slate-700">{short}</span>}
+          </button>
+          {bare && r.ask && <Button variant="outline" disabled={off !== undefined} aria-describedby={off} aria-label={`Ask for this: ${r.name}`} onClick={() => onAsk(r.ask!)} className={ASK}>Ask for this</Button>}
+          <ChevronDown className={cn('h-4 w-4 shrink-0 text-slate-500 transition-transform motion-reduce:transition-none', on && 'rotate-180')} aria-hidden />
+        </div>
+        <div id={`about-${r.key}`} hidden={!on} className="space-y-2 bg-slate-50 px-4 pb-3.5 pt-2.5 text-sm text-slate-700">
+          <p className="max-w-[44rem]">{r.says}</p>
+          {r.has.length > 0 && <ul className="flex flex-wrap gap-1.5">{r.has.map((c) => <li key={c.name} className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[13px] text-slate-800">{c.name}{c.questions !== null && <span className="tabular-nums text-slate-600"> {number(c.questions)}</span>}</li>)}</ul>}
+          {r.also.map((text) => <p key={text} className="max-w-[44rem] text-[13px] text-slate-600">{text}</p>)}
+          {mine.length > 0 && !bare && <IdeaList ideas={mine} onAsk={onAsk} />}
+          <div className="flex flex-wrap gap-2 empty:hidden">
+            {!bare && r.ask && <Button variant="outline" disabled={off !== undefined} aria-describedby={off} aria-label={`${r.button}: ${r.name}`} onClick={() => onAsk(r.ask!)} className="h-10"><Plus className="h-4 w-4" aria-hidden />{r.button}</Button>}
+            {steered.has(r.key) && <Button variant="outline" onClick={() => onSteer(r.key)} className="h-auto min-h-10 max-sm:whitespace-normal">{`Choose what ${place} sees more of in ${r.name}`}</Button>}
+            {r.link && <Button asChild variant="outline" className="h-10"><Link href={r.link.href}>{r.link.label}</Link></Button>}
+          </div>
+        </div>
+      </li>
+    );
+  };
+  const group = (title: string, list: readonly AboutRow[]) => list.length > 0 && (
+    <Section title={title}><Panel className="@container overflow-hidden"><ul className="divide-y divide-slate-100">{list.map(line)}</ul></Panel></Section>
+  );
   return (
-    <Section title="Ideas" description="A button opens the window, already filled in. Nothing is made before you say so there.">
-      <div className="@container">
-        <ul className="grid gap-3 @[34rem]:grid-cols-2 @[46rem]:grid-cols-3">
-          {ideas.map((i) => (
-            <li key={i.key} className="flex">
-              <Panel className="flex w-full flex-col p-3.5">
-                <p className={HQ_LABEL}>{i.game}</p>
-                <p className="mt-1 text-[15px] font-semibold leading-snug text-slate-950">{i.title}</p>
-                <p className="mb-3 mt-1 text-[13px] text-slate-600">{i.why}</p>
-                <Button variant="outline" aria-label={`${i.button}: ${i.title}`} onClick={() => onAsk(i.ask)} className="mt-auto w-full max-sm:h-11">{i.button}</Button>
-              </Panel>
-            </li>
-          ))}
-        </ul>
+    <div className="space-y-6">
+      {readAt && <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-amber-900">Read {readAt}. It could not be read again since, so some of it may have changed.</p>}
+      {group('Nothing yet', counted.filter((r) => r.much === 'nothing'))}
+      {group('Has something', counted.filter((r) => r.much === 'good' || r.much === 'little'))}
+      {group('Could not be read', counted.filter((r) => r.much === 'unread'))}
+      <div className="space-y-2.5">
+        <p className="text-[13px] text-slate-600">{unsure.length > 0 && `HQ does not count the countries in ${listed(unsure.map((r) => r.name))}`.replace(/([^?])$/, '$1.') + ' '}The other games are the same for every country.</p>
+        {apart.length > 0 && <IdeaList named ideas={apart} onAsk={onAsk} />}
       </div>
-    </Section>
+    </div>
   );
 }
