@@ -15,12 +15,13 @@ import HqHomePage from '@/app/(dashboard)/hq/page';
 import HqTableDerbyPage from '@/app/(dashboard)/hq/partners/table-derby/page';
 import HqRevenuePage from '@/app/(dashboard)/hq/revenue/page';
 import GameStudioPage from '@/app/(dashboard)/hq/studio/page';
+import { whoOf } from '@/app/(dashboard)/hq/content/mark-does';
 import { EnvironmentBanner, Header, Sidebar } from '@/components/layout';
 import { contentGapsApi } from '@/lib/content-gaps-api';
 import { harnessApi } from '@/lib/harness-api';
 import { hqApi } from '@/lib/hq-api';
 import { AuthContext } from '@/providers/auth-provider';
-import type { AskContentBody, AskedContent, ContentDesk, CountryGame, CountryLevel, CountryList, CountryView, HarnessAgentLatest, HarnessMade, HarnessMadeQuery, HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessEngTask, HarnessFeedback, HarnessGameChange, HarnessGames, HarnessMaker, HarnessMakers, HarnessTransfers, HarnessTransferScout, HarnessOverview, HarnessRefused, HarnessRefusedAnswer, HarnessReports, HqAnalytics, HqMainNumbers, HqMoney, HqPurchase, HqStripeMoney, HqTableDerby, GoalBoards, GoalCard, GoalDecision } from '@/types';
+import type { AskContentBody, AskedContent, ContentDesk, CountryGame, CountryLevel, CountryList, CountryView, HarnessAgentLatest, HarnessMade, HarnessMadeQuery, HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessEngTask, HarnessFeedback, HarnessGameChange, HarnessGameLineDetail, HarnessGameLines, HarnessGames, HarnessShelfPage, HarnessMaker, HarnessMakers, HarnessTransfers, HarnessTransferScout, HarnessOverview, HarnessRefused, HarnessRefusedAnswer, HarnessReports, HqAnalytics, HqMainNumbers, HqMoney, HqPurchase, HqStripeMoney, HqTableDerby, GoalBoards, GoalCard, GoalDecision } from '@/types';
 
 export interface HqSnapshot {
   takenAt: string;
@@ -49,6 +50,26 @@ export interface HqSnapshot {
 }
 
 type Api = Record<string, (...args: unknown[]) => Promise<unknown>>;
+/** Which of the questions that passed Kick Off has, takes in later, or never gets: read off each question, until the server counts it. */
+const takenOf = (mine: HarnessMade['items']) => {
+  const passed = mine.filter((i) => i.state === 'live');
+  const waits = passed.filter((i) => !i.inKickOff && /waits for its turn/.test(i.steps.at(-1)?.says ?? '')).length;
+  const taken = passed.filter((i) => i.inKickOff).length;
+  return { in: taken, waits, not: passed.length - taken - waits };
+};
+/** Who wrote and checked a question, where the list of today's questions knows it, until the server sends it with every question. */
+async function withWriters(page: HarnessShelfPage): Promise<HarnessShelfPage> {
+  const made = (await saved('made').catch(() => null)) as HarnessMade | null;
+  const by = new Map((made?.items ?? []).map((i) => [i.item.title, i.steps]));
+  return {
+    ...page,
+    items: page.items.map((i) => {
+      const steps = by.get(i.title);
+      if (!steps) return i;
+      return { ...i, ...whoOf(steps) };
+    }),
+  };
+}
 const offline = () => Promise.reject(new Error('Not in the preview snapshot'));
 const moved = new Map<string, Partial<HarnessMaker>>();
 const decided = new Map<string, Partial<HarnessRefusedAnswer>>();
@@ -91,10 +112,19 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
     },
     // Read again on every ask, from its own file: the live map moves when something keeps that file fresh.
     contentFlow: () => saved('flow'),
-    gameLines: () => saved('games'),
-    gameLine: (game: unknown) => saved(`games&path=${encodeURIComponent(String(game))}`),
-    gameItems: (game: unknown, shelf: unknown, query: unknown) =>
-      saved(`games&path=${encodeURIComponent(`${String(game)}/${String(shelf)}?${new URLSearchParams(Object.entries(query as Record<string, unknown>).filter(([, v]) => v !== undefined).map(([k, v]) => [k, String(v)]))}`)}`),
+    // Two numbers the server does not send yet: how many a player can get, and what is on its way or thrown out per game.
+    gameLines: async () => {
+      const list = (await saved('games')) as HarnessGameLines;
+      const grid = (await saved('games&path=football-grid&for=list').catch(() => null)) as HarnessGameLineDetail | null;
+      const playable = grid?.shelves[0]?.groups.reduce((t, g) => t + g.live, 0);
+      return { ...list, games: list.games.map((g) => (g.key === 'football-grid' && playable ? { ...g, playable } : g)) };
+    },
+    gameLine: async (game: unknown) => {
+      const line = (await saved(`games&path=${encodeURIComponent(String(game))}`)) as HarnessGameLineDetail;
+      return line.first ? { ...line, first: { ...line.first, page: await withWriters(line.first.page) } } : line;
+    },
+    gameItems: async (game: unknown, shelf: unknown, query: unknown) =>
+      withWriters(await saved(`games&path=${encodeURIComponent(`${String(game)}/${String(shelf)}?${new URLSearchParams(Object.entries(query as Record<string, unknown>).filter(([, v]) => v !== undefined).map(([k, v]) => [k, String(v)]))}`)}`) as HarnessShelfPage),
     answerChecks: () => saved('checks'),
     tryAnswer: (body: unknown) => saved(`try&body=${encodeURIComponent(JSON.stringify(body))}`),
     // Decisions on goals live here until a reload.
@@ -174,8 +204,11 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
     made: async (query: unknown) => {
       const { day, state, game, page = 0 } = query as HarnessMadeQuery;
       const all = (await saved('made')) as HarnessMade;
-      const items = all.items.filter((i) => (!day || day === all.day || i.id.endsWith(day.slice(-1))) && (!state || i.state === state) && (!game || i.game === game));
-      return { ...all, day: day ?? all.day, page, total: items.length, items: items.slice(page * 50, page * 50 + 50) };
+      const ofGame = all.items.filter((i) => (!day || day === all.day || i.id.endsWith(day.slice(-1))) && (!game || (i.game === 'ranked' ? 'zone-match' : i.game) === game));
+      const items = ofGame.filter((i) => !state || i.state === state);
+      const of = (st: string) => ofGame.filter((i) => i.state === st).length;
+      const games = all.games.map((g) => { const mine = all.items.filter((i) => (i.game === 'ranked' ? 'zone-match' : i.game) === g.key); const has = (st: string) => mine.filter((i) => i.state === st).length; return mine.length === g.n ? { ...g, moving: has('moving') + has('person'), out: has('out'), ...(g.key === 'zone-match' && { taken: takenOf(mine) }) } : g; });
+      return { ...all, games, ...(game && { counts: { all: ofGame.length, live: of('live'), out: of('out'), moving: of('moving'), person: of('person') } }), day: day ?? all.day, page, total: items.length, items: items.slice(page * 50, page * 50 + 50) };
     },
     madeTexts: async (id: unknown) => ({ texts: ((await saved('made-texts')) as Record<string, unknown>)[String(id)] ?? {} }),
     questionChecker: () => saved('question-checker'),
@@ -219,7 +252,19 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
 // tick is for development, where React mounts twice: the second mount calls the undo off.
 let uninstall: (() => void) | null = null;
 let pendingUninstall: ReturnType<typeof setTimeout> | null = null;
+/** The clock of the saved answers: "today" and "8h ago" mean what they meant when they were saved. */
+function stopClock(takenAt: string): void {
+  const Real = Date;
+  const late = Real.now() - Date.parse(takenAt) - 30_000;
+  window.Date = new Proxy(Real, {
+    construct: (of, args) => Reflect.construct(of, args.length === 0 ? [Real.now() - late] : args),
+    get: (of, key) => (key === 'now' ? () => Real.now() - late : Reflect.get(of, key)),
+  });
+}
+let clock = false;
 function install(snapshot: HqSnapshot): void {
+  if (!clock) stopClock(snapshot.takenAt);
+  clock = true;
   if (pendingUninstall) clearTimeout(pendingUninstall);
   pendingUninstall = null;
   uninstall ??= installSnapshot(snapshot);
