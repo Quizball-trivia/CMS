@@ -33,7 +33,7 @@ export interface AgentPlan {
 /** Games where the player types a name. */
 const TYPED = ['football-grid', 'grid-daily', 'sky-shot', 'orshabatoba', 'pistas', 'tenable', 'darts501', 'name-chain', 'shared-player', 'squad-spin', 'daily-challenges'];
 /** Games the Quality Reader reads. */
-const READ_GAMES = ['ranked', 'friendly', 'party-quiz', 'free-kicks', 'weekend-league', 'daily-challenges', 'partner-games', 'orshabatoba', 'sky-shot', 'pistas', 'minuto', 'buscaminas', 'tenable', 'darts501', 'conexiones', 'dato-falso', 'shared-player', 'aproximado', 'duels', 'squad-spin', 'guess-the-goal'];
+const READ_GAMES = ['ranked', 'friendly', 'party-quiz', 'free-kicks', 'weekend-league', 'daily-challenges', 'partner-games', 'orshabatoba', 'sky-shot', 'pistas', 'minuto', 'buscaminas', 'tenable', 'darts501', 'conexiones', 'dato-falso', 'shared-player', 'card-detective', 'aproximado', 'duels', 'squad-spin', 'guess-the-goal'];
 /** Without the games that are not on the Play page (OFF_PLAY in the backend): their doubts are not looked up. */
 const DOUBT_GAMES = READ_GAMES.filter((g) => g !== 'free-kicks' && g !== 'squad-spin');
 const TEAM = 'The team, with Good and Bad. It reads the latest marks before it starts.';
@@ -104,7 +104,7 @@ export const AGENT_PLAN: Readonly<Record<string, AgentPlan>> = {
   'day-judge': {
     group: 'checks', does: 'Reads every new puzzle that a program made, before players get it.',
     steps: ['Our program makes the next days from checked football facts.', 'The judge reads every puzzle: is it fun, is it fair, does it look true?', 'A weak puzzle is thrown out and its day is made again.', 'Only a day that was read to the end is stored.'],
-    reads: 'The puzzles of the coming days.', checkedBy: TEAM, serves: ['shared-player', 'dato-falso', 'conexiones', 'buscaminas', 'tenable'],
+    reads: 'The puzzles of the coming days.', checkedBy: TEAM, serves: ['shared-player', 'dato-falso', 'conexiones', 'buscaminas', 'tenable', 'card-detective'],
   },
   'goal-checker': {
     group: 'checks', does: 'Puts a drawn goal next to its clip and says where the two differ.',
