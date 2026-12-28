@@ -1542,6 +1542,8 @@ export interface HarnessTransfer {
   league: string | null;
   kind: 'move' | 'loan';
   day: string | null;
+  /** news: only the day of the story the list cites, not of the move. An older server does not say. */
+  dayKind?: 'moved' | 'news' | null;
   games: number;
   state: HarnessTransferState;
   /** What he is not counted for, in words. */
