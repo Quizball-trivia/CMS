@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { infiniteQueryOptions, type InfiniteData, useInfiniteQuery, useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { infiniteQueryOptions, type InfiniteData, useInfiniteQuery, useIsMutating, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { harnessApi } from '@/lib/harness-api';
 import { ApiClientError } from '@/services';
@@ -417,8 +417,8 @@ export function useSettleHarnessMark() {
 }
 
 /** Our football database. It changes once a night. */
-export function useHarnessFootball() {
-  return useQuery({ queryKey: [...harnessKeys.all, 'football'] as const, queryFn: () => harnessApi.football(), staleTime: 5 * 60_000, retry: 1 });
+export function useHarnessFootball(enabled = true) {
+  return useQuery({ queryKey: [...harnessKeys.all, 'football'] as const, queryFn: () => harnessApi.football(), enabled, staleTime: 5 * 60_000, retry: 1 });
 }
 /** The same without the clubs, for the pages that only show totals. */
 export function useHarnessFootballSummary() {
@@ -545,6 +545,14 @@ export function useHarnessMadeTexts(id: string | null) {
 /** One agent's latest work, asked for once somebody opens it. */
 export function useHarnessAgentLatest(slug: string | null) {
   return useQuery({ queryKey: [...agentLatestKey, slug] as const, queryFn: () => harnessApi.agentLatest(slug!), enabled: slug !== null, refetchInterval: 30_000, retry: 1 });
+}
+
+/** The latest of several agents at once, each read as on its own panel. */
+export function useHarnessAgentsLatest(slugs: readonly string[]) {
+  return useQueries({
+    queries: slugs.map((slug) => ({ queryKey: [...agentLatestKey, slug] as const, queryFn: () => harnessApi.agentLatest(slug), refetchInterval: 30_000, retry: 1 })),
+    combine: (all) => ({ outputs: all.flatMap((q) => q.data?.outputs.map((o) => ({ ...o, agent: q.data.agent })) ?? []), pending: all.some((q) => q.isPending), failed: all.length > 0 && all.every((q) => q.isError) }),
+  });
 }
 
 /** One day of one game, fetched once a person opens it, and again when the map says the day has changed (`state`). */

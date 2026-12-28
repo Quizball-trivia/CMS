@@ -202,7 +202,7 @@ export interface HarnessAccount {
   softPct: number;
   state: 'ok' | 'limit' | 'auth';
   blockedUntil: string | null;
-  windows: Record<string, { status: string; utilization: number | null; resets_at: string | null; seen_at?: string }>;
+  windows: Record<string, { status: string; utilization: number | null; resets_at: string | null; seen_at?: string; /** Kinds of work whose own share of the week is used, so they wait. */ waits?: string[] }>;
   lastError: string | null;
   /** The login of the seat (who it is on claude.ai / ChatGPT), set by the team on its card; null = not set. Absent from an older backend. */
   email?: string | null;
@@ -1047,6 +1047,8 @@ export interface HarnessGameLine {
   /** Of those, how many the agents made; null when it cannot be told apart. */
   byAgents: number | null;
   stock: number;
+  /** Of the stock, what players can get. Missing: this server does not say. */
+  playable?: number | null;
   groups: number;
   groupWord: [string, string];
   lastMadeAt: string | null;
@@ -1135,6 +1137,9 @@ export interface HarnessShelfItem {
   quality?: { verdict: HarnessReadVerdict; reasons: string[]; right: number | null; doubt: string; why: string; at: string };
   /** The list it is kept in, where it is shown in another one. */
   shelf?: string;
+  /** The agent or person that wrote it, and who checked it. Missing: this server does not say. */
+  writer?: string;
+  checkers?: string[];
 }
 export interface HarnessItemMark { mark: 'good' | 'bad'; reasons: string[]; note: string; by: string; at: string; /** The reader's own. */ mine: boolean }
 /** GET /admin/harness/content/marks. */
@@ -1258,6 +1263,8 @@ export interface HarnessFootballTest {
   title: string;
   ok: boolean;
   detail: string;
+  /** Of one that is not ok: does it still ask for a person? Missing: this server does not say. */
+  state?: 'new' | 'solved' | 'known' | 'off';
 }
 /** One night of the gap fixer: what it proved, and what it left alone. */
 export interface HarnessFootballFixes {
@@ -1641,7 +1648,8 @@ export interface HarnessMade {
   out: Array<{ by: 'facts' | 'quality' | 'languages' | 'person' | 'rule' | 'nobody' | 'clip'; n: number }>;
   /** The last two weeks, newest first; a day without any is left out. */
   days: Array<{ day: string; n: number; live: number; out: number }>;
-  games: Array<{ key: string; name: string; n: number; live: number }>;
+  /** `moving`, `out`: missing on a server that does not tell them apart by game. `taken`: of the ones that passed, how many are in this very game, how many it takes in later, and how many are not for it. */
+  games: Array<{ key: string; name: string; n: number; live: number; moving?: number; out?: number; taken?: { in: number; waits: number; not: number } }>;
   total: number;
   page: number;
   items: HarnessMadeItem[];

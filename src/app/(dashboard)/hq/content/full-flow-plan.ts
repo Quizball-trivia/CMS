@@ -26,7 +26,7 @@ export const FLOW_STEPS: readonly FlowStep[] = [
   {
     key: 'read', title: 'Read new facts', short: 'Read facts', by: 'both', when: 'Every day and night', state: 'partly',
     does: 'Readers collect results, line-ups, careers and leagues from sources that allow it. The Transfer Scout reads this season’s moves in the news.',
-    gap: 'Full line-ups after 6 July 2026 and new market values: our source refuses us. Since 27 December 2026 a reader takes this season’s club pages instead. A paid source with everything costs €99 a month.',
+    gap: 'The newest full line-ups and market values are missing. This season’s squads are read another way.',
     makers: ['season-pages', 'squad-reader', 'world-careers', 'old-careers', 'world-leagues', 'league-pages', 'georgian-sheets', 'regional-archives', 'german-goals', 'match-archives', 'transfer-watcher'],
   },
   {
@@ -42,7 +42,7 @@ export const FLOW_STEPS: readonly FlowStep[] = [
   {
     key: 'fix', title: 'Fix the worst gaps, then check the fix', short: 'Fix gaps', by: 'ai', when: 'Every night', state: 'building',
     does: 'An AI takes the gaps players meet most and looks for proof on pages. An AI of another maker looks at the same gap without seeing the answer. A fact needs two separate sources. Clubs, transfers and spellings are already repaired by jobs without AI.',
-    gap: 'The AI part is built and tested, but not started: its computer needs its own login to both AIs. It may spend at most $5 a day.', makers: ['facts-fixer'],
+    gap: 'The AI part is built and tested, but not started yet.', makers: ['facts-fixer'],
   },
   {
     key: 'gate', title: 'Let only a better copy through', short: 'Safety gate', by: 'code', when: 'After every rebuild', state: 'works',
@@ -58,7 +58,7 @@ export const FLOW_STEPS: readonly FlowStep[] = [
   {
     key: 'check', title: 'Check it and write all 12 languages', short: 'Check, translate', by: 'ai', when: 'Before anything goes out', state: 'partly',
     does: 'Code proves the answer from the stored facts. Two different AIs answer it blind and must agree. Then all 12 languages are written and checked.',
-    gap: 'Football Draft, Codenames and Horserace have no check before players see them. What a person loads skips some checks.', makers: ['hand-translate', 'hand-old-facts'],
+    gap: 'Not every game has an agent that reads new content first.', makers: ['hand-translate', 'hand-old-facts'],
   },
   {
     key: 'publish', title: 'Publish and keep stock', short: 'Publish', by: 'code', when: 'By itself', state: 'partly',
@@ -74,7 +74,7 @@ export const FLOW_STEPS: readonly FlowStep[] = [
     key: 'learn', title: 'Learn from refused answers', short: 'Learn', by: 'both', when: 'Every morning', state: 'partly',
     does: 'Yesterday’s refused answers are read again, and the Answer Tester looks for right ones nobody typed yet. In Tic Tac Toe one source that shows games at the club is enough to accept a footballer. A question or an exact number needs two.',
     gap: 'Name Chain, the daily challenges, partner games and the Monday show are not read again yet. Only Tic Tac Toe, Played for Both, Squad Spin and Pass Chain add missing footballers by themselves every day.',
-    makers: ['refused-answers', 'typed-answer-check', 'ttt-morning-live', 'shared-player-lists-prod', 'squad-spin-lists-prod', 'sky-shot-learner'],
+    makers: ['refused-answers', 'report-reader', 'pass-chain-prod', 'typed-answer-check', 'ttt-morning-live', 'shared-player-lists-prod', 'squad-spin-lists-prod', 'sky-shot-learner'],
   },
 ];
 

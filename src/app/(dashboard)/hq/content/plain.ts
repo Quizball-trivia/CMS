@@ -92,7 +92,7 @@ export function allowanceRows(a: Pick<Seat, 'provider' | 'windows' | 'softPct'>,
     const row = (used: number | null, resets: string | null, note: string | null): AllowanceRow => ({ key, label: windowLabel(key), used, left: used === null ? null : 100 - used, resets, note, high: false });
     if (!w) return row(null, null, 'no reading yet');
     // Past its reset with no newer reading: most likely untouched, but that is a guess, so no number is shown.
-    if (!live(key)) return row(null, null, 'no run since it reset');
+    if (!live(key)) return row(null, null, 'not used yet since it began again');
     // When Claude gives no reset time the worker stores one 15 minutes after the reading, so it reads again then.
     const guessed = !!w.resets_at && !!w.seen_at && Date.parse(w.resets_at) - Date.parse(w.seen_at) === 15 * 60_000;
     const extra = guessed ? { resetGuessed: true } : {};
@@ -134,7 +134,7 @@ export function seatState(a: Seat, now: number = Date.now()): SeatState {
   if (until !== undefined) return { kind: 'used-up', label: until ? `Used up until ${georgianDateTime(until)}` : 'Used up for now', until };
   const running = a.running ?? 0;
   if (running > 0) return { kind: 'working', label: `Working: ${running} of ${a.maxParallel ?? running} at once`, until: null };
-  return { kind: 'free', label: 'Free', until: null };
+  return { kind: 'free', label: 'Has room', until: null };
 }
 
 export type AgentsNow = { tone: 'working' | 'paused' | 'waiting' | 'idle'; headline: string; detail: string };

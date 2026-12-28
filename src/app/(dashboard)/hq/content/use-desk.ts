@@ -3,14 +3,17 @@ import { toast } from 'sonner';
 import { harnessKeys } from '@/hooks/use-harness';
 import { harnessApi } from '@/lib/harness-api';
 import { skyShotApi } from '@/lib/sky-shot-api';
-import type { AskContentBody, AskedContent } from '@/types';
+import type { AskContentBody, AskedContent, ContentDesk } from '@/types';
 import { errorMessage } from '../hq-ui';
+import { playName } from './play';
 
 const KEY = [...harnessKeys.all, 'desk'] as const;
 export const isRunning = (a: Pick<AskedContent, 'status'>): boolean => a.status === 'planned' || a.status === 'writing';
 
+/** The games by the names players know. Outside the hook, so the same answer gives the same object. */
+const withPlayNames = (desk: ContentDesk): ContentDesk => ({ ...desk, games: Object.fromEntries(Object.entries(desk.games).map(([key, g]) => [key, { ...g, name: playName({ key, name: g.name }) }])) });
 /** What can be asked for in every game, and what was asked for. What is on its way moves by itself, unless the page does not `follow` it. */
-export const useDesk = (follow = true) => useQuery({ queryKey: KEY, queryFn: () => harnessApi.desk(), staleTime: 30_000, retry: 1, refetchInterval: (q) => (follow && q.state.data?.asked.some(isRunning) ? 30_000 : false) });
+export const useDesk = (follow = true) => useQuery({ queryKey: KEY, queryFn: () => harnessApi.desk(), select: withPlayNames, staleTime: 30_000, retry: 1, refetchInterval: (q) => (follow && q.state.data?.asked.some(isRunning) ? 30_000 : false) });
 /** What was asked for one country: read again when somebody comes back to the page, and every minute while something of it is on its way. */
 export const useCountryAsked = (market: string | null) => useQuery({ queryKey: [...KEY, 'asked', market], queryFn: () => harnessApi.countryAsked(market!), enabled: market !== null, staleTime: 30_000, retry: 1, refetchOnWindowFocus: true, refetchInterval: (q) => (q.state.data?.asked.some(isRunning) ? 60_000 : false) });
 export const useAskCategories = (order: 'kick-off' | 'quiz' | null) => useQuery({ queryKey: [...KEY, 'categories', order], queryFn: () => harnessApi.askCategories(order!), enabled: order !== null, staleTime: 5 * 60_000 });
