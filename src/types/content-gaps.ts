@@ -1,7 +1,7 @@
 // Content gaps (CMS HQ → Content gaps): answers players typed that a game could not judge well, and the fixes the
 // Content Fixer / Content Verifier agents record for them. Hand-written: these admin endpoints are not in the OpenAPI spec.
 
-export type ContentGapVerdict = 'unknown' | 'uncovered' | 'ambiguous' | 'miss' | 'reported';
+export type ContentGapVerdict = 'unknown' | 'uncovered' | 'ambiguous' | 'miss' | 'used' | 'namesake' | 'reported';
 export type ContentGapStatus = 'open' | 'checking' | 'proposed' | 'verified' | 'held' | 'fixed' | 'junk' | 'correct' | 'wontfix';
 export type ContentGapHumanTarget = 'open' | 'held' | 'junk' | 'correct' | 'wontfix';
 export type ContentFixStatus = 'proposed' | 'verified' | 'held' | 'rejected' | 'published' | 'failed' | 'rolled_back';

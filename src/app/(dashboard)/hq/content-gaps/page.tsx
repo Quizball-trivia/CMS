@@ -22,6 +22,8 @@ const VERDICT_INFO: Record<ContentGapVerdict, { label: string; hint: string }> =
   uncovered: { label: 'Player has no data here', hint: 'A real footballer the game recognised, but our source has no numbers for him, so we cannot say whether he belongs in this category.' },
   ambiguous: { label: 'Matches several people', hint: 'What was typed could be more than one person, so the matcher could not pick one.' },
   miss: { label: 'Recognised, not on the list', hint: 'The matcher knew exactly who was meant, but this board does not hold him, so it counted as wrong. His entry may be missing.' },
+  used: { label: 'Named before', hint: 'Somebody on this board has that name and was named earlier in the game, so refusing it was right. Nothing to fix.' },
+  namesake: { label: 'Tapped his namesake', hint: 'It counted. The player tapped another man of the same name, and the one on this board was meant. Nothing to fix.' },
   reported: { label: 'Player says it was right', hint: 'A player reported that an answer the game refused was actually right.' },
 };
 
