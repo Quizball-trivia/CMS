@@ -1,30 +1,83 @@
 'use client';
 
 import { useState } from 'react';
-import { ChevronDown, Loader2 } from 'lucide-react';
-import { useGoalBoards, useHarnessAnswerChecks, useHarnessFootballSummary, useHarnessMade, useHarnessRefused, useQuestionChecker } from '@/hooks';
+import { ChevronDown, ChevronRight, Loader2 } from 'lucide-react';
+import { useGoalBoards, useHarnessAnswerChecks, useHarnessGameLines } from '@/hooks';
 import { formatTbilisi } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
-import type { HarnessOverview } from '@/types';
+import type { ContentDesk, HarnessGameLine, HarnessMade, HarnessOverview } from '@/types';
 import { Panel } from '../hq-ui';
 import { AgentPanel } from './agent-panel';
+import { shortDays } from './all-games';
+import { AllRight } from './all-right';
 import { everybody } from './agents-team';
-import { working } from './board-plan';
 import { DayLine } from './day-line';
 import { FlowLoop } from './flow-loop';
 import { loopNumbers, Steps } from './full-flow';
+import { limitSays, weekOf } from './limit';
 import { LiveMap } from './live-map';
-import { MadeFilters, MadeList, type MadeFilter } from './made';
-import { useAgentSwitch, useMakerActions } from './makers';
-import { NeedsButton, needsList } from './needs';
-import { NowBoard } from './now-board';
+import { brokenIn, decisionsIn, Needs, needsList } from './needs';
+import { daysOf, inGame, n, newToday, runningOut, some, writtenIn, type Days } from './numbers';
 import { PICTURES, type PageKey, type Picture } from './pages';
-import { useTeam } from './use-team';
+import { shownGames } from './play';
+import { standOf } from './stand';
+import { useSwitches } from './switches';
+import { PageTop } from './top';
+import { comesBack } from './trouble';
+import { useHq } from './use-hq';
+import { useWay } from './use-way';
+import { Way } from './way';
+import { forPlayers, type WayKey } from './way-plan';
 
-// HQ → Content → Now: the whole way of a question in one picture, live, and under it what was written today.
+// HQ → Content → Today: is it running, what needs a person, the way from source to player, and what every game got today.
 
-const n = (v: number) => v.toLocaleString('en-US');
-const some = (k: number, one: string) => `${n(k)} ${k === 1 ? one : `${one}s`}`;
+export interface GameToday { key: string; name: string; /** What agents wrote today, in questions. */ written: ReturnType<typeof writtenIn>; /** What came into the game today, in its own unit. */ fresh: ReturnType<typeof newToday>; /** Null: it does not run out on a day. */ days: Days | null; live: number | null; unit: readonly [string, string] }
+/** Pure: every game today. Those that got something first, the most written on top; of the others what runs out first. */
+export function gamesToday(lines: readonly HarnessGameLine[], made: Pick<HarnessMade, 'games'> | null, desk: Pick<ContentDesk, 'games'> | undefined): { got: GameToday[]; none: GameToday[] } {
+  const rows = shownGames(lines).filter((g) => !g.sameAs).map((g): GameToday => ({ key: g.key, name: g.name, written: writtenIn(made?.games.find((x) => x.key === g.key)), fresh: newToday(g), days: daysOf(g, desk), live: inGame(g).live, unit: g.unit }));
+  const left = (r: GameToday) => r.days?.left ?? Infinity;
+  const isNew = (r: GameToday) => r.fresh.n > 0;
+  return {
+    got: rows.filter(isNew).sort((a, b) => (b.written?.all ?? 0) - (a.written?.all ?? 0) || a.name.localeCompare(b.name)),
+    none: rows.filter((r) => !isNew(r)).sort((a, b) => Number(b.days?.short ?? false) - Number(a.days?.short ?? false) || left(a) - left(b) || a.name.localeCompare(b.name)),
+  };
+}
+/** Pure: what a quiet day means for the games that got nothing. "Enough" is said only when it is true for each of them; who is short stands over the list. */
+export function noneSays(none: readonly GameToday[]): string {
+  const short = none.filter((r) => r.days?.short || r.days?.urgent);
+  return short.length > 0 ? '' : none.length === 1 ? 'It has enough.' : 'They all have enough.';
+}
+
+/** Every game in one line: what is new in it today, and what players can get now. */
+function ByGame({ rows, goals = 0, onGame }: { rows: ReturnType<typeof gamesToday>; /** Drawn goals that wait for a yes. */ goals?: number; onGame: (game: string) => void }) {
+  const [all, setAll] = useState(false);
+  const row = (r: GameToday) => {
+    const moving = r.written?.moving ?? 0;
+    return (
+      <li key={r.key} className="relative flex min-h-11 items-center gap-x-1.5 px-4 py-2 hover:bg-slate-50 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_1rem] md:gap-x-3">
+        <button type="button" onClick={() => onGame(r.key)} className="min-w-0 rounded text-left text-sm font-semibold text-slate-950 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-brand max-md:flex-1">{r.name}</button>
+        <span className="text-[13px] tabular-nums text-slate-700">{r.fresh.n > 0 ? <b className="font-semibold text-slate-950">{n(r.fresh.n)} new {r.unit[r.fresh.n === 1 ? 0 : 1]}</b> : goals > 0 && r.key === 'guess-the-goal' ? <b className="font-semibold text-slate-950">{n(goals)} {goals === 1 ? 'waits' : 'wait'} for you</b> : moving > 0 ? `${n(moving)} on the way` : <span className="max-md:hidden">nothing new</span>}</span>
+        <span className={cn('text-right text-[13px] tabular-nums max-md:w-[4.9rem] md:text-left', r.days?.urgent ? 'font-semibold text-red-700' : 'text-slate-700')}>{r.days ? <>{n(r.days.left)}<span className={cn(r.fresh.n > 0 && 'max-md:hidden')}> {r.days.left === 1 ? 'day' : 'days'}</span> ready</> : r.live === null ? '' : <>{n(r.live)}<span className={cn(r.fresh.n > 0 && 'max-md:hidden')}> {r.unit[r.live === 1 ? 0 : 1]}</span>{r.fresh.n > 0 && <span className="md:hidden"> in all</span>}</>}</span>
+        <ChevronRight className="h-4 w-4 shrink-0 text-slate-400 max-md:-ml-2" aria-hidden />
+      </li>
+    );
+  };
+  return (
+    <Panel className="overflow-hidden">
+      <div className="hidden gap-x-3 border-b border-slate-200 px-4 py-2 text-[13px] font-medium text-slate-600 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_1rem]" aria-hidden><span>Game</span><span>New today</span><span>Players can get</span></div>
+      {rows.got.length > 0 ? <ul className="divide-y divide-slate-100">{rows.got.map(row)}</ul> : <p className="px-4 py-5 text-sm text-slate-700">No game got anything new yet today.</p>}
+      {rows.none.length > 0 && (
+        <>
+          {all && <ul className="divide-y divide-slate-100 border-t border-slate-100">{rows.none.map(row)}</ul>}
+          <button type="button" aria-expanded={all} onClick={() => setAll(!all)} className="flex min-h-11 w-full items-center gap-1.5 border-t border-slate-100 px-4 py-2 text-left text-[13px] text-slate-700 hover:bg-slate-50 hover:text-slate-950 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">
+            <span className="min-w-0"><b className="font-medium text-slate-950">Nothing new today in {some(rows.none.length, 'other game')}.</b> {noneSays(rows.none)}</span>
+            <ChevronDown className={cn('ml-auto h-4 w-4 shrink-0 transition-transform', all && 'rotate-180')} aria-hidden />
+          </button>
+        </>
+      )}
+    </Panel>
+  );
+}
 
 export interface NowProps {
   data: HarnessOverview;
@@ -37,73 +90,78 @@ export interface NowProps {
 }
 
 export function Now({ data, picture, onPicture, agent, onAgent, onPage }: NowProps) {
-  const { flow, makers, work, now, fresh, team, games, pending } = useTeam(data);
-  const today = useHarnessMade({});
-  const football = useHarnessFootballSummary().data ?? null;
-  const refused = useHarnessRefused().data ?? null;
-  const checker = useQuestionChecker().data ?? null;
+  const all = useHq(data);
+  const { flow, makers, work, now, fresh, team, games, jobs, pending } = all;
+  const { made, football, refused, checker, desk, steps } = useWay(all, null);
   const checks = useHarnessAnswerChecks().data ?? null;
   const drawn = useGoalBoards().data;
-  const goals = drawn?.cards.filter((c) => c.state === 'waiting').length;
-  const { dialog, ...maker } = useMakerActions();
-  const agentSwitch = useAgentSwitch();
-  const [filter, setFilter] = useState<Omit<MadeFilter, 'day'>>({});
-  const shown = useHarnessMade(filter);
-  if (pending) return <p className="flex items-center gap-2 text-sm text-slate-600"><Loader2 className="h-4 w-4 motion-safe:animate-spin" /> Loading…</p>;
-  const made = today.data?.pages[0] ?? null;
-  const [agents, programs] = [working(team).filter((w) => w.agent).length, working(team).filter((w) => !w.agent).length];
-  const busy = [agents && some(agents, 'agent'), programs && some(programs, 'program')].filter(Boolean).join(' and ');
+  const lines = useHarnessGameLines().data;
+  const { switches, dialog } = useSwitches(games);
+  const [step, setStep] = useState<WayKey | null>(null);
+  if (pending || !lines) return <p className="flex min-h-[60vh] items-start gap-2 text-sm text-slate-600"><Loader2 className="h-4 w-4 motion-safe:animate-spin" /> Loading…</p>;
   const paused = data.settings.paused;
-  // "Nobody" and "nothing" may only be said when everybody was asked.
-  const told = fresh && Boolean(makers.data);
-  const known = told && Boolean(flow.data && football && checker && drawn);
-  const written = made && `${some(made.counts.all, 'question')} today, ${n(made.counts.live)} in the games.`;
+  // "Nothing" may only be said when everybody was asked.
+  const known = fresh && Boolean(makers.data && flow.data && football && checker && drawn);
+  const goals = drawn?.cards.filter((c) => c.state === 'waiting').length;
   const needs = needsList({ data, team, games, checker, check: football?.check, makers: makers.data?.makers, goals, now });
+  const broken = brokenIn(needs);
+  const decide = decisionsIn(needs);
+  const shown = everybody(team.agents).filter(forPlayers);
+  const everyone = [...everybody(team.agents), ...everybody(team.programs)];
+  const failing = shown.filter((x) => x.failed > 0 && x.state !== 'failed');
+  const weeks = (['codex', 'claude'] as const).flatMap((ai) => weekOf(data.accounts, ai, now) ?? []);
+  const stand = standOf({
+    lines: lines.games, broken, decide, known, paused, jobs, failed: failing.reduce((t, x) => t + x.failed, 0), failedNames: failing.map((x) => x.name), staff: everyone.filter(forPlayers).length,
+    brokenNames: needs.filter((x) => x.kind === 'broken').map((x) => x.text), limits: weeks.map((x) => limitSays(x, data.agents, now)),
+    limited: shown.filter((x) => x.state === 'failed' && comesBack(x)).length,
+    silent: fresh ? null : work.data ? `No news from the agents since ${formatTbilisi(work.data.at)}` : 'HQ cannot tell what the agents do now',
+  });
   return (
-    <div className="space-y-8">
-      <section className="hq-flow" aria-label="The way of a question">
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-3 px-4 pb-4 pt-4 sm:px-5">
-          <p className="min-w-[16rem] flex-1 font-display text-lg font-semibold leading-snug sm:text-xl" role="status">
-            {!fresh ? <span className="text-amber-300">{work.data ? `No news from the agents since ${formatTbilisi(work.data.at)}. Trying again. ` : 'What the agents do now is not known. Trying again. '}</span>
-              : paused ? <span className="text-amber-300">All agents are paused. </span>
-              : <span className={busy ? 'text-brand' : 'text-white/80'}>{busy ? `${busy} at work. ` : makers.data ? 'Nobody is at work this minute. ' : 'No agent is at work; the programs are not known now. '}</span>}
-            <span className="text-white/75">{written}</span>
-          </p>
-          <div role="group" aria-label="How to draw it" className="flex rounded-lg border border-white/15 p-0.5">
+    <div className="space-y-6">
+      <div className="space-y-4">
+        <PageTop tone={stand.tone} title={stand.title} about="How the questions in our games are doing today, and who makes them." />
+        <Needs needs={needs} known={known} onPage={onPage} />
+        <AllRight rows={stand.rows} onPage={onPage} />
+      </div>
+
+      <section aria-labelledby="by-game" className="space-y-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+          <div>
+            <h2 id="by-game" className="font-display text-lg font-semibold text-slate-950">The games today</h2>
+            {desk && <p className="text-sm text-slate-600">{shortDays(runningOut(lines.games, desk), true)}</p>}
+          </div>
+          <button type="button" onClick={() => onPage('questions')} className="flex min-h-9 items-center gap-1 rounded text-sm font-medium text-slate-950 underline decoration-slate-300 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">Read the new questions<ChevronRight className="h-4 w-4" aria-hidden /></button>
+        </div>
+        <ByGame goals={goals} rows={gamesToday(lines.games, made, desk)} onGame={(game) => onPage('games', { game })} />
+      </section>
+
+      <section aria-labelledby="the-way" className="space-y-3">
+        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+          <div>
+            <h2 id="the-way" className="font-display text-lg font-semibold text-slate-950">How a question gets to a player</h2>
+            <p className="text-sm text-slate-600">{picture === 'steps' ? 'All games together. Press a step to see who does it and how it goes.' : picture === 'paths' ? 'Where the questions of every game come from. Press anything to see its whole path.' : 'How a mistake is found, repaired and learned from.'}</p>
+          </div>
+          <div role="group" aria-label="How to draw it" className="flex rounded-lg bg-slate-200/70 p-0.5">
             {PICTURES.map((p) => (
-              <button key={p.key} type="button" aria-pressed={picture === p.key} onClick={() => onPicture(p.key)} className={cn('h-8 rounded-md px-3 text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-brand', picture === p.key ? 'bg-white/15 text-white' : 'text-white/65 hover:text-white')}>{p.label}</button>
+              <button key={p.key} type="button" aria-pressed={picture === p.key} onClick={() => onPicture(p.key)} className={cn('h-8 rounded-md px-3 text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-brand', picture === p.key ? 'bg-white text-slate-950 shadow-sm' : 'text-slate-600 hover:text-slate-950')}>{p.label}</button>
             ))}
           </div>
-          <NeedsButton needs={needs} known={known} onPage={onPage} />
         </div>
-        {picture === 'steps' && (
-          <NowBoard team={team} made={made} games={flow.data ? games : null} football={football} refused={refused} checker={checker} now={now} told={told} switches={{ maker, agent: agentSwitch }} onOpen={onAgent} onPage={onPage} />
+        {picture === 'steps' && <Way steps={steps} game={null} open={step} onStep={setStep} games={games} now={now} onWorker={onAgent} onQuestions={() => onPage('questions', { state: 'live' })} onFacts={() => onPage('football', { view: 'programs' })} />}
+        {picture === 'paths' && <section className="hq-flow pt-3"><LiveMap bare onCheck={(game) => onPage('judging', { game })} /></section>}
+        {picture === 'loop' && flow.data && (
+          <>
+            <section className="hq-flow pt-3"><FlowLoop bare makers={makers.data?.makers ?? []} now={now} numbers={loopNumbers(flow.data, checks, football, refused?.days)} onMakers={() => onPage('agents')} /></section>
+            <DayLine makers={makers.data?.makers ?? []} now={now} />
+            <details className="group">
+              <summary className="flex w-fit cursor-pointer list-none items-center gap-1.5 rounded text-sm font-medium text-slate-700 hover:text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"><ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" aria-hidden />Read all ten steps</summary>
+              <Panel className="mt-3"><Steps makers={makers.data?.makers ?? []} now={now} onMakers={() => onPage('agents')} /></Panel>
+            </details>
+          </>
         )}
-        {picture === 'paths' && <LiveMap bare onCheck={(game) => onPage('judging', { game })} />}
-        {picture === 'loop' && flow.data && <FlowLoop bare makers={makers.data?.makers ?? []} now={now} numbers={loopNumbers(flow.data, checks, football, refused?.days)} onMakers={() => onPage('makers')} />}
-      </section>
-      {picture === 'loop' && (
-        <>
-          <DayLine makers={makers.data?.makers ?? []} now={now} />
-          <details className="group !mt-3">
-            <summary className="flex w-fit cursor-pointer list-none items-center gap-1.5 rounded text-sm font-medium text-slate-700 hover:text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
-              <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" aria-hidden />
-              Read all ten steps
-            </summary>
-            <Panel className="mt-3"><Steps makers={makers.data?.makers ?? []} now={now} onMakers={() => onPage('makers')} /></Panel>
-          </details>
-        </>
-      )}
-
-      <section aria-labelledby="made-today" className="space-y-3">
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5">
-          <h2 id="made-today" className="font-display text-xl font-semibold text-slate-950">Made today</h2>
-          <MadeFilters data={shown.data?.pages[0]} filter={filter} onFilter={setFilter} />
-        </div>
-        <MadeList filter={filter} onFilter={setFilter} now={now} most={10} onGame={(game) => onPage('games', { game })} onAll={() => onPage('questions', { ...(filter.state && { state: filter.state }), ...(filter.game && { game: filter.game }) })} />
       </section>
 
-      <AgentPanel worker={[...everybody(team.agents), ...everybody(team.programs)].find((w) => w.id === agent) ?? null} games={games} now={now} onClose={() => onAgent(null)} />
+      <AgentPanel switches={switches} worker={[...everybody(team.agents), ...everybody(team.programs)].find((w) => w.id === agent) ?? null} games={games} now={now} onClose={() => onAgent(null)} />
       {dialog}
     </div>
   );

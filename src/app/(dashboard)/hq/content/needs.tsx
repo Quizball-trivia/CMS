@@ -1,85 +1,105 @@
 'use client';
 
 import { useState } from 'react';
-import { ArrowRight } from 'lucide-react';
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
+import { ChevronDown } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import type { HarnessFlow, HarnessFootball, HarnessMaker, HarnessOverview, QuestionChecker } from '@/types';
+import { isTestCopy } from './agents-plan';
 import { everybody, type Team } from './agents-team';
 import { waitingIdeas } from './ideas';
 import { isWaiting } from './makers';
+import { n as num, some, URGENT_DAYS } from './numbers';
 import type { PageKey } from './pages';
+import { isShown, listed } from './play';
 import { seatState, stuckCount } from './plain';
+import { nameOf, needHand } from './trouble';
+import { forPlayers } from './way-plan';
 
-// What only a person can settle, behind one button on Now.
+// What only a person can settle: the first thing on Today, one line and one button each. What is broken now stands
+// first and is red; what waits for a decision is not red, because nothing is wrong with it.
 
-export interface Need { key: string; text: string; detail: string; to: PageKey; more?: Record<string, string> }
-const some = (n: number, one: string, many: string) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
-const names = (list: ReadonlyArray<{ name: string }>) => list.slice(0, 3).map((x) => x.name).join(', ') + (list.length > 3 ? ` and ${list.length - 3} more` : '');
-/** Days of content at which a person should start to worry. */
-const LOW_DAYS = 7;
+export interface Need { key: string; kind: 'broken' | 'decide'; /** How many things this line stands for. */ n: number; text: string; detail: string; to: PageKey; more?: Record<string, string>; /** What the button does. */ act: string; /** Said in "decide on …". */ what?: string }
+/** An alarm of the server about what really came out: a job that usually brings something and brought nothing. */
+export interface Alarm { key: string; name: string; level: 'red' | 'orange'; text: string }
+
+const names = (list: ReadonlyArray<{ name: string }>) => listed([...list.slice(0, 3).map((x) => x.name), ...(list.length > 3 ? [`${list.length - 3} more`] : [])]);
+
+export interface NeedsInput {
+  data: HarnessOverview;
+  /** The team with only real trouble in it: see trouble.ts. */
+  team: Team;
+  games: HarnessFlow['games'];
+  checker: Pick<QuestionChecker, 'counts'> | null;
+  /** The last test of the football database. */
+  check?: HarnessFootball['check'];
+  makers?: readonly HarnessMaker[];
+  /** Drawn from their clips and not decided on. */
+  goals?: number;
+  alarms?: readonly Alarm[];
+  now: number;
+}
 
 /** Pure: the most pressing first. Empty: nothing to do. */
-export function needsList({ data, team, games, checker, check, makers = [], goals = 0, now }: { data: HarnessOverview; team: Team; games: HarnessFlow['games']; checker: Pick<QuestionChecker, 'counts'> | null; /** The last test of the football database, and what the watchman saw of its jobs. */ check?: HarnessFootball['check']; makers?: readonly HarnessMaker[]; /** Drawn from their clips and not decided on. */ goals?: number; now: number }): Need[] {
-  const watch = check?.watch ?? [];
+export function needsList({ data, team, games, checker, check, makers = [], goals = 0, alarms = [], now }: NeedsInput): Need[] {
   const refused = check && !check.passed ? check.tests.filter((t) => !t.ok) : null;
-  const waits = makers.filter(isWaiting);
-  const low = games.filter((g) => g.daysLeft !== null && g.daysLeft <= LOW_DAYS).sort((a, b) => a.daysLeft! - b.daysLeft!);
-  // An AI account at its limit comes back by itself.
-  const agents = everybody(team.agents).filter((w) => w.state === 'failed' && !/\blimit\b/i.test(w.failing ?? ''));
-  const empty = watch.filter((w) => !w.ok);
-  // The watchman looks at the database's programs more closely than their own last words do.
-  const programs = everybody(team.programs).filter((w) => (w.state === 'failed' || w.state === 'look') && !(watch.length && w.group === 'facts'));
+  const waits = makers.filter((m) => isWaiting(m) && !isTestCopy(m.id)).map((m) => ({ name: nameOf(m) }));
+  const low = games.filter((g) => g.daysLeft !== null && g.daysLeft < URGENT_DAYS && isShown(g.key)).sort((a, b) => a.daysLeft! - b.daysLeft!);
+  const broken = needHand([...everybody(team.agents), ...everybody(team.programs)].filter(forPlayers));
   const logins = data.accounts.filter((a) => seatState(a, now).kind === 'login');
   const stuck = stuckCount(data);
   const answered = data.asks.filter((a) => a.status === 'answered').length;
   const ideas = waitingIdeas(data.ideas, { market: 'all', withEveryone: true }).length;
   const person = checker?.counts.person ?? 0;
+  const them = (v: number, one: string, many: string) => (v === 1 ? one : many);
   return [
-    ...low.map((g): Need => ({ key: `low-${g.key}`, text: `${g.name} runs out of content`, detail: g.daysLeft === 0 ? 'Today is the last day' : `${some(g.daysLeft!, 'day', 'days')} left`, to: 'games', more: { game: g.key } })),
-    ...(logins.length ? [{ key: 'login', text: `${some(logins.length, 'AI account needs', 'AI accounts need')} a new login`, detail: names(logins.map((a) => ({ name: a.label }))), to: 'engine' as const }] : []),
-    ...(agents.length > 2 ? [{ key: 'agents', text: `${agents.length} agents stopped`, detail: names(agents), to: 'agents' as const }] : agents.map((w): Need => ({ key: `agent-${w.id}`, text: `${w.name} stopped`, detail: w.failing ?? w.detail, to: 'now', more: { agent: w.id } }))),
-    ...(refused ? [{ key: 'gate', text: 'The safety check stopped the new football database', detail: refused.length ? names(refused.map((t) => ({ name: t.title }))) : 'The games keep the old copy', to: 'football' as const, more: { view: 'programs' } }] : []),
-    ...(empty.length ? [{ key: 'empty', text: `${some(empty.length, 'database job', 'database jobs')} brought nothing new`, detail: names(empty.map((w) => ({ name: w.title }))), to: 'football' as const, more: { view: 'programs' } }] : []),
-    ...(programs.length ? [{ key: 'programs', text: `${some(programs.length, 'program', 'programs')} failed or brought nothing`, detail: names(programs), to: 'makers' as const }] : []),
-    ...(data.show?.pack?.status === 'ready' ? [{ key: 'show', text: 'The Monday show is ready to approve', detail: 'Read its questions and approve them', to: 'show' as const }] : []),
-    ...(answered ? [{ key: 'asks', text: `${some(answered, 'answer', 'answers')} from the assistant ${answered === 1 ? 'waits' : 'wait'} for your yes`, detail: 'Tick what to do and apply it', to: 'orders' as const }] : []),
-    ...(stuck ? [{ key: 'stuck', text: `${some(stuck, 'question was', 'questions were')} not checked`, detail: data.settings.paused ? 'The checking program broke off. HQ is paused' : 'HQ tries up to three times, then a person decides', to: 'questions' as const, more: { state: 'person' } }] : []),
-    ...(person ? [{ key: 'person', text: `${some(person, 'old question', 'old questions')} could not be repaired`, detail: 'Taken out of the games. A person has to look', to: 'checker' as const }] : []),
-    ...(goals ? [{ key: 'goals', text: `${some(goals, 'goal waits', 'goals wait')} for your yes`, detail: 'Guess the Goal: the clip and the drawing side by side', to: 'goals' as const }] : []),
-    ...(waits.length ? [{ key: 'waits', text: `${some(waits.length, 'built job waits', 'built jobs wait')} for your yes`, detail: names(waits), to: 'makers' as const }] : []),
-    ...(ideas ? [{ key: 'ideas', text: `${some(ideas, 'idea waits', 'ideas wait')} for a yes or no`, detail: 'From the agents and the team', to: 'ideas' as const }] : []),
+    ...low.map((g): Need => ({ key: `low-${g.key}`, kind: 'broken', n: 1, text: g.daysLeft === 0 ? `${g.name} has nothing after today` : `${g.name} runs out in ${some(g.daysLeft!, 'day')}`, detail: 'After that players find an empty game', to: 'games', more: { game: g.key }, act: 'Open the game' })),
+    ...alarms.filter((a) => a.level === 'red').map((a): Need => ({ key: `alarm-${a.key}`, kind: 'broken', n: 1, text: a.name, detail: a.text, to: 'games', more: { game: a.key }, act: 'Open the game' })),
+    ...(logins.length ? [{ key: 'login', kind: 'broken' as const, n: logins.length, text: `${some(logins.length, 'AI account needs', 'AI accounts need')} a new login`, detail: names(logins.map((a) => ({ name: a.label }))), to: 'engine' as const, act: 'Open the accounts' }] : []),
+    ...(broken.length > 2 ? [{ key: 'broken', kind: 'broken' as const, n: broken.length, text: `${broken.length} agents and programs failed`, detail: names(broken), to: 'agents' as const, more: { state: 'needs' }, act: `See the ${broken.length}` }]
+      : broken.map((w): Need => ({ key: `broken-${w.id}`, kind: 'broken', n: 1, text: `${w.name} is broken: its last try failed`, detail: w.group === 'facts' ? 'The games go on with the last good copy' : w.does.replace(/\.$/, ''), to: 'agents', more: { state: 'needs', agent: w.id }, act: 'See why' }))),
+    ...(refused ? [{ key: 'gate', kind: 'broken' as const, n: 1, text: 'The safety check stopped the new football database', detail: `${refused.length ? `${names(refused.map((t) => ({ name: t.title })))}. ` : ''}The games keep the old copy`, to: 'football' as const, more: { view: 'programs' }, act: 'See why' }] : []),
+    ...(stuck ? [{ key: 'stuck', kind: 'broken' as const, n: 1, text: `${some(stuck, 'question was', 'questions were')} not checked`, detail: data.settings.paused ? 'The checking program broke off. HQ is paused' : 'HQ tried three times and gave up', to: 'questions' as const, more: { state: 'person' }, act: them(stuck, 'Open it', `Open the ${num(stuck)}`) }] : []),
+    ...(data.show?.pack?.status === 'ready' ? [{ key: 'show', kind: 'decide' as const, n: 1, what: 'the Monday show', text: 'The Monday show is ready', detail: 'It is played only after you approve its questions', to: 'show' as const, act: 'Read and approve' }] : []),
+    ...(answered ? [{ key: 'asks', kind: 'decide' as const, n: 1, what: `${some(answered, 'answer')} from the assistant`, text: `${some(answered, 'answer', 'answers')} from the assistant`, detail: 'It does only what you tick', to: 'orders' as const, act: them(answered, 'Read the answer', 'Read the answers') }] : []),
+    ...(person ? [{ key: 'person', kind: 'decide' as const, n: 1, what: some(person, 'wrong question'), text: `${some(person, 'wrong question', 'wrong questions')} could not be repaired`, detail: `${them(person, 'It is', 'They are')} out of the games. You decide what goes back`, to: 'checker' as const, act: them(person, 'Read it', `Read the ${num(person)}`) }] : []),
+    ...(goals ? [{ key: 'goals', kind: 'decide' as const, n: 1, what: some(goals, 'goal'), text: `${some(goals, 'goal waits', 'goals wait')} for your yes`, detail: 'Yes puts a goal into Guess the Goal', to: 'goals' as const, act: them(goals, 'Watch it', `Watch the ${num(goals)}`) }] : []),
+    ...(waits.length ? [{ key: 'waits', kind: 'decide' as const, n: 1, what: some(waits.length, 'new program'), text: `${some(waits.length, 'new program waits', 'new programs wait')} for your yes`, detail: `${names(waits)}. It is ready and has never run`, to: 'agents' as const, more: { state: 'yes' }, act: 'Read what it does' }] : []),
+    ...(ideas ? [{ key: 'ideas', kind: 'decide' as const, n: 1, what: some(ideas, 'idea'), text: `${some(ideas, 'idea waits', 'ideas wait')} for a yes or no`, detail: 'From the agents and the team', to: 'ideas' as const, act: them(ideas, 'Read it', 'Read the ideas') }] : []),
   ];
 }
+/** Pure: how many things are broken. The dot over the page and this list say the same. */
+export const brokenIn = (needs: readonly Need[]): number => needs.reduce((t, x) => t + (x.kind === 'broken' ? x.n : 0), 0);
 
-export function NeedsButton({ needs, known, onPage }: { needs: readonly Need[]; /** False: something this is told from could not be loaded. */ known: boolean; onPage: (page: PageKey, more?: Record<string, string>) => void }) {
-  const [open, setOpen] = useState(false);
-  if (needs.length === 0) return <p className="text-[13px] text-white/75">{known ? 'Nothing needs you.' : 'Not everything is known now.'}</p>;
+/** Pure: what a person has to do, by name. Null: nothing. */
+export function todoSays(needs: readonly Need[]): string | null {
+  const [broken, what] = [brokenIn(needs), needs.flatMap((x) => (x.kind === 'decide' ? x.what ?? [] : []))];
+  const does = [broken > 0 && `look at ${some(broken, 'broken thing')}`, what.length > 0 && `decide on ${listed(what)}`].filter(Boolean);
+  return does.length > 0 ? `${does.join(', then ')}.` : null;
+}
+
+/** Pure: how many decisions wait. */
+export const decisionsIn = (needs: readonly Need[]): number => needs.filter((x) => x.kind === 'decide').length;
+
+const FIRST = 4;
+export function Needs({ needs, known, onPage }: { needs: readonly Need[]; /** False: something this is told from could not be loaded. */ known: boolean; onPage: (page: PageKey, more?: Record<string, string>) => void }) {
+  const [all, setAll] = useState(false);
+  const [broken, decide] = [brokenIn(needs), decisionsIn(needs)];
+  const rest = needs.length - FIRST;
   return (
-    <>
-      <button type="button" onClick={() => setOpen(true)} className="h-9 rounded-lg bg-amber-300 px-3.5 text-[13px] font-semibold text-ink hover:bg-amber-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300">
-        {some(needs.length, 'thing needs you', 'things need you')}
-      </button>
-      <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent className="w-full gap-0 overflow-y-auto bg-white p-0 data-[state=closed]:duration-150 data-[state=open]:duration-200 motion-reduce:data-[state=closed]:animate-none motion-reduce:data-[state=open]:animate-none sm:max-w-md">
-          <header className="px-5 pb-4 pt-5">
-            <SheetTitle className="font-display text-xl font-semibold text-slate-950">Needs you</SheetTitle>
-            <SheetDescription className="mt-1 text-sm text-slate-600">{known ? 'Everything else runs without a person.' : 'Not everything could be loaded: there may be more.'}</SheetDescription>
-          </header>
-          <ul className="divide-y divide-slate-100 border-y border-slate-200">
-            {needs.map((x) => (
-              <li key={x.key}>
-                <button type="button" onClick={() => { setOpen(false); onPage(x.to, x.more); }} className="flex w-full items-center gap-3 px-5 py-3 text-left hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-semibold text-slate-950">{x.text}</span>
-                    <span className="block text-[13px] text-slate-600">{x.detail}</span>
-                  </span>
-                  <ArrowRight className="h-4 w-4 shrink-0 text-slate-500" aria-hidden />
-                </button>
-              </li>
-            ))}
-          </ul>
-        </SheetContent>
-      </Sheet>
-    </>
+    <section aria-labelledby="needs-you" className="hq-card overflow-hidden">
+      <h2 id="needs-you" tabIndex={-1} className="scroll-mt-20 focus:outline-none border-b border-slate-200 px-4 py-2.5 font-display text-base font-semibold text-slate-950">What you have to do{needs.length > 0 && <><span className="sr-only">: </span><span className="ml-2 inline-block min-w-5 rounded-full bg-red-600 px-1.5 text-center font-sans text-[12px] font-semibold leading-5 tabular-nums text-white">{broken + decide}</span></>}{broken > 0 && decide > 0 && <span className="font-sans text-[13px] font-medium text-slate-600"> {broken} broken, {some(decide, 'decision')}</span>}</h2>
+      {needs.length === 0 && <p className="px-4 py-3 text-sm text-slate-700">{known ? 'Nothing today. Everything goes on without you.' : 'Not everything could be loaded, so something may be missing here.'}</p>}
+      <ul className="divide-y divide-slate-100">
+        {(all || rest < 2 ? needs : needs.slice(0, FIRST)).map((x) => (
+          <li key={x.key} className={cn('flex items-center gap-x-4 gap-y-2 px-4 py-2.5', x.kind === 'broken' && 'bg-red-50/60')}>
+            <p className="min-w-0 flex-1 text-sm leading-snug text-slate-950">{x.kind === 'broken' && <span className="mr-2 inline-block h-2 w-2 rounded-full bg-red-600" role="img" aria-label="Broken" />}<b className="font-semibold">{x.text}</b><span className="block text-[13px] text-slate-700">{x.detail}</span></p>
+            <Button size="sm" variant="outline" className="h-9 shrink-0" onClick={() => onPage(x.to, x.more)}>{x.act}</Button>
+          </li>
+        ))}
+      </ul>
+      {rest > 1 && <button type="button" aria-expanded={all} onClick={() => setAll(!all)} className="flex min-h-11 w-full items-center gap-1.5 border-t border-slate-100 px-4 text-left text-[13px] font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-950 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">{all ? 'Show fewer' : `${rest} more`}<ChevronDown className={cn('h-4 w-4 transition-transform', all && 'rotate-180')} aria-hidden /></button>}
+      {!known && needs.length > 0 && <p className="border-t border-slate-100 px-4 py-2 text-[13px] text-slate-600">Not everything could be loaded: there may be more.</p>}
+    </section>
   );
 }
