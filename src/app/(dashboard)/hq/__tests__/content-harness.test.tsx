@@ -158,8 +158,10 @@ it('says what broke off in words, and keeps the words of the program behind a cl
 });
 
 it('asks before it pauses everybody', () => {
+  goTo('?tab=engine');
   render(<HqContentPage />);
-  fireEvent.click(screen.getByRole('button', { name: 'Pause all' }));
+  fireEvent.click(screen.getByRole('button', { name: /^Pause agents ?Stop/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Pause agents' }));
   const dialog = within(screen.getByRole('dialog', { name: 'Pause all agents?' }));
   fireEvent.click(dialog.getByRole('button', { name: 'Let them work' }));
   expect(screen.queryByRole('dialog')).toBeNull();
@@ -306,7 +308,7 @@ describe('a subscription\'s allowances', () => {
   });
   it('counts a spent allowance as fully used, and gives no number for one past its reset', () => {
     const rows = allowanceRows({ provider: 'claude', softPct: 90, windows: { five_hour: win(0.6, '2026-11-29T11:00:00Z'), seven_day: win(null, '2026-12-01T21:00:00Z', 'rejected') } }, at);
-    expect(rows[0]).toMatchObject({ used: null, left: null, resets: null, note: 'no run since it reset' });
+    expect(rows[0]).toMatchObject({ used: null, left: null, resets: null, note: 'not used yet since it began again' });
     expect(rows[1]).toMatchObject({ used: 100, left: 0, resets: '2026-12-01T21:00:00Z', high: true, hitUntil: '2026-12-01T21:00:00Z', hitHard: true });
   });
   it('counts the stop share by the unrounded reading, like the router', () => {
@@ -332,8 +334,8 @@ describe('subscription cards', () => {
 
   it('says until when each limit is hit, session and weekly', () => {
     show([seat({ windows: { five_hour: { status: 'rejected', utilization: null, resets_at: '2026-11-26T20:00:00Z' }, seven_day: { status: 'allowed', utilization: 0.92, resets_at: '2026-11-28T20:00:00Z' } } })]);
-    expect(screen.getByText('Limit hit until Fri 27 Nov 00:00')).toBeTruthy();
-    expect(screen.getByText('Limit hit (agents stop at 90%) until Sun 29 Nov 00:00')).toBeTruthy();
+    expect(screen.getByText('Used up until Fri 27 Nov 00:00')).toBeTruthy();
+    expect(screen.getByText('Our agents start nothing new here above 90%: the rest is for people. They come back Sun 29 Nov 00:00')).toBeTruthy();
     expect(screen.getByText('Used up until Sun 29 Nov 00:00')).toBeTruthy();
   });
 
@@ -341,7 +343,7 @@ describe('subscription cards', () => {
     show([seat({ email: 'a@quizball.io' }), seat({ id: 'claude-premium-2', label: 'Claude Premium 2', email: null, windows: { seven_day: { status: 'allowed', utilization: 0.1, resets_at: '2026-11-28T20:00:00Z' } } })]);
     expect(screen.getByText('a@quizball.io')).toBeTruthy();
     const second = screen.getByRole('article', { name: 'Claude Premium 2' });
-    fireEvent.click(within(second).getByRole('button', { name: 'Set email' }));
+    fireEvent.click(within(second).getByRole('button', { name: 'Note it' }));
     expect(within(second).getByText(/If its weekly limit resets Sun 29 Nov 00:00, it is this one/)).toBeTruthy();
     fireEvent.change(within(second).getByLabelText('Login of Claude Premium 2'), { target: { value: ' b@quizball.io ' } });
     fireEvent.click(within(second).getByRole('button', { name: 'Save' }));
@@ -350,12 +352,12 @@ describe('subscription cards', () => {
 
   it('does not offer a guessed weekly reset to match the account by', () => {
     show([seat({ email: null, windows: { seven_day: { status: 'rejected', utilization: null, resets_at: '2026-11-26T18:15:00.000Z', seen_at: '2026-11-26T18:00:00.000Z' } } })]);
-    fireEvent.click(screen.getByRole('button', { name: 'Set email' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Note it' }));
     expect(screen.getByText(/no weekly reset time yet/)).toBeTruthy();
   });
 
   it('shows no login line when the backend does not send one yet', () => {
     show([seat({})]);
-    expect(screen.queryByText('Login not set yet')).toBeNull();
+    expect(screen.queryByText('Email not noted yet')).toBeNull();
   });
 });

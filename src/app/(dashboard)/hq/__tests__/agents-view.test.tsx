@@ -42,7 +42,7 @@ describe('the words', () => {
     expect(JSON.stringify([AGENT_PLAN, PROGRAM_PLAN, AGENT_GROUPS, PROGRAM_GROUPS])).not.toMatch(/harness|slug|staging|job kind|payload/i);
   });
   it('names an AI by its short name', () => {
-    expect(['claude-opus-5-6', 'claude-sonnet-5-6', 'gpt-6.1-sol', 'gpt-6.1', 'other-1'].map(aiName)).toEqual(['Opus 5.6', 'Sonnet 5.6', 'GPT 6.1', 'GPT 6.1', 'other-1']);
+    expect(['claude-opus-5-6', 'claude-sonnet-5-6', 'gpt-6.1-sol', 'gpt-6.1', 'other-1'].map(aiName)).toEqual(['Claude', 'Claude', 'GPT', 'GPT', 'other-1']);
   });
 });
 
@@ -95,7 +95,7 @@ describe('the state of an agent', () => {
     expect(one({ fresh: false, work: workOf(did('fact-checker', { now, made: [{ sort: 'check', n: 5, word: 'questions checked' }] })) })).toMatchObject({ state: 'unknown', now: [], made: [{ n: 5 }] });
   });
   it('names the AI that stands in, and the one it should be', () => {
-    expect(one({ work: workOf(did('fact-checker', { model: 'claude-opus-9', standIn: true })) })).toMatchObject({ ai: 'Opus 9', brand: 'claude', instead: 'GPT 9' });
+    expect(one({ work: workOf(did('fact-checker', { model: 'claude-opus-9', standIn: true })) })).toMatchObject({ ai: 'Claude', brand: 'claude', instead: 'GPT' });
   });
 });
 
@@ -111,7 +111,7 @@ describe('the team', () => {
   });
   it('calls a program off that was never started or that a setting keeps off', () => {
     const states = team({ makers: [maker('a', { state: 'silent', connected: false, waits: true }), maker('b', { state: 'silent', connected: false, host: 'game' }), maker('c', { state: 'silent', connected: false })] }).programs[0]!.workers;
-    expect(Object.fromEntries(states.map((w) => [w.id, [w.state, w.detail]]))).toEqual({ a: ['off', 'Built, not started yet'], b: ['off', 'Off in the server settings'], c: ['unknown', 'Not connected to HQ yet'] });
+    expect(Object.fromEntries(states.map((w) => [w.id, [w.state, w.detail]]))).toEqual({ a: ['off', 'Built, not started yet'], b: ['off', 'Switched off by a programmer'], c: ['unknown', 'Not connected to HQ yet'] });
   });
 });
 
@@ -137,7 +137,7 @@ describe('the page', () => {
   it('says who works, on which AI, on what, and what was made', async () => {
     const { onOpen } = show();
     const card = (await screen.findByRole('button', { name: 'Fact Checker' })).closest('article')!;
-    for (const text of ['Working now', 'GPT 9', 'Checking the facts of a puzzle, for Game zorb', '1,234', 'questions checked']) expect(within(card).getByText(text)).toBeTruthy();
+    for (const text of ['Working now', 'GPT', 'Checking the facts of a puzzle, for Game zorb', '1,234', 'questions checked']) expect(within(card).getByText(text)).toBeTruthy();
     expect(card.textContent).toContain('In 24 hours, 2 failed. Last worked 5m ago.');
     expect(screen.getByText('345')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Fact Checker' }));

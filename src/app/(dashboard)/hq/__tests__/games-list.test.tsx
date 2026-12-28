@@ -68,7 +68,7 @@ describe('the table of games', () => {
     expect(fillsWith(game('a', { daysLeft: 3 }), undefined)).toBeNull();
     expect(fillsWith(game('a', { daysLeft: 3, makers: [maker({ state: 'off' })] }), null)).toEqual({ alone: false, says: 'Its maker is paused' });
     expect(fillsWith(game('a', { daysLeft: 3, makers: [maker({ run: 'person' })] }), 30)).toEqual({ alone: true, says: 'Keeps 30 days ready' });
-    expect(fillsWith(game('a', { makers: [maker({ onlyAnswers: true })] }), null)).toEqual({ alone: false, says: 'Only new answers by itself' });
+    expect(fillsWith(game('a', { makers: [maker({ onlyAnswers: true })] }), null)).toEqual({ alone: false, says: 'Only new right answers are added' });
     expect(fillsWith(game('a', { makers: [maker({ key: 'show' })] }), null)).toEqual({ alone: true, says: 'Made by itself, you approve' });
   });
 
@@ -124,8 +124,8 @@ describe('asking for content', () => {
     page();
     fireEvent.click(await screen.findByRole('button', { name: 'Ask for content in Game zone-match' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'Ask for content' }));
-    fireEvent.change(dialog.getByLabelText('For'), { target: { value: 'aa' } });
-    fireEvent.change(dialog.getByLabelText('What should it be about?'), { target: { value: '  Moon keepers ' } });
+    fireEvent.change(dialog.getByLabelText('Which players get it'), { target: { value: 'aa' } });
+    fireEvent.change(dialog.getByLabelText('What it is about'), { target: { value: '  Moon keepers ' } });
     expect(await dialog.findByRole('option', { name: 'moon league' })).toBeTruthy();
     expect(dialog.queryByRole('option', { name: 'star league' })).toBeNull();
     fireEvent.click(dialog.getByRole('button', { name: '40' }));
@@ -138,7 +138,7 @@ describe('asking for content', () => {
   it('needs a category when the questions are for everybody', async () => {
     page();
     fireEvent.click(await screen.findByRole('button', { name: 'Ask for content in Game zone-match' }));
-    fireEvent.change(await screen.findByLabelText('What should it be about?'), { target: { value: 'Moon keepers' } });
+    fireEvent.change(await screen.findByLabelText('What it is about'), { target: { value: 'Moon keepers' } });
     const send = () => screen.getByRole('button', { name: 'Make 20 questions' }) as HTMLButtonElement;
     expect(send().disabled).toBe(true);
     expect(screen.getByText('Choose a category.')).toBeTruthy();
@@ -152,8 +152,8 @@ describe('asking for content', () => {
     page();
     fireEvent.click(await screen.findByRole('button', { name: 'Ask for content in Game ten' }));
     const dialog = within(await screen.findByRole('dialog'));
-    expect(dialog.queryByLabelText('What should it be about?')).toBeNull();
-    fireEvent.change(dialog.getByLabelText('About'), { target: { value: 'aa' } });
+    expect(dialog.queryByLabelText('What it is about')).toBeNull();
+    fireEvent.change(dialog.getByLabelText('About which country'), { target: { value: 'aa' } });
     expect(dialog.getByRole('option', { name: 'Moonland (3 days possible)' })).toBeTruthy();
     expect(dialog.queryByRole('option', { name: /Starland/ })).toBeNull();
     expect(within(dialog.getByRole('group', { name: 'How many days' })).getAllByRole('button').map((b) => b.textContent)).toEqual(['1', '3']);
@@ -177,7 +177,7 @@ describe('asking for content', () => {
     h.cancelAsked.mockResolvedValue(asked({ status: 'cancelled' }));
     page();
     const running = (await screen.findByText('Moon keepers')).closest('li')!;
-    expect(running.textContent).toContain('Kick Off · Moonland · Moon League · asked by Tester');
+    expect(running.textContent).toContain('Kick Off · for Moonland · Moon League · asked by Tester');
     expect(running.textContent).toContain('9 of 20 in the game, 1 being checked, 2 thrown out');
     const done = screen.getByText('3 days about Moonland').closest('li')!;
     expect(done.textContent).toContain('4 Jan, 6 Jan, 8 Jan. 1 of them ordinary: nothing about Moonland was left');
@@ -200,8 +200,8 @@ describe('what the window offers', () => {
   });
 
   it('does not call it finished when no more was found', () => {
-    expect(statusOf({ kind: 'people', status: 'done', ready: 4, wanted: 10 })).toBe('No more found');
-    expect(statusOf({ kind: 'questions', status: 'done', ready: 4, wanted: 10 })).toBe('Finished');
+    expect(statusOf({ kind: 'people', status: 'done', ready: 4, wanted: 10 })).toBe('No more found: 4 of 10');
+    expect(statusOf({ kind: 'questions', status: 'done', ready: 4, wanted: 10 })).toBe('Finished: 4 of 10');
     expect(statusOf({ kind: 'days', status: 'done', ready: 10, wanted: 10 })).toBe('Finished');
     expect(askedTitle(asked({ kind: 'days', wanted: 1, unit: ['day', 'days'] }), 'Moonland')).toBe('1 day about Moonland');
   });
