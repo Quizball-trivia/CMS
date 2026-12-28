@@ -37,13 +37,23 @@ describe('what came out', () => {
     expect(await screen.findByText(/nothing new since 6 Mar/)).toBeTruthy();
     cleanup();
     h.output.mockRejectedValue(Object.assign(new Error('Not found'), { status: 404 }));
+    h.output.mockClear();
     const { container } = show(<><StandsStill /><CameOut /></>);
-    await vi.waitFor(() => expect(h.output).toHaveBeenCalledTimes(3));
+    await vi.waitFor(() => expect(h.output).toHaveBeenCalledTimes(1));
     expect(container.textContent).toBe('');
     cleanup();
     h.output.mockRejectedValue(Object.assign(new Error('Down'), { status: 503 }));
     show(<StandsStill />);
     expect((await screen.findByRole('alert')).textContent).toContain('could not be read');
+  });
+  it('takes away what it showed when the server goes back to one without the page', async () => {
+    const client = new QueryClient();
+    h.output.mockResolvedValue(board());
+    const { container } = render(<QueryClientProvider client={client}><StandsStill /><CameOut /></QueryClientProvider>);
+    expect(await screen.findByText('Last new one')).toBeTruthy();
+    h.output.mockRejectedValue(Object.assign(new Error('Not found'), { status: 404 }));
+    await client.refetchQueries();
+    await vi.waitFor(() => expect(container.textContent).toBe(''));
   });
   it('says in grey that an account is empty while nothing waits for it', () => {
     const seat = { id: 'a', name: 'Moon', provider: 'claude', state: 'empty' as const, since: null, backAt: null, waiting: 0 };
