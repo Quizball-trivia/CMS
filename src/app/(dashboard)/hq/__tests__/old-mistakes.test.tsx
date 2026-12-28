@@ -22,10 +22,10 @@ describe('old mistakes in stored days', () => {
     expect(lookedWords(board())).toBe('30 days looked at, the oldest look 1 Mar, 05:00. No such check for Football Race.');
     expect(lookedWords(board({ without: [], games: [game('Connections'), game('Top 10', { failed: true, lookedAt: '2027-02-20T01:00:00Z' }), game('Minesweeper', { lookedAt: null })] }))).toBe('60 days looked at, the oldest look 20 Feb, 05:00. The last look failed: Top 10. Not looked at yet: Minesweeper.');
     expect(lookedWords(board({ without: [], games: [game('Connections', { lookedAt: null })] }))).toBe('No day looked at yet.');
-    expect(lookedWords(board({ without: [], games: [game('Connections'), game('What Minute?', { unseen: 3 })] }))).toBe('60 days looked at, the oldest look 1 Mar, 05:00. What Minute?: 3 puzzles could not be compared.');
+    expect(lookedWords(board({ without: [], games: [game('Connections'), game('What Minute?', { unseen: 3 })] }))).toBe('60 days looked at, the oldest look 1 Mar, 05:00. What Minute?: 3 puzzles could not be compared in full.');
     const now = Date.parse('2027-03-01T10:00:00Z');
     const looked = (over: object[]) => allLooked({ games: over.map((o, i) => game(`g${i}`, o)) }, now);
-    expect([looked([{}, {}]), looked([{}, { failed: true }]), looked([{}, { lookedAt: null }]), looked([{}, { lookedAt: '2027-02-26T01:00:00Z' }]), looked([])]).toEqual([true, false, false, false, false]);
+    expect([looked([{}, {}]), looked([{}, { failed: true }]), looked([{}, { lookedAt: null }]), looked([{}, { lookedAt: '2027-02-26T01:00:00Z' }]), looked([{}, { unseen: 3 }]), looked([])]).toEqual([true, false, false, false, false, false]);
   });
 
   it('shows the days with why, and sends the one that is clicked with the version that was seen', async () => {
@@ -57,9 +57,13 @@ describe('old mistakes in stored days', () => {
     const half = show();
     expect((await screen.findByText(/^4 more are not shown\. 30 days/)).textContent).not.toContain('Nothing wrong');
     half.unmount();
+    h.hurtDays.mockResolvedValue(board({ games: [game('Connections', { ...lately, unseen: 2 })] }));
+    const part = show();
+    expect((await screen.findByText(/2 puzzles could not be compared in full/)).textContent).not.toContain('Nothing wrong');
+    part.unmount();
     h.hurtDays.mockRejectedValue(Object.assign(new Error('no'), { status: 404 }));
     const old = show();
-    await waitFor(() => expect(h.hurtDays).toHaveBeenCalledTimes(4));
+    await waitFor(() => expect(h.hurtDays).toHaveBeenCalledTimes(5));
     expect(old.container.textContent).toBe('');
     old.unmount();
     h.hurtDays.mockRejectedValue(Object.assign(new Error('no'), { status: 500 }));

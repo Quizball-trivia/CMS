@@ -1423,7 +1423,7 @@ export interface HarnessHurtBoard {
   auto: boolean;
   /** Games nothing can be held against. */
   without: string[];
-  /** `unseen`: puzzles of those days there was nothing to hold against. An older server does not say. */
+  /** `unseen`: puzzles of those days that could not be compared in full. An older server does not say. */
   games: Array<{ game: string; label: string; remake: boolean; lookedAt: string | null; days: number; unseen?: number; failed: boolean }>;
   /** With a mistake too, but not in the list. */
   more: number;

@@ -13,8 +13,8 @@ const dayWords = (day: string): string => new Intl.DateTimeFormat('en-GB', { tim
 const STATE: Record<HarnessHurtDay['state'], string> = { found: '', asked: 'Being made again', done: 'Made again', person: 'Needs a person', gone: '' };
 
 const LATE_MS = 48 * 3_600_000;
-/** Pure: every game was looked at, lately, and the last look of each worked. Only then does an empty list say something. */
-export const allLooked = (b: Pick<HarnessHurtBoard, 'games'>, now: number): boolean => b.games.length > 0 && b.games.every((g) => g.lookedAt && !g.failed && now - Date.parse(g.lookedAt) < LATE_MS);
+/** Pure: every game was looked at, lately, in full, and the last look of each worked. Only then does an empty list say something. */
+export const allLooked = (b: Pick<HarnessHurtBoard, 'games'>, now: number): boolean => b.games.length > 0 && b.games.every((g) => g.lookedAt && !g.failed && !g.unseen && now - Date.parse(g.lookedAt) < LATE_MS);
 
 /** Pure: what was looked at, the longest ago first, and what was not. */
 export function lookedWords(b: Pick<HarnessHurtBoard, 'games' | 'without'>): string {
@@ -27,7 +27,7 @@ export function lookedWords(b: Pick<HarnessHurtBoard, 'games' | 'without'>): str
   return [
     seen.length ? `${seen.reduce((n, g) => n + g.days, 0)} days looked at, the oldest look ${at}.` : 'No day looked at yet.',
     failed.length ? `The last look failed: ${names(failed)}.` : '', never.length && seen.length ? `Not looked at yet: ${names(never)}.` : '',
-    ...seen.filter((g) => g.unseen).map((g) => `${g.label}: ${g.unseen} ${g.unseen === 1 ? 'puzzle' : 'puzzles'} could not be compared.`),
+    ...seen.filter((g) => g.unseen).map((g) => `${g.label}: ${g.unseen} ${g.unseen === 1 ? 'puzzle' : 'puzzles'} could not be compared in full.`),
     b.without.length ? `No such check for ${b.without.join(', ')}.` : '',
   ].filter(Boolean).join(' ');
 }
