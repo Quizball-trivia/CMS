@@ -3,35 +3,38 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { ArrowRight, ChevronDown, Loader2, Pause, Play } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ChevronDown, Loader2, Pause, Play, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { useCreateHarnessIdea, useHarnessMade, useHarnessOverview, useHqClock, useSetHarnessPolicy, useUpdateHarnessSettings } from '@/hooks';
-import { departmentOfAgent } from '@/lib/hq-agents';
+import { useCreateHarnessIdea, useHarnessGameLines, useHarnessMade, useHarnessOverview, useHqClock, useSetHarnessPolicy, useUpdateHarnessSettings } from '@/hooks';
 import { cn } from '@/lib/utils';
 import type { HarnessMarket, HarnessOverview, HarnessReleaseStatus } from '@/types';
 import { errorMessage, LoadErrorState, Panel, RefreshErrorBanner } from '../hq-ui';
-import { NOT_CONTENT } from './agents-plan';
-import { AgentsView, FactsPrograms } from './agents-view';
+import { AgentsList, WHO } from './agents-list';
 import { AnswerChecks } from './answer-checks';
 import { AnswerTesterPage } from './answer-tester';
 import { AskHq } from './ask';
+import { AskForContent, type AskStart } from './ask-content';
 import { Countries } from './countries';
+import { AllGames } from './all-games';
 import { DayBuilder } from './day-builder';
-import { EachGame } from './each-game';
-import { EngineRoom } from './engine';
-import { Football } from './football';
+import { DaysReady } from './days-ready';
+import { Fold } from './fold';
+import { FactsPrograms, FootballClubs, FootballTop } from './football-page';
 import { GameMap } from './game-map';
 import { GoalsPage } from './goals';
 import { EMPTY_IDEA, Ideas, waitingByMarket, waitingIdeas, type IdeaComposer, type IdeaDraft } from './ideas';
-import { DayBars, dayName, FILTERS, MadeFilters, MadeList, todayInGeorgia, type MadeFilter } from './made';
-import { Makers } from './makers';
+import { dayName, FILTERS, MadeFilters, MadeList, MadeOverview, todayInGeorgia, type MadeFilter } from './made';
 import { inScope, isMarket, MarketNote, MarketSwitcher, type MarketScope } from './markets';
 import { Now } from './now';
-import { addressOf, AGENT_PAGES, FOOTBALL_VIEWS, HAS_MARKET, MAIN_PAGES, isDay, MORE_PAGES, pageLabel, pageOf, PICTURES, type PageKey } from './pages';
+import { GamePage } from './one-game';
+import { some, takenIn, writtenTitle } from './numbers';
+import { playName } from './play';
+import { twoNumbers } from './way-plan';
+import { addressOf, FOOTBALL_VIEWS, HAS_MARKET, MAIN_PAGES, isDay, MORE_PAGES, ON_PHONE, pageLabel, pageOf, PICTURES, type PageKey } from './pages';
 import { stuckCount } from './plain';
 import { Events, NewCategories } from './plans';
 import { QuestionCheckerPage } from './question-checker';
@@ -39,12 +42,13 @@ import { NeedsYou } from './questions';
 import { RankedRunway } from './ranked-runway';
 import { PlayerReports } from './player-reports';
 import { Refused } from './refused';
-import { Runway } from './runway';
 import { LiveCheck } from './live-check';
-import { Seats } from './seats';
+import { LimitsTop, Seats } from './seats';
 import { Show } from './show';
 import { CategoryBoard, Orders, QuietCategories } from './steering';
+import { PageTop } from './top';
 import { Transfers } from './transfers';
+import { useDesk } from './use-desk';
 
 // HQ → Content, for the content team: what the agents do now and what they made (Now, Questions), every game, every
 // country and the football data. All the rest is under More.
@@ -67,15 +71,15 @@ function PauseAll({ data }: { data: HarnessOverview }) {
     );
   return (
     <>
-      <Button variant={paused ? 'default' : 'outline'} onClick={() => (paused ? set(false) : setAsking(true))} disabled={update.isPending}>
-        {update.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
-        {paused ? 'Start all agents' : 'Pause all'}
+      <Button aria-label={paused ? 'Start all agents' : 'Pause agents'} variant={paused ? 'default' : 'outline'} onClick={() => (paused ? set(false) : setAsking(true))} disabled={update.isPending}>
+        {update.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : paused ? <Play className="h-4 w-4 max-sm:hidden" /> : <Pause className="h-4 w-4 max-sm:hidden lg:max-[88rem]:hidden" />}
+        {paused ? <span>Start all<span className="max-sm:hidden"> agents</span></span> : 'Pause agents'}
       </Button>
       <Dialog open={asking} onOpenChange={setAsking}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Pause all agents?</DialogTitle>
-            <DialogDescription>What they are on now is finished first, then nothing new starts. The programs that fill the football database go on. Each agent keeps its own switch as it is.</DialogDescription>
+            <DialogDescription>What they are on now is finished first, then no agent starts anything new, in any game. Players keep every game with what is in it now. The programs that fill the football database go on. Each agent keeps its own switch as it is.</DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setAsking(false)}>Let them work</Button>
@@ -91,14 +95,14 @@ function WhereNewGo({ data }: { data: HarnessOverview }) {
   const setPolicy = useSetHarnessPolicy();
   return (
     <div className="flex items-center gap-2 text-[13px] text-slate-600">
-      New questions go
+      After the checks, a new question goes
       <Select
         value={releaseStatus(data)}
         onValueChange={(v) =>
           setPolicy.mutate(
             { key: 'classic.release_status', value: v },
             {
-              onSuccess: () => toast.success(v === 'published' ? 'New questions now go straight into the games' : 'New questions now wait in the draft queue'),
+              onSuccess: () => toast.success(v === 'published' ? 'New questions now go straight into the games' : 'New questions now wait for a person'),
               onError: (e) => toast.error(errorMessage(e, 'Could not change where new questions go')),
             }
           )
@@ -110,103 +114,138 @@ function WhereNewGo({ data }: { data: HarnessOverview }) {
         </SelectTrigger>
         <SelectContent>
           <SelectItem value="published">straight into the games</SelectItem>
-          <SelectItem value="draft">to the draft queue</SelectItem>
+          <SelectItem value="draft">to a waiting list</SelectItem>
         </SelectContent>
       </Select>
     </div>
   );
 }
 
-const LINK = 'rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand';
+const LINK = 'rounded-lg px-2 py-2.5 text-[13px] min-[24rem]:px-2.5 sm:px-2 sm:py-2 sm:text-sm min-[88rem]:px-3 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand';
 
-/** All switches is a part of Agents. */
+/** The one window to order new content in, from any page. */
+function AskWindow({ start, onClose }: { start: AskStart; onClose: () => void }) {
+  const { data: desk, error, refetch } = useDesk();
+  if (desk) return <AskForContent desk={desk} start={start} onClose={onClose} onReadAgain={error ? () => void refetch() : undefined} />;
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent>
+        <DialogHeader><DialogTitle>Ask for content</DialogTitle><DialogDescription>{error ? 'What can be asked for could not be loaded.' : 'Loading what can be asked for…'}</DialogDescription></DialogHeader>
+        {error && <DialogFooter><Button variant="outline" onClick={() => void refetch()}>Try again</Button></DialogFooter>}
+      </DialogContent>
+    </Dialog>
+  );
+}
+/** `start`: the game or country of the page it is pressed on. */
+function AskButton({ start }: { start: AskStart }) {
+  const [asking, setAsking] = useState(false);
+  return (
+    <>
+      <Button aria-label="Ask for content" onClick={() => setAsking(true)}><Plus className="h-4 w-4 max-sm:hidden lg:max-[88rem]:hidden" aria-hidden />Ask for content</Button>
+      {asking && <AskWindow start={start} onClose={() => setAsking(false)} />}
+    </>
+  );
+}
+
+/** The page of switches is the list of agents now. */
 const mainOf = (page: PageKey): PageKey => (page === 'makers' ? 'agents' : page);
+/** Under "More" on a phone, where the pages of the row have a line of their own too. */
+const APART_NOTE: Partial<Record<PageKey, string>> = { questions: 'Every question, day by day', countries: 'What our games have about each country', football: 'The facts our right answers come from' };
 function PageRow({ page, onPage, badges }: { page: PageKey; onPage: (page: PageKey) => void; badges: Partial<Record<PageKey, number>> }) {
   const inMore = MORE_PAGES.some((g) => g.pages.some((p) => p.key === page));
+  // On a phone the row keeps the pages whose names fit whole. The others are the first ones under "More".
+  const apart = MAIN_PAGES.filter((p) => !ON_PHONE.has(p.key));
+  const isApart = apart.some((p) => p.key === page);
+  const item = (p: { key: PageKey; label: string; note?: string }, className?: string) => (
+    <DropdownMenuItem key={p.key} onSelect={() => onPage(p.key)} className={cn('flex-col items-start gap-0 rounded-md', page === p.key && 'bg-slate-100', className)}>
+      <span className="flex items-center gap-1.5 text-sm font-medium text-slate-950">{p.label}{(badges[p.key] ?? 0) > 0 && <span className="rounded-full bg-slate-950 px-1.5 text-[11px] font-semibold leading-4 text-white">{badges[p.key]}</span>}</span>
+      {p.note && <span className="text-[12px] leading-snug text-slate-600">{p.note}</span>}
+    </DropdownMenuItem>
+  );
   return (
-    <nav aria-label="Content pages" className="-mx-1 flex min-w-0 flex-1 flex-wrap items-center gap-1 px-1">
+    <nav aria-label="Content pages" className="flex min-w-0 flex-wrap items-center gap-0.5">
       {MAIN_PAGES.map((p) => (
-        <button key={p.key} type="button" aria-current={mainOf(page) === p.key ? 'page' : undefined} onClick={() => onPage(p.key)} className={cn(LINK, 'shrink-0', mainOf(page) === p.key ? 'bg-slate-950 text-white' : 'text-slate-700 hover:bg-slate-200/70 hover:text-slate-950')}>
+        <button key={p.key} type="button" aria-current={mainOf(page) === p.key ? 'page' : undefined} onClick={() => onPage(p.key)} className={cn(LINK, 'shrink-0', !ON_PHONE.has(p.key) && 'max-sm:hidden', mainOf(page) === p.key ? 'bg-slate-950 text-white' : 'text-slate-700 hover:bg-slate-200/70 hover:text-slate-950')}>
           {p.label}
         </button>
       ))}
       <DropdownMenu>
-        <DropdownMenuTrigger aria-current={inMore ? 'page' : undefined} className={cn(LINK, 'inline-flex shrink-0 items-center gap-1', inMore ? 'bg-slate-950 text-white' : 'text-slate-700 hover:bg-slate-200/70 hover:text-slate-950')}>
-          {inMore ? pageLabel(page) : 'More'}<ChevronDown className="h-4 w-4" aria-hidden />
+        <DropdownMenuTrigger aria-current={inMore ? 'page' : undefined} className={cn(LINK, 'inline-flex shrink-0 items-center justify-center gap-1', inMore ? 'bg-slate-950 text-white' : cn('text-slate-700 hover:bg-slate-200/70 hover:text-slate-950', isApart && 'max-sm:bg-slate-950 max-sm:text-white'))}>
+          <span className={cn(inMore && 'max-sm:hidden')}>{inMore ? pageLabel(page) : 'More'}</span>{inMore && <span className="sm:hidden">More</span>}<ChevronDown className="h-4 w-4" aria-hidden />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-[min(46rem,calc(100vw-2rem))] p-2">
-          <div className="grid gap-2 sm:grid-cols-3">
+        <DropdownMenuContent align="center" collisionPadding={16} className="max-h-[min(40rem,82dvh)] w-[min(60rem,calc(100vw-2rem))] overflow-y-auto p-2">
+          <div className="grid gap-x-2 max-sm:divide-y max-sm:divide-slate-100 max-sm:[&_[role=menuitem]]:py-[3px] sm:grid-cols-2 sm:gap-y-2 lg:grid-cols-4">
+            <div className="sm:hidden">{apart.map((p) => item({ ...p, note: APART_NOTE[p.key] }))}</div>
             {MORE_PAGES.map((g) => (
               <div key={g.title}>
-                <DropdownMenuLabel className="text-[12px] font-medium text-slate-500">{g.title}</DropdownMenuLabel>
-                {g.pages.map((p) => (
-                  <DropdownMenuItem key={p.key} onSelect={() => onPage(p.key)} className={cn('flex-col items-start gap-0 rounded-md', page === p.key && 'bg-slate-100')}>
-                    <span className="flex items-center gap-1.5 text-sm font-medium text-slate-950">{p.label}{(badges[p.key] ?? 0) > 0 && <span className="rounded-full bg-amber-100 px-1.5 text-[11px] font-semibold leading-4 text-amber-900">{badges[p.key]}</span>}</span>
-                    <span className="text-[12px] leading-snug text-slate-600">{p.note}</span>
+                <DropdownMenuLabel className="text-[12px] font-medium text-slate-500 max-sm:hidden">{g.title}</DropdownMenuLabel>
+                {g.pages.map((p) => item(p))}
+                {g.title === 'Behind it' && (
+                  <DropdownMenuItem asChild className="flex-col items-start gap-0 rounded-md">
+                    <Link href="/hq/content/old"><span className="text-sm font-medium text-slate-950">Old view</span><span className="text-[12px] leading-snug text-slate-600">The Content page as it was before</span></Link>
                   </DropdownMenuItem>
-                ))}
+                )}
               </div>
             ))}
           </div>
         </DropdownMenuContent>
       </DropdownMenu>
-      <Link href="/hq/content/old" className={cn(LINK, 'shrink-0 text-slate-700 underline decoration-slate-300 underline-offset-4 hover:bg-slate-200/70 hover:text-slate-950')}>Old view</Link>
+      {(inMore || isApart) && <p className="w-full pt-1 text-[13px] text-slate-600 sm:hidden">More: <b className="font-semibold text-slate-950">{pageLabel(page)}</b></p>}
     </nav>
   );
 }
 
-function Parts<K extends string>({ parts, on, onPick, label }: { parts: ReadonlyArray<{ key: K; label: string }>; on: K; onPick: (key: K) => void; label: string }) {
-  return (
-    <div role="group" aria-label={label} className="flex w-fit flex-wrap gap-0.5 rounded-lg bg-slate-200/70 p-0.5">
-      {parts.map((p) => (
-        <button key={p.key} type="button" aria-pressed={on === p.key} onClick={() => onPick(p.key)} className={cn('h-8 rounded-md px-3 text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-brand', on === p.key ? 'bg-white text-slate-950 shadow-sm' : 'text-slate-600 hover:text-slate-950')}>{p.label}</button>
-      ))}
-    </div>
-  );
-}
-
 const STATES = FILTERS.flatMap((f) => f.key ?? []);
-function Questions({ data, filter, onFilter, onGame }: { data: HarnessOverview; filter: MadeFilter; onFilter: (next: MadeFilter) => void; onGame: (game: string) => void }) {
+function Questions({ data, filter: asked, every, onFilter, onOver, onGameDay, onGame }: { /** A day, game by game. */ onOver: (day?: string) => void; /** The questions of one game of that day. */ onGameDay: (f: MadeFilter) => void; data: HarnessOverview; filter: MadeFilter; /** "All" was pressed. */ every: boolean; onFilter: (next: MadeFilter) => void; onGame: (game: string) => void }) {
   const now = useHqClock(10_000).getTime();
   const today = todayInGeorgia(now);
-  const day = filter.day ?? today;
-  const list = useHarnessMade({ ...filter, day: filter.day });
+  const day = asked.day ?? today;
+  // What is finished comes first; a day without any shows what is on its way.
+  const [none, setNone] = useState<string | null>(null);
+  const place = `${day}:${asked.game ?? ''}`;
+  // Without a game or a filter: the day, game by game.
+  const over = !asked.game && !asked.state && !every;
+  const filter: MadeFilter = over || asked.state || every || none === place ? asked : { ...asked, state: 'live' };
+  const list = useHarnessMade(filter);
   const made = list.data?.pages[0];
+  if (made && !list.isPlaceholderData && made.counts.live === 0 && none !== place && !asked.state && !every && !over) setNone(place);
   const stuck = stuckCount(data);
+  // The game's own page counts what came in today, this one what was started: beside each other they need a word.
+  const line = useHarnessGameLines().data?.games.find((g) => g.key === asked.game);
+  const mine = made?.games.find((g) => g.key === asked.game);
+  const why = line && mine && day === today ? twoNumbers(line, mine.live, takenIn(mine)) : undefined;
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-        <div>
-          <h2 className="font-display text-xl font-semibold text-slate-950">What the agents wrote</h2>
-          <p className="mt-0.5 text-sm text-slate-600">Click a day, then a question, to see its answer and everyone who worked on it.</p>
-        </div>
-        <WhereNewGo data={data} />
+        <PageTop
+          tone={stuck > 0 ? 'bad' : 'good'} title={made ? `${filter.game ? `${playName({ key: filter.game, name: made.games.find((g) => g.key === filter.game)?.name ?? filter.game.replaceAll('-', ' ') })}: ` : ''}${writtenTitle(made.counts, dayName(day, today).toLowerCase(), Boolean(filter.game))}` : 'What the agents made'}
+          about={filter.game ? 'What the agents started for this game, and how far each one is.' : 'Every question and puzzle the agents started, day by day. What programs added stands under it.'}
+          note={why}
+          todo={stuck > 0 && `decide on ${some(stuck, 'question', 'questions')} that could not be checked.`}
+        />
       </div>
-      <Panel className="px-3 pb-3 pt-3.5">
-        {made ? <DayBars days={made.days} day={day} today={today} onDay={(d) => onFilter({ ...filter, day: d === today ? undefined : d })} /> : <p className="flex h-32 items-center justify-center text-sm text-slate-600">{list.error ? 'The days could not be loaded.' : 'Loading…'}</p>}
-        <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 px-1 text-[12px] text-slate-600">
-          {([['bg-emerald-600', 'in a game'], ['bg-sky-400', 'on its way'], ['bg-red-400', 'thrown out']] as const).map(([dot, text]) => <span key={text} className="flex items-center gap-1.5"><span className={cn('h-2.5 w-2.5 rounded-sm', dot)} aria-hidden />{text}</span>)}
-        </p>
-      </Panel>
       {stuck > 0 && (filter.state === 'person' ? <NeedsYou items={data.needsYou} total={stuck} /> : (
-        <button type="button" onClick={() => onFilter({ state: 'person' })} className="flex w-full items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-left text-sm text-amber-950 hover:border-amber-400 focus-visible:outline-2 focus-visible:outline-brand">
+        <button type="button" onClick={() => onFilter({ state: 'person' })} className="flex w-full items-center gap-3 rounded-xl border border-red-200 bg-red-50/60 px-4 py-3 text-left text-sm text-slate-950 hover:border-red-400 focus-visible:outline-2 focus-visible:outline-brand">
           <span className="min-w-0 flex-1"><b className="font-semibold">{stuck.toLocaleString('en-US')} {stuck === 1 ? 'question was' : 'questions were'} not checked,</b> from any day. The checking program broke off. {data.settings.paused ? 'HQ is paused, so it does not try again now.' : 'HQ tries up to three times, then a person decides.'}</span>
           <ArrowRight className="h-4 w-4 shrink-0" aria-hidden />
         </button>
       ))}
       <section aria-labelledby="made-day" className="space-y-3">
+        {!(over && !asked.day) && <button type="button" onClick={() => onOver(over ? undefined : asked.day)} className="flex min-h-9 items-center gap-1.5 rounded text-[13px] font-medium text-slate-700 hover:text-slate-950 focus-visible:outline-2 focus-visible:outline-brand"><ArrowLeft className="h-4 w-4" aria-hidden />{over ? 'Today' : `${dayName(day, today)}, game by game`}</button>}
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5">
           <h3 id="made-day" className="font-display text-lg font-semibold text-slate-950">{dayName(day, today)}</h3>
-          <MadeFilters data={made} filter={filter} onFilter={onFilter} />
+          <MadeFilters data={made} filter={filter} over={over} onFilter={onFilter} />
         </div>
-        <MadeList filter={filter} onFilter={onFilter} now={now} onGame={onGame} />
+        {over && made ? <MadeOverview data={made} today={today} onFilter={(f) => (f.game ? onGameDay(f) : onOver(f.day))} /> : <MadeList filter={filter} onFilter={onFilter} now={now} onGame={onGame} />}
       </section>
+      <Panel className="overflow-hidden"><Fold title="Where a new question goes" says={releaseStatus(data) === 'published' ? 'Into the games once every check passed. Kick Off gives each one a last test first, and new goals wait for your yes' : 'To a waiting list, where a person reads it first'}><WhereNewGo data={data} /></Fold></Panel>
     </div>
   );
 }
 
 export default function HqContentPage() {
   const { data, error, isLoading, refetch } = useHarnessOverview();
+  const clock = useHqClock(60_000).getTime();
   const pathname = usePathname();
   const params = useSearchParams();
   const { page, view } = pageOf(params);
@@ -251,19 +290,20 @@ export default function HqContentPage() {
   const picture = PICTURES.find((p) => p.key === view)?.key ?? 'steps';
   const part = FOOTBALL_VIEWS.find((p) => p.key === view)?.key ?? 'clubs';
   const state = STATES.find((s) => s === params.get('state'));
+  const every = params.get('state') === 'all';
   const day = isDay(params.get('day')) ? params.get('day')! : undefined;
 
   return (
     <div className="hq-content mx-auto w-full max-w-[88rem] space-y-6 pb-16">
-      <header className="flex flex-wrap items-center gap-x-6 gap-y-2">
+      <header className="flex flex-wrap items-center gap-x-4 gap-y-2 min-[88rem]:gap-x-6">
         <h1 className="font-display text-[26px] font-semibold tracking-tight text-slate-950">Content</h1>
         <div className="order-last w-full min-w-0 lg:order-none lg:w-auto lg:flex-1">
           <PageRow page={page} onPage={goPage} badges={data ? { ideas: waitingIdeas(data.ideas, { market: 'all', withEveryone: true }).length, orders: data.asks.filter((a) => a.status === 'answered').length, show: Number(data.show?.pack?.status === 'ready') } : {}} />
         </div>
         {data && (
           <div className="ml-auto flex gap-2">
-            {page !== 'orders' && page !== 'countries' && page !== 'games' && <Button variant="outline" className="max-sm:px-3 sm:max-[86rem]:hidden" onClick={() => goPage('orders')}><span>Ask<span className="max-sm:sr-only"> for questions</span></span></Button>}
-            <PauseAll data={data} />
+            {/* The page of one game or country is already chosen in the window. */}
+            <AskButton key={`${page}:${params.get('game')}:${params.get('country')}`} start={{ ...((page === 'games' || page === 'countries') && params.get('game') && { game: params.get('game')! }), ...(page === 'countries' && params.get('country') && { market: params.get('country')! }) }} />
           </div>
         )}
       </header>
@@ -279,23 +319,26 @@ export default function HqContentPage() {
           {/* A failed refresh keeps the last data on screen; say so, so nobody acts on stale numbers. */}
           {error && <RefreshErrorBanner />}
           {data.settings.paused && (
-            <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-              <b>All agents are paused.</b> {data.settings.pausedReason ?? ''} Nothing new starts until someone presses Start.
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-300 bg-slate-100 px-4 py-3 text-sm text-slate-900">
+              <p className="min-w-0 flex-1"><b>All agents are paused.</b> {data.settings.pausedReason ?? ''} Nothing new starts until somebody starts them.</p>
+              <PauseAll data={data} />
             </div>
           )}
           {/* Markets belong to the question bank's categories: the games and their days are the same for everyone. */}
           {HAS_MARKET.has(page) && <MarketSwitcher scope={scope} onChange={setScope} counts={waitingByMarket(data.ideas)} />}
 
           {page === 'now' && <Now data={data} picture={picture} onPicture={(p) => go('now', { view: p === 'steps' ? null : p }, { over: true, replace: true })} agent={params.get('agent')} onAgent={openOver('agent')} onPage={goPage} />}
-          {page === 'questions' && <Questions data={data} filter={{ day, state, game: params.get('game') ?? undefined }} onFilter={(f) => go('questions', { day: f.day, state: f.state, game: f.game }, { over: true, replace: true })} onGame={(game) => go('games', { game })} />}
-          {page === 'games' && <EachGame game={params.get('game')} onGame={(game) => go('games', { game })} />}
-          {page === 'countries' && <Countries code={params.get('country')} game={params.get('game')} onOpen={(country, game) => go('countries', { country, game }, { over: true })} />}
+          {page === 'questions' && <Questions data={data} filter={{ day, state, game: params.get('game') ?? undefined }} every={every} onFilter={(f) => go('questions', { day: f.day, state: f.state ?? 'all', game: f.game }, { over: true, replace: true })} onOver={(d) => go('questions', { day: d })} onGameDay={(f) => go('questions', { day: f.day, game: f.game, state: 'all' })} onGame={(game) => go('games', { game })} />}
+          {page === 'games' && (params.get('game')
+            ? <GamePage key={params.get('game')} data={data} game={params.get('game')!} agent={params.get('agent')} onAgent={openOver('agent')} onBack={() => go('games')} onQuestions={(game) => go('questions', { game, state: 'live' })} />
+            : <AllGames now={clock} onOpen={(game) => go('games', { game })} onGoals={() => go('goals')} />)}
+          {page === 'countries' && <Countries askAbove code={params.get('country')} game={params.get('game')} onOpen={(country, game) => go('countries', { country, game }, { over: true })} />}
           {page === 'football' && (
             <>
-              <Parts parts={FOOTBALL_VIEWS} on={part} label="Football data" onPick={(v) => go('football', { view: v === 'clubs' ? null : v }, { over: true })} />
-              {part === 'clubs' && <Football club={params.get('club')} onClub={(club) => go('football', { club })} onPrograms={() => go('football', { view: 'programs' }, { over: true })} />}
+              {!params.get('club') && <FootballTop data={data} onYes={() => go('agents', { state: 'yes' })} onBack={part === 'clubs' ? undefined : () => go('football')} onSources={part === 'programs' ? undefined : () => go('football', { view: 'programs' }, { over: true })} />}
+              {part === 'clubs' && <FootballClubs data={data} club={params.get('club')} onClub={(club) => go('football', { club })} onPrograms={() => go('football', { view: 'programs' }, { over: true })} onTransfers={() => go('football', { view: 'transfers' }, { over: true })} />}
               {part === 'transfers' && <Transfers />}
-              {part === 'programs' && <FactsPrograms data={data} agent={params.get('agent')} onAgent={openOver('agent')} />}
+              {part === 'programs' && <FactsPrograms data={data} />}
             </>
           )}
           {(page === 'refused' || page === 'judging') && <LiveCheck data={data} />}
@@ -305,17 +348,14 @@ export default function HqContentPage() {
           {page === 'tester' && <AnswerTesterPage />}
           {page === 'goals' && <GoalsPage />}
           {page === 'judging' && <AnswerChecks game={params.get('game')} />}
-          {(page === 'agents' || page === 'makers') && <Parts parts={AGENT_PAGES} on={page} label="Agents" onPick={(key) => go(key, {}, { over: true })} />}
-          {page === 'agents' && <AgentsView data={data} open={params.get('agent')} onOpen={openOver('agent')} game={params.get('game')} onGame={openOver('game')} />}
-          {page === 'makers' && <Makers agents={data.agents.filter((a) => departmentOfAgent(a.slug) === 'content' && !NOT_CONTENT.test(a.slug))} allPaused={data.settings.paused} />}
+          {(page === 'agents' || page === 'makers') && <AgentsList data={data} who={WHO.find((w) => w.key === params.get('state'))?.key ?? 'all'} onWho={(who) => go('agents', { game: params.get('game'), state: who === 'all' ? null : who }, { over: true, replace: true })} open={params.get('agent')} onOpen={openOver('agent')} game={params.get('game')} onGame={openOver('game')} />}
           {page === 'engine' && (
             <>
-              <LiveCheck data={data} />
-              <Seats data={data} />
-              <p className="text-sm text-slate-600">
-                For whoever looks after the system: {data.today.runs} runs today{data.today.failed ? `, ${data.today.failed} failed` : ''}.
-              </p>
-              <EngineRoom data={data} />
+              <LimitsTop data={data} now={clock} onAgents={(state) => goPage('agents', { state })} />
+              <Panel className="overflow-hidden">
+                <Seats data={data} folded />
+                {!data.settings.paused && <Fold title="Pause agents" says="Stop all of them at once"><div className="flex flex-wrap items-center gap-4"><p className="min-w-0 flex-1 text-sm text-slate-700">They finish what they are on, and start nothing new. Players keep every game.</p><PauseAll data={data} /></div></Fold>}
+              </Panel>
             </>
           )}
           {opened.has('orders') && (
@@ -336,13 +376,10 @@ export default function HqContentPage() {
           )}
           {opened.has('days') && (
             <div hidden={page !== 'days'} className="space-y-9">
-              <Runway rows={data.runway} expanded />
-              <DayBuilder allPaused={data.settings.paused} />
-              <GameMap onOpenTab={goPage} />
-              <p className="text-sm text-slate-600">
-                Sky Shot is written and checked on its own page:{' '}
-                <Link href="/hq/content/sky-shot" className="font-medium text-slate-950 underline underline-offset-2">Sky Shot questions</Link>.
-              </p>
+              <DaysReady rows={data.runway} onOpen={(game) => go('games', { game })}>
+                <Fold title="Puzzles for the next days" says="What the Day Builder makes now, and which puzzles are ready to go into a day"><DayBuilder allPaused={data.settings.paused} /></Fold>
+                <Fold title="Every date, game by game" says="The full table, also with games that are closed or not open yet"><GameMap onOpenTab={goPage} /></Fold>
+              </DaysReady>
             </div>
           )}
           {page === 'library' && (
@@ -362,6 +399,7 @@ export default function HqContentPage() {
           {page === 'show' && (data.show ? <Show show={data.show} paused={data.settings.paused} /> : <p className="text-sm text-slate-600">The Monday show is not available yet.</p>)}
         </>
       )}
+      {page === 'now' && <p className="border-t border-slate-200 pt-4 text-[13px] text-slate-600"><Link href="/hq/content/old" className="rounded font-medium text-slate-950 underline decoration-slate-300 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">Old view</Link></p>}
     </div>
   );
 }
