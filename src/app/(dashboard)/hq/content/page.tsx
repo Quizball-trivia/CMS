@@ -34,6 +34,7 @@ import { Now } from './now';
 import { addressOf, AGENT_PAGES, FOOTBALL_VIEWS, HAS_MARKET, MAIN_PAGES, isDay, MORE_PAGES, pageLabel, pageOf, PICTURES, type PageKey } from './pages';
 import { stuckCount } from './plain';
 import { Events, NewCategories } from './plans';
+import { DoubtCheckerPage } from './doubt-checker';
 import { QuestionCheckerPage } from './question-checker';
 import { NeedsYou } from './questions';
 import { RankedRunway } from './ranked-runway';
@@ -305,6 +306,7 @@ export default function HqContentPage() {
           {page === 'refused' && <PlayerReports />}
           {page === 'refused' && <Refused />}
           {page === 'checker' && <QuestionCheckerPage />}
+          {page === 'doubts' && <DoubtCheckerPage />}
           {page === 'tester' && <AnswerTesterPage />}
           {page === 'goals' && <GoalsPage />}
           {page === 'judging' && <AnswerChecks game={params.get('game')} />}

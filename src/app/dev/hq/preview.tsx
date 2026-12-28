@@ -176,6 +176,7 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
     },
     madeTexts: async (id: unknown) => ({ texts: ((await saved('made-texts')) as Record<string, unknown>)[String(id)] ?? {} }),
     questionChecker: () => saved('question-checker'),
+    doubtChecker: () => saved('doubt-checker'),
     agentsWork: () => saved('agents-work'),
     agentLatest: async (slug: unknown) => ((await saved('agent-latest')) as Record<string, HarnessAgentLatest>)[String(slug)] ?? { agent: slug, outputs: [] },
     switchAgent: async (slug: unknown, on: unknown) => {
