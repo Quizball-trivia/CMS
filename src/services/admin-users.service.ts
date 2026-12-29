@@ -24,16 +24,6 @@ interface WalletAdjustmentResult {
   inventoryApplied: Array<{ productSlug: string; quantity: number }>;
 }
 
-/** Guest-inclusive user total (mirrors backend AdminUserTotalResponse). */
-export interface AdminUserTotal {
-  registered: number;
-  guestsPlayed: number;
-  converters: number;
-  /** Table Derby players ever registered (counts only), included in total. Absent on older backends. */
-  tableDerby?: number;
-  total: number;
-}
-
 /**
  * Ban a player. Hand-typed (not from the generated OpenAPI spec) so the CMS can
  * ship the ban UI before the spec is regenerated. `zeroRp` defaults to true on
@@ -50,15 +40,6 @@ export const adminUsersService = {
       '/admin/users',
       query as Record<string, string | number | boolean | undefined>
     );
-  },
-
-  /**
-   * Guest-inclusive user total (hand-typed until the OpenAPI spec is
-   * regenerated with AdminUserTotalResponse).
-   * total = registered + guestsPlayed - converters.
-   */
-  async userTotal(): Promise<AdminUserTotal> {
-    return apiClient.get<AdminUserTotal>('/admin/stats/user-total');
   },
 
   async setProgression(

@@ -42,7 +42,7 @@ const hqItems: NavItem[] = [
   { title: 'Revenue', href: '/hq/revenue', icon: Wallet, hint: 'What players pay us, who bought what, and what Stripe holds and charges' },
   { title: 'Feedback', href: '/hq/feedback', icon: MessagesSquare, hint: 'What players write to us, with a recap and translations' },
   { title: 'Engineering', href: '/hq/engineering', icon: Wrench, hint: 'Work on the game that is built by hand: each task comes with a prompt for Claude Code' },
-  { title: 'Agents', href: '/hq/agents', icon: Bot, hint: 'Every agent in the company, running and suggested, and the subscriptions they run on' },
+  { title: 'Agents', href: '/hq/agents', icon: Bot, hint: 'Every agent in the company, and the subscriptions they run on' },
 ];
 
 /** A department's top-level tool routes — sub-pages of another tool (e.g. /freecroco/staff) are left out. */
