@@ -8,12 +8,11 @@ import { formatTbilisi } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
 import type { HarnessFootball, HarnessFootballClub, HarnessFootballClubDetail, HarnessFootballFault, HarnessFootballFixes, HarnessFootballPeople, HarnessFootballPerson, HarnessFootballPlayer, HarnessFootballTest } from '@/types';
 import { EmptyState, HQ_LABEL, LoadErrorState, Panel, RefreshErrorBanner, Section, Spark, Stat } from '../hq-ui';
-import { BEHIND, dayBefore, lastNight, lookedAt, missingAnswers, newsOf, plainWords, sortFaults, titleOf, toCompare } from './faults';
+import { BEHIND, dayBefore, jobImpact, lastNight, lookedAt, missingAnswers, newsOf, plainWords, sortFaults, titleOf, toCompare, type Job } from './faults';
 import { Fold } from './fold';
 import { some } from './numbers';
 import { listed } from './play';
 import { ToneMark } from './top';
-import { jobImpact, type Job } from './trouble';
 
 // HQ → Content → Live map → Football database: what we know about every club, footballer by footballer, and what is
 // missing or wrong. A copy the database sends every night.
