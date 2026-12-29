@@ -136,7 +136,7 @@ function Bars({ rows, total }: { rows: Array<[string, number]>; total: number })
   );
 }
 
-function FaultRow({ f, counted, clubs, onClubs }: { f: HarnessFootballFault; counted: boolean; clubs: number; onClubs: (() => void) | null }) {
+export function FaultRow({ f, counted, clubs, next, onClubs }: { f: HarnessFootballFault; counted: boolean; clubs: number; /** In the copy that waits to go in: said only when it is worse. */ next?: number; onClubs: (() => void) | null }) {
   const [open, setOpen] = useState(false);
   const done = f.status === 'fixed';
   const prev = previousCount(f);
@@ -147,6 +147,7 @@ function FaultRow({ f, counted, clubs, onClubs }: { f: HarnessFootballFault; cou
         <span className="w-28 shrink-0 text-right tabular-nums">
           <span className="block font-display text-lg font-semibold leading-6 text-slate-950">{n(f.count)}</span>
           {wasText && <span className="block text-[12px] text-slate-600">{wasText}</span>}
+          {next !== undefined && next > f.count && <span className="block text-[12px] text-amber-800">{n(next)} in the next copy</span>}
         </span>
         <span className="min-w-0 flex-1">
           <span className={cn('block text-sm font-semibold', done ? 'text-slate-500' : 'text-slate-950')}>{titleOf(f)}</span>
@@ -162,6 +163,7 @@ function FaultRow({ f, counted, clubs, onClubs }: { f: HarnessFootballFault; cou
             <div><dt>Players meet</dt><dd>{plainWords(f.hurts)}</dd></div>
             <div><dt>When repaired</dt><dd>{done ? 'Already repaired' : f.status === 'fixing' ? 'The repair is ready, not switched on' : f.status === 'accepted' ? 'Left as it is' : f.priority === 1 ? 'First' : f.priority === 2 ? 'After the first ones' : 'Later'}</dd></div>
             {prev && <div><dt>{prev.isDayBefore ? 'Day before' : 'Earlier'}</dt><dd>{n(f.count)} now, {wasText}</dd></div>}
+            {next !== undefined && next > f.count && <div><dt>Next copy</dt><dd>{n(next)}: more than now. It is tested before the games use it</dd></div>}
             <div><dt>How it is fixed</dt><dd>{plainWords(f.fix)}</dd></div>
             {(f.history?.length ?? 0) > 1 && (
               <div>
@@ -394,7 +396,7 @@ export function FootballView({ data, onOpen, onPrograms, onTransfers, transfers,
   const showGap = (f: HarnessFootballFault) => Object.keys(ISSUE).find((code) => ISSUE[code].fault === f.id && withGap.has(code)) ?? null;
   const fault = (f: HarnessFootballFault) => {
     const code = showGap(f);
-    return <FaultRow key={f.id} f={f} counted={lookedAt(f, data.takenAt)} clubs={code ? (withGap.get(code) ?? 0) : 0} onClubs={code ? () => goTo(code) : null} />;
+    return <FaultRow key={f.id} f={f} counted={lookedAt(f, data.takenAt)} clubs={code ? (withGap.get(code) ?? 0) : 0} next={data.check?.counts?.[f.id]} onClubs={code ? () => goTo(code) : null} />;
   };
   const goTo = (code: string) => {
     set({ show: code, text: '', country: '' });

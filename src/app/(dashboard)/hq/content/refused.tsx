@@ -394,7 +394,14 @@ export function OlderFixes({ count, capped = false, error, onRetry }: { count?: 
       </div>
     );
   }
-  if (!count || count <= 0) return null;
+  // The list itself never loses its way in: open ones can wait there too.
+  if (!count || count <= 0) {
+    return (
+      <p id="older-fixes" className="text-[13px] text-slate-600">
+        <Link href="/hq/content-gaps" className="rounded underline decoration-slate-300 underline-offset-4 hover:text-slate-950 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">The older list of refused answers</Link>
+      </p>
+    );
+  }
   return (
     <div id="older-fixes" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-700">
       <span>

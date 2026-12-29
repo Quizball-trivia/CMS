@@ -1,7 +1,7 @@
 import type { ContentDesk, HarnessFootball, HarnessGameLineDetail, HarnessGameLine, HarnessMade, HarnessRefusedDay, QuestionChecker } from '@/types';
 import { everybody, type Team, type Worker } from './agents-team';
 import { isWaiting } from './makers';
-import { daysOf, daysSay, inGame, kickOffWaiting, n, newLately, newToday, shortDay, some, takenIn, waitingNote, writtenEarlier, writtenOf } from './numbers';
+import { daysOf, daysSay, inGame, kickOffWaiting, n, newLately, newToday, shortDay, some, takenIn, writtenEarlier, writtenOf } from './numbers';
 import { isShown, listed } from './play';
 import { BEHIND, isBroken, jobsOf, sourcesBehind } from './trouble';
 
@@ -129,8 +129,8 @@ const TRANSLATES_ITSELF: ReadonlySet<string> = new Set(['sky-shot']);
 export function twoNumbers(game: HarnessGameLine, passed: number, taken: ReturnType<typeof takenIn>): string | undefined {
   const today = newToday(game);
   if (game.key === 'zone-match') {
-    const waits = kickOffWaiting(passed, today.n, taken);
-    return waits > 0 ? `${waitingNote(waits)}.` : undefined;
+    const { says } = kickOffWaiting(passed, taken);
+    return says ? `${says}.` : undefined;
   }
   if (passed === 0 || (game.unit[0] === 'question' && today.n === passed)) return undefined;
   if (game.unit[0] === 'day') return `${some(passed, 'question')} passed today. One day of this game is made of many questions, so here HQ counts days: ${today.says} today.`;

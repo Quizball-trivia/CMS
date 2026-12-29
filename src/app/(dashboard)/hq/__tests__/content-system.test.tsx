@@ -4,8 +4,9 @@ import type { HarnessRefused, HarnessAgent, HarnessAnswerCheck, HarnessFootball,
 import { AnswerChecksView, changeOf, foundOf, totalsOf } from '../content/answer-checks';
 import { TrialResult, TryInGame, trialWords } from '../content/try-in-game';
 import { TryAnswerResult, whyOf } from '../content/try-answer';
-import { ClubList, ClubView, filterClubs, Fixer, FootballView, PeopleList, SafetyCheck, Watch, yearsOf } from '../content/football';
+import { ClubList, ClubView, filterClubs, FaultRow, Fixer, FootballView, PeopleList, SafetyCheck, Watch, yearsOf } from '../content/football';
 import { Jobs } from '../content/jobs';
+import { kickOffWaiting } from '../content/numbers';
 import { byDay, byGame, notCollected, OlderFixes, range, RefusedView, loadLine, sumOf, unread, weeksOf } from '../content/refused';
 import { MakersView, needLook, OffDialog, stateOf } from '../content/makers';
 
@@ -132,6 +133,20 @@ describe('football database', () => {
     expect(screen.queryByText('Day before')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Famous footballers who may be stored twice/ }));
     expect(screen.queryByText('Day before')).toBeNull();
+  });
+
+  it('says when the next copy of the football data is worse, and only then', () => {
+    const f = { id: 'clubs_stored_twice', title: 'Clubs stored twice', priority: 1, count: 9, countBefore: null, cause: '', hurts: '', fix: '', examples: [], status: 'open' as const, checkedAt: ago(60) } as unknown as Parameters<typeof FaultRow>[0]['f'];
+    const { rerender } = render(<FaultRow f={f} counted clubs={0} next={90} onClubs={null} />);
+    expect(screen.getByText('90 in the next copy')).toBeTruthy();
+    rerender(<FaultRow f={f} counted clubs={0} next={5} onClubs={null} />);
+    expect(screen.queryByText(/in the next copy/)).toBeNull();
+  });
+
+  it('never works out how many Kick Off questions wait when the server does not say', () => {
+    expect(kickOffWaiting(10, null)).toEqual({ waits: null, says: '10 passed today, HQ does not know how many of them wait' });
+    expect(kickOffWaiting(0, null)).toEqual({ waits: 0, says: '' });
+    expect(kickOffWaiting(10, { waits: 4 } as unknown as Parameters<typeof kickOffWaiting>[1])).toEqual({ waits: 4, says: '4 more passed and wait' });
   });
 
   it('shows the reported failure reason for every broken job, behind Details when it is long', () => {
@@ -442,8 +457,8 @@ describe('refused answers', () => {
   });
 
   it('shows a quiet line for older held fixes on Refused answers with a link to Content gaps', () => {
-    const { container } = render(<OlderFixes count={0} />);
-    expect(container.textContent).toBe('');
+    render(<OlderFixes count={0} />);
+    expect(screen.getByRole('link', { name: 'The older list of refused answers' }).getAttribute('href')).toBe('/hq/content-gaps');
     cleanup();
     render(<OlderFixes count={54} />);
     expect(screen.getByText('54 older fixes wait for a person.')).toBeTruthy();
