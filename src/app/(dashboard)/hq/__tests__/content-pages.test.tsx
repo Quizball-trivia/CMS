@@ -375,4 +375,10 @@ it('shows waiting Guess the Goal items with a button and marks work hanging for 
   expect(onGoals).toHaveBeenCalledTimes(1);
   expect(screen.getByText('4 hanging since yesterday')).toBeTruthy();
   expect(screen.getByText('8 hanging for 2 days')).toBeTruthy();
+  cleanup();
+  const retryGoals = vi.fn();
+  render(<MadeOverview data={made} today="2026-12-27" goals={null} onRetryGoals={retryGoals} onFilter={vi.fn()} />);
+  expect(screen.getByText('Could not check waiting goals')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(retryGoals).toHaveBeenCalledTimes(1);
 });

@@ -286,7 +286,7 @@ function OverLine({ name, many, says, warning, action, onOpen }: { name: string;
   );
 }
 /** A day, one line for each game, and under it the days before. A press opens the questions. */
-export function MadeOverview({ data, today, goals, onGoals, onFilter }: { data: HarnessMade; today: string; /** Waiting goals for Guess the Goal; null when failed to load. */ goals?: number | null; onGoals?: () => void; onFilter: (next: MadeFilter) => void }) {
+export function MadeOverview({ data, today, goals, onGoals, onRetryGoals, onFilter }: { data: HarnessMade; today: string; /** Waiting goals for Guess the Goal; null when failed to load. */ goals?: number | null; onGoals?: () => void; onRetryGoals?: () => void; onFilter: (next: MadeFilter) => void }) {
   const others = useOtherGames(data);
   const kickOffLine = useHarnessGameLines().data?.games.find((g) => g.key === 'zone-match');
   const kickOffToday = data.day === today && kickOffLine ? newToday(kickOffLine).n : null;
@@ -296,7 +296,11 @@ export function MadeOverview({ data, today, goals, onGoals, onFilter }: { data: 
   const shown = older ? days : days.slice(0, 6);
   const hasGoalRow = data.games.some((g) => g.key === 'guess-the-goal');
   const extraGoalRow = data.day === today && !hasGoalRow && (goals === null || (goals !== undefined && goals > 0));
-  const goalAction = goals && goals > 0 && onGoals ? { label: goals === 1 ? 'Watch it' : `Watch the ${n(goals)}`, onClick: onGoals } : undefined;
+  const goalAction = goals === null && onRetryGoals
+    ? { label: 'Try again', onClick: onRetryGoals }
+    : goals && goals > 0 && onGoals
+      ? { label: goals === 1 ? 'Watch it' : `Watch the ${n(goals)}`, onClick: onGoals }
+      : undefined;
   return (
     <div className="space-y-6">
       <Panel className="overflow-hidden">

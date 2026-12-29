@@ -266,7 +266,7 @@ export function topRefusedGames(data: Pick<HarnessRefused, 'days' | 'totals'>, n
 }
 
 /** Pure: one plain sentence with today's truth for the top of Refused answers. */
-export function refusedTruth(data: Pick<HarnessRefused, 'days' | 'answers' | 'totals'>, nameOf: (game: string) => string): { tone: Tone; title: string; about: string } {
+export function refusedTruth(data: Pick<HarnessRefused, 'days' | 'answers' | 'totals'>, nameOf: (game: string) => string, extraAttention = false): { tone: Tone; title: string; about: string } {
   const weeks = weeksOf(data.days);
   const now = sumOf(weeks.now);
   const allDays = [...new Set(data.days.map((d) => d.day))].sort().reverse();
@@ -277,6 +277,7 @@ export function refusedTruth(data: Pick<HarnessRefused, 'days' | 'answers' | 'to
   const notRead = unread(last);
   const toJudge = needsPersonAnswers(data.answers);
   const open = data.totals.open ?? data.answers.filter(SHOWS[0].fits).length;
+  const listCapped = data.answers.filter((a) => a.state === 'held').length >= LIST_FULL || data.answers.filter((a) => a.state === 'found').length >= LIST_FULL;
   const about = `Every day we re-read answers that players typed and a game refused.${notRead.length > 0 && last[0] ? ` ${notRead.length === 1 ? `${nameOf(notRead[0]!)} was` : `${notRead.length} games were`} not fully read on ${dayLabel(last[0].day)}, so more right answers may be missing.` : ''}`;
   const span = weeks.days === 1 ? 'day' : `${weeks.days} days`;
   if (now.judged === 0) {
@@ -301,7 +302,7 @@ export function refusedTruth(data: Pick<HarnessRefused, 'days' | 'answers' | 'to
     }
   }
   const title = `${n(now.right)} right ${now.right === 1 ? 'answer was' : 'answers were'} refused in the last ${span}, ${open === 0 ? 'none' : n(open)} ${open === 1 ? 'is' : 'are'} still refused, ${trendText}.`;
-  const tone: Tone = trendKind === 'worse' ? 'bad' : open > 0 || toJudge.length > 0 || notRead.length > 0 ? 'soon' : 'good';
+  const tone: Tone = trendKind === 'worse' ? 'bad' : open > 0 || toJudge.length > 0 || notRead.length > 0 || extraAttention || (data.totals.open === undefined && listCapped) ? 'soon' : 'good';
   return { tone, title, about };
 }
 
@@ -312,12 +313,14 @@ interface ViewProps {
   ofGame?: HarnessRefused | null;
   failed?: boolean;
   onRetryGame?: () => void;
+  /** True when older fixes wait/failed or player reports wait, preventing a false green tick. */
+  extraAttention?: boolean;
   /** Shown between the top truth and What you have to do (e.g. older held fixes, failing/waiting player reports). */
   beforeTasks?: ReactNode;
   /** Technical details placed inside the closed For the programmer fold. */
   programmerExtra?: ReactNode;
 }
-export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame = null, failed = false, onRetryGame, beforeTasks, programmerExtra }: ViewProps) {
+export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame = null, failed = false, onRetryGame, extraAttention = false, beforeTasks, programmerExtra }: ViewProps) {
   const [show, setShow] = useState(() => SHOWS.find((s) => s.key && data.answers.some(s.fits))?.key ?? '');
   const [cause, setCause] = useState('');
   const [shown, setShown] = useState(40);
@@ -354,7 +357,7 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
   const notRead = unread(last);
   const why = new Map(last.map((d) => [d.game, d.notRead ?? '']));
   const open = data.totals.open ?? data.answers.filter(SHOWS[0].fits).length;
-  const truth = useMemo(() => refusedTruth(data, nameOf), [data, nameOf]);
+  const truth = useMemo(() => refusedTruth(data, nameOf, extraAttention), [data, nameOf, extraAttention]);
   const toJudge = useMemo(() => needsPersonAnswers(data.answers), [data.answers]);
   const topThree = useMemo(() => topRefusedGames(data, nameOf), [data, nameOf]);
   const allGamesOpenCount = byGameOpen ? Object.values(byGameOpen).filter((c) => c > 0).length : games.filter((g) => (g.open ?? g.likely) > 0).length;
@@ -428,7 +431,11 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
       >
         {topThree.length === 0 ? (
           <EmptyState>
-            {notRead.length > 0 ? 'None found in the games read so far, but some games were not fully read.' : 'No game has right answers still refused.'}
+            {open > 0
+              ? `The server did not say which games the ${n(open)} open ${open === 1 ? 'refusal belongs' : 'refusals belong'} to.`
+              : notRead.length > 0
+                ? 'None found in the games read so far, but some games were not fully read.'
+                : 'No game has right answers still refused.'}
           </EmptyState>
         ) : (
           <Panel className="overflow-hidden">
@@ -638,6 +645,7 @@ export function Refused({ overview }: { overview?: Pick<HarnessOverview, 'accoun
         ofGame={game ? ofGame.data : null}
         failed={ofGame.isError}
         onRetryGame={() => void ofGame.refetch()}
+        extraAttention={Boolean(heldFixes.error || (heldFixes.data?.length ?? 0) > 0 || (data.reports?.states.person ?? 0) > 0)}
         nameOf={nameOf}
         busy={decide.isPending ? decide.variables.id : null}
         onDecide={(id, state) => decide.mutate({ id, state })}

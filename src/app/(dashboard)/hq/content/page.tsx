@@ -206,7 +206,8 @@ function Questions({ data, filter: asked, every, onFilter, onOver, onGameDay, on
   const made = list.data?.pages[0];
   if (made && !list.isPlaceholderData && made.counts.live === 0 && none !== place && !asked.state && !every && !over) setNone(place);
   const stuck = stuckCount(data);
-  const lines = useHarnessGameLines().data?.games;
+  const linesQuery = useHarnessGameLines();
+  const lines = linesQuery.data?.games;
   const others = useOtherGames(made);
   const goalsQuery = useGoalBoards();
   const goals = goalsQuery.data ? goalsQuery.data.cards.filter((c) => c.state === 'waiting').length : goalsQuery.error ? null : undefined;
@@ -229,11 +230,13 @@ function Questions({ data, filter: asked, every, onFilter, onOver, onGameDay, on
         : `${num(visibleSum!)} ready in the agent games ${whenPhrase}.`
     : 'What the agents made';
   const overAbout = `${others.filled.length > 0 ? `Plus ${some(others.filled.length, 'other game')} filled by programs below. ` : ''}Press a game to read what is new in it.`;
+  const topTone = stuck > 0 ? 'bad' : !made || list.error || linesQuery.error || goalsQuery.error ? 'off' : hasHanging || (goals ?? 0) > 0 ? 'soon' : 'good';
   return (
     <div className="space-y-6">
+      {linesQuery.error && <RefreshErrorBanner>Could not load every game’s live counts just now.</RefreshErrorBanner>}
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <PageTop
-          tone={stuck > 0 ? 'bad' : hasHanging ? 'soon' : 'good'}
+          tone={topTone}
           title={kickOffOne !== null ? `Kick Off: ${some(kickOffOne, 'new question')} in the game today.` : over ? overTitle : made ? `${filter.game ? `${playName({ key: filter.game, name: made.games.find((g) => g.key === filter.game)?.name ?? filter.game.replaceAll('-', ' ') })}: ` : ''}${writtenTitle(made.counts, whenLower, Boolean(filter.game))}` : 'What the agents made'}
           about={over ? overAbout : filter.game ? '' : 'Press a question to read its checks and answer.'}
           note={why}
@@ -252,7 +255,7 @@ function Questions({ data, filter: asked, every, onFilter, onOver, onGameDay, on
           <h3 id="made-day" className="font-display text-lg font-semibold text-slate-950">{dayName(day, today)}</h3>
           <MadeFilters data={made} filter={filter} over={over} onFilter={onFilter} />
         </div>
-        {over && made ? <MadeOverview data={made} today={today} goals={goals} onGoals={onGoals} onFilter={(f) => (f.game ? onGameDay(f) : onOver(f.day))} /> : <MadeList filter={filter} onFilter={onFilter} now={now} onGame={onGame} />}
+        {over && made ? <MadeOverview data={made} today={today} goals={goals} onGoals={onGoals} onRetryGoals={() => void goalsQuery.refetch()} onFilter={(f) => (f.game ? onGameDay(f) : onOver(f.day))} /> : <MadeList filter={filter} onFilter={onFilter} now={now} onGame={onGame} />}
       </section>
       <Panel className="overflow-hidden"><Fold title="Where a new question goes" says={releaseStatus(data) === 'published' ? 'Into the games once every check passed. Kick Off gives each one a last test first, and new goals wait for your yes' : 'To a waiting list, where a person reads it first'}><WhereNewGo data={data} /></Fold></Panel>
     </div>

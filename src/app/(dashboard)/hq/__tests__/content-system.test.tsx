@@ -399,9 +399,12 @@ describe('refused answers', () => {
     expect(screen.getByText('115 still refused')).toBeTruthy();
     expect(screen.queryByText('5 still refused')).toBeNull();
     expect(needsPersonAnswers(rich.answers).map((a) => a.id)).toEqual(['p'.repeat(16)]);
-    // Truth tone is never green when open refusals remain or nothing was read.
+    // Truth tone is never green when open refusals remain, older fixes wait/fail, or nothing was read.
     expect(refusedTruth({ days: [day('2030-01-08', 'pebble-toss', 100, 0, 0)], answers: [], totals: { refused: 100, judged: 0, right: 0, unsure: 0, spentCents: 0, open: 0, states: {} } }, (g) => g).tone).toBe('off');
     expect(refusedTruth(rich, (g) => g).tone).toBe('soon');
+    const cleanDay = { ...day('2030-01-08', 'pebble-toss', 100, 100, 0), fixed: 0, open: 0 };
+    expect(refusedTruth({ days: [cleanDay], answers: [], totals: { refused: 100, judged: 100, right: 0, unsure: 0, spentCents: 0, open: 0, states: {} } }, (g) => g, true).tone).toBe('soon');
+    expect(refusedTruth({ days: [cleanDay], answers: [], totals: { refused: 100, judged: 100, right: 0, unsure: 0, spentCents: 0, open: 0, states: {} } }, (g) => g, false).tone).toBe('good');
   });
 
   it('counts what is open in a game from the server, and shows that game\'s own answers inside For the programmer', () => {
