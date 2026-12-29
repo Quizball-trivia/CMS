@@ -1,9 +1,11 @@
 // Data layer for the HQ Content tab (`/admin/harness`), through the shared apiClient like hq-api.ts.
 import type {
+  LocalDeskCancelOrderResult,
+  LocalDeskConfirmIdeaResult,
   LocalDeskCreateOrderPayload,
+  LocalDeskCreateOrderResult,
   LocalDeskData,
   LocalDeskIdeaResult,
-  LocalDeskOrder,
   LocalDeskReviewPayload,
   LocalDeskReviewResult,
   LocalDeskUndoResult,
@@ -181,16 +183,16 @@ export const harnessApi = {
   localDeskUndoDecision(decisionId: string): Promise<LocalDeskUndoResult> {
     return apiClient.delete(`${BASE}/local-desk/decisions/${encodeURIComponent(decisionId)}`);
   },
-  localDeskCreateOrder(body: LocalDeskCreateOrderPayload): Promise<LocalDeskOrder> {
+  localDeskCreateOrder(body: LocalDeskCreateOrderPayload): Promise<LocalDeskCreateOrderResult> {
     return apiClient.post(`${BASE}/local-desk/orders`, body);
   },
-  localDeskCancelOrder(orderId: string): Promise<{ id: string; state: 'cancelled' }> {
+  localDeskCancelOrder(orderId: string): Promise<LocalDeskCancelOrderResult> {
     return apiClient.post(`${BASE}/local-desk/orders/${encodeURIComponent(orderId)}/cancel`, {});
   },
   localDeskCreateIdea(body: { prompt: string; country?: string }): Promise<LocalDeskIdeaResult> {
     return apiClient.post(`${BASE}/local-desk/ideas`, body);
   },
-  localDeskConfirmIdea(ideaId: string): Promise<{ ideaId: string; status: 'ordered'; order: LocalDeskOrder }> {
+  localDeskConfirmIdea(ideaId: string): Promise<LocalDeskConfirmIdeaResult> {
     return apiClient.post(`${BASE}/local-desk/ideas/${encodeURIComponent(ideaId)}/confirm`, {});
   },
   localDeskCancelIdea(ideaId: string): Promise<{ ideaId: string; status: 'cancelled' }> {

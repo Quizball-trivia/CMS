@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
 import { harnessApi } from '@/lib/harness-api';
@@ -15,11 +15,16 @@ export default function HqLocalDeskPage() {
   const [selectedCountry, setSelectedCountry] = useState<string | undefined>(undefined);
   const [lastData, setLastData] = useState<LocalDeskData | null>(null);
 
-  const queryKey = ['hq', 'local-desk', selectedCountry ?? 'default'] as const;
+  const queryKey = useMemo(() => ['hq', 'local-desk', selectedCountry ?? 'default'] as const, [selectedCountry]);
 
+  // Rule 1: NO cache on the desk query (staleTime 0, gcTime 0, always refetch on country change).
   const { data, error, isFetching, refetch } = useQuery({
     queryKey,
     queryFn: () => harnessApi.localDesk(selectedCountry),
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: false,
     retry: (count, err) => statusOf(err) !== 404 && statusOf(err) !== 403 && count < 1,
   });
 
@@ -27,19 +32,39 @@ export default function HqLocalDeskPage() {
     setLastData(data);
   }
 
-  // Decision 6A: throw away saved queries for every affected country (and default) so returning
-  // to a country inside staleTime can NEVER resurrect reviewed or undone cards.
-  const dropCountryQueries = useCallback(
-    (markets: ReadonlyArray<string | undefined>) => {
-      const keys = new Set<string>(['default']);
-      for (const m of markets) {
-        if (m) keys.add(m);
+  const effectiveData = data ?? lastData;
+
+  // Track the LIVE open country and query key in refs so delayed mutation responses
+  // never overwrite a different country's view.
+  const openCountryRef = useRef<string | undefined>(selectedCountry ?? effectiveData?.selectedCountry);
+  const activeKeyRef = useRef<readonly [string, string, string]>(queryKey);
+  useEffect(() => {
+    openCountryRef.current = selectedCountry ?? effectiveData?.selectedCountry;
+    activeKeyRef.current = queryKey;
+  }, [selectedCountry, effectiveData?.selectedCountry, queryKey]);
+
+  const handleSelectCountry = useCallback((country: string) => {
+    openCountryRef.current = country;
+    activeKeyRef.current = ['hq', 'local-desk', country];
+    setSelectedCountry(country);
+  }, []);
+
+  // Rule 2: Every mutation returns the complete fresh server desk view for its country.
+  // If that country is still the open one, show it directly; otherwise discard it and re-read the open country.
+  const applyMutationDesk = useCallback(
+    (desk: LocalDeskData | undefined) => {
+      if (!desk) {
+        void refetch();
+        return;
       }
-      for (const k of keys) {
-        queryClient.removeQueries({ queryKey: ['hq', 'local-desk', k], exact: true });
+      if (desk.selectedCountry === openCountryRef.current) {
+        queryClient.setQueryData(activeKeyRef.current, desk);
+        setLastData(desk);
+      } else {
+        void queryClient.refetchQueries({ queryKey: activeKeyRef.current, exact: true });
       }
     },
-    [queryClient],
+    [queryClient, refetch],
   );
 
   if (error) {
@@ -68,8 +93,6 @@ export default function HqLocalDeskPage() {
     );
   }
 
-  const effectiveData = data ?? lastData;
-
   if (!effectiveData) {
     return (
       <p className="flex items-center gap-2 py-8 text-sm text-slate-600">
@@ -82,33 +105,37 @@ export default function HqLocalDeskPage() {
   return (
     <LocalDesk
       data={effectiveData}
-      isFetchingCountry={isFetching && Boolean(selectedCountry && effectiveData.selectedCountry !== selectedCountry)}
-      onSelectCountry={(country) => setSelectedCountry(country)}
-      onFetchNextPage={() => refetch()}
+      isFetchingCountry={isFetching && !data}
+      onSelectCountry={handleSelectCountry}
       onReview={async (itemId, body) => {
+        await queryClient.cancelQueries({ queryKey: ['hq', 'local-desk'] });
         const res = await harnessApi.localDeskReview(itemId, body);
-        dropCountryQueries([body.market, res.market, ...res.removedMarkets]);
+        applyMutationDesk(res.desk);
         return res;
       }}
       onUndoDecision={async (decisionId) => {
+        await queryClient.cancelQueries({ queryKey: ['hq', 'local-desk'] });
         const res = await harnessApi.localDeskUndoDecision(decisionId);
-        dropCountryQueries([res.market, ...res.restoredMarkets]);
+        applyMutationDesk(res.desk);
         return res;
       }}
       onCreateOrder={async (body) => {
+        await queryClient.cancelQueries({ queryKey: ['hq', 'local-desk'] });
         const res = await harnessApi.localDeskCreateOrder(body);
-        dropCountryQueries([body.market, res.market]);
+        applyMutationDesk(res.desk);
         return res;
       }}
       onCancelOrder={async (orderId) => {
+        await queryClient.cancelQueries({ queryKey: ['hq', 'local-desk'] });
         const res = await harnessApi.localDeskCancelOrder(orderId);
-        dropCountryQueries([effectiveData.selectedCountry]);
+        applyMutationDesk(res.desk);
         return res;
       }}
       onCreateIdea={(body) => harnessApi.localDeskCreateIdea(body)}
       onConfirmIdea={async (ideaId) => {
+        await queryClient.cancelQueries({ queryKey: ['hq', 'local-desk'] });
         const res = await harnessApi.localDeskConfirmIdea(ideaId);
-        dropCountryQueries([res.order.market, effectiveData.selectedCountry]);
+        applyMutationDesk(res.desk);
         return res;
       }}
       onCancelIdea={(ideaId) => harnessApi.localDeskCancelIdea(ideaId)}

@@ -195,6 +195,7 @@ export interface LocalDeskReviewResult {
   reviewTotal: number;
   reviewCountsByCountry: Record<string, number>;
   reviewedToday: number;
+  desk: LocalDeskData;
 }
 
 export interface LocalDeskUndoResult {
@@ -208,6 +209,25 @@ export interface LocalDeskUndoResult {
   reviewTotal: number;
   reviewCountsByCountry: Record<string, number>;
   reviewedToday: number;
+  desk: LocalDeskData;
+}
+
+export interface LocalDeskCreateOrderResult extends LocalDeskOrder {
+  desk: LocalDeskData;
+}
+
+export interface LocalDeskCancelOrderResult {
+  id: string;
+  state: 'cancelled';
+  market: string;
+  desk: LocalDeskData;
+}
+
+export interface LocalDeskConfirmIdeaResult {
+  ideaId: string;
+  status: 'ordered';
+  order: LocalDeskOrder;
+  desk: LocalDeskData;
 }
 
 export interface LocalDeskCreateOrderPayload {

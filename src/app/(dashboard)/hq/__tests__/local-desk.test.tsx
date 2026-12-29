@@ -173,7 +173,6 @@ function makeData(overrides: Partial<LocalDeskData> = {}): LocalDeskData {
 function noopProps() {
   return {
     onSelectCountry: vi.fn(),
-    onFetchNextPage: vi.fn(),
     onReview: vi.fn(),
     onUndoDecision: vi.fn(),
     onCreateOrder: vi.fn(),
@@ -197,7 +196,7 @@ describe('LocalDesk Decisions 1-7', () => {
     }
   });
 
-  it('Decision 6 & 7: counts come ONLY from server, next page auto-fetches when page empties, and failed Undo (409) does not restore card', async () => {
+  it('Rules 2-3 & Decision 7: disables country + review buttons while in flight, holds zero local copies, and failed Undo (409) does not alter view', async () => {
     let resolveReview!: (v: LocalDeskReviewResult) => void;
     const onReview = vi.fn(
       () =>
@@ -205,23 +204,27 @@ describe('LocalDesk Decisions 1-7', () => {
           resolveReview = resolve;
         }),
     );
-    const onFetchNextPage = vi.fn();
     const onUndoDecision = vi.fn().mockRejectedValue(new Error('Changed since, not undone.'));
 
-    // Single card on page, but reviewTotal = 25 (more pages remain!)
-    const oneCardData = makeData({
+    const initialData = makeData({
       reviewTotal: 25,
       hasMore: true,
       reviewCountsByCountry: { ge: 25, tr: 1 },
       reviewQueue: [makeData().reviewQueue[0]!],
     });
+    const afterReviewData = makeData({
+      reviewTotal: 24,
+      hasMore: true,
+      reviewCountsByCountry: { ge: 24, tr: 1 },
+      reviewedToday: 4,
+      reviewQueue: [makeData().reviewQueue[1]!],
+    });
 
-    render(
+    const { rerender } = render(
       <LocalDesk
-        data={oneCardData}
+        data={initialData}
         {...noopProps()}
         onReview={onReview}
-        onFetchNextPage={onFetchNextPage}
         onUndoDecision={onUndoDecision}
       />,
     );
@@ -229,7 +232,12 @@ describe('LocalDesk Decisions 1-7', () => {
     expect(screen.getByTestId('left-today-line').textContent).toContain('25 left to look at · 3 done today');
     fireEvent.click(screen.getByRole('button', { name: /^good$/i }));
 
-    // While in flight: card has NOT advanced and Undo is NOT shown
+    // Rule 3: While in flight, ALL country tabs and ALL three review buttons are disabled, and Undo is NOT shown
+    expect((screen.getByRole('tab', { name: /georgia/i }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('tab', { name: /turkey/i }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: /saving/i }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: /^change$/i }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: /^not good$/i }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText('Which club won the 1998 Tarnwick Shield?')).not.toBeNull();
     expect(screen.queryByRole('button', { name: /undo/i })).toBeNull();
 
@@ -248,10 +256,20 @@ describe('LocalDesk Decisions 1-7', () => {
       reviewTotal: 24,
       reviewCountsByCountry: { ge: 24, tr: 1 },
       reviewedToday: 4,
+      desk: afterReviewData,
     });
 
-    // Decision 6: server counts applied directly + next page automatically fetched!
-    await waitFor(() => expect(onFetchNextPage).toHaveBeenCalledTimes(1));
+    // Parent passes the fresh server desk view
+    rerender(
+      <LocalDesk
+        data={afterReviewData}
+        {...noopProps()}
+        onReview={onReview}
+        onUndoDecision={onUndoDecision}
+      />,
+    );
+
+    await waitFor(() => expect(screen.getByRole('button', { name: /^undo$/i })).not.toBeNull());
     expect(screen.getByTestId('left-today-line').textContent).toContain('24 left to look at · 4 done today');
 
     // Decision 7: Undo fails with 409 -> item must NOT be restored
@@ -261,6 +279,19 @@ describe('LocalDesk Decisions 1-7', () => {
   });
 
   it('Decision 5 & 6 copy: says "open questions" (not "checks"), local flag log when report_live is OFF, and "not known" for unknown seat utilization', async () => {
+    const data = makeData({
+      reviewQueue: [makeData().reviewQueue[1]!],
+      agent: {
+        name: "Tato's Scout",
+        seatConnected: true,
+        seatLabel: 'Tato Claude seat',
+        isOn: true,
+        status: 'idle',
+        weeklyUsed: null,
+        weeklyLimit: 60,
+        resetsAt: null,
+      },
+    });
     const onReview = vi.fn().mockResolvedValue({
       decisionId: 'dec-red',
       itemId: '22222222-2222-4222-8222-222222222222',
@@ -276,21 +307,9 @@ describe('LocalDesk Decisions 1-7', () => {
       reviewTotal: 0,
       reviewCountsByCountry: { ge: 0, tr: 1 },
       reviewedToday: 4,
+      desk: { ...data, reviewTotal: 0, reviewCountsByCountry: { ge: 0, tr: 1 }, reviewedToday: 4, reviewQueue: [] },
     });
 
-    const data = makeData({
-      reviewQueue: [makeData().reviewQueue[1]!],
-      agent: {
-        name: "Tato's Scout",
-        seatConnected: true,
-        seatLabel: 'Tato Claude seat',
-        isOn: true,
-        status: 'idle',
-        weeklyUsed: null,
-        weeklyLimit: 60,
-        resetsAt: null,
-      },
-    });
     render(<LocalDesk data={data} {...noopProps()} onReview={onReview} />);
 
     // Unknown seat utilization says "not known", never "0%"

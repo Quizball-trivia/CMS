@@ -226,6 +226,7 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
     },
     localDeskReview: async (itemId: unknown, body: unknown) => {
       const b = body as { game: string; market: string; action: string; reason?: string };
+      const desk = await harnessApi.localDesk(b.market);
       return {
         decisionId: `preview-dec-${Date.now()}`,
         itemId: String(itemId),
@@ -238,24 +239,31 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
         reportedToCheckLine: false,
         reportId: null,
         by: 'Preview editor',
-        reviewTotal: 0,
-        reviewCountsByCountry: { [b.market]: 0 },
+        reviewTotal: desk.reviewTotal,
+        reviewCountsByCountry: desk.reviewCountsByCountry,
         reviewedToday: 1,
+        desk: { ...desk, reviewedToday: 1 },
       };
     },
-    localDeskUndoDecision: async (decisionId: unknown) => ({
-      decisionId: String(decisionId),
-      itemId: '',
-      game: 'moneyDrop',
-      market: 'ge',
-      undone: true,
-      restoredMarkets: [],
-      reviewTotal: 1,
-      reviewCountsByCountry: { ge: 1 },
-      reviewedToday: 0,
-    }),
+    localDeskUndoDecision: async (decisionId: unknown) => {
+      const desk = await harnessApi.localDesk('ge');
+      return {
+        decisionId: String(decisionId),
+        itemId: '',
+        game: 'moneyDrop',
+        market: 'ge',
+        country: 'ge',
+        undone: true,
+        restoredMarkets: [],
+        reviewTotal: desk.reviewTotal,
+        reviewCountsByCountry: desk.reviewCountsByCountry,
+        reviewedToday: 0,
+        desk,
+      };
+    },
     localDeskCreateOrder: async (body: unknown) => {
       const b = body as { game: string; market: string; count: number; difficulty?: string; topic?: string };
+      const desk = await harnessApi.localDesk(b.market);
       return {
         id: `preview-order-${Date.now()}`,
         name: `${b.market.toUpperCase()} · ${b.count}`,
@@ -270,9 +278,13 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
         nightDay: new Date().toISOString().slice(0, 10),
         by: 'Preview editor',
         createdAt: new Date().toISOString(),
+        desk,
       };
     },
-    localDeskCancelOrder: async (orderId: unknown) => ({ id: String(orderId), state: 'cancelled' }),
+    localDeskCancelOrder: async (orderId: unknown) => {
+      const desk = await harnessApi.localDesk('ge');
+      return { id: String(orderId), state: 'cancelled', market: 'ge', desk };
+    },
     localDeskCreateIdea: async () => ({
       id: `preview-idea-${Date.now()}`,
       seatConnected: false,
@@ -282,7 +294,10 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
       plan: null,
       createdAt: new Date().toISOString(),
     }),
-    localDeskConfirmIdea: async (ideaId: unknown) => ({ ideaId: String(ideaId), status: 'ordered' }),
+    localDeskConfirmIdea: async (ideaId: unknown) => {
+      const desk = await harnessApi.localDesk('ge');
+      return { ideaId: String(ideaId), status: 'ordered', desk };
+    },
     localDeskCancelIdea: async (ideaId: unknown) => ({ ideaId: String(ideaId), status: 'cancelled' }),
     country: async (market: unknown) => ((await saved('countries')) as SavedCountries).views[String(market)],
     countryGame: async (market: unknown, game: unknown) => withLevels(((await saved('countries')) as SavedCountries).games[`${String(market)}/${String(game)}`]),

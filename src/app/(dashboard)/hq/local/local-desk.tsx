@@ -29,7 +29,10 @@ import {
 } from './local-desk.copy';
 import type {
   DeskLang,
+  LocalDeskCancelOrderResult,
+  LocalDeskConfirmIdeaResult,
   LocalDeskCreateOrderPayload,
+  LocalDeskCreateOrderResult,
   LocalDeskData,
   LocalDeskIdeaResult,
   LocalDeskOrder,
@@ -42,14 +45,10 @@ import type {
 } from './local-desk.types';
 import { PlayerPreviewCard } from './player-preview';
 
-interface ConfirmedDecision {
+interface ConfirmedUndo {
   decisionId: string;
-  item: ReviewItem;
-  key: string;
-  action: 'good' | 'change' | 'not_good';
+  market: string;
   label: string;
-  hardStop: boolean;
-  reportedToCheckLine: boolean;
 }
 
 const itemKey = (item: Pick<ReviewItem, 'country' | 'game' | 'id'>) => `${item.country}:${item.game}:${item.id}`;
@@ -70,7 +69,6 @@ export function LocalDesk({
   data,
   isFetchingCountry = false,
   onSelectCountry,
-  onFetchNextPage,
   onReview,
   onUndoDecision,
   onCreateOrder,
@@ -82,30 +80,21 @@ export function LocalDesk({
   data: LocalDeskData;
   isFetchingCountry?: boolean;
   onSelectCountry: (country: string) => void;
-  onFetchNextPage?: () => Promise<unknown> | void;
   onReview: (itemId: string, body: LocalDeskReviewPayload) => Promise<LocalDeskReviewResult>;
   onUndoDecision: (decisionId: string) => Promise<LocalDeskUndoResult>;
-  onCreateOrder: (body: LocalDeskCreateOrderPayload) => Promise<LocalDeskOrder>;
-  onCancelOrder: (orderId: string) => Promise<{ id: string; state: 'cancelled' }>;
+  onCreateOrder: (body: LocalDeskCreateOrderPayload) => Promise<LocalDeskCreateOrderResult>;
+  onCancelOrder: (orderId: string) => Promise<LocalDeskCancelOrderResult>;
   onCreateIdea: (body: { prompt: string; country?: string }) => Promise<LocalDeskIdeaResult>;
-  onConfirmIdea: (ideaId: string) => Promise<{ ideaId: string; status: 'ordered'; order: LocalDeskOrder }>;
+  onConfirmIdea: (ideaId: string) => Promise<LocalDeskConfirmIdeaResult>;
   onCancelIdea: (ideaId: string) => Promise<{ ideaId: string; status: 'cancelled' }>;
 }) {
   const [lang, setLang] = useState<DeskLang>('en');
   const t = COPY[lang];
 
-  // Decision 6: counts come ONLY from the server (browser never adds or subtracts).
-  const [serverCounts, setServerCounts] = useState({
-    reviewTotal: data.reviewTotal,
-    reviewCountsByCountry: data.reviewCountsByCountry,
-    reviewedToday: data.reviewedToday,
-  });
-  // Current 20-card page from server; empties trigger onFetchNextPage while serverCounts.reviewTotal > 0.
-  const [pageQueue, setPageQueue] = useState<ReviewItem[]>(data.reviewQueue);
-  const [loadingMore, setLoadingMore] = useState<boolean>(false);
-
-  // B3 & B4: last server-confirmed decision stack (for Undo by immutable decisionId)
-  const [confirmed, setConfirmed] = useState<ConfirmedDecision[]>([]);
+  // Rule 2: ZERO copies of counts, queue, needs, orders, or caps in state.
+  // Everything is rendered directly from `data` (the last server answer).
+  // Only the last confirmed Undo banner metadata (ID + market + label) and UI controls live here.
+  const [confirmed, setConfirmed] = useState<ConfirmedUndo | null>(null);
   const [savingReview, setSavingReview] = useState<boolean>(false);
   const [undoing, setUndoing] = useState<boolean>(false);
   const [reviewAction, setReviewAction] = useState<'none' | 'change' | 'not_good'>('none');
@@ -116,33 +105,22 @@ export function LocalDesk({
   const [ideaOpen, setIdeaOpen] = useState<boolean>(false);
   const [madeOpen, setMadeOpen] = useState<boolean>(false);
 
-  // Step 3 orders
-  const [orders, setOrders] = useState<LocalDeskOrder[]>(data.orders);
-  const [nightlyCap, setNightlyCap] = useState(data.nightlyCap);
+  // Mutation locks + Step 4 draft input
   const [orderingId, setOrderingId] = useState<string | null>(null);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
-
-  // Step 4 idea
   const [ideaText, setIdeaText] = useState<string>('');
   const [ideaSubmitting, setIdeaSubmitting] = useState<boolean>(false);
   const [ideaResult, setIdeaResult] = useState<LocalDeskIdeaResult | null>(null);
 
-  useEffect(() => {
-    setOrders(data.orders);
-    setNightlyCap(data.nightlyCap);
-    setServerCounts({
-      reviewTotal: data.reviewTotal,
-      reviewCountsByCountry: data.reviewCountsByCountry,
-      reviewedToday: data.reviewedToday,
-    });
-    setPageQueue(data.reviewQueue);
-  }, [data]);
+  // Rule 3: While any mutation runs, country buttons and action buttons are disabled.
+  const mutating = savingReview || undoing || orderingId !== null || cancellingId !== null || ideaSubmitting;
 
-  // Decision 6C: leaving a country hides the undo bar and resets inline forms
+  // Reset inline UI state when switching countries (leaving a country hides Undo & clears drafts)
   useEffect(() => {
     setReviewAction('none');
     setChangeNote('');
-    setConfirmed([]);
+    setConfirmed(null);
+    setIdeaResult(null);
   }, [data.selectedCountry]);
 
   const countryByCode = useMemo(
@@ -152,10 +130,10 @@ export function LocalDesk({
   const activeCountry = countryByCode.get(data.selectedCountry) ?? data.countries[0];
   const activeCountryName = activeCountry ? countryName(activeCountry, lang) : data.selectedCountry.toUpperCase();
 
-  const leftCount = serverCounts.reviewTotal;
-  const doneTodayCount = serverCounts.reviewedToday;
-
-  const currentItem = pageQueue[0] ?? null;
+  // Strictly from server `data` — zero local copies or local arithmetic
+  const leftCount = data.reviewTotal;
+  const doneTodayCount = data.reviewedToday;
+  const currentItem = data.reviewQueue[0] ?? null;
   const currentBlocked = Boolean(currentItem?.blockedReason);
   const nonGreenChecks = useMemo(
     () => (currentItem ? currentItem.checks.filter((ck) => ck.state !== 'passed') : []),
@@ -171,17 +149,16 @@ export function LocalDesk({
     [data.madeBatches, data.selectedCountry],
   );
 
-  const lastConfirmed = confirmed.find((d) => d.item.country === data.selectedCountry) ?? null;
+  const lastConfirmed = confirmed && confirmed.market === data.selectedCountry ? confirmed : null;
 
-  // B4 & Decision 6: wait for server YES, apply exact server counts, fetch next 20 cards if page runs out while more remain
+  // Rule 2 & 3: wait for server YES (server returns fresh `desk` view; parent replaces `data`).
   const submitReview = useCallback(
     async (
       action: 'good' | 'change' | 'not_good',
       opts?: { reason?: LocalDeskReviewPayload['reason']; note?: string; reasonLabel?: string },
     ) => {
-      if (!currentItem || savingReview || undoing) return;
+      if (!currentItem || mutating) return;
       const item = currentItem;
-      const k = itemKey(item);
       setSavingReview(true);
       try {
         const res = await onReview(item.id, {
@@ -202,48 +179,16 @@ export function LocalDesk({
                   : t.savedFactWrongLocal
                 : t.savedNotGood(opts?.reasonLabel ?? opts?.reason ?? '');
 
-        const nextCounts = {
-          ...res.reviewCountsByCountry,
-          [res.market]: res.reviewTotal,
-        };
-        setServerCounts({
-          reviewTotal: nextCounts[data.selectedCountry] ?? 0,
-          reviewCountsByCountry: nextCounts,
-          reviewedToday: res.reviewedToday,
+        setConfirmed({
+          decisionId: res.decisionId,
+          market: res.market,
+          label,
         });
-        let remainingInPage = 0;
-        setPageQueue((prev) => {
-          const next = prev.filter((c) => itemKey(c) !== k);
-          remainingInPage = next.length;
-          return next;
-        });
-        setConfirmed((prev) => [
-          {
-            decisionId: res.decisionId,
-            item,
-            key: k,
-            action,
-            label,
-            hardStop: res.hardStop,
-            reportedToCheckLine: res.reportedToCheckLine,
-          },
-          ...prev,
-        ]);
         setReviewAction('none');
         setChangeNote('');
         if (res.hardStop) toast.error(label);
         else if (action === 'good') toast.success(label);
         else toast(label);
-
-        // Decision 6: automatically load next page of 20 until really none are left!
-        if (remainingInPage === 0 && (nextCounts[data.selectedCountry] ?? 0) > 0 && onFetchNextPage) {
-          setLoadingMore(true);
-          try {
-            await onFetchNextPage();
-          } finally {
-            setLoadingMore(false);
-          }
-        }
       } catch (err) {
         const msg = (err as { message?: string } | null)?.message;
         toast.error(msg || t.saveFailed);
@@ -251,32 +196,16 @@ export function LocalDesk({
         setSavingReview(false);
       }
     },
-    [currentItem, savingReview, undoing, onReview, onFetchNextPage, data.selectedCountry, t],
+    [currentItem, mutating, onReview, t],
   );
 
-  // B3, B4, Decision 6C & Decision 7: undo strictly by server-returned decisionId;
-  // put the returned number at the decision's own country (`res.market`), never blindly onto another country.
+  // Rule 2 & 3 & Decision 7: undo strictly by server-returned decisionId; server returns fresh `desk`.
   const handleUndo = useCallback(async () => {
-    if (!lastConfirmed || undoing || savingReview) return;
+    if (!lastConfirmed || mutating) return;
     setUndoing(true);
     try {
-      const res = await onUndoDecision(lastConfirmed.decisionId);
-      const nextCounts = {
-        ...res.reviewCountsByCountry,
-        [res.market]: res.reviewTotal,
-      };
-      setServerCounts({
-        reviewTotal: nextCounts[data.selectedCountry] ?? 0,
-        reviewCountsByCountry: nextCounts,
-        reviewedToday: res.reviewedToday,
-      });
-      setConfirmed((prev) => prev.filter((d) => d.decisionId !== lastConfirmed.decisionId));
-      if (res.market === data.selectedCountry && lastConfirmed.item.country === data.selectedCountry) {
-        setPageQueue((prev) => [
-          lastConfirmed.item,
-          ...prev.filter((c) => itemKey(c) !== lastConfirmed.key),
-        ]);
-      }
+      await onUndoDecision(lastConfirmed.decisionId);
+      setConfirmed(null);
       setReviewAction('none');
       setChangeNote('');
       toast.success(t.undoDone);
@@ -286,16 +215,16 @@ export function LocalDesk({
     } finally {
       setUndoing(false);
     }
-  }, [lastConfirmed, undoing, savingReview, onUndoDecision, data.selectedCountry, t]);
+  }, [lastConfirmed, mutating, onUndoDecision, t]);
 
-  // Keyboard shortcuts for review card
+  // Keyboard shortcuts for review card (disabled while mutating or loading a country)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) {
         return;
       }
-      if (e.metaKey || e.ctrlKey || e.altKey || savingReview || undoing) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || mutating || isFetchingCountry) return;
       const key = e.key.toLowerCase();
       if (key === 'z' && lastConfirmed) {
         e.preventDefault();
@@ -329,17 +258,17 @@ export function LocalDesk({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [currentItem, currentBlocked, reviewAction, lastConfirmed, savingReview, undoing, lang, submitReview, handleUndo]);
+  }, [currentItem, currentBlocked, reviewAction, lastConfirmed, mutating, isFetchingCountry, lang, submitReview, handleUndo]);
 
-  // Step 3: real order creation & cancellation (confirmation ONLY after server yes)
+  // Step 3: real order creation & cancellation (server returns fresh `desk` view)
   const handleMakeNeed = async (need: LocalNeed) => {
-    if (!need.makerAvailable || orderingId) return;
+    if (!need.makerAvailable || mutating) return;
     const pairKey = `${need.game}:${need.country}`;
-    const usedPair = nightlyCap.usedByGameCountry[pairKey] ?? 0;
-    const availPair = Math.max(0, nightlyCap.maxPerGameCountry - usedPair);
-    const batchCount = Math.min(need.orderBatchMax, availPair, nightlyCap.remainingTotal);
+    const usedPair = data.nightlyCap.usedByGameCountry[pairKey] ?? 0;
+    const availPair = Math.max(0, data.nightlyCap.maxPerGameCountry - usedPair);
+    const batchCount = Math.min(need.orderBatchMax, availPair, data.nightlyCap.remainingTotal);
     if (batchCount <= 0) {
-      toast.error(t.nightlyCapLine(nightlyCap.usedTotal, nightlyCap.maxTotal, nightlyCap.maxPerGameCountry));
+      toast.error(t.nightlyCapLine(data.nightlyCap.usedTotal, data.nightlyCap.maxTotal, data.nightlyCap.maxPerGameCountry));
       return;
     }
     setOrderingId(need.id);
@@ -350,16 +279,6 @@ export function LocalDesk({
         count: batchCount,
         difficulty: 'mixed',
       });
-      setOrders((prev) => [created, ...prev]);
-      setNightlyCap((prev) => ({
-        ...prev,
-        usedTotal: prev.usedTotal + created.wanted,
-        remainingTotal: Math.max(0, prev.remainingTotal - created.wanted),
-        usedByGameCountry: {
-          ...prev.usedByGameCountry,
-          [pairKey]: (prev.usedByGameCountry[pairKey] ?? 0) + created.wanted,
-        },
-      }));
       toast.success(t.orderCreated(created.name));
     } catch (err) {
       const msg = (err as { message?: string } | null)?.message;
@@ -370,23 +289,10 @@ export function LocalDesk({
   };
 
   const handleCancelOrder = async (order: LocalDeskOrder) => {
-    if (cancellingId || order.state === 'cancelled' || order.state === 'done') return;
+    if (mutating || order.state === 'cancelled' || order.state === 'done') return;
     setCancellingId(order.id);
     try {
       await onCancelOrder(order.id);
-      setOrders((prev) => prev.map((o) => (o.id === order.id ? { ...o, state: 'cancelled' } : o)));
-      if (order.nightDay === nightlyCap.nightDay) {
-        const pairKey = `${order.game}:${order.market}`;
-        setNightlyCap((prev) => ({
-          ...prev,
-          usedTotal: Math.max(0, prev.usedTotal - order.wanted),
-          remainingTotal: Math.min(prev.maxTotal, prev.remainingTotal + order.wanted),
-          usedByGameCountry: {
-            ...prev.usedByGameCountry,
-            [pairKey]: Math.max(0, (prev.usedByGameCountry[pairKey] ?? 0) - order.wanted),
-          },
-        }));
-      }
       toast.success(t.orderCancelled);
     } catch (err) {
       const msg = (err as { message?: string } | null)?.message;
@@ -399,7 +305,7 @@ export function LocalDesk({
   // Step 4: real "My own idea" endpoint
   const handleSubmitIdea = async () => {
     const prompt = ideaText.trim();
-    if (prompt.length < 3 || ideaSubmitting) return;
+    if (prompt.length < 3 || mutating) return;
     setIdeaSubmitting(true);
     try {
       const res = await onCreateIdea({ prompt, country: data.selectedCountry });
@@ -416,21 +322,10 @@ export function LocalDesk({
   };
 
   const handleConfirmIdea = async () => {
-    if (!ideaResult || !ideaResult.plan || ideaSubmitting) return;
+    if (!ideaResult || !ideaResult.plan || mutating) return;
     setIdeaSubmitting(true);
     try {
       const res = await onConfirmIdea(ideaResult.id);
-      setOrders((prev) => [res.order, ...prev]);
-      const pairKey = `${res.order.game}:${res.order.market}`;
-      setNightlyCap((prev) => ({
-        ...prev,
-        usedTotal: prev.usedTotal + res.order.wanted,
-        remainingTotal: Math.max(0, prev.remainingTotal - res.order.wanted),
-        usedByGameCountry: {
-          ...prev.usedByGameCountry,
-          [pairKey]: (prev.usedByGameCountry[pairKey] ?? 0) + res.order.wanted,
-        },
-      }));
       setIdeaResult(null);
       setIdeaText('');
       toast.success(t.orderCreated(res.order.name));
@@ -443,7 +338,7 @@ export function LocalDesk({
   };
 
   const handleCancelIdea = async () => {
-    if (!ideaResult || ideaSubmitting) return;
+    if (!ideaResult || mutating) return;
     setIdeaSubmitting(true);
     try {
       await onCancelIdea(ideaResult.id);
@@ -499,23 +394,25 @@ export function LocalDesk({
         </div>
       </div>
 
-      {/* B5 & 6B: One country at a time; badge comes strictly from serverCounts (never stale fallback) */}
+      {/* Rules 1-3: One country at a time; badges strictly from server `data`, disabled during mutations */}
       <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Country">
         {data.countries.map((c) => {
           const selected = c.code === data.selectedCountry;
-          const pendingForC = serverCounts.reviewCountsByCountry[c.code] ?? 0;
+          const pendingForC = data.reviewCountsByCountry[c.code] ?? 0;
           return (
             <button
               key={c.code}
               type="button"
               role="tab"
               aria-selected={selected}
+              disabled={mutating}
               onClick={() => {
-                if (c.code !== data.selectedCountry) setConfirmed([]);
+                if (mutating) return;
+                if (c.code !== data.selectedCountry) setConfirmed(null);
                 onSelectCountry(c.code);
               }}
               className={cn(
-                'inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors',
+                'inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50',
                 selected
                   ? 'border-slate-950 bg-slate-950 text-white'
                   : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:text-slate-950',
@@ -544,7 +441,7 @@ export function LocalDesk({
         </p>
       )}
 
-      {/* B3 & B4: Undo bar appears ONLY after server confirms a decision */}
+      {/* B3 & B4: Undo bar appears ONLY after server confirms a decision on the active country */}
       {lastConfirmed && (
         <div
           role="status"
@@ -555,7 +452,7 @@ export function LocalDesk({
             type="button"
             size="sm"
             variant="outline"
-            disabled={undoing || savingReview}
+            disabled={mutating}
             onClick={() => void handleUndo()}
             className="gap-1.5"
           >
@@ -566,11 +463,11 @@ export function LocalDesk({
       )}
 
       {/* PRIMARY FOCUS: One card, three buttons */}
-      {isFetchingCountry || loadingMore ? (
+      {isFetchingCountry ? (
         <Panel className="py-12 text-center">
           <p className="inline-flex items-center gap-2 text-sm text-slate-600">
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-            {loadingMore ? t.loadingNextPage : t.loadingCountry}
+            {t.loadingCountry}
           </p>
         </Panel>
       ) : !currentItem ? (
@@ -647,11 +544,11 @@ export function LocalDesk({
             </p>
           )}
 
-          {/* THE THREE BUTTONS — every single one calls the server; confirmation only after server yes */}
+          {/* THE THREE BUTTONS — disabled while any mutation runs; confirmation only after server yes */}
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             <Button
               type="button"
-              disabled={savingReview || undoing || currentBlocked}
+              disabled={mutating || currentBlocked}
               onClick={() => void submitReview('good')}
               className="h-11 gap-1.5 bg-emerald-700 text-white hover:bg-emerald-800 disabled:opacity-50"
             >
@@ -662,7 +559,7 @@ export function LocalDesk({
             <Button
               type="button"
               variant="outline"
-              disabled={savingReview || undoing}
+              disabled={mutating}
               aria-expanded={reviewAction === 'change'}
               onClick={() => setReviewAction((prev) => (prev === 'change' ? 'none' : 'change'))}
               className="h-11 gap-1.5 border-slate-300 text-slate-900"
@@ -673,7 +570,7 @@ export function LocalDesk({
             <Button
               type="button"
               variant="outline"
-              disabled={savingReview || undoing}
+              disabled={mutating}
               aria-expanded={reviewAction === 'not_good'}
               onClick={() => setReviewAction((prev) => (prev === 'not_good' ? 'none' : 'not_good'))}
               className="h-11 gap-1.5 border-red-300 text-red-700 hover:bg-red-50 hover:text-red-800"
@@ -687,7 +584,7 @@ export function LocalDesk({
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2">
             <button
               type="button"
-              disabled={savingReview || undoing}
+              disabled={mutating}
               onClick={() =>
                 void submitReview('not_good', {
                   reason: 'fact_wrong',
@@ -719,13 +616,13 @@ export function LocalDesk({
                 value={changeNote}
                 onChange={(e) => setChangeNote(e.target.value)}
                 placeholder={t.changePlaceholder}
-                disabled={savingReview}
+                disabled={mutating}
                 className="h-10 flex-1 rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-slate-950 focus:outline-none"
                 autoFocus
               />
               <Button
                 type="submit"
-                disabled={savingReview || changeNote.trim().length < 2}
+                disabled={mutating || changeNote.trim().length < 2}
                 className="h-10 gap-1.5 bg-slate-950 text-white hover:bg-slate-800"
               >
                 <Send className="h-3.5 w-3.5" aria-hidden />
@@ -743,7 +640,7 @@ export function LocalDesk({
                   <button
                     key={r.id}
                     type="button"
-                    disabled={savingReview}
+                    disabled={mutating}
                     onClick={() =>
                       void submitReview('not_good', {
                         reason: r.id,
@@ -782,7 +679,7 @@ export function LocalDesk({
               {t.needsTitle} · {activeCountryName} ({countryNeeds.length})
             </p>
             <p className="mt-0.5 text-xs text-slate-600">
-              {t.nightlyCapLine(nightlyCap.usedTotal, nightlyCap.maxTotal, nightlyCap.maxPerGameCountry)}
+              {t.nightlyCapLine(data.nightlyCap.usedTotal, data.nightlyCap.maxTotal, data.nightlyCap.maxPerGameCountry)}
             </p>
           </div>
           <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-slate-600">
@@ -799,11 +696,11 @@ export function LocalDesk({
               <ul className="divide-y divide-slate-100">
                 {countryNeeds.map((need) => {
                   const pairKey = `${need.game}:${need.country}`;
-                  const usedPair = nightlyCap.usedByGameCountry[pairKey] ?? 0;
+                  const usedPair = data.nightlyCap.usedByGameCountry[pairKey] ?? 0;
                   const availBatch = Math.min(
                     need.orderBatchMax,
-                    Math.max(0, nightlyCap.maxPerGameCountry - usedPair),
-                    nightlyCap.remainingTotal,
+                    Math.max(0, data.nightlyCap.maxPerGameCountry - usedPair),
+                    data.nightlyCap.remainingTotal,
                   );
                   const isOrdering = orderingId === need.id;
                   return (
@@ -824,7 +721,7 @@ export function LocalDesk({
                         <Button
                           type="button"
                           size="sm"
-                          disabled={isOrdering || availBatch <= 0}
+                          disabled={mutating || availBatch <= 0}
                           onClick={() => void handleMakeNeed(need)}
                           className="shrink-0 bg-slate-950 text-white hover:bg-slate-800 disabled:opacity-50"
                         >
@@ -842,11 +739,11 @@ export function LocalDesk({
               </ul>
             )}
 
-            {orders.length > 0 && (
+            {data.orders.length > 0 && (
               <div className="border-t border-slate-200 pt-3">
                 <p className="mb-2 text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">{t.ordersTitle}</p>
                 <ul className="space-y-1.5">
-                  {orders.slice(0, 10).map((o) => {
+                  {data.orders.slice(0, 10).map((o) => {
                     const stateText =
                       o.state === 'queued'
                         ? t.orderStateQueued
@@ -871,7 +768,7 @@ export function LocalDesk({
                             type="button"
                             size="sm"
                             variant="outline"
-                            disabled={cancellingId === o.id}
+                            disabled={mutating}
                             onClick={() => void handleCancelOrder(o)}
                             className="h-7 px-2.5 text-xs"
                           >
@@ -929,12 +826,12 @@ export function LocalDesk({
                 value={ideaText}
                 onChange={(e) => setIdeaText(e.target.value)}
                 placeholder={t.ideaPlaceholder}
-                disabled={ideaSubmitting}
+                disabled={mutating}
                 className="h-10 flex-1 rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-slate-950 focus:outline-none"
               />
               <Button
                 type="submit"
-                disabled={ideaSubmitting || ideaText.trim().length < 3}
+                disabled={mutating || ideaText.trim().length < 3}
                 className="h-10 bg-slate-950 text-white hover:bg-slate-800"
               >
                 {ideaSubmitting ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden /> : null}
@@ -969,7 +866,7 @@ export function LocalDesk({
                   <Button
                     type="button"
                     size="sm"
-                    disabled={ideaSubmitting}
+                    disabled={mutating}
                     onClick={() => void handleConfirmIdea()}
                     className="bg-slate-950 text-white hover:bg-slate-800"
                   >
@@ -979,7 +876,7 @@ export function LocalDesk({
                     type="button"
                     size="sm"
                     variant="outline"
-                    disabled={ideaSubmitting}
+                    disabled={mutating}
                     onClick={() => void handleCancelIdea()}
                   >
                     {t.ideaCancel}
