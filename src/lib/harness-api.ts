@@ -1,5 +1,13 @@
 // Data layer for the HQ Content tab (`/admin/harness`), through the shared apiClient like hq-api.ts.
-import type { LocalDeskData, LocalDeskReviewPayload } from '@/app/(dashboard)/hq/local/local-desk.types';
+import type {
+  LocalDeskCreateOrderPayload,
+  LocalDeskData,
+  LocalDeskIdeaResult,
+  LocalDeskOrder,
+  LocalDeskReviewPayload,
+  LocalDeskReviewResult,
+  LocalDeskUndoResult,
+} from '@/app/(dashboard)/hq/local/local-desk.types';
 import { apiClient } from '@/services';
 import type { HarnessOutputBoard, HarnessReadsBoard, HarnessAgentLatest, HarnessAgentsWork, HarnessMade, HarnessMadeQuery, HarnessMadeText, HarnessGameLines, HarnessGameLineDetail, HarnessShelfPage, HarnessAnswerChecks, HarnessTransfers, HarnessTransferScout, HarnessTransfersQuery, HarnessTriedAnswer, HarnessFlow, HarnessFootball, HarnessFootballClubDetail, HarnessFootballPeople, HarnessMakers, HarnessRefused, HarnessRefusedAnswer, HarnessReportedPage, HarnessShowEmail, HarnessContentDay, HarnessContentMap, HarnessEngTask, HarnessEngTaskStatus, HarnessEngTasks, HarnessDayRound, HarnessDays, HarnessFeedback, HarnessFeedbackPastEmails, HarnessFeedbackRead, HarnessIdeaKind, HarnessMarket, HarnessGameChange, HarnessGameChanges, HarnessGames, HarnessReport, HarnessReports, HarnessCreateEvent, HarnessCreateRequest, HarnessItemAction, HarnessOverview, HarnessPriority, HarnessSettings, HarnessUpdateSettingsRequest, HarnessOutreach, HarnessOutreachMessage, HarnessOutreachSettings, HarnessOutreachUpdate, HarnessInvestorStatus, HarnessReplyDecision, HarnessItemMark, HarnessMarks, HarnessShelfItem, QuestionChecker, QuestionPutBack, HarnessAnswerFind, HarnessAnswerTester, HarnessTrial, HarnessTrialGame, HarnessTrialTitle, CountryGame, CountryLevel, CountryList, CountryView, AskCategory, AskContentBody, AskedContent, ContentDesk, CountryAsked, GoalBoards, GoalDecision, GoalState, HarnessDoubtChecker } from '@/types';
 
@@ -159,16 +167,31 @@ export const harnessApi = {
   countries(days: number): Promise<CountryList> {
     return apiClient.get<CountryList>(`${BASE}/countries?days=${days}`);
   },
-  /** HQ -> Local content (Tato's desk): Step 1 read & Step 2 review marks. */
-  localDesk(): Promise<LocalDeskData> {
-    return apiClient.get<LocalDeskData>(`${BASE}/local-desk`);
+  /** HQ -> Local content (Tato's desk): reading, review/undo by decisionId, nightly orders, and ideas. */
+  localDesk(country?: string): Promise<LocalDeskData> {
+    const q = country ? `?country=${encodeURIComponent(country)}` : '';
+    return apiClient.get<LocalDeskData>(`${BASE}/local-desk${q}`);
   },
-  localDeskReview(itemId: string, body: LocalDeskReviewPayload): Promise<{ itemId: string; mark: 'good' | 'bad'; hardStop: boolean }> {
+  localDeskReview(itemId: string, body: LocalDeskReviewPayload): Promise<LocalDeskReviewResult> {
     return apiClient.post(`${BASE}/local-desk/review/${encodeURIComponent(itemId)}`, body);
   },
-  localDeskUndoReview(itemId: string, query: { game: string; market: string }): Promise<{ itemId: string; undone: boolean; restored: boolean }> {
-    const params = new URLSearchParams({ game: query.game, market: query.market });
-    return apiClient.delete(`${BASE}/local-desk/review/${encodeURIComponent(itemId)}?${params}`);
+  localDeskUndoDecision(decisionId: string): Promise<LocalDeskUndoResult> {
+    return apiClient.delete(`${BASE}/local-desk/decisions/${encodeURIComponent(decisionId)}`);
+  },
+  localDeskCreateOrder(body: LocalDeskCreateOrderPayload): Promise<LocalDeskOrder> {
+    return apiClient.post(`${BASE}/local-desk/orders`, body);
+  },
+  localDeskCancelOrder(orderId: string): Promise<{ id: string; state: 'cancelled' }> {
+    return apiClient.post(`${BASE}/local-desk/orders/${encodeURIComponent(orderId)}/cancel`, {});
+  },
+  localDeskCreateIdea(body: { prompt: string; country?: string }): Promise<LocalDeskIdeaResult> {
+    return apiClient.post(`${BASE}/local-desk/ideas`, body);
+  },
+  localDeskConfirmIdea(ideaId: string): Promise<{ ideaId: string; status: 'ordered'; order: LocalDeskOrder }> {
+    return apiClient.post(`${BASE}/local-desk/ideas/${encodeURIComponent(ideaId)}/confirm`, {});
+  },
+  localDeskCancelIdea(ideaId: string): Promise<{ ideaId: string; status: 'cancelled' }> {
+    return apiClient.post(`${BASE}/local-desk/ideas/${encodeURIComponent(ideaId)}/cancel`, {});
   },
   country(market: string, days: number): Promise<CountryView> {
     return apiClient.get<CountryView>(`${BASE}/countries/${market}?days=${days}`);

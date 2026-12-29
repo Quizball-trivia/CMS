@@ -125,45 +125,15 @@ export function PlayerPreviewCard({
           </ol>
         )}
 
-        {/* Countdown: dated list preview */}
+        {/* Countdown: full accepted answers list (L5: never truncated to 6) */}
         {item.game === 'countdown' && view.listSample && (
-          <ul className="mt-3 space-y-1.5">
+          <ul className="mt-3 max-h-56 space-y-1.5 overflow-y-auto pr-1">
             {view.listSample.map((entry) => (
               <li key={entry} className="rounded-lg bg-white/8 px-3 py-1.5 text-[13px] text-white/90">
                 {entry}
               </li>
             ))}
           </ul>
-        )}
-
-        {/* Tic Tac Toe: 3x3 board preview */}
-        {item.game === 'ticTacToe' && view.rows && view.cols && view.counts && (
-          <div className="mt-3 overflow-x-auto">
-            <div className="grid min-w-[260px] grid-cols-4 gap-1.5 text-center text-xs">
-              <div />
-              {view.cols.map((col) => (
-                <div key={col} className="rounded bg-white/10 px-1.5 py-1.5 font-medium leading-tight text-white/85">
-                  {col}
-                </div>
-              ))}
-              {view.rows.map((rowLabel, rIdx) => (
-                <div key={rowLabel} className="contents">
-                  <div className="flex items-center justify-center rounded bg-white/10 px-1.5 py-2 font-medium leading-tight text-white/85">
-                    {rowLabel}
-                  </div>
-                  {[0, 1, 2].map((cIdx) => (
-                    <div
-                      key={`${rIdx}-${cIdx}`}
-                      className="flex flex-col items-center justify-center rounded border border-white/15 bg-white/5 py-2"
-                    >
-                      <span className="font-semibold tabular-nums text-emerald-300">{view.counts?.[rIdx * 3 + cIdx]}</span>
-                      <span className="text-[10px] text-white/55">players</span>
-                    </div>
-                  ))}
-                </div>
-              ))}
-            </div>
-          </div>
         )}
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2.5 text-xs">

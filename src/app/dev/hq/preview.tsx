@@ -154,12 +154,120 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
     footballClub: (id: unknown) => saved(`football&club=${encodeURIComponent(String(id))}`),
     // Levels of the countries live here until a reload.
     countries: async () => ((await saved('countries')) as SavedCountries).list,
-    localDesk: () => saved('local-desk'),
-    localDeskReview: async (itemId: unknown, body: unknown) => {
-      const b = body as { action: string; reason?: string };
-      return { itemId: String(itemId), mark: b.action === 'good' ? 'good' : 'bad', hardStop: b.reason === 'fact_wrong' };
+    localDesk: async (country?: unknown) => {
+      const raw = (await saved('local-desk')) as Record<string, unknown>;
+      const chosen = typeof country === 'string' && country ? country : 'ge';
+      const allQueue = Array.isArray(raw.reviewQueue) ? (raw.reviewQueue as Array<{ country: string }>) : [];
+      const counts: Record<string, number> = {};
+      for (const item of allQueue) counts[item.country] = (counts[item.country] ?? 0) + 1;
+      const filtered = allQueue.filter((i) => i.country === chosen);
+      const countries = Array.isArray(raw.countries)
+        ? (raw.countries as Array<Record<string, unknown>>).map((c) => ({
+            ...c,
+            reviewCount: counts[String(c.code)] ?? 0,
+          }))
+        : [];
+      const needs = Array.isArray(raw.needs)
+        ? (raw.needs as Array<Record<string, unknown>>).map((n) => {
+            const game = String(n.game ?? '');
+            const makerAvailable = game !== 'missingXi' && game !== 'ticTacToe';
+            const count = Number(n.count ?? 0);
+            return {
+              ...n,
+              orderBatchMax: Math.min(5, Math.max(1, count)),
+              places: Number(n.places ?? 1),
+              makerAvailable,
+              makerNote: makerAvailable ? null : `${game === 'missingXi' ? 'Missing XI' : 'Tic Tac Toe'} cannot start from HQ yet.`,
+              makerNoteKa: makerAvailable ? null : 'HQ-დან ჯერ ვერ იწყება.',
+            };
+          })
+        : [];
+      return {
+        ...raw,
+        selectedCountry: chosen,
+        reviewTotal: counts[chosen] ?? 0,
+        reviewCountsByCountry: counts,
+        reviewedToday: 0,
+        countries,
+        needs,
+        reviewQueue: filtered,
+        orders: Array.isArray(raw.orders) ? raw.orders : [],
+        nightlyCap: raw.nightlyCap ?? {
+          nightDay: new Date().toISOString().slice(0, 10),
+          maxTotal: 20,
+          usedTotal: 0,
+          remainingTotal: 20,
+          maxPerGameCountry: 5,
+          usedByGameCountry: {},
+        },
+        agent: {
+          name: "Tato's Scout",
+          seatConnected: false,
+          seatLabel: 'Your agent has no AI account yet',
+          seatLabelKa: 'შენს აგენტს AI ანგარიში ჯერ არ აქვს',
+          isOn: false,
+          status: 'unconnected',
+          weeklyUsed: null,
+          weeklyLimit: null,
+          resetsAt: null,
+          resetsAtKa: null,
+        },
+      };
     },
-    localDeskUndoReview: async (itemId: unknown) => ({ itemId: String(itemId), undone: true, restored: true }),
+    localDeskReview: async (itemId: unknown, body: unknown) => {
+      const b = body as { game: string; market: string; action: string; reason?: string };
+      return {
+        decisionId: `preview-dec-${Date.now()}`,
+        itemId: String(itemId),
+        game: b.game,
+        market: b.market,
+        action: b.action,
+        mark: b.action === 'good' ? 'good' : 'bad',
+        hardStop: b.reason === 'fact_wrong',
+        removedMarkets: b.reason === 'fact_wrong' ? [b.market] : [],
+        reportedToCheckLine: b.reason === 'fact_wrong',
+        reportId: b.reason === 'fact_wrong' ? `preview-rep-${Date.now()}` : null,
+        by: 'Preview editor',
+      };
+    },
+    localDeskUndoDecision: async (decisionId: unknown) => ({
+      decisionId: String(decisionId),
+      itemId: '',
+      game: 'moneyDrop',
+      market: 'ge',
+      undone: true,
+      restoredMarkets: [],
+    }),
+    localDeskCreateOrder: async (body: unknown) => {
+      const b = body as { game: string; market: string; count: number; difficulty?: string; topic?: string };
+      return {
+        id: `preview-order-${Date.now()}`,
+        name: `${b.market.toUpperCase()} · ${b.count}`,
+        game: b.game,
+        gameName: b.game,
+        gameNameKa: b.game,
+        market: b.market,
+        wanted: b.count,
+        difficulty: b.difficulty ?? 'mixed',
+        topic: b.topic ?? '',
+        state: 'queued',
+        nightDay: new Date().toISOString().slice(0, 10),
+        by: 'Preview editor',
+        createdAt: new Date().toISOString(),
+      };
+    },
+    localDeskCancelOrder: async (orderId: unknown) => ({ id: String(orderId), state: 'cancelled' }),
+    localDeskCreateIdea: async () => ({
+      id: `preview-idea-${Date.now()}`,
+      seatConnected: false,
+      status: 'no_seat',
+      message: 'Your agent has no AI account yet',
+      messageKa: 'შენს აგენტს AI ანგარიში ჯერ არ აქვს',
+      plan: null,
+      createdAt: new Date().toISOString(),
+    }),
+    localDeskConfirmIdea: async (ideaId: unknown) => ({ ideaId: String(ideaId), status: 'ordered' }),
+    localDeskCancelIdea: async (ideaId: unknown) => ({ ideaId: String(ideaId), status: 'cancelled' }),
     country: async (market: unknown) => ((await saved('countries')) as SavedCountries).views[String(market)],
     countryGame: async (market: unknown, game: unknown) => withLevels(((await saved('countries')) as SavedCountries).games[`${String(market)}/${String(game)}`]),
     setCountryLevels: async (market: unknown, game: unknown, body: unknown) => {

@@ -1,6 +1,6 @@
 'use client';
 
-import { usePathname } from 'next/navigation';
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
 import { harnessApi } from '@/lib/harness-api';
@@ -10,12 +10,12 @@ import { LocalDesk } from './local-desk';
 const isOff = (error: unknown) => (error as { status?: number } | null)?.status === 404;
 
 export default function HqLocalDeskPage() {
-  const pathname = usePathname();
-  const isPreview = pathname.startsWith('/dev/hq');
+  const [selectedCountry, setSelectedCountry] = useState<string | undefined>(undefined);
 
-  const { data, error, refetch } = useQuery({
-    queryKey: ['hq', 'local-desk'],
-    queryFn: () => harnessApi.localDesk(),
+  const { data, error, isFetching, refetch } = useQuery({
+    queryKey: ['hq', 'local-desk', selectedCountry ?? 'default'],
+    queryFn: () => harnessApi.localDesk(selectedCountry),
+    placeholderData: (prev) => prev,
     retry: (count, err) => !isOff(err) && count < 1,
   });
 
@@ -49,10 +49,16 @@ export default function HqLocalDeskPage() {
 
   return (
     <LocalDesk
-      initial={data}
-      isPreview={isPreview}
+      data={data}
+      isFetchingCountry={isFetching && Boolean(selectedCountry && data.selectedCountry !== selectedCountry)}
+      onSelectCountry={(country) => setSelectedCountry(country)}
       onReview={(itemId, body) => harnessApi.localDeskReview(itemId, body)}
-      onUndoReview={(itemId, query) => harnessApi.localDeskUndoReview(itemId, query)}
+      onUndoDecision={(decisionId) => harnessApi.localDeskUndoDecision(decisionId)}
+      onCreateOrder={(body) => harnessApi.localDeskCreateOrder(body)}
+      onCancelOrder={(orderId) => harnessApi.localDeskCancelOrder(orderId)}
+      onCreateIdea={(body) => harnessApi.localDeskCreateIdea(body)}
+      onConfirmIdea={(ideaId) => harnessApi.localDeskConfirmIdea(ideaId)}
+      onCancelIdea={(ideaId) => harnessApi.localDeskCancelIdea(ideaId)}
     />
   );
 }

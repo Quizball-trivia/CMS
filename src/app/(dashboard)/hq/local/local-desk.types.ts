@@ -1,14 +1,11 @@
 export type DeskLang = 'en' | 'ka';
 
-export type PreviewScenario = 'normal' | 'empty' | 'quota' | 'check_failed' | 'stuck' | 'offline';
-
 export type LocalGameKey = 'missingXi' | 'countdown' | 'careerPath' | 'moneyDrop' | 'ticTacToe';
+export type ReviewableGameKey = 'moneyDrop' | 'careerPath' | 'missingXi' | 'countdown';
+export type OrderableGameKey = 'moneyDrop' | 'careerPath' | 'countdown';
 
 export type CheckPointKey = 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g';
-
 export type CheckState = 'passed' | 'open' | 'failed';
-
-export type CountryGateMode = 'wait_for_good' | 'spot_check';
 
 export interface DeskCountry {
   code: string;
@@ -18,7 +15,7 @@ export interface DeskCountry {
   ownerLive: boolean;
   shortGames: number;
   firstWave: boolean;
-  gate: CountryGateMode;
+  reviewCount: number;
 }
 
 export interface LocalNeed {
@@ -28,10 +25,12 @@ export interface LocalNeed {
   gameName: string;
   gameNameKa: string;
   count: number;
+  orderBatchMax: number;
   unit: string;
   unitKa: string;
   have: number;
   target: number;
+  places: number;
   level: string;
   levelKa: string;
   why: string;
@@ -40,14 +39,11 @@ export interface LocalNeed {
   whereKa: string;
   readyTime: string;
   readyTimeKa: string;
-  afterNext: string;
-  afterNextKa: string;
-  makerAvailable?: boolean;
-  makerNote?: string | null;
-  makerNoteKa?: string | null;
+  makerAvailable: boolean;
+  makerNote: string | null;
+  makerNoteKa: string | null;
   ownerLive: boolean;
   priority: number;
-  estPct: number;
 }
 
 export interface PreviewText {
@@ -73,7 +69,7 @@ export interface ReviewCheck {
 export interface ReviewItem {
   id: string;
   country: string;
-  game: LocalGameKey;
+  game: ReviewableGameKey;
   gameName: string;
   gameNameKa: string;
   level: 'easy' | 'medium' | 'hard';
@@ -94,7 +90,7 @@ export interface ReviewItem {
   checks: ReviewCheck[];
 }
 
-export type BatchStatus = 'live' | 'ready_off' | 'waiting_checks' | 'making' | 'blocked' | 'stuck';
+export type BatchStatus = 'live' | 'ready_off' | 'waiting_checks';
 
 export interface MadeBatch {
   id: string;
@@ -111,35 +107,60 @@ export interface MadeBatch {
   live: number;
   daysLabel: string;
   daysLabelKa: string;
-  plays: number;
-  solveRate: number | null;
+}
+
+export interface LocalDeskOrder {
+  id: string;
+  name: string;
+  game: OrderableGameKey;
+  gameName: string;
+  gameNameKa: string;
+  market: string;
+  wanted: number;
+  difficulty: string;
+  topic: string;
+  state: 'queued' | 'running' | 'done' | 'cancelled';
+  nightDay: string;
+  by: string;
+  createdAt: string;
+}
+
+export interface NightlyCapInfo {
+  nightDay: string;
+  maxTotal: number;
+  usedTotal: number;
+  remainingTotal: number;
+  maxPerGameCountry: number;
+  usedByGameCountry: Record<string, number>;
 }
 
 export interface AgentInfo {
   name: string;
-  seatConnected?: boolean;
+  seatConnected: boolean;
   seatLabel: string;
   seatLabelKa?: string;
-  secondReader: string;
   isOn: boolean;
-  status: 'unconnected' | 'idle' | 'working' | 'paused' | 'empty';
-  currentTask: string | null;
+  status: 'unconnected' | 'idle' | 'paused' | 'empty';
   weeklyUsed: number | null;
   weeklyLimit: number | null;
   resetsAt: string | null;
   resetsAtKa?: string | null;
-  scope: string;
 }
 
 export interface LocalDeskData {
   takenAt: string;
   targetDays: number;
   alarmDays: number;
+  selectedCountry: string;
+  reviewTotal: number;
+  reviewCountsByCountry: Record<string, number>;
+  reviewedToday: number;
   agent: AgentInfo;
   countries: DeskCountry[];
   needs: LocalNeed[];
   reviewQueue: ReviewItem[];
-  failedCheckItem?: ReviewItem;
+  orders: LocalDeskOrder[];
+  nightlyCap: NightlyCapInfo;
   madeSummary: {
     liveDays: number;
     builtSwitchedOffDays: number;
@@ -147,32 +168,63 @@ export interface LocalDeskData {
     failedChecks: number;
   };
   madeBatches: MadeBatch[];
-  stuckOrder?: MadeBatch;
-  planExamples?: Record<string, Partial<Record<LocalGameKey, Array<{ en: string; ka: string }>>>>;
 }
 
 export interface LocalDeskReviewPayload {
-  game: 'moneyDrop' | 'careerPath' | 'missingXi' | 'countdown';
+  game: ReviewableGameKey;
   market: string;
   action: 'good' | 'change' | 'not_good';
   reason?: 'fact_wrong' | 'too_hard' | 'too_obvious' | 'weak_options' | 'bad_wording' | 'not_local';
   note?: string;
 }
 
-export interface PlannedOrder {
-  prompt: string;
-  countryCode: string;
+export interface LocalDeskReviewResult {
+  decisionId: string;
+  itemId: string;
+  game: ReviewableGameKey;
+  market: string;
+  action: 'good' | 'change' | 'not_good';
+  mark: 'good' | 'bad';
+  hardStop: boolean;
+  removedMarkets: string[];
+  reportedToCheckLine: boolean;
+  reportId: string | null;
+  by: string;
+}
+
+export interface LocalDeskUndoResult {
+  decisionId: string;
+  itemId: string;
+  game: ReviewableGameKey;
+  market: string;
+  undone: boolean;
+  restoredMarkets: string[];
+}
+
+export interface LocalDeskCreateOrderPayload {
   game: LocalGameKey;
+  market: string;
   count: number;
-  level: 'easy' | 'medium' | 'hard' | 'mixed';
-  readyTime: string;
-  readyTimeKa: string;
+  difficulty?: 'easy' | 'medium' | 'hard' | 'mixed';
+  name?: string;
+  topic?: string;
+}
+
+export interface LocalDeskIdeaPlan {
+  country: string;
+  game: OrderableGameKey;
+  count: number;
+  difficulty: 'easy' | 'medium' | 'hard' | 'mixed';
   examples: Array<{ en: string; ka: string }>;
-  question: {
-    text: string;
-    textKa: string;
-    options: Array<{ id: string; label: string; labelKa: string }>;
-  } | null;
-  selectedOption: string | null;
-  estPct: number;
+  question: string | null;
+}
+
+export interface LocalDeskIdeaResult {
+  id: string;
+  seatConnected: boolean;
+  status: 'no_seat' | 'planned';
+  message: string | null;
+  messageKa: string | null;
+  plan: LocalDeskIdeaPlan | null;
+  createdAt: string;
 }
