@@ -11,6 +11,7 @@ import HqContentPage from '@/app/(dashboard)/hq/content/page';
 import HqEngineeringPage from '@/app/(dashboard)/hq/engineering/page';
 import HqFeedbackPage from '@/app/(dashboard)/hq/feedback/page';
 import HqGamesPage from '@/app/(dashboard)/hq/games/page';
+import HqLocalDeskPage from '@/app/(dashboard)/hq/local/page';
 import HqHomePage from '@/app/(dashboard)/hq/page';
 import HqTableDerbyPage from '@/app/(dashboard)/hq/partners/table-derby/page';
 import HqRevenuePage from '@/app/(dashboard)/hq/revenue/page';
@@ -280,7 +281,7 @@ function scheduleUninstall(): void {
 }
 
 /** HQ pages the preview can show, by the path they have in the real dashboard. */
-const PREVIEW_PATH = /^\/hq(?:\/(content-gaps|content\/old|content|games|agents|feedback|engineering|revenue|studio|competitions|marketing|partners\/table-derby|partners|investors))?\/?(\?.*)?$/;
+const PREVIEW_PATH = /^\/hq(?:\/(content-gaps|content\/old|content|local|games|agents|feedback|engineering|revenue|studio|competitions|marketing|partners\/table-derby|partners|investors))?\/?(\?.*)?$/;
 
 /**
  * Every link out of a preview page is a full page load: an HQ page opens as its preview (/hq/games → /dev/hq/games),
@@ -298,6 +299,7 @@ function leaveByFullLoad(event: React.MouseEvent): void {
 const PAGES = {
   home: HqHomePage,
   content: HqContentPage,
+  local: HqLocalDeskPage,
   games: HqGamesPage,
   'content-gaps': HqContentGapsPage,
   agents: HqAgentsPage,
