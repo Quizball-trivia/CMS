@@ -32,7 +32,7 @@ const SWITCHES: Readonly<Record<string, readonly GameSwitch[]>> = {
   }],
   'zone-match': [{
     key: 'classic.second_reader.on', name: 'Second reader of translations',
-    on: 'When a checker rewrites a translation of a new question, a Daily Challenges text, or a round of Football Clues or What Minute? (or an English clue in Football Clues), an AI of the other maker reads it first. Refused twice, or waiting past 48 hours (36 hours for Daily Challenges), it is set aside and never goes live unread.',
+    on: 'When a checker rewrites a translation of a new Classic/Kick Off question or a Play-page day round (Football Clues, What Minute?), an AI of the other maker reads it first (refused twice or waiting past 48 hours: set aside). Rewritten English clues in Football Clues are also checked and removed if refused.',
     off: 'What the checkers rewrite goes into the game without another look.',
   }],
   'partner-games': [{
