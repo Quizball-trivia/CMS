@@ -46,6 +46,7 @@ import { Refused } from './refused';
 import { StandsStill } from './stands-still';
 import { LiveCheck } from './live-check';
 import { LimitsTop, Seats } from './seats';
+import { SecondReader } from './second-reader';
 import { Show } from './show';
 import { CategoryBoard, Orders, QuietCategories } from './steering';
 import { PageTop } from './top';
@@ -261,6 +262,7 @@ function Questions({ data, filter: asked, every, onFilter, onOver, onGameDay, on
           <ArrowRight className="h-4 w-4 shrink-0" aria-hidden />
         </button>
       ))}
+      <SecondReader reader={data.secondReader} />
       <section aria-labelledby="made-day" className="space-y-3">
         {!(over && !asked.day) && <button type="button" onClick={() => onOver(over ? undefined : asked.day)} className="flex min-h-9 items-center gap-1.5 rounded text-[13px] font-medium text-slate-700 hover:text-slate-950 focus-visible:outline-2 focus-visible:outline-brand"><ArrowLeft className="h-4 w-4" aria-hidden />{over ? 'Today' : `${dayName(day, today)}, game by game`}</button>}
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5">

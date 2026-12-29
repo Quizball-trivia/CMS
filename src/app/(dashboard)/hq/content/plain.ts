@@ -1,7 +1,7 @@
 // Plain-language helpers for the Content tab: the tab is read by the content
 // team, not engineers, so stages, events and rates are put in their words.
 
-import type { HarnessCategoryHealth, HarnessOverview } from '@/types';
+import type { HarnessCategoryHealth, HarnessOverview, HarnessSecondReader } from '@/types';
 
 export const LANGUAGES: Array<{ code: string; label: string }> = [
   { code: 'en', label: 'English' },
@@ -218,4 +218,14 @@ export function agentsNow(o: HarnessOverview, now: number = Date.now()): AgentsN
   const missing = o.classic?.totalShortage ?? 0;
   if (missing > 0) return { tone: 'idle', headline: 'Between rounds', detail: `${missing.toLocaleString()} questions are still missing; the planner starts the next batch within minutes.` };
   return { tone: 'idle', headline: 'Nothing to do right now', detail: 'Every Kickoff category is full; new questions start when one runs short. Daily games are on the Runway.' };
+}
+
+/** Pure: why the wait is bad, or null. The home page says the same. */
+export function readerAlarm(r: HarnessSecondReader | undefined): string | null {
+  if (!r?.red) return null;
+  const why = [
+    r.late ? 'the oldest has waited more than two days' : null,
+    r.short.length ? `${r.short.slice(0, 3).join(', ')}${r.short.length > 3 ? ` and ${r.short.length - 3} more` : ''} ${r.short.length === 1 ? 'has' : 'have'} less than 30 days of questions` : null,
+  ].filter(Boolean);
+  return `${r.waiting.toLocaleString('en-US')} ${r.waiting === 1 ? 'question waits' : 'questions wait'} for the second reader: ${why.join(', and ')}.`;
 }
