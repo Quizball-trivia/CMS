@@ -1,4 +1,4 @@
-// The pages of HQ → Content: one row of six, the rest under "More". The page is in the address, so a link opens it.
+// The pages of HQ → Content: one row of seven, the rest under "More". The page is in the address, so a link opens it.
 
 export const MAIN_PAGES = [
   { key: 'now', label: 'Today' },
@@ -7,6 +7,7 @@ export const MAIN_PAGES = [
   { key: 'countries', label: 'Countries' },
   { key: 'football', label: 'Football data' },
   { key: 'refused', label: 'Refused answers' },
+  { key: 'how', label: 'How it works' },
 ] as const;
 
 export const MORE_PAGES = [
@@ -53,7 +54,7 @@ export const pageLabel = (key: PageKey): string => ALL.find((p) => p.key === key
 /** Pages that can be narrowed to one market. */
 export const HAS_MARKET: ReadonlySet<PageKey> = new Set(['orders', 'ideas', 'library']);
 
-/** How the picture on Now is drawn, and what Football data shows. */
+/** How the diagram of How it works is drawn, and what Football data shows. */
 export const PICTURES = [{ key: 'steps', label: 'Six steps' }, { key: 'paths', label: 'Game by game' }, { key: 'loop', label: 'Fixing mistakes' }] as const;
 export const FOOTBALL_VIEWS = [{ key: 'clubs', label: 'Football data' }, { key: 'transfers', label: 'Transfers' }, { key: 'programs', label: 'Sources and programs' }] as const;
 export type Picture = (typeof PICTURES)[number]['key'];
@@ -61,7 +62,7 @@ export type FootballPart = (typeof FOOTBALL_VIEWS)[number]['key'];
 
 /** Where the views of the old "Live map" tab live now. */
 const OLD_VIEWS: Record<string, [PageKey, string?]> = {
-  agents: ['agents'], flow: ['now', 'loop'], map: ['now', 'paths'], games: ['games'], makers: ['makers'], football: ['football'],
+  agents: ['agents'], flow: ['how', 'loop'], map: ['how', 'paths'], games: ['games'], makers: ['makers'], football: ['football'],
   questions: ['checker'], checks: ['judging'], tester: ['tester'], refused: ['refused'], transfers: ['football', 'transfers'],
 };
 const OLD_TABS: Record<string, PageKey> = { today: 'now', runway: 'days', plans: 'orders' };
@@ -75,6 +76,8 @@ export function pageOf(params: Pick<URLSearchParams, 'get'>): { page: PageKey; v
     const [page, part] = Object.hasOwn(OLD_VIEWS, name) ? OLD_VIEWS[name]! : (['now'] as [PageKey]);
     return { page, view: part ?? null };
   }
+  // The diagrams stood on Today for a while: their addresses still open them.
+  if ((tab === 'now' || tab === 'today') && (view === 'paths' || view === 'loop')) return { page: 'how', view };
   return { page: ALL.find((p) => p.key === (OLD_TABS[tab] ?? tab))?.key ?? 'now', view };
 }
 

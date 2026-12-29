@@ -41,12 +41,13 @@ describe('the address of a page', () => {
     expect(at('tab=today').page).toBe('now');
     expect(at('tab=runway').page).toBe('days');
     expect(at('tab=plans').page).toBe('orders');
-    expect(at('tab=map')).toEqual({ page: 'now', view: 'loop' });
-    expect(at('tab=map&view=map')).toEqual({ page: 'now', view: 'paths' });
-    expect(at('tab=map&view=flow')).toEqual({ page: 'now', view: 'loop' });
+    expect(at('tab=map')).toEqual({ page: 'how', view: 'loop' });
+    expect(at('tab=map&view=map')).toEqual({ page: 'how', view: 'paths' });
+    expect(at('tab=map&view=flow')).toEqual({ page: 'how', view: 'loop' });
     expect(at('tab=map&view=questions').page).toBe('checker');
     expect(at('tab=map&view=transfers')).toEqual({ page: 'football', view: 'transfers' });
     expect(at('tab=map&view=toString').page).toBe('now');
+    expect([at('view=paths'), at('view=loop')]).toEqual([{ page: 'how', view: 'paths' }, { page: 'how', view: 'loop' }]);
   });
   it('takes only a day that exists', () => {
     expect(['2026-12-25', '2026-13-45', '2026-02-30', 'x', null].map(isDay)).toEqual([true, false, false, false, false]);
@@ -302,7 +303,7 @@ describe('the old Content page beside the new one', () => {
     render(<Page />);
     const nav = within(screen.getByRole('navigation', { name: 'Content pages' }));
     expect(screen.getByRole('link', { name: 'Old view' }).getAttribute('href')).toBe('/hq/content/old');
-    expect(MAIN_PAGES.map((p) => p.key)).toEqual(['now', 'questions', 'games', 'countries', 'football', 'refused']);
+    expect(MAIN_PAGES.map((p) => p.key)).toEqual(['now', 'questions', 'games', 'countries', 'football', 'refused', 'how']);
     expect(nav.getByRole('button', { name: 'Refused answers' })).toBeTruthy();
     expect(nav.queryByRole('button', { name: 'Days ready' })).toBeNull();
     expect(nav.queryByRole('button', { name: 'Agents' })).toBeNull();

@@ -358,7 +358,7 @@ export default function HqContentPage() {
           {HAS_MARKET.has(page) && <MarketSwitcher scope={scope} onChange={setScope} counts={waitingByMarket(data.ideas)} />}
 
           {page === 'days' && <StandsStill only={/^(today|hole|list):/} />}
-          {page === 'now' && <Now data={data} picture={picture} onPicture={(p) => go('now', { view: p === 'steps' ? null : p }, { over: true, replace: true })} agent={params.get('agent')} onAgent={openOver('agent')} onPage={goPage} />}
+          {(page === 'now' || page === 'how') && <Now key={page} data={data} diagram={page === 'how'} picture={picture} onPicture={(p) => go('how', { view: p === 'steps' ? null : p }, { over: true, replace: true })} agent={params.get('agent')} onAgent={openOver('agent')} onPage={goPage} />}
           {page === 'questions' && <Questions data={data} filter={{ day, state, game: params.get('game') ?? undefined }} every={every} onFilter={(f) => go('questions', { day: f.day, state: f.state ?? 'all', game: f.game }, { over: true, replace: true })} onOver={(d) => go('questions', { day: d })} onGameDay={(f) => go('questions', { day: f.day, game: f.game, state: 'all' })} onGame={(game) => go('games', { game })} onGoals={() => go('goals')} />}
           {page === 'games' && (params.get('game')
             ? <GamePage key={params.get('game')} data={data} game={params.get('game')!} agent={params.get('agent')} onAgent={openOver('agent')} onBack={() => go('games')} onQuestions={(game) => go('questions', { game, state: 'live' })} />

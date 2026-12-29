@@ -13,7 +13,6 @@ import { AllRight } from './all-right';
 import { everybody } from './agents-team';
 import { DayLine } from './day-line';
 import { FlowLoop } from './flow-loop';
-import { Fold } from './fold';
 import { loopNumbers, Steps } from './full-flow';
 import { limitSays, weekOf } from './limit';
 import { LiveMap } from './live-map';
@@ -89,6 +88,8 @@ function ByGame({ rows, goals = 0, stale = false, onGame }: { rows: ReturnType<t
 
 export interface NowProps {
   data: HarnessOverview;
+  /** The page How it works: only the diagrams. */
+  diagram?: boolean;
   picture: Picture;
   onPicture: (p: Picture) => void;
   /** Whose panel is open. */
@@ -97,7 +98,7 @@ export interface NowProps {
   onPage: (page: PageKey, more?: Record<string, string>) => void;
 }
 
-export function Now({ data, picture, onPicture, agent, onAgent, onPage }: NowProps) {
+export function Now({ data, diagram = false, picture, onPicture, agent, onAgent, onPage }: NowProps) {
   const all = useHq(data);
   const { flow, makers, work, now, fresh, team, games, jobs, pending } = all;
   const { made, football, refused, checker, desk, steps } = useWay(all, null);
@@ -110,8 +111,40 @@ export function Now({ data, picture, onPicture, agent, onAgent, onPage }: NowPro
   const doubts = useDoubtChecker();
   const { switches, dialog } = useSwitches(games);
   const [step, setStep] = useState<WayKey | null>(null);
-  const [showWay, setShowWay] = useState(picture !== 'steps');
   if (pending || (!lines && !linesQuery.error)) return <p className="flex min-h-[60vh] items-start gap-2 text-sm text-slate-600"><Loader2 className="h-4 w-4 motion-safe:animate-spin" /> Loading…</p>;
+  if (diagram) return (
+    <div className="space-y-6">
+      <div>
+        <h2 className="font-display text-2xl font-semibold text-slate-950">How a question gets to a player</h2>
+        <p className="mt-1 text-sm text-slate-600">From our football data to the game, and back again when something is wrong.</p>
+      </div>
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+                <p className="text-sm text-slate-600">{picture === 'steps' ? 'All games together. Press a step to see who does it and how it goes.' : picture === 'paths' ? 'Where the questions of every game come from. Press anything to see its whole path.' : 'How a mistake is found, repaired and learned from.'}</p>
+                <div role="group" aria-label="How to draw it" className="flex rounded-lg bg-slate-200/70 p-0.5">
+                  {PICTURES.map((p) => (
+                    <button key={p.key} type="button" aria-pressed={picture === p.key} onClick={() => onPicture(p.key)} className={cn('h-8 rounded-md px-3 text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-brand', picture === p.key ? 'bg-white text-slate-950 shadow-sm' : 'text-slate-600 hover:text-slate-950')}>{p.label}</button>
+                  ))}
+                </div>
+              </div>
+              {picture === 'steps' && <Way steps={steps} game={null} open={step} onStep={setStep} games={games} now={now} onWorker={onAgent} onQuestions={() => onPage('questions', { state: 'live' })} onFacts={() => onPage('football', { view: 'programs' })} />}
+              {picture === 'paths' && <section className="hq-flow pt-3"><LiveMap bare onCheck={(game) => onPage('judging', { game })} /></section>}
+              {picture === 'loop' && flow.data && (
+                <>
+                  <section className="hq-flow pt-3"><FlowLoop bare makers={makers.data?.makers ?? []} now={now} numbers={loopNumbers(flow.data, checks, football, refused?.days)} onMakers={() => onPage('agents')} /></section>
+                  <DayLine makers={makers.data?.makers ?? []} now={now} />
+                  <details className="group">
+                    <summary className="flex w-fit cursor-pointer list-none items-center gap-1.5 rounded text-sm font-medium text-slate-700 hover:text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"><ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" aria-hidden />Read all ten steps</summary>
+                    <Panel className="mt-3"><Steps makers={makers.data?.makers ?? []} now={now} onMakers={() => onPage('agents')} /></Panel>
+                  </details>
+                </>
+              )}
+            </div>
+
+      <AgentPanel switches={switches} worker={[...everybody(team.agents), ...everybody(team.programs)].find((w) => w.id === agent) ?? null} games={games} now={now} onClose={() => onAgent(null)} />
+      {dialog}
+    </div>
+  );
   const paused = data.settings.paused;
   // "Nothing" may only be said when everybody was asked.
   const lost = [output, doubts].some((q) => q.error && !tooOld(q.error)) || Boolean(linesQuery.error) || Boolean(drawnQuery.error);
@@ -157,34 +190,7 @@ export function Now({ data, picture, onPicture, agent, onAgent, onPage }: NowPro
         )}
       </section>
 
-      <section aria-label="How a question gets to a player">
-        <Panel className="overflow-hidden">
-          <Fold title="How a question gets to a player" says="Six steps, game by game, and fixing mistakes" open={showWay} onOpen={setShowWay}>
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
-                <p className="text-sm text-slate-600">{picture === 'steps' ? 'All games together. Press a step to see who does it and how it goes.' : picture === 'paths' ? 'Where the questions of every game come from. Press anything to see its whole path.' : 'How a mistake is found, repaired and learned from.'}</p>
-                <div role="group" aria-label="How to draw it" className="flex rounded-lg bg-slate-200/70 p-0.5">
-                  {PICTURES.map((p) => (
-                    <button key={p.key} type="button" aria-pressed={picture === p.key} onClick={() => onPicture(p.key)} className={cn('h-8 rounded-md px-3 text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-brand', picture === p.key ? 'bg-white text-slate-950 shadow-sm' : 'text-slate-600 hover:text-slate-950')}>{p.label}</button>
-                  ))}
-                </div>
-              </div>
-              {picture === 'steps' && <Way steps={steps} game={null} open={step} onStep={setStep} games={games} now={now} onWorker={onAgent} onQuestions={() => onPage('questions', { state: 'live' })} onFacts={() => onPage('football', { view: 'programs' })} />}
-              {picture === 'paths' && <section className="hq-flow pt-3"><LiveMap bare onCheck={(game) => onPage('judging', { game })} /></section>}
-              {picture === 'loop' && flow.data && (
-                <>
-                  <section className="hq-flow pt-3"><FlowLoop bare makers={makers.data?.makers ?? []} now={now} numbers={loopNumbers(flow.data, checks, football, refused?.days)} onMakers={() => onPage('agents')} /></section>
-                  <DayLine makers={makers.data?.makers ?? []} now={now} />
-                  <details className="group">
-                    <summary className="flex w-fit cursor-pointer list-none items-center gap-1.5 rounded text-sm font-medium text-slate-700 hover:text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"><ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" aria-hidden />Read all ten steps</summary>
-                    <Panel className="mt-3"><Steps makers={makers.data?.makers ?? []} now={now} onMakers={() => onPage('agents')} /></Panel>
-                  </details>
-                </>
-              )}
-            </div>
-          </Fold>
-        </Panel>
-      </section>
+      <p className="text-[13px]"><button type="button" onClick={() => onPage('how')} className="inline-flex min-h-9 items-center gap-1 rounded font-medium text-slate-950 underline decoration-slate-300 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">How a question gets to a player<ChevronRight className="h-4 w-4" aria-hidden /></button></p>
 
       <AgentPanel switches={switches} worker={[...everybody(team.agents), ...everybody(team.programs)].find((w) => w.id === agent) ?? null} games={games} now={now} onClose={() => onAgent(null)} />
       {dialog}
