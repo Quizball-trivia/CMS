@@ -9,7 +9,6 @@ import {
   ChartColumn,
   ChartLine,
   Clapperboard,
-  Egg,
   FileQuestion,
   FileSearch,
   FolderKanban,
@@ -23,7 +22,6 @@ import {
   MonitorPlay,
   PanelsTopLeft,
   PenLine,
-  Presentation,
   Send,
   SlidersHorizontal,
   Smartphone,
@@ -111,7 +109,6 @@ export const HQ_DEPARTMENTS: HqDepartmentInfo[] = [
       { title: 'Win-back emails', href: '/retention', icon: Mail, description: 'Emails to players who stopped playing, and who came back.' },
       { title: 'Announcements', href: '/announcements', icon: Megaphone, description: 'In-app news and banners for players.' },
       { title: 'Players', href: '/users', icon: Users, description: 'Look up and manage player accounts.' },
-      { title: 'Demo dashboard', href: '/stats', icon: Presentation, description: 'Scaled-up numbers for showing outside the team. Not real figures.' },
     ],
   },
   {
@@ -172,6 +169,3 @@ export function canSeeTool(tool: Pick<HqDepartmentTool, 'allowedEmails'>, email:
 export function toolsForUser(dept: Pick<HqDepartmentInfo, 'tools'>, email: string | null | undefined): HqDepartmentTool[] {
   return dept.tools.filter((t) => canSeeTool(t, email));
 }
-
-/** Icon for the Partners group header in the collapsed sidebar rail. */
-export const PARTNERS_ICON = Egg;
