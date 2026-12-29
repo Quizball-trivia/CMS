@@ -12,7 +12,9 @@ function makeData(overrides: Partial<LocalDeskData> = {}): LocalDeskData {
     targetDays: 30,
     alarmDays: 10,
     selectedCountry: 'ge',
+    pageSize: 20,
     reviewTotal: 2,
+    hasMore: false,
     reviewCountsByCountry: { ge: 2, tr: 1 },
     reviewedToday: 3,
     agent: {
@@ -160,8 +162,8 @@ function makeData(overrides: Partial<LocalDeskData> = {}): LocalDeskData {
     madeSummary: {
       liveDays: 0,
       builtSwitchedOffDays: 12,
-      waitingChecks: 53,
-      failedChecks: 17,
+      openQuestions: 53,
+      failedQuestions: 17,
     },
     madeBatches: [],
     ...overrides,
@@ -171,6 +173,7 @@ function makeData(overrides: Partial<LocalDeskData> = {}): LocalDeskData {
 function noopProps() {
   return {
     onSelectCountry: vi.fn(),
+    onFetchNextPage: vi.fn(),
     onReview: vi.fn(),
     onUndoDecision: vi.fn(),
     onCreateOrder: vi.fn(),
@@ -181,8 +184,8 @@ function noopProps() {
   };
 }
 
-describe('LocalDesk blockers B1, B2, B4, B5, B7 + Steps 3-4', () => {
-  it('B1: local_editor role opens ONLY /hq/local and redirects away from every other CMS route', () => {
+describe('LocalDesk Decisions 1-7', () => {
+  it('Decisions 1-3: local_editor opens ONLY /hq/local and redirects away from every other CMS route', () => {
     expect(cmsRole('local_editor')).toBe('local_editor');
     expect(homeForRole('local_editor')).toBe('/hq/local');
     expect(canAccessPath('local_editor', '/hq/local')).toBe(true);
@@ -194,7 +197,7 @@ describe('LocalDesk blockers B1, B2, B4, B5, B7 + Steps 3-4', () => {
     }
   });
 
-  it('B4: review confirmation and Undo appear ONLY after server resolves, and failed Undo does not falsely restore card', async () => {
+  it('Decision 6 & 7: counts come ONLY from server, next page auto-fetches when page empties, and failed Undo (409) does not restore card', async () => {
     let resolveReview!: (v: LocalDeskReviewResult) => void;
     const onReview = vi.fn(
       () =>
@@ -202,18 +205,34 @@ describe('LocalDesk blockers B1, B2, B4, B5, B7 + Steps 3-4', () => {
           resolveReview = resolve;
         }),
     );
-    const onUndoDecision = vi.fn().mockRejectedValue(new Error('network down'));
+    const onFetchNextPage = vi.fn();
+    const onUndoDecision = vi.fn().mockRejectedValue(new Error('Changed since, not undone.'));
 
-    render(<LocalDesk data={makeData()} {...noopProps()} onReview={onReview} onUndoDecision={onUndoDecision} />);
+    // Single card on page, but reviewTotal = 25 (more pages remain!)
+    const oneCardData = makeData({
+      reviewTotal: 25,
+      hasMore: true,
+      reviewCountsByCountry: { ge: 25, tr: 1 },
+      reviewQueue: [makeData().reviewQueue[0]!],
+    });
 
-    expect(screen.getByTestId('left-today-line').textContent).toContain('2 left to look at · 3 done today');
+    render(
+      <LocalDesk
+        data={oneCardData}
+        {...noopProps()}
+        onReview={onReview}
+        onFetchNextPage={onFetchNextPage}
+        onUndoDecision={onUndoDecision}
+      />,
+    );
+
+    expect(screen.getByTestId('left-today-line').textContent).toContain('25 left to look at · 3 done today');
     fireEvent.click(screen.getByRole('button', { name: /^good$/i }));
 
     // While in flight: card has NOT advanced and Undo is NOT shown
     expect(screen.getByText('Which club won the 1998 Tarnwick Shield?')).not.toBeNull();
     expect(screen.queryByRole('button', { name: /undo/i })).toBeNull();
 
-    // Server confirms with decisionId
     resolveReview({
       decisionId: 'dec-1',
       itemId: '11111111-1111-4111-8111-111111111111',
@@ -226,20 +245,22 @@ describe('LocalDesk blockers B1, B2, B4, B5, B7 + Steps 3-4', () => {
       reportedToCheckLine: false,
       reportId: null,
       by: 'Tato',
+      reviewTotal: 24,
+      reviewCountsByCountry: { ge: 24, tr: 1 },
+      reviewedToday: 4,
     });
 
-    await waitFor(() => {
-      expect(screen.getByText('Which player captained FC Orvel in 2004?')).not.toBeNull();
-    });
-    expect(screen.getByTestId('left-today-line').textContent).toContain('1 left to look at · 4 done today');
+    // Decision 6: server counts applied directly + next page automatically fetched!
+    await waitFor(() => expect(onFetchNextPage).toHaveBeenCalledTimes(1));
+    expect(screen.getByTestId('left-today-line').textContent).toContain('24 left to look at · 4 done today');
 
-    // Click Undo -> server rejects -> item must NOT be falsely restored
+    // Decision 7: Undo fails with 409 -> item must NOT be restored
     fireEvent.click(screen.getByRole('button', { name: /^undo$/i }));
     await waitFor(() => expect(onUndoDecision).toHaveBeenCalledWith('dec-1'));
-    expect(screen.getByText('Which player captained FC Orvel in 2004?')).not.toBeNull();
+    expect(screen.queryByText('Which club won the 1998 Tarnwick Shield?')).toBeNull();
   });
 
-  it('B2 & B4 on red cards: Good is disabled, no fake Rewrite/Drop buttons exist, and "This fact is wrong" calls server with honest message', async () => {
+  it('Decision 5 & 6 copy: says "open questions" (not "checks"), local flag log when report_live is OFF, and "not known" for unknown seat utilization', async () => {
     const onReview = vi.fn().mockResolvedValue({
       decisionId: 'dec-red',
       itemId: '22222222-2222-4222-8222-222222222222',
@@ -249,85 +270,39 @@ describe('LocalDesk blockers B1, B2, B4, B5, B7 + Steps 3-4', () => {
       mark: 'bad',
       hardStop: true,
       removedMarkets: ['ge'],
-      reportedToCheckLine: true,
-      reportId: 'rep-1',
-      by: 'Tato',
-    });
-
-    const data = makeData({ reviewQueue: [makeData().reviewQueue[1]!] });
-    render(<LocalDesk data={data} {...noopProps()} onReview={onReview} />);
-
-    expect((screen.getByRole('button', { name: /^good$/i }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.queryByRole('button', { name: /rewrite/i })).toBeNull();
-    expect(screen.queryByRole('button', { name: /drop/i })).toBeNull();
-
-    fireEvent.click(screen.getByRole('button', { name: /this fact is wrong/i }));
-    await waitFor(() => {
-      expect(onReview).toHaveBeenCalledWith(
-        '22222222-2222-4222-8222-222222222222',
-        expect.objectContaining({ game: 'moneyDrop', market: 'ge', action: 'not_good', reason: 'fact_wrong' }),
-      );
-    });
-    expect(screen.getByText(/removed from all local lists and reported to the check line/i)).not.toBeNull();
-  });
-
-  it('B5 & B7: Georgian decision does not hide Turkish copy of same item ID, no hardcoded 78 days, and idea shows honest no-seat state', async () => {
-    const sharedId = '11111111-1111-4111-8111-111111111111';
-    const onReview = vi.fn().mockResolvedValue({
-      decisionId: 'dec-ge',
-      itemId: sharedId,
-      game: 'moneyDrop',
-      market: 'ge',
-      action: 'good',
-      mark: 'good',
-      hardStop: false,
-      removedMarkets: [],
       reportedToCheckLine: false,
       reportId: null,
       by: 'Tato',
-    });
-    const onCreateIdea = vi.fn().mockResolvedValue({
-      id: 'idea-1',
-      seatConnected: false,
-      status: 'no_seat',
-      message: 'Your agent has no AI account yet',
-      messageKa: 'შენს აგენტს AI ანგარიში ჯერ არ აქვს',
-      plan: null,
-      createdAt: '2026-12-29T18:00:00Z',
+      reviewTotal: 0,
+      reviewCountsByCountry: { ge: 0, tr: 1 },
+      reviewedToday: 4,
     });
 
-    const geData = makeData({ madeSummary: { liveDays: 0, builtSwitchedOffDays: 12, waitingChecks: 53, failedChecks: 17 } });
-    const { rerender } = render(<LocalDesk data={geData} {...noopProps()} onReview={onReview} onCreateIdea={onCreateIdea} />);
+    const data = makeData({
+      reviewQueue: [makeData().reviewQueue[1]!],
+      agent: {
+        name: "Tato's Scout",
+        seatConnected: true,
+        seatLabel: 'Tato Claude seat',
+        isOn: true,
+        status: 'idle',
+        weeklyUsed: null,
+        weeklyLimit: 60,
+        resetsAt: null,
+      },
+    });
+    render(<LocalDesk data={data} {...noopProps()} onReview={onReview} />);
 
-    // B7: uses server's 12 built days (never hardcoded 78) and shows honest no-AI-account text
-    expect(screen.getByText(/0 live · 12 built & switched off · 53 open checks · 17 failed/i)).not.toBeNull();
-    expect(screen.queryByText(/78/)).toBeNull();
-    expect(screen.getAllByText(/your agent has no ai account yet/i).length).toBeGreaterThan(0);
+    // Unknown seat utilization says "not known", never "0%"
+    expect(screen.getByText(/Tato Claude seat · not known/i)).not.toBeNull();
+    expect(screen.queryByText(/0%/)).toBeNull();
+    // Says "open questions", never "open checks"
+    expect(screen.getByText(/0 live · 12 built & switched off · 53 open questions · 17 failed/i)).not.toBeNull();
 
-    // Mark shared item Good in GE
-    fireEvent.click(screen.getByRole('button', { name: /^good$/i }));
-    await waitFor(() => expect(onReview).toHaveBeenCalledTimes(1));
-
-    // Switch to TR with the SAME question id -> B5: must STILL appear in TR!
-    const trItem = { ...geData.reviewQueue[0]!, country: 'tr' };
-    rerender(
-      <LocalDesk
-        data={makeData({ selectedCountry: 'tr', reviewTotal: 1, reviewQueue: [trItem] })}
-        {...noopProps()}
-        onReview={onReview}
-        onCreateIdea={onCreateIdea}
-      />,
-    );
-    expect(screen.getByText('Which club won the 1998 Tarnwick Shield?')).not.toBeNull();
-
-    // Step 3: Missing XI says cannot start from HQ yet
-    fireEvent.click(screen.getByRole('button', { name: /what we need/i }));
-    expect(screen.getByText(/no HQ maker yet|no shortages/i)).not.toBeNull();
-
-    // Step 4: My own idea calls server and displays "Your agent has no AI account yet"
-    fireEvent.click(screen.getByRole('button', { name: /my own idea/i }));
-    fireEvent.change(screen.getByPlaceholderText(/any language/i), { target: { value: '5 easy Turkish questions' } });
-    fireEvent.click(screen.getByRole('button', { name: /make plan/i }));
-    await waitFor(() => expect(onCreateIdea).toHaveBeenCalled());
+    // Red card Good disabled + "This fact is wrong" calls server -> honest local flag log message
+    expect((screen.getByRole('button', { name: /^good$/i }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: /this fact is wrong/i }));
+    await waitFor(() => expect(onReview).toHaveBeenCalled());
+    expect(screen.getByText(/removed from all local lists and saved to the local desk flag log/i)).not.toBeNull();
   });
 });

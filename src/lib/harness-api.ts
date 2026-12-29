@@ -167,7 +167,10 @@ export const harnessApi = {
   countries(days: number): Promise<CountryList> {
     return apiClient.get<CountryList>(`${BASE}/countries?days=${days}`);
   },
-  /** HQ -> Local content (Tato's desk): reading, review/undo by decisionId, nightly orders, and ideas. */
+  /** HQ -> Local content (Tato's desk): access probe, fast prepared read, review/undo, orders, and ideas. */
+  localDeskMe(): Promise<{ localEditor: boolean; role: string }> {
+    return apiClient.get<{ localEditor: boolean; role: string }>(`${BASE}/local-desk/me`);
+  },
   localDesk(country?: string): Promise<LocalDeskData> {
     const q = country ? `?country=${encodeURIComponent(country)}` : '';
     return apiClient.get<LocalDeskData>(`${BASE}/local-desk${q}`);

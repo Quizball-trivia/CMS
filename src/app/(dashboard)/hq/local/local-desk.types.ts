@@ -152,7 +152,9 @@ export interface LocalDeskData {
   targetDays: number;
   alarmDays: number;
   selectedCountry: string;
+  pageSize: number;
   reviewTotal: number;
+  hasMore: boolean;
   reviewCountsByCountry: Record<string, number>;
   reviewedToday: number;
   agent: AgentInfo;
@@ -164,8 +166,8 @@ export interface LocalDeskData {
   madeSummary: {
     liveDays: number;
     builtSwitchedOffDays: number;
-    waitingChecks: number;
-    failedChecks: number;
+    openQuestions: number;
+    failedQuestions: number;
   };
   madeBatches: MadeBatch[];
 }
@@ -190,6 +192,9 @@ export interface LocalDeskReviewResult {
   reportedToCheckLine: boolean;
   reportId: string | null;
   by: string;
+  reviewTotal: number;
+  reviewCountsByCountry: Record<string, number>;
+  reviewedToday: number;
 }
 
 export interface LocalDeskUndoResult {
@@ -199,6 +204,9 @@ export interface LocalDeskUndoResult {
   market: string;
   undone: boolean;
   restoredMarkets: string[];
+  reviewTotal: number;
+  reviewCountsByCountry: Record<string, number>;
+  reviewedToday: number;
 }
 
 export interface LocalDeskCreateOrderPayload {

@@ -70,6 +70,7 @@ export function LocalDesk({
   data,
   isFetchingCountry = false,
   onSelectCountry,
+  onFetchNextPage,
   onReview,
   onUndoDecision,
   onCreateOrder,
@@ -81,6 +82,7 @@ export function LocalDesk({
   data: LocalDeskData;
   isFetchingCountry?: boolean;
   onSelectCountry: (country: string) => void;
+  onFetchNextPage?: () => Promise<unknown> | void;
   onReview: (itemId: string, body: LocalDeskReviewPayload) => Promise<LocalDeskReviewResult>;
   onUndoDecision: (decisionId: string) => Promise<LocalDeskUndoResult>;
   onCreateOrder: (body: LocalDeskCreateOrderPayload) => Promise<LocalDeskOrder>;
@@ -92,7 +94,17 @@ export function LocalDesk({
   const [lang, setLang] = useState<DeskLang>('en');
   const t = COPY[lang];
 
-  // B4 & B5: track ONLY server-confirmed decisions, keyed by `${country}:${game}:${id}`
+  // Decision 6: counts come ONLY from the server (browser never adds or subtracts).
+  const [serverCounts, setServerCounts] = useState({
+    reviewTotal: data.reviewTotal,
+    reviewCountsByCountry: data.reviewCountsByCountry,
+    reviewedToday: data.reviewedToday,
+  });
+  // Current 20-card page from server; empties trigger onFetchNextPage while serverCounts.reviewTotal > 0.
+  const [pageQueue, setPageQueue] = useState<ReviewItem[]>(data.reviewQueue);
+  const [loadingMore, setLoadingMore] = useState<boolean>(false);
+
+  // B3 & B4: last server-confirmed decision stack (for Undo by immutable decisionId)
   const [confirmed, setConfirmed] = useState<ConfirmedDecision[]>([]);
   const [savingReview, setSavingReview] = useState<boolean>(false);
   const [undoing, setUndoing] = useState<boolean>(false);
@@ -118,7 +130,13 @@ export function LocalDesk({
   useEffect(() => {
     setOrders(data.orders);
     setNightlyCap(data.nightlyCap);
-  }, [data.orders, data.nightlyCap]);
+    setServerCounts({
+      reviewTotal: data.reviewTotal,
+      reviewCountsByCountry: data.reviewCountsByCountry,
+      reviewedToday: data.reviewedToday,
+    });
+    setPageQueue(data.reviewQueue);
+  }, [data]);
 
   // Reset sub-panel state when country switches
   useEffect(() => {
@@ -133,21 +151,10 @@ export function LocalDesk({
   const activeCountry = countryByCode.get(data.selectedCountry) ?? data.countries[0];
   const activeCountryName = activeCountry ? countryName(activeCountry, lang) : data.selectedCountry.toUpperCase();
 
-  // B5: exclude ONLY server-confirmed keys for THIS country+game+item
-  const confirmedKeys = useMemo(() => new Set(confirmed.map((d) => d.key)), [confirmed]);
-  const visibleQueue = useMemo(
-    () => data.reviewQueue.filter((item) => !confirmedKeys.has(itemKey(item))),
-    [data.reviewQueue, confirmedKeys],
-  );
+  const leftCount = serverCounts.reviewTotal;
+  const doneTodayCount = serverCounts.reviewedToday;
 
-  const confirmedInCountry = useMemo(
-    () => confirmed.filter((d) => d.item.country === data.selectedCountry).length,
-    [confirmed, data.selectedCountry],
-  );
-  const leftCount = Math.max(0, data.reviewTotal - confirmedInCountry);
-  const doneTodayCount = data.reviewedToday + confirmed.length;
-
-  const currentItem = visibleQueue[0] ?? null;
+  const currentItem = pageQueue[0] ?? null;
   const currentBlocked = Boolean(currentItem?.blockedReason);
   const nonGreenChecks = useMemo(
     () => (currentItem ? currentItem.checks.filter((ck) => ck.state !== 'passed') : []),
@@ -165,7 +172,7 @@ export function LocalDesk({
 
   const lastConfirmed = confirmed[0] ?? null;
 
-  // B4: wait for server YES before advancing card, showing confirmation, or enabling Undo
+  // B4 & Decision 6: wait for server YES, apply exact server counts, fetch next 20 cards if page runs out while more remain
   const submitReview = useCallback(
     async (
       action: 'good' | 'change' | 'not_good',
@@ -173,6 +180,7 @@ export function LocalDesk({
     ) => {
       if (!currentItem || savingReview || undoing) return;
       const item = currentItem;
+      const k = itemKey(item);
       setSavingReview(true);
       try {
         const res = await onReview(item.id, {
@@ -193,11 +201,22 @@ export function LocalDesk({
                   : t.savedFactWrongLocal
                 : t.savedNotGood(opts?.reasonLabel ?? opts?.reason ?? '');
 
+        setServerCounts({
+          reviewTotal: res.reviewTotal,
+          reviewCountsByCountry: res.reviewCountsByCountry,
+          reviewedToday: res.reviewedToday,
+        });
+        let remainingInPage = 0;
+        setPageQueue((prev) => {
+          const next = prev.filter((c) => itemKey(c) !== k);
+          remainingInPage = next.length;
+          return next;
+        });
         setConfirmed((prev) => [
           {
             decisionId: res.decisionId,
             item,
-            key: itemKey(item),
+            key: k,
             action,
             label,
             hardStop: res.hardStop,
@@ -210,6 +229,16 @@ export function LocalDesk({
         if (res.hardStop) toast.error(label);
         else if (action === 'good') toast.success(label);
         else toast(label);
+
+        // Decision 6: automatically load next page of 20 until really none are left!
+        if (remainingInPage === 0 && res.reviewTotal > 0 && onFetchNextPage) {
+          setLoadingMore(true);
+          try {
+            await onFetchNextPage();
+          } finally {
+            setLoadingMore(false);
+          }
+        }
       } catch (err) {
         const msg = (err as { message?: string } | null)?.message;
         toast.error(msg || t.saveFailed);
@@ -217,16 +246,27 @@ export function LocalDesk({
         setSavingReview(false);
       }
     },
-    [currentItem, savingReview, undoing, onReview, t],
+    [currentItem, savingReview, undoing, onReview, onFetchNextPage, t],
   );
 
-  // B3 & B4: undo strictly by server-returned decisionId, restore card ONLY after server confirms
+  // B3, B4 & Decision 7: undo strictly by server-returned decisionId; server refuses with 409 if changed since
   const handleUndo = useCallback(async () => {
     if (!lastConfirmed || undoing || savingReview) return;
     setUndoing(true);
     try {
-      await onUndoDecision(lastConfirmed.decisionId);
+      const res = await onUndoDecision(lastConfirmed.decisionId);
+      setServerCounts({
+        reviewTotal: res.reviewTotal,
+        reviewCountsByCountry: res.reviewCountsByCountry,
+        reviewedToday: res.reviewedToday,
+      });
       setConfirmed((prev) => prev.filter((d) => d.decisionId !== lastConfirmed.decisionId));
+      if (lastConfirmed.item.country === data.selectedCountry) {
+        setPageQueue((prev) => [
+          lastConfirmed.item,
+          ...prev.filter((c) => itemKey(c) !== lastConfirmed.key),
+        ]);
+      }
       setReviewAction('none');
       setChangeNote('');
       toast.success(t.undoDone);
@@ -236,7 +276,7 @@ export function LocalDesk({
     } finally {
       setUndoing(false);
     }
-  }, [lastConfirmed, undoing, savingReview, onUndoDecision, t]);
+  }, [lastConfirmed, undoing, savingReview, onUndoDecision, data.selectedCountry, t]);
 
   // Keyboard shortcuts for review card
   useEffect(() => {
@@ -422,7 +462,7 @@ export function LocalDesk({
             <ToneMark tone={data.agent.seatConnected ? 'good' : 'off'} />
             <span>
               {data.agent.seatConnected
-                ? `${data.agent.seatLabel}${data.agent.weeklyUsed !== null ? ` · ${data.agent.weeklyUsed}%` : ''}`
+                ? `${data.agent.seatLabel} · ${data.agent.weeklyUsed !== null ? `${data.agent.weeklyUsed}%` : t.usageNotKnown}`
                 : lang === 'ka'
                   ? data.agent.seatLabelKa || t.agentNoAccount
                   : data.agent.seatLabel || t.agentNoAccount}
@@ -453,11 +493,7 @@ export function LocalDesk({
       <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Country">
         {data.countries.map((c) => {
           const selected = c.code === data.selectedCountry;
-          const pendingForC = Math.max(
-            0,
-            (data.reviewCountsByCountry[c.code] ?? c.reviewCount) -
-              confirmed.filter((d) => d.item.country === c.code).length,
-          );
+          const pendingForC = serverCounts.reviewCountsByCountry[c.code] ?? c.reviewCount;
           return (
             <button
               key={c.code}
@@ -517,11 +553,11 @@ export function LocalDesk({
       )}
 
       {/* PRIMARY FOCUS: One card, three buttons */}
-      {isFetchingCountry ? (
+      {isFetchingCountry || loadingMore ? (
         <Panel className="py-12 text-center">
           <p className="inline-flex items-center gap-2 text-sm text-slate-600">
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-            {t.loadingCountry}
+            {loadingMore ? t.loadingNextPage : t.loadingCountry}
           </p>
         </Panel>
       ) : !currentItem ? (
@@ -552,9 +588,9 @@ export function LocalDesk({
             countryLabel={activeCountryName}
           />
 
-          {/* Proof in one line (only current-fingerprint proof from server per L5) */}
-          <div className="flex flex-wrap items-baseline justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-700">
-            <p className="min-w-0 flex-1">
+          {/* Proof: full-width text on phone with source link cleanly underneath so text is never squeezed */}
+          <div className="flex flex-col gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-700 sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">
+            <p className="min-w-0 flex-1 leading-relaxed">
               <span className="font-semibold text-slate-900">{t.proofLabel}: </span>
               {currentItem.proof.quote}
             </p>
@@ -563,7 +599,7 @@ export function LocalDesk({
                 href={currentItem.proof.sourceUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex shrink-0 items-center gap-1 font-medium text-slate-900 underline underline-offset-2 hover:text-slate-700"
+                className="inline-flex shrink-0 items-center gap-1 self-start font-medium text-slate-900 underline underline-offset-2 hover:text-slate-700 sm:self-auto"
               >
                 {currentItem.proof.sourceTitle}
                 <ExternalLink className="h-3 w-3" aria-hidden />
@@ -956,8 +992,8 @@ export function LocalDesk({
               {t.madeSummary(
                 data.madeSummary.liveDays,
                 data.madeSummary.builtSwitchedOffDays,
-                data.madeSummary.waitingChecks,
-                data.madeSummary.failedChecks,
+                data.madeSummary.openQuestions,
+                data.madeSummary.failedQuestions,
               )}
             </p>
           </div>

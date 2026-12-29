@@ -154,6 +154,7 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
     footballClub: (id: unknown) => saved(`football&club=${encodeURIComponent(String(id))}`),
     // Levels of the countries live here until a reload.
     countries: async () => ((await saved('countries')) as SavedCountries).list,
+    localDeskMe: async () => ({ localEditor: true, role: 'local_editor' }),
     localDesk: async (country?: unknown) => {
       const raw = (await saved('local-desk')) as Record<string, unknown>;
       const chosen = typeof country === 'string' && country ? country : 'ge';
@@ -182,10 +183,13 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
             };
           })
         : [];
+      const rawSummary = (raw.madeSummary ?? {}) as Record<string, number>;
       return {
         ...raw,
         selectedCountry: chosen,
+        pageSize: 20,
         reviewTotal: counts[chosen] ?? 0,
+        hasMore: false,
         reviewCountsByCountry: counts,
         reviewedToday: 0,
         countries,
@@ -199,6 +203,12 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
           remainingTotal: 20,
           maxPerGameCountry: 5,
           usedByGameCountry: {},
+        },
+        madeSummary: {
+          liveDays: rawSummary.liveDays ?? 0,
+          builtSwitchedOffDays: rawSummary.builtSwitchedOffDays ?? 0,
+          openQuestions: rawSummary.openQuestions ?? rawSummary.waitingChecks ?? 0,
+          failedQuestions: rawSummary.failedQuestions ?? rawSummary.failedChecks ?? 0,
         },
         agent: {
           name: "Tato's Scout",
@@ -225,9 +235,12 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
         mark: b.action === 'good' ? 'good' : 'bad',
         hardStop: b.reason === 'fact_wrong',
         removedMarkets: b.reason === 'fact_wrong' ? [b.market] : [],
-        reportedToCheckLine: b.reason === 'fact_wrong',
-        reportId: b.reason === 'fact_wrong' ? `preview-rep-${Date.now()}` : null,
+        reportedToCheckLine: false,
+        reportId: null,
         by: 'Preview editor',
+        reviewTotal: 0,
+        reviewCountsByCountry: { [b.market]: 0 },
+        reviewedToday: 1,
       };
     },
     localDeskUndoDecision: async (decisionId: unknown) => ({
@@ -237,6 +250,9 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
       market: 'ge',
       undone: true,
       restoredMarkets: [],
+      reviewTotal: 1,
+      reviewCountsByCountry: { ge: 1 },
+      reviewedToday: 0,
     }),
     localDeskCreateOrder: async (body: unknown) => {
       const b = body as { game: string; market: string; count: number; difficulty?: string; topic?: string };
