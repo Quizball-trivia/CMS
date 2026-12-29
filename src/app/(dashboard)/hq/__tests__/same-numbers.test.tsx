@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { HarnessGameLine, HarnessOverview } from '@/types';
 
@@ -76,6 +76,8 @@ it('says the same days left, with the same last day, on every page', async () =>
 });
 it('says the same started, checked, on the way and thrown out in the picture on Today and on the page of the game', async () => {
   await today();
+  expect(screen.queryByRole('button', { name: /^Made by/ })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /^How a question gets to a player/ }));
   expect([step(/^Made by/), step(/^Checked by/)]).toEqual([expect.stringMatching(/50started today/), expect.stringMatching(/37checked today30 passed, 7 thrown out\. 13 still on the way/)]);
   // One game has one number for its day, the one in its title: what came in.
   await one('moon');
@@ -90,12 +92,15 @@ it('says the same number of what is in a game, without what is only stored', asy
   expect(step(/^In the game/)).toMatch(/320boards players can get(?!4,680)/);
   await one('moon');
   expect(step(/^In the game/)).toMatch(/900questions players can get/);
-  expect(row(await today(), 'Moon Quiz')).toMatch(/^900 questions/);
+  await today();
+  fireEvent.click(screen.getByRole('button', { name: /^Show all games/ }));
+  expect(row('', 'Moon Quiz')).toMatch(/^900 questions/);
 });
 it('counts the same broken things on Today, in the picture and on Agents, and nobody twice', async () => {
   await today();
   expect(screen.getByRole('status').textContent).toBe('1 thing is broken.');
   expect(screen.getByRole('heading', { name: /^What you have to do/ }).textContent).toBe('What you have to do: 3 1 broken, 2 decisions');
+  fireEvent.click(screen.getByRole('button', { name: /^How a question gets to a player/ }));
   expect(step(/^Comes from/)).toContain('1 broken');
   await agents();
   const count = (title: RegExp) => Number(screen.getByRole('heading', { name: title }).textContent!.match(/(\d+)$/)![1]);

@@ -110,15 +110,15 @@ it('reads a 3×3 board out of its text, and nothing else', () => {
   expect([boardOf({ title: 'Who won the Pebble Cup?', lines: rows }), boardOf({ title: 'Moss, Sand × Krill, Zorb', lines: rows }), boardOf({ title: 'Moon Rovers, Moss, Sand × Krill, Zorb, Cup', lines: rows })]).toEqual([null, null, null]);
 });
 
-it('says what every game got today, and of the rest which one is short', () => {
-  const lines = [game(), game({ key: 'krill', name: 'Krill Days', daysLeft: 20, made: [{ day: 'b', n: 1 }], unit: ['day', 'days'] }), game({ key: 'zorb', name: 'Zorb', daysLeft: 4 }), game({ key: 'full', name: 'Full One' }), game({ key: 'ultimo', name: 'Hidden' }), game({ key: 'copy', sameAs: 'moon' })];
-  const { got, none } = gamesToday(lines, { games: [{ key: 'moon', name: '', n: 12, live: 7, moving: 3, out: 2 }] } as never, { games: { krill: { keeps: 30 }, zorb: { keeps: 30 } } } as never);
-  expect(got.map((r) => [r.name, r.written, r.fresh.says, r.days?.left ?? r.live])).toEqual([['Zorb', null, 'nothing new', 4], ['Krill Days', null, '1 new day', 20]]);
-  // Written today, but not in the game yet: the drawing does not count it as new either.
-  expect(none.map((r) => [r.name, r.written])).toEqual([['Full One', null], ['Moon Quiz', { all: 12, passed: 7, moving: 3, out: 2 }]]);
-  expect([noneSays(none.slice(1)), noneSays(none)]).toEqual(['It has enough.', 'They all have enough.']);
+it('shows only games that need something, and puts the rest behind Show all games', () => {
+  const lines = [game(), game({ key: 'krill', name: 'Krill Days', daysLeft: 20, made: [{ day: 'b', n: 1 }], unit: ['day', 'days'] }), game({ key: 'zorb', name: 'Zorb', daysLeft: 4 }), game({ key: 'full', name: 'Full One', made: [{ day: 'b', n: 3 }] }), game({ key: 'guess-the-goal', name: 'Goal Game' }), game({ key: 'ultimo', name: 'Hidden' }), game({ key: 'copy', sameAs: 'moon' })];
+  const { needs, rest } = gamesToday(lines, { games: [{ key: 'moon', name: '', n: 12, live: 7, moving: 3, out: 2 }] } as never, { games: { krill: { keeps: 30 }, zorb: { keeps: 30 } } } as never, 2);
+  expect(needs.map((r) => [r.name, r.fresh.says, r.days?.left ?? r.live])).toEqual([['Zorb', 'nothing new', 4], ['Krill Days', '1 new day', 20], ['Goal Game', 'nothing new', 900]]);
+  // Games that do not need anything sit in rest, with new today first.
+  expect(rest.map((r) => [r.name, r.written])).toEqual([['Full One', null], ['Moon Quiz', { all: 12, passed: 7, moving: 3, out: 2 }]]);
+  expect([noneSays(rest.slice(1)), noneSays(rest)]).toEqual(['1 other game has enough.', '2 other games have enough.']);
   // An older server does not say what is on its way.
-  expect(gamesToday(lines, { games: [{ key: 'moon', name: '', n: 12, live: 7 }] } as never, undefined).none.find((r) => r.key === 'moon')!.written).toEqual({ all: 12, passed: 7, moving: null, out: null });
+  expect(gamesToday(lines, { games: [{ key: 'moon', name: '', n: 12, live: 7 }] } as never, undefined).rest.find((r) => r.key === 'moon')!.written).toEqual({ all: 12, passed: 7, moving: null, out: null });
 });
 
 describe('what is broken', () => {
