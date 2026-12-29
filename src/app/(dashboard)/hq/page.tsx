@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { ArrowRight, Loader2 } from 'lucide-react';
-import { useContentFixes, useHarnessDays, useHarnessFeedback, useHarnessGames, useHarnessOverview, useHarnessReports, useHqAnalytics, useHqClock } from '@/hooks';
+import { useHarnessDays, useHarnessFeedback, useHarnessGames, useHarnessOverview, useHarnessReports, useHqAnalytics, useHqClock } from '@/hooks';
 import { formatRelative } from '@/lib/hq-time';
 import { agentsOf, atWork } from '@/lib/hq-agents';
 import { DEPARTMENT_LOOK, HQ_DEPARTMENTS, type HqDepartmentInfo } from '@/lib/hq-departments';
@@ -114,19 +114,17 @@ export default function HqHomePage() {
   const now = o ? agentsNow(o, clock) : null;
   const seats = o ? o.accounts.filter((a) => !a.reservedForPeople && a.status === 'active') : [];
   const usable = seats.filter((a) => ['working', 'free'].includes(seatState(a, clock).kind)).length;
-  const fixes = useContentFixes({ status: 'held', limit: 50 });
   // The newest things the desk agents finished, whichever department they are for.
   const fresh = (useHarnessReports().data?.items ?? []).filter((r) => r.status === 'ready').slice(0, 4);
   // Two more places a person may be needed: days the builder has ready, and what players report as broken. They are
   // extra lines, not part of the all-clear below (a home page that cannot load them still shows the rest).
   const days = useHarnessDays();
   const feedback = useHarnessFeedback();
-  const items = needsYou(o, games.data, clock, fixes.data?.length, { days: days.data, feedback: feedback.data });
+  const items = needsYou(o, games.data, clock, { days: days.data, feedback: feedback.data });
   // What the "Needs you" list could not look at, or could not refresh: the all-clear needs every source, up to date.
   const sources = [
     { name: 'the agents and content', q: overview },
     { name: 'the games', q: games },
-    { name: 'the held content fixes', q: fixes },
   ];
   const unchecked = sources.filter((x) => !x.q.data || x.q.error).map((x) => x.name);
   const failed = sources.some((x) => !!x.q.error);
