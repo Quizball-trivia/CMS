@@ -18,6 +18,7 @@ describe('who fixes it', () => {
     expect(whoFixes('wikidata', FRESH_NOW)).toMatchObject({ owner: 'fixing', label: 'Being fixed', note: '30 Dec morning' });
     expect(whoFixes('quizball-tm-crawl', FRESH_NOW)).toMatchObject({ owner: 'fixing', label: 'Being fixed', note: 'Replaced by Wikipedia pages, 30 Dec' });
     expect(whoFixes('source-transfermarkt_seasons', FRESH_NOW)).toMatchObject({ owner: 'fixing', label: 'Being fixed', note: '30 Dec with Wikipedia squad pages' });
+    expect(whoFixes('Games and goals per season', FRESH_NOW)).toMatchObject({ owner: 'fixing', label: 'Being fixed', note: '30 Dec with Wikipedia squad pages' });
     expect(whoFixes('source-last_match', FRESH_NOW)).toMatchObject({ owner: 'you', label: 'You', note: 'Needs a source; permission letter waits for the owner' });
     expect(whoFixes('source-match_records', FRESH_NOW)).toMatchObject({ owner: 'you', label: 'You', note: 'Needs a source; permission letter waits for the owner' });
     expect(whoFixes('source-word_list', FRESH_NOW)).toMatchObject({ owner: 'fixing', label: 'Being fixed', note: 'Test 30 Dec, load 31 Dec' });

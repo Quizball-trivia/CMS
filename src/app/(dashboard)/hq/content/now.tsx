@@ -30,7 +30,7 @@ import { useHq } from './use-hq';
 import { useWay } from './use-way';
 import { Way } from './way';
 import { forPlayers, type WayKey } from './way-plan';
-import { whoFixes } from './who-fixes';
+import { knownFix, whoFixes } from './who-fixes';
 
 // HQ → Content → Today: is it running, what needs a person, the way from source to player, and what every game got today.
 
@@ -65,7 +65,7 @@ function ByGame({ rows, goals = 0, stale = false, now, onGame }: { rows: ReturnT
     const needsMark = r.key === 'guess-the-goal' && goals && goals > 0
       ? { owner: 'you' as const, label: 'You' as const, note: '' }
       : (r.days?.short || r.days?.urgent || r.live === 0)
-        ? whoFixes(`${r.key} ${r.name}`, now)
+        ? (knownFix(`${r.key} ${r.name}`, now) ?? (r.days?.filling ? { owner: 'fixing' as const, label: 'Being fixed' as const, note: 'Filled automatically' } : whoFixes(`${r.key} ${r.name}`, now)))
         : null;
     return (
       <li key={r.key} className="relative flex min-h-11 items-center gap-x-1.5 px-4 py-2 hover:bg-slate-50 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_1rem] md:gap-x-3">

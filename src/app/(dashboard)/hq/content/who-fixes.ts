@@ -29,7 +29,7 @@ export const PRESENT_TRUTH: readonly FixEntry[] = [
   { id: 'short-rooms', match: /horserace|football-race|connections|darts-501|darts-days|\bdarts\b/i, owner: 'fixing', note: 'Being filled, 30 Dec', dated: '2026-12-29' },
   { id: 'wikidata', match: /wikidata/i, owner: 'fixing', note: '30 Dec morning', dated: '2026-12-29' },
   { id: 'squad-list', match: /tm-crawl|squad list/i, owner: 'fixing', note: 'Replaced by Wikipedia pages, 30 Dec', dated: '2026-12-29' },
-  { id: 'season-numbers', match: /transfermarkt_seasons|season numbers|seasons_missing/i, owner: 'fixing', note: '30 Dec with Wikipedia squad pages', dated: '2026-12-29' },
+  { id: 'season-numbers', match: /transfermarkt_seasons|season numbers|seasons_missing|games and goals per season/i, owner: 'fixing', note: '30 Dec with Wikipedia squad pages', dated: '2026-12-29' },
   { id: 'lineups-and-records', match: /source-last_match|source-match_records|line-ups|match records|\bresults\b|football facts|sources? (?:is|are) out of date/i, owner: 'you', note: 'Needs a source; permission letter waits for the owner', dated: '2026-12-29' },
   { id: 'word-list', match: /source-word_list|word games|clue_players_missing_from_tic_tac_toe|right answers in tic tac toe/i, owner: 'fixing', note: 'Test 30 Dec, load 31 Dec', dated: '2026-12-29' },
   { id: 'double-footballers', match: /same_man_twice|stars_split_in_two|clubs_stored_twice|stored twice|double footballer/i, owner: 'nobody', note: '', dated: '2026-12-29' },
@@ -52,10 +52,15 @@ export function isStaleFix(dated: string, now: number): boolean {
   return !Number.isFinite(at) || now - at > STALE_DAYS * 86_400_000;
 }
 
-/** Pure: who fixes a red or orange item. Falls back to "You" for owner actions, or "Nobody yet" honestly. */
-export function whoFixes(text: string, now: number = Date.now(), fallback: 'you' | 'nobody' = 'nobody'): FixMark {
+/** Pure: match against PRESENT_TRUTH only; null when no line matches. */
+export function knownFix(text: string, now: number = Date.now()): FixMark | null {
   const hit = PRESENT_TRUTH.find((e) => e.match.test(text));
-  if (!hit) return { owner: fallback, label: LABEL[fallback], note: '' };
+  if (!hit) return null;
   if (isStaleFix(hit.dated, now)) return { owner: 'ask-again', label: 'Ask again', note: `Last checked ${shortDated(hit.dated)}`, dated: hit.dated };
   return { owner: hit.owner, label: LABEL[hit.owner], note: hit.note, dated: hit.dated };
+}
+
+/** Pure: who fixes a red or orange item. Falls back to "You" for owner actions, or "Nobody yet" honestly. */
+export function whoFixes(text: string, now: number = Date.now(), fallback: 'you' | 'nobody' = 'nobody'): FixMark {
+  return knownFix(text, now) ?? { owner: fallback, label: LABEL[fallback], note: '' };
 }
