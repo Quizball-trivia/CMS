@@ -69,6 +69,7 @@ export interface HarnessSecondReader {
   /** Items, rounds and daily drafts set aside after hitting the wait deadline in the last 30 days. */
   timedOut?: number;
   setAsideTotal: number;
+  setAsideCapped?: boolean;
   /** `languages`: every one somebody objected to. */
   setAside: Array<HarnessNeedsYouItem & { languages: string[] }>;
 }

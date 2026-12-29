@@ -13,7 +13,7 @@ import { Meta, QuestionBody, useItemDecision } from './questions';
 // The second reader of translations: an AI of the other maker reads every corrected translation. What waits for it is
 // shown with its age; what it refused twice is set aside. Nobody has to act on either: a person may still use one.
 
-const questions = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'question' : 'questions'}`;
+const questions = (n: number, capped = false) => `${n.toLocaleString('en-US')}${capped ? '+' : ''} ${n === 1 && !capped ? 'question' : 'questions'}`;
 
 export function SecondReader({ reader }: { reader: HarnessSecondReader | undefined }) {
   const [open, setOpen] = useState(false);
@@ -39,12 +39,12 @@ export function SecondReader({ reader }: { reader: HarnessSecondReader | undefin
       )}
       {reader.setAsideTotal > 0 && (
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="mt-3 text-sm font-medium text-slate-700 underline decoration-slate-300 underline-offset-4 hover:text-slate-950">
-          {questions(reader.setAsideTotal)} set aside in the last 30 days{open ? '' : ': look'}
+          {questions(reader.setAsideTotal, reader.setAsideCapped)} set aside in the last 30 days{open ? '' : ': look'}
         </button>
       )}
       {open && (
         <>
-          <p className="mt-1 text-[13px] text-slate-600">Refused twice, so the agents make other questions instead. If the reader was wrong, you can still use one.{reader.setAsideTotal > reader.setAside.length ? ` The newest ${reader.setAside.length} of ${reader.setAsideTotal}.` : ''}</p>
+          <p className="mt-1 text-[13px] text-slate-600">Refused twice, so the agents make other questions instead. If the reader was wrong, you can still use one.{reader.setAsideTotal > reader.setAside.length || reader.setAsideCapped ? ` The newest ${reader.setAside.length} of ${reader.setAsideTotal.toLocaleString('en-US')}${reader.setAsideCapped ? '+' : ''}.` : ''}</p>
           <div className="mt-3 grid gap-3 lg:grid-cols-2 [&>*]:min-w-0">
             {reader.setAside.map((it) => (
               <Panel key={it.id} className="min-w-0 space-y-3 p-4">

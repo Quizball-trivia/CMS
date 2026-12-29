@@ -56,9 +56,11 @@ it('lists what was refused twice in the refused language, with "Use it"', () => 
   expect(act).toHaveBeenCalledWith({ itemId: 'i5', version: 9, action: 'use', note: '' }, expect.anything());
 });
 
-it('shows how many items were set aside after hitting the wait deadline', () => {
-  render(<SecondReader reader={reader({ timedOut: 3 })} />);
+it('shows how many items were set aside after hitting the wait deadline and formats capped counts as 100+', () => {
+  render(<SecondReader reader={reader({ timedOut: 3, setAsideTotal: 100, setAsideCapped: true, setAside: [refused] })} />);
   expect(screen.getByText(/3 items were set aside after waiting past the deadline/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: /100\+ questions set aside/ }));
+  expect(screen.getByText(/The newest 1 of 100\+/)).toBeTruthy();
 });
 
 it('says after "Approve" whether the question goes into the games or its translations are read first', () => {
