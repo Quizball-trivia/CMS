@@ -163,7 +163,7 @@ function PageRow({ page, onPage, badges }: { page: PageKey; onPage: (page: PageK
   return (
     <nav aria-label="Content pages" className="flex min-w-0 flex-wrap items-center gap-1">
       {MAIN_PAGES.map((p) => (
-        <button key={p.key} type="button" aria-current={active === p.key ? 'page' : undefined} onClick={() => onPage(p.key)} className={cn(LINK, 'shrink-0 whitespace-nowrap', active === p.key ? 'bg-slate-950 text-white' : 'text-slate-700 hover:bg-slate-200/70 hover:text-slate-950')}>
+        <button key={p.key} type="button" aria-current={active === p.key ? 'page' : undefined} onClick={() => onPage(p.key)} className={cn(LINK, 'shrink-0 whitespace-nowrap', /* On a phone it stands in More, so that the pages take two rows. */ p.key === 'how' && active !== 'how' && 'max-sm:hidden', active === p.key ? 'bg-slate-950 text-white' : 'text-slate-700 hover:bg-slate-200/70 hover:text-slate-950')}>
           {p.label}
         </button>
       ))}
@@ -177,6 +177,9 @@ function PageRow({ page, onPage, badges }: { page: PageKey; onPage: (page: PageK
               <div key={g.title}>
                 <DropdownMenuLabel className="text-[12px] font-medium text-slate-500 max-sm:hidden">{g.title}</DropdownMenuLabel>
                 {g.pages.map((p) => item(p))}
+                {g.title === 'Behind it' && active !== 'how' && (
+                  <DropdownMenuItem onSelect={() => onPage('how')} className="flex-col items-start gap-0 rounded-md sm:hidden"><span className="text-sm font-medium text-slate-950">How it works</span><span className="text-[12px] leading-snug text-slate-600">The drawings: how a question gets to a player</span></DropdownMenuItem>
+                )}
                 {g.title === 'Behind it' && (
                   <DropdownMenuItem asChild className="flex-col items-start gap-0 rounded-md">
                     <Link href="/hq/content/old"><span className="text-sm font-medium text-slate-950">Old view</span><span className="text-[12px] leading-snug text-slate-600">The Content page as it was before</span></Link>

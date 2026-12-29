@@ -278,26 +278,23 @@ export function whyItWaits(a: Pick<HarnessRefusedAnswer, 'reason' | 'action'>): 
   return reason || action || 'No explanation sent by the server.';
 }
 
-/** Pure: plain line explaining what makes up the open refused answers (automatic fixes, needs your yes, and separately unsure answers). */
+/** Pure: who has the refused answers that are still open, in a few words. Answers nobody is sure of have a section of their own. */
 export function refusedBreakdown(data: Pick<HarnessRefused, 'answers' | 'totals'>): string {
   const open = data.totals.open ?? data.answers.filter(SHOWS[0].fits).length;
-  const { looksRight, unsure, capped } = splitPersonAnswers(data.answers);
+  if (open === 0) return '';
+  const { looksRight, capped } = splitPersonAnswers(data.answers);
   // A person said Hold: nobody repairs it, and it does not wait for a yes either.
   const onHold = data.answers.filter((a) => a.verdict === 'right' && a.state === 'held' && Boolean(a.stateBy)).length;
+  const heldFull = data.answers.filter((a) => a.state === 'held').length >= LIST_FULL;
   const autoInList = data.answers.filter((a) => a.verdict === 'right' && (a.state === 'ready' || ((a.state === 'found' || a.state === 'held') && !a.stateBy && !/^(|person|owner|human)$/i.test((a.owner ?? '').trim())))).length;
-  const plus = (v: number, isCapped: boolean) => (v > 0 && isCapped ? `${n(v)}+` : n(v));
-  const parts: string[] = [];
-  if (open > 0) {
-    const heldFull = data.answers.filter((a) => a.state === 'held').length >= LIST_FULL;
-    const autoText = capped.right ? `at least ${n(autoInList)} are being fixed automatically` : `${n(Math.max(0, open - looksRight.length - onHold))} are being fixed automatically`;
-    const yesText = looksRight.length === 0 && capped.right ? 'none among the newest need your yes' : `${plus(looksRight.length, capped.right)} ${looksRight.length === 1 && !capped.right ? 'needs' : 'need'} your yes`;
-    parts.push(`Of the ${n(open)} right ${open === 1 ? 'answer' : 'answers'} still refused, ${autoText} and ${yesText}${onHold > 0 ? `. ${plus(onHold, heldFull)} ${onHold === 1 && !heldFull ? 'is' : 'are'} on hold because a person said so` : ''}`);
-  }
-  if (unsure.length > 0) {
-    const more = open > 0 ? ' more' : '';
-    parts.push(`${plus(unsure.length, capped.unsure)}${more} ${unsure.length === 1 && !capped.unsure ? 'waits' : 'wait'} where nobody is sure`);
-  }
-  return parts.length ? `${parts.join('; ')}.` : '';
+  const auto = capped.right ? autoInList : Math.max(0, open - looksRight.length - onHold);
+  const count = (v: number, isCapped: boolean) => (isCapped ? `${n(v)}+` : n(v));
+  const are = (v: number, isCapped: boolean) => (v === 1 && !isCapped ? 'is' : 'are');
+  return [
+    auto > 0 && `${capped.right ? 'At least ' : ''}${n(auto)} ${are(auto, capped.right)} being fixed automatically.`,
+    looksRight.length > 0 && `${count(looksRight.length, capped.right)} ${looksRight.length === 1 && !capped.right ? 'needs' : 'need'} your yes.`,
+    onHold > 0 && `${count(onHold, heldFull)} ${are(onHold, heldFull)} on hold because a person said so.`,
+  ].filter(Boolean).join(' ');
 }
 
 /** Pure: whether the live answer checker is down (login, limit, or unresponsive). Null when working or absent. */
@@ -327,7 +324,7 @@ export function topRefusedGames(data: Pick<HarnessRefused, 'days' | 'totals'>, n
 }
 
 /** Pure: one short headline with today's truth; only claims "Getting better/worse" when both periods have complete coverage, and surfaces a down live answer checker in the headline. */
-export function refusedTruth(data: Pick<HarnessRefused, 'days' | 'answers' | 'totals'>, nameOf: (game: string) => string, extraAttention = false, liveCheckDown: string | null = null, faults: ReadonlyArray<{ text: string; bad: boolean }> = []): { tone: Tone; title: TitlePart[]; about: string } {
+export function refusedTruth(data: Pick<HarnessRefused, 'days' | 'answers' | 'totals'>, nameOf: (game: string) => string, extraAttention = false, liveCheckDown: string | null = null, faults: ReadonlyArray<{ text: string; bad: boolean }> = []): { tone: Tone; title: TitlePart[]; about: string; notes: string[] } {
   const weeks = weeksOf(data.days);
   const now = sumOf(weeks.now);
   const allDays = [...new Set(data.days.map((d) => d.day))].sort().reverse();
@@ -342,15 +339,15 @@ export function refusedTruth(data: Pick<HarnessRefused, 'days' | 'answers' | 'to
   const open = data.totals.open ?? data.answers.filter(SHOWS[0].fits).length;
   const span = weeks.days === 1 ? 'day' : `${weeks.days} days`;
   const coverageNote = unreadNow.length > 0
-    ? ` Not every game was fully read in the last ${span} (${unreadNow.length} ${unreadNow.length === 1 ? 'game' : 'games'} incomplete), so more right answers may be missing and we cannot compare with earlier days yet.`
+    ? `${unreadNow.length} ${unreadNow.length === 1 ? 'game was' : 'games were'} not fully read in the last ${span}: there may be more right answers, and we cannot say yet if it gets better.`
     : unreadPrev.length > 0 && prev
       ? ' Earlier days did not read every game, so we cannot compare with them yet.'
       : '';
-  const breakdown = open > 0 || looksRight.length > 0 || unsure.length > 0 ? ` ${refusedBreakdown(data)}` : '';
+  const breakdown = open > 0 || looksRight.length > 0 || unsure.length > 0 ? refusedBreakdown(data) : '';
   // The worst one is the headline, the others are the first thing under it.
   const worst = faults.find((f) => f.bad);
   const faultTitle: TitlePart[] = worst ? [{ text: worst.text, bad: true }] : [];
-  const otherFaults = faults.filter((f) => f !== worst).map((f) => `${f.text} `).join('');
+  const otherFaults = faults.filter((f) => f !== worst).map((f) => f.text);
   const badFault = Boolean(worst);
   if (now.judged === 0) {
     const title: TitlePart[] = [
@@ -358,7 +355,7 @@ export function refusedTruth(data: Pick<HarnessRefused, 'days' | 'answers' | 'to
       ...faultTitle,
       { text: `No refused answers were read in the last ${span}.` },
     ];
-    return { tone: liveCheckDown || badFault ? 'bad' : faults.length ? 'soon' : 'off', title, about: `${otherFaults}Every day we re-read answers that players typed and a game refused.${coverageNote}` };
+    return { tone: liveCheckDown || badFault ? 'bad' : faults.length ? 'soon' : 'off', title, about: 'Every day we re-read answers that players typed and a game refused.', notes: [...otherFaults, coverageNote.trim()].filter(Boolean) };
   }
   let trendKind: 'better' | 'worse' | 'same' | 'unknown' = 'unknown';
   let trendShort = '';
@@ -388,13 +385,14 @@ export function refusedTruth(data: Pick<HarnessRefused, 'days' | 'answers' | 'to
     ...faultTitle,
     { text: `${head}${trendShort}` },
   ];
-  const about = `${otherFaults}${n(now.right)} right ${now.right === 1 ? 'answer was' : 'answers were'} refused in the last ${span}${trendDetail}.${breakdown}${coverageNote}`;
+  const about = breakdown || 'Every day we re-read answers that players typed and a game refused.';
+  const notes = [...otherFaults, `${n(now.right)} right ${now.right === 1 ? 'answer was' : 'answers were'} refused in the last ${span}${trendDetail}.`, coverageNote.trim()].filter(Boolean);
   const tone: Tone = liveCheckDown || badFault || trendKind === 'worse'
     ? 'bad'
     : open > 0 || looksRight.length > 0 || unsure.length > 0 || unreadNow.length > 0 || faults.length > 0 || extraAttention || (data.totals.open === undefined && capped.right)
       ? 'soon'
       : 'good';
-  return { tone, title, about };
+  return { tone, title, about, notes };
 }
 
 interface ViewProps {
@@ -460,9 +458,6 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
     <li key={a.id} className="flex items-start gap-4 px-4 py-3 max-md:flex-col max-md:gap-3">
       <div className="min-w-0 flex-1 space-y-1.5 text-sm">
         <p className="flex flex-wrap items-center gap-2 text-[12px] text-slate-600">
-          <span className={cn('rounded border px-1.5 py-0.5 text-[11px] font-semibold', a.verdict === 'right' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-amber-200 bg-amber-50 text-amber-900')}>
-            {a.verdict === 'right' ? 'Looks right' : 'Nobody is sure'}
-          </span>
           <span>{nameOf(a.game)} · typed {a.players === 1 ? 'once' : `${n(a.players)} times`} · {dayLabel(a.day)}</span>
         </p>
         <dl className="space-y-1 text-[13px] [&>div]:grid [&>div]:grid-cols-[6.5rem_minmax(0,1fr)] [&>div]:gap-2">
@@ -483,7 +478,7 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
       <div className="flex shrink-0 items-center gap-2">
         <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => onDecide(a.id, 'ready')}>
           {busy === a.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-          Yes, accept it
+          Accept answer
         </Button>
       </div>
     </li>
@@ -497,7 +492,7 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
       {(looksRight.length > 0 || unsure.length === 0) && (
         <Section
           title={`Looks right, one yes from you (${countBadge(looksRight.length, capped.right)})`}
-          description="“Yes, accept it” approves the answer so it goes in with the next nightly run. For no, just leave it."
+          description="Accept one, and the games take it from the next nightly run. If it is wrong, just leave it."
         >
           {looksRight.length === 0 ? (
             <EmptyState>
@@ -526,8 +521,8 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
 
       {unsure.length > 0 && (
         <Section
-          title={`Nobody is sure (${countBadge(unsure.length, capped.unsure)})`}
-          description="The server did not mark these right or wrong. “Yes, accept it” approves one for the next nightly run. For no, just leave it."
+          title={`You decide (${countBadge(unsure.length, capped.unsure)})`}
+          description="Our checks could not settle these. Accept one, and the games take it from the next nightly run. If it is wrong, just leave it."
         >
           <Panel className="overflow-hidden">
             <ul className="divide-y divide-slate-100">
@@ -571,6 +566,14 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
           </Panel>
         )}
       </Section>
+
+      {truth.notes.length > 0 && (
+        <Section title="About this check">
+          <Panel><ul className="divide-y divide-slate-100">
+            {truth.notes.map((note) => <li key={note} className="px-4 py-2.5 text-[13px] leading-snug text-slate-700">{note}</li>)}
+          </ul></Panel>
+        </Section>
+      )}
 
       <Panel className="overflow-hidden">
         <Fold

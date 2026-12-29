@@ -34,6 +34,12 @@ describe('who fixes it', () => {
     expect(whoFixes('wikidata', STALE_NOW)).toMatchObject({ owner: 'ask-again', label: 'Ask again', note: 'Last checked 29 Dec' });
   });
 
+  it('does not promise a day that is over', () => {
+    expect(whoFixes('wikidata', Date.parse('2026-12-30T19:00:00Z'))).toMatchObject({ owner: 'fixing' });
+    expect(whoFixes('wikidata', Date.parse('2026-12-30T20:00:00Z'))).toMatchObject({ owner: 'ask-again', note: 'Last checked 29 Dec' });
+    for (const e of PRESENT_TRUTH) expect([e.id, /\d+ (Dec|Jan)/.test(e.note), Boolean(e.until)]).toEqual([e.id, Boolean(e.until), Boolean(e.until)]);
+  });
+
   it('renders FixBadge with label and note without relying on colour alone', () => {
     render(<FixBadge mark={whoFixes('wikidata', FRESH_NOW)} />);
     expect(screen.getByText('Being fixed')).toBeTruthy();
