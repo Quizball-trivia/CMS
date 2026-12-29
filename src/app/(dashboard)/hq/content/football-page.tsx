@@ -41,7 +41,7 @@ export function FootballTop({ data, onSources, onYes, onBack }: { data: HarnessO
         ...(old ? [{ text: onBack ? `${sourcesBehind(jobs)}.` : missingSince(jobs) }] : broken ? [] : [{ text: jobs.length === 0 ? 'Sources were not checked.' : 'Nothing is broken.' }]),
       ]}
       about="Where our games take their right answers from: who played where, who won and who scored."
-      todo={broken ? 'look at what is broken.' : yes ? `say yes or no to ${some(yes, 'new program')}.` : null}
+      todo={broken ? 'look at what is broken.' : yes ? `say yes or no to ${some(yes, 'new automatic helper')}.` : null}
       act={onSources && broken > 0 ? { label: 'See what is broken', onClick: onSources } : !broken && yes ? { label: 'Read what it does', onClick: onYes } : undefined}
     />
     </>

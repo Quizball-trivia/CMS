@@ -225,7 +225,7 @@ export function stepStands(s: Pick<WayStep, 'key' | 'light' | 'says' | 'workers'
   const good = s.behind ? 'Mostly.' : s.key === 'game' ? `Yes. ${[s.number, s.words].filter(Boolean).join(' ')}. ${s.says}.` : s.workers.length === 0 ? `Yes. ${s.says}.` : `Yes. None of the ${all} here is broken.${off ? ` ${off} ${off === 1 ? 'is' : 'are'} switched off.` : ''}`;
   return [
     ['Is it all right?', s.light === 'needs' ? (broken > 0 ? `No. ${broken} of ${all} ${broken === 1 ? 'is' : 'are'} broken.` : `No. ${s.says}.`) : s.light === 'off' ? `${s.says}.` : good, s.light],
-    ...(broken + yes > 0 ? [['You have to do', broken > 0 ? 'Press the red name and read why.' : `Say yes or no to ${some(yes, 'new program')}: ${listed(s.workers.filter(waitsForYes).map((w) => w.name))}.`] as [string, string]] : []),
+    ...(broken + yes > 0 ? [['You have to do', broken > 0 ? 'Press the red name and read why.' : `Say yes or no to ${some(yes, 'new automatic helper')}: ${listed(s.workers.filter(waitsForYes).map((w) => w.name))}.`] as [string, string]] : []),
   ];
 }
 

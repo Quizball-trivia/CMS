@@ -29,10 +29,14 @@ export function jobsOf(watch: readonly HarnessFootballTest[], team: Team): Job[]
 
 /** Pure: "6 of our 43 sources are out of date": too old, or nothing new comes from it. The one place that says it. */
 export const sourcesBehind = (jobs: ReadonlyArray<Pick<Job, 'state'>>): string => { const v = jobs.filter((j) => j.state === 'known').length; return `${v} of our ${jobs.length} sources ${v === 1 ? 'is' : 'are'} out of date`; };
+const FULL_MONTH: Readonly<Record<string, string>> = {
+  Jan: 'January', Feb: 'February', Mar: 'March', Apr: 'April', May: 'May', Jun: 'June',
+  Jul: 'July', Aug: 'August', Sep: 'September', Oct: 'October', Nov: 'November', Dec: 'December',
+};
 /** Pure: what is missing because of it, with the day when the source of the matches tells it. */
 export function missingSince(jobs: ReadonlyArray<Pick<Job, 'state'> & Partial<Pick<Job, 'id' | 'detail'>>>): string {
-  const day = jobs.find((j) => j.id === 'source-last_match' && j.state === 'known')?.detail?.match(/^Played on (\d{1,2} [A-Z][a-z]{2})\b/)?.[1];
-  return day ? `Most line-ups and goals since ${day} are missing.` : 'Some new matches can be missing.';
+  const m = jobs.find((j) => j.id === 'source-last_match' && j.state === 'known')?.detail?.match(/^Played on (\d{1,2}) ([A-Z][a-z]{2})\b/);
+  return m ? `Line-ups and goals since ${m[1]} ${FULL_MONTH[m[2]!] ?? m[2]} are missing.` : 'Some new matches can be missing.';
 }
 /** What is late, for somebody who knows football and not our programs. Those that say nothing about a day are left out. */
 const LATE: ReadonlyArray<readonly [(j: Pick<Job, 'id'>) => boolean, string, (day: string) => string]> = [

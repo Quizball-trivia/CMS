@@ -41,7 +41,7 @@ export function teamSays(workers: readonly Worker[], paused = false): { tone: To
   return {
     tone: broken > 0 ? 'bad' : paused ? 'off' : 'good', who,
     title: [broken > 0 ? { text: `${broken} of ${workers.length} ${broken === 1 ? 'is' : 'are'} broken.`, bad: true } : { text: paused ? 'All agents are paused.' : `None of our ${who} is broken.` }],
-    todo: [broken > 0 && `look at the ${broken} that ${broken === 1 ? 'is' : 'are'} broken`, yes > 0 && `say yes or no to ${some(yes, 'new program')}`].filter(Boolean).join(', ').replace(/.$/, '$&.') || null,
+    todo: [broken > 0 && `look at the ${broken} that ${broken === 1 ? 'is' : 'are'} broken`, yes > 0 && `say yes or no to ${some(yes, 'new automatic helper')}`].filter(Boolean).join(', ').replace(/.$/, '$&.') || null,
     go: broken > 0 ? 'needs' : yes > 0 ? 'yes' : null,
   };
 }

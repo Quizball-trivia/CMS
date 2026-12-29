@@ -32,7 +32,7 @@ export interface StandInput {
   limits?: readonly LimitSays[];
 }
 export interface StandRow { key: string; tone: Tone; name: string; text: string; /** Said after it, quieter: what happens then, or that nothing has to be done. */ then?: string; to?: PageKey; more?: Record<string, string>; act?: string; /** For the lines over all rows, when it is not good, and what is said after it there. */ head?: string; line?: string }
-export interface Stand { tone: Tone; title: TitlePart[]; rows: StandRow[] }
+export interface Stand { tone: Tone; title: TitlePart[]; subline: string; rows: StandRow[] }
 
 /** Pure: the games a player finds empty today. */
 export const emptyGames = (lines: readonly HarnessGameLine[]): string[] => shownGames(lines).filter((g) => (g.daysLeft !== null && g.daysLeft < 0) || inGame(g).live === 0).map((g) => g.name);
@@ -47,11 +47,16 @@ export function standOf({ lines, broken, brokenNames = [], decide, known, paused
   const old = jobs.filter((j) => j.state === 'known').length;
   const hollow = `${listed(empty)} ${empty.length === 1 ? 'has' : 'have'} nothing for players today.`;
   const unknownText = `We do not know about ${listed(unknown)}.`;
-  const runLine = all === 0
-    ? null
-    : unknown.length > 0
-      ? `${knownCount} of ${all} games run. ${unknownText}`
-      : all === 1 ? 'The game runs.' : `All ${all} games run.`;
+  const liveLine = lines === null
+    ? 'The games could not be loaded.'
+    : all === 0
+      ? 'No games were returned.'
+      : empty.length > 0
+        ? hollow
+        : unknown.length > 0
+          ? `${knownCount} of ${all} games are live. ${unknownText}`
+          : all === 1 ? 'The game is live.' : `All ${all} games are live.`;
+  const missingText = old > 0 ? missingSince(jobs) : '';
   const playersRow: StandRow = lines === null
     ? { key: 'players', tone: 'off', name: 'Players', text: 'The games could not be loaded.', to: 'games', act: 'See the games' }
     : all === 0
@@ -61,14 +66,38 @@ export function standOf({ lines, broken, brokenNames = [], decide, known, paused
         : unknown.length > 0
           ? { key: 'players', tone: 'soon', name: 'Players', head: `We do not know how much is left in ${listed(unknown)}.`, line: `${knownCount} of ${all} games have questions for today.`, text: `${knownCount} of ${all} games have questions for today. ${unknownText}`, to: 'games', act: 'See the games' }
           : { key: 'players', tone: 'good', name: 'Players', text: `All ${all} games have questions for today.`, to: 'games', act: 'See the games' };
-  const title: TitlePart[] = [
-    ...(empty.length > 0 ? [{ text: hollow, bad: true }] : []),
-    ...(silent !== null ? [{ text: `${silent}.`, bad: true }] : []),
-    ...(broken > 0 ? [{ text: `${some(broken, 'thing is', 'things are')} broken.`, bad: true }] : paused ? [{ text: 'All agents are paused.' }] : lines && empty.length === 0 && silent === null && known && runLine ? [{ text: runLine }] : []),
-    ...(decide === 0 && known && silent === null && unknown.length === 0 && (lines === null || all > 0) ? [{ text: 'Nothing waits for you.' }] : []),
-  ];
-  // What waits is counted in the card below, never beside a green tick. Alone it is better than no title.
-  if (title.length === 0 && decide > 0) title.push({ text: `${some(decide, 'thing waits', 'things wait')} for you.` });
+
+  let title: TitlePart[];
+  let subline: string;
+  if (empty.length > 0 || silent !== null) {
+    title = [...(empty.length > 0 ? [{ text: hollow, bad: true }] : []), ...(silent !== null ? [{ text: `${silent}.`, bad: true }] : [])];
+    subline = [broken + decide > 0 ? `${some(broken + decide, 'thing needs', 'things need')} you today.` : '', missingText].filter(Boolean).join(' ') || 'How the questions in our games are doing today, and who makes them.';
+  } else if (paused) {
+    title = [{ text: 'All agents are paused.' }];
+    subline = [liveLine, missingText].filter(Boolean).join(' ');
+  } else if (broken > 0) {
+    title = [{ text: decide > 0 ? `${some(broken + decide, 'thing needs', 'things need')} you today.` : `${some(broken, 'thing is', 'things are')} broken.`, bad: true }];
+    subline = [liveLine, missingText].filter(Boolean).join(' ');
+  } else if (decide > 0) {
+    title = [{ text: `${some(decide, 'thing needs', 'things need')} you today.` }];
+    subline = [liveLine, missingText].filter(Boolean).join(' ');
+  } else if (!known) {
+    title = [{ text: lines === null ? 'The games could not be loaded.' : 'Not everything could be loaded.' }];
+    subline = missingText || 'How the questions in our games are doing today, and who makes them.';
+  } else if (all === 0) {
+    title = [{ text: 'No games were returned.' }];
+    subline = 'How the questions in our games are doing today, and who makes them.';
+  } else if (unknown.length > 0) {
+    title = [{ text: `${knownCount} of ${all} games are live. ${unknownText}` }];
+    subline = [missingText, 'Nothing waits for you.'].filter(Boolean).join(' ');
+  } else if (old > 0) {
+    title = [{ text: missingText }];
+    subline = `${liveLine} Nothing waits for you.`;
+  } else {
+    title = [{ text: `${liveLine} Nothing waits for you.` }];
+    subline = 'How the questions in our games are doing today, and who makes them.';
+  }
+
   const rows: StandRow[] = [
     playersRow,
     silent !== null ? { key: 'work', tone: 'bad', name: 'Agents', text: `${silent}. The games go on with what is in them.` }
@@ -79,7 +108,14 @@ export function standOf({ lines, broken, brokenNames = [], decide, known, paused
     ...(old > 0 ? [{ key: 'old', tone: 'soon' as const, name: 'Football facts', head: missingSince(jobs), line: BEHIND, text: `${sourcesBehind(jobs)}. ${BEHIND}`, to: 'football' as const, more: { view: 'programs' }, act: 'See which' }] : []),
     ...(failed > 0 ? [{ key: 'failed', tone: 'good' as const, name: 'Tried again', text: `${some(failed, 'time', 'times')} in the last 24 hours the work${failedNames.length > 0 ? ` of ${listed(failedNames)}` : ' of an agent'} failed. It is tried again by itself.` }] : []),
   ];
-  return { tone: silent !== null || empty.length > 0 || (broken > 0 && !paused) ? 'bad' : paused || !known || (lines !== null && all === 0) ? 'off' : unknown.length > 0 ? 'soon' : 'good', title, rows };
+  const tone: Tone = silent !== null || empty.length > 0 || (broken > 0 && !paused)
+    ? 'bad'
+    : paused || !known || (lines !== null && all === 0)
+      ? 'off'
+      : decide > 0 || old > 0 || unknown.length > 0
+        ? 'soon'
+        : 'good';
+  return { tone, title, subline, rows };
 }
 
 /** Pure: all rows in one line, or a line for each one that is not good. What the title says already is not said again. */

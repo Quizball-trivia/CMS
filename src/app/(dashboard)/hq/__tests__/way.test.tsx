@@ -213,29 +213,36 @@ it('says who somebody works for, two names at most when there are many', () => {
 describe('the headline', () => {
   const input = { lines: [game(), game({ key: 'krill', name: 'Krill Days', daysLeft: 20 }), game({ key: 'ultimo', daysLeft: -1 }), game({ key: 'copy', sameAs: 'moon' })], broken: 0, decide: 0, known: true, paused: false, silent: null, jobs: [], failed: 0, limited: 0 };
   const said = (of: Parameters<typeof standOf>[0]) => standOf(of).title.map((p) => p.text).join(' ');
-  it('is green only when every game has something for players', () => {
-    expect([standOf(input).tone, said(input)]).toEqual(['good', 'All 2 games run. Nothing waits for you.']);
+  it('is green only when nothing waits for the owner and nothing important is missing', () => {
+    expect([standOf(input).tone, said(input)]).toEqual(['good', 'All 2 games are live. Nothing waits for you.']);
     expect(standOf({ ...input, staff: 60 }).rows.map((r) => [r.tone, r.text])).toEqual([['good', 'All 2 games have questions for today.'], ['good', 'None of our 60 agents and programs.']]);
     const empty = { ...input, lines: [game(), game({ key: 'krill', name: 'Krill Days', daysLeft: -1 })] };
-    expect([standOf(empty).tone, said(empty), standOf(empty).rows[0]!.tone]).toEqual(['bad', 'Krill Days has nothing for players today. Nothing waits for you.', 'bad']);
-    expect([standOf({ ...input, broken: 1, decide: 2 }).tone, said({ ...input, broken: 1, decide: 2 })]).toEqual(['bad', '1 thing is broken.']);
-    expect([standOf({ ...input, paused: true }).tone, said({ ...input, paused: true }), standOf({ ...input, known: false }).tone, said({ ...input, known: false }), said({ ...input, silent: 'No news since noon' })]).toEqual(['off', 'All agents are paused. Nothing waits for you.', 'off', '', 'No news since noon.']);
+    expect([standOf(empty).tone, said(empty), standOf(empty).rows[0]!.tone]).toEqual(['bad', 'Krill Days has nothing for players today.', 'bad']);
+    expect([standOf({ ...input, broken: 1, decide: 2 }).tone, said({ ...input, broken: 1, decide: 2 })]).toEqual(['bad', '3 things need you today.']);
+    expect([standOf({ ...input, broken: 1, decide: 0 }).tone, said({ ...input, broken: 1, decide: 0 })]).toEqual(['bad', '1 thing is broken.']);
+    const needsYou = standOf({ ...input, decide: 3, jobs: [{ state: 'known', id: 'source-last_match', detail: 'Played on 6 Jul, 174 days ago; the matches since then are missing.' }] });
+    expect([needsYou.tone, said({ ...input, decide: 3, jobs: [{ state: 'known', id: 'source-last_match', detail: 'Played on 6 Jul, 174 days ago; the matches since then are missing.' }] }), needsYou.subline]).toEqual([
+      'soon', '3 things need you today.', 'All 2 games are live. Line-ups and goals since 6 July are missing.',
+    ]);
+    expect([standOf({ ...input, paused: true }).tone, said({ ...input, paused: true }), standOf({ ...input, known: false }).tone, said({ ...input, known: false }), said({ ...input, silent: 'No news since noon' })]).toEqual(['off', 'All agents are paused.', 'off', 'Not everything could be loaded.', 'No news since noon.']);
     expect(standOf({ ...input, lines: null, known: false }).rows[0]).toMatchObject({ key: 'players', tone: 'off', text: 'The games could not be loaded.' });
   });
   it('does not say all games run when a game has unknown stock or no games were returned', () => {
     const withUnknown = standOf({ ...input, lines: [game(), game({ key: 'football-grid', name: 'Tic Tac Toe', stock: 5000, playable: undefined })] });
     expect(withUnknown.tone).toBe('soon');
-    expect(said({ ...input, lines: [game(), game({ key: 'football-grid', name: 'Tic Tac Toe', stock: 5000, playable: undefined })] })).toBe('1 of 2 games run. We do not know about Tic Tac Toe.');
+    expect(said({ ...input, lines: [game(), game({ key: 'football-grid', name: 'Tic Tac Toe', stock: 5000, playable: undefined })] })).toBe('1 of 2 games are live. We do not know about Tic Tac Toe.');
     expect(withUnknown.rows[0]).toMatchObject({ key: 'players', tone: 'soon', text: '1 of 2 games have questions for today. We do not know about Tic Tac Toe.' });
     const none = standOf({ ...input, lines: [] });
     expect(none.tone).toBe('off');
     expect(none.rows[0]).toMatchObject({ key: 'players', tone: 'off', text: 'No games were returned.' });
     expect(said({ ...input, lines: [] })).not.toMatch(/All 0 games/);
   });
-  it('says what is not all right, also when nobody has to do anything', () => {
-    const { tone, rows } = standOf({ ...input, jobs: [{ state: 'known', id: 'source-last_match', detail: 'Played on 4 Mar, 90 days ago; the matches since then are missing.' }, { state: 'known' }, { state: 'fine' }], failed: 1, failedNames: ['Fact Checker'] });
-    expect(rows[2]!.head).toBe('Most line-ups and goals since 4 Mar are missing.');
-    expect([tone, rows.slice(2).map((r) => [r.tone, r.text, r.then])]).toEqual(['good', [
+  it('is never green when important football facts are missing, even when nothing waits for the owner', () => {
+    const { tone, title, subline, rows } = standOf({ ...input, jobs: [{ state: 'known', id: 'source-last_match', detail: 'Played on 4 Mar, 90 days ago; the matches since then are missing.' }, { state: 'known' }, { state: 'fine' }], failed: 1, failedNames: ['Fact Checker'] });
+    expect(rows[2]!.head).toBe('Line-ups and goals since 4 March are missing.');
+    expect(title.map((p) => p.text).join(' ')).toBe('Line-ups and goals since 4 March are missing.');
+    expect(subline).toBe('All 2 games are live. Nothing waits for you.');
+    expect([tone, rows.slice(2).map((r) => [r.tone, r.text, r.then])]).toEqual(['soon', [
       ['soon', '2 of our 3 sources are out of date. The games go on, but a right answer about a new match can be refused.', undefined], ['good', '1 time in the last 24 hours the work of Fact Checker failed. It is tried again by itself.', undefined],
     ]]);
   });
@@ -257,7 +264,7 @@ describe('the week of an AI', () => {
     expect(limitTime('2031-01-02T22:24:00Z')).toBe('Fri 3 Jan, 02:24');
     expect(said.then).toBe('4 agents use GPT. 1 of them goes on with Claude. The other 3 wait for the new week, Sun 9 Mar, 12:00: new goals and Krill Reader GPT. The games go on with what is in them.');
     const stand = standOf({ lines: [game()], broken: 0, decide: 1, known: true, paused: false, silent: null, jobs: [], failed: 0, limited: 0, limits: [said] });
-    expect(stand).toMatchObject({ tone: 'good', title: [{ text: 'The game runs.' }] });
+    expect(stand).toMatchObject({ tone: 'soon', title: [{ text: '1 thing needs you today.' }], subline: 'The game is live.' });
     // Not a thing to do, and as easy to see as one.
     expect(standLine(stand.rows)).toMatchObject({ tone: 'soon', lines: [{ head: 'GPT, one of our two AIs, runs out tomorrow at 07:12.', text: expect.stringMatching(/The games go on\./) }] });
   });
@@ -281,7 +288,7 @@ it('says of a step what happens there, whether it is all right and what to do', 
   const step = (...workers: Worker[]) => stepStands({ key: 'make', light: workers.some((w) => w.state === 'failed') ? 'needs' : 'fine', says: '', number: null, words: '', workers }).map(([, text]) => text);
   expect(step(worker('a', 'writes'), worker('b', 'writes', { state: 'off' }))).toEqual(['Yes. None of the 2 agents and programs here is broken. 1 is switched off.']);
   expect(step(worker('a', 'writes'), worker('b', 'writes', { state: 'failed' }))).toEqual(['No. 1 of 2 agents and programs is broken.', 'Press the red name and read why.']);
-  expect(step(worker('a', 'writes', { program: { waits: 'yes', connected: false, state: 'silent' } as never }))[1]).toBe('Say yes or no to 1 new program: a.');
+  expect(step(worker('a', 'writes', { program: { waits: 'yes', connected: false, state: 'silent' } as never }))[1]).toBe('Say yes or no to 1 new automatic helper: a.');
   expect(stepStands({ key: 'source', light: 'fine', says: '', number: null, words: '', workers: [worker('a', 'facts')], behind: true })[0]![1]).toBe('Mostly.');
 });
 it('says who wrote a question, and what each button does', () => {
@@ -353,7 +360,7 @@ describe('the list of agents', () => {
   it('puts everybody in one place, so the numbers add up', async () => {
     await open();
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('1 of 4 is broken.');
-    expect(screen.getByText(/look at the 1 that is broken, say yes or no to 1 new program/)).toBeTruthy();
+    expect(screen.getByText(/look at the 1 that is broken, say yes or no to 1 new automatic helper/)).toBeTruthy();
     const heads = screen.getAllByRole('heading', { level: 3 }).map((x) => x.textContent);
     expect(heads).toEqual(['Needs you2', 'At work now1']);
     expect(within(screen.getByRole('region', { name: /^Needs you/ })).getByText('Ready. Starts only after your yes')).toBeTruthy();

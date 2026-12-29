@@ -126,9 +126,9 @@ it('lists what only a person can settle, the most pressing first, and nothing wh
     ['broken', 1, 'The safety check stopped the new football database', 'Pebbles stay round. The games keep the old copy', 'football'],
     ['decide', 1, 'The Monday show is ready', 'It is played only after you approve its questions', 'show'],
     ['decide', 1, '1 wrong question could not be repaired', 'It is out of the games. You decide what goes back', 'checker'],
-    ['decide', 1, '1 new program waits for your yes', 'Pebble gate. It is ready and has never run', 'agents'],
+    ['decide', 1, '1 new automatic helper waits for your yes', 'Pebble gate. Ready to turn on, has not run yet', 'agents'],
   ]);
-  expect(todoSays(list)).toBe('look at 5 broken things, then decide on the Monday show, 1 wrong question and 1 new program.');
+  expect(todoSays(list)).toBe('look at 5 broken things, then decide on the Monday show, 1 wrong question and 1 new automatic helper.');
   expect(todoSays([])).toBeNull();
 });
 

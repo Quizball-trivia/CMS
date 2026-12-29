@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { ArrowLeft, ArrowRight, ChevronDown, Loader2, Pause, Play, Plus } from 'lucide-react';
 import { toast } from 'sonner';
@@ -122,7 +122,7 @@ function WhereNewGo({ data }: { data: HarnessOverview }) {
   );
 }
 
-const LINK = 'rounded-lg px-2 py-2.5 text-[13px] min-[24rem]:px-2.5 sm:px-2 sm:py-2 sm:text-sm min-[88rem]:px-3 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand';
+const LINK = 'rounded-lg px-2.5 py-2 text-[13px] sm:px-2 sm:text-sm min-[88rem]:px-3 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand';
 
 /** The one window to order new content in, from any page. */
 function AskWindow({ start, onClose }: { start: AskStart; onClose: () => void }) {
@@ -151,35 +151,24 @@ function AskButton({ start }: { start: AskStart }) {
 /** The page of switches is the list of agents now. */
 const mainOf = (page: PageKey): PageKey => (page === 'makers' ? 'agents' : page);
 function PageRow({ page, onPage, badges }: { page: PageKey; onPage: (page: PageKey) => void; badges: Partial<Record<PageKey, number>> }) {
-  const inMore = MORE_PAGES.some((g) => g.pages.some((p) => p.key === page));
-  // On a phone the row is wider than the screen: the open page is moved into sight, "More" never leaves it.
-  const row = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const [box, at] = [row.current, row.current?.querySelector<HTMLElement>('[aria-current]')];
-    if (!box || !at) return;
-    // It starts at a whole name: a name cut on the left cannot be read, one cut on the right says there is more.
-    const from = at.offsetLeft + at.offsetWidth - box.offsetLeft - box.clientWidth + 28;
-    const first = [...box.children].map((x) => (x as HTMLElement).offsetLeft - box.offsetLeft).find((x) => x - 16 >= from) ?? 0;
-    box.scrollLeft = from <= 0 ? 0 : first - 16;
-  }, [page]);
+  const active = mainOf(page);
+  const inMore = MORE_PAGES.some((g) => g.pages.some((p) => p.key === active));
   const item = (p: { key: PageKey; label: string; note?: string }, className?: string) => (
-    <DropdownMenuItem key={p.key} onSelect={() => onPage(p.key)} className={cn('flex-col items-start gap-0 rounded-md', page === p.key && 'bg-slate-100', className)}>
+    <DropdownMenuItem key={p.key} onSelect={() => onPage(p.key)} className={cn('flex-col items-start gap-0 rounded-md', active === p.key && 'bg-slate-100', className)}>
       <span className="flex items-center gap-1.5 text-sm font-medium text-slate-950">{p.label}{(badges[p.key] ?? 0) > 0 && <span className="rounded-full bg-slate-950 px-1.5 text-[11px] font-semibold leading-4 text-white">{badges[p.key]}</span>}</span>
       {p.note && <span className="text-[12px] leading-snug text-slate-600">{p.note}</span>}
     </DropdownMenuItem>
   );
   return (
-    <nav aria-label="Content pages" className="flex min-w-0 items-center gap-0.5 max-sm:-ml-4 max-sm:w-[calc(100%+1rem)] sm:flex-wrap">
-      <div ref={row} className="flex min-w-0 items-center gap-0.5 max-sm:flex-1 max-sm:overflow-x-auto max-sm:pl-4 max-sm:pr-6 max-sm:[mask-image:linear-gradient(to_right,transparent,black_1rem,black_calc(100%-1.75rem),transparent)] max-sm:[scrollbar-width:none] sm:contents">
+    <nav aria-label="Content pages" className="flex min-w-0 flex-wrap items-center gap-1">
       {MAIN_PAGES.map((p) => (
-        <button key={p.key} type="button" aria-current={mainOf(page) === p.key ? 'page' : undefined} onClick={() => onPage(p.key)} className={cn(LINK, 'shrink-0', mainOf(page) === p.key ? 'bg-slate-950 text-white' : 'text-slate-700 hover:bg-slate-200/70 hover:text-slate-950')}>
+        <button key={p.key} type="button" aria-current={active === p.key ? 'page' : undefined} onClick={() => onPage(p.key)} className={cn(LINK, 'shrink-0 whitespace-nowrap', active === p.key ? 'bg-slate-950 text-white' : 'text-slate-700 hover:bg-slate-200/70 hover:text-slate-950')}>
           {p.label}
         </button>
       ))}
-      </div>
       <DropdownMenu>
-        <DropdownMenuTrigger aria-current={inMore ? 'page' : undefined} className={cn(LINK, 'inline-flex shrink-0 items-center justify-center gap-1', inMore ? 'bg-slate-950 text-white' : 'text-slate-700 hover:bg-slate-200/70 hover:text-slate-950')}>
-          <span className="max-sm:max-w-36 max-sm:truncate">{inMore ? pageLabel(page) : 'More'}</span><ChevronDown className="h-4 w-4" aria-hidden />
+        <DropdownMenuTrigger aria-current={inMore ? 'page' : undefined} className={cn(LINK, 'inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap', inMore ? 'bg-slate-950 text-white' : 'text-slate-700 hover:bg-slate-200/70 hover:text-slate-950')}>
+          <span>{inMore ? pageLabel(active) : 'More'}</span><ChevronDown className="h-4 w-4" aria-hidden />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="center" collisionPadding={16} className="max-h-[min(40rem,82dvh)] w-[min(60rem,calc(100vw-2rem))] overflow-y-auto p-2">
           <div className="grid gap-x-2 max-sm:divide-y max-sm:divide-slate-100 max-sm:[&_[role=menuitem]]:py-[3px] sm:grid-cols-2 sm:gap-y-2 lg:grid-cols-4">
