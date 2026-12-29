@@ -7,7 +7,7 @@ import { TryAnswerResult, whyOf } from '../content/try-answer';
 import { ClubList, ClubView, filterClubs, FaultRow, Fixer, FootballView, PeopleList, SafetyCheck, Watch, yearsOf } from '../content/football';
 import { Jobs } from '../content/jobs';
 import { kickOffWaiting } from '../content/numbers';
-import { byDay, byGame, notCollected, OlderFixes, range, RefusedView, loadLine, sumOf, unread, weeksOf } from '../content/refused';
+import { byDay, byGame, needsPersonAnswers, notCollected, OlderFixes, range, RefusedView, refusedTruth, loadLine, sumOf, topRefusedGames, unread, weeksOf } from '../content/refused';
 import { MakersView, needLook, OffDialog, stateOf } from '../content/makers';
 
 // The search asks through react-query; these tests render without a client.
@@ -366,27 +366,65 @@ describe('refused answers', () => {
     expect(notCollected({ days })).toEqual([{ game: 'fern-show', why: 'Judged live.' }]);
     expect(notCollected({ days, checks: [{ notCollected: [{ game: 'moss-show', why: 'Only on Mondays.' }] }] as never })).toEqual([{ game: 'moss-show', why: 'Only on Mondays.' }]);
     render(<RefusedView game="" onGame={vi.fn()} data={{ ...data, days }} nameOf={(g) => g} busy={null} onDecide={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /^For the programmer/ }));
     expect(screen.getByText('Not collected yet: fern-show (Judged live).')).toBeTruthy();
     expect(screen.getByText('1 of 1')).toBeTruthy();
     expect(screen.getByText('Not known yet')).toBeTruthy();
   });
 
-  it('counts what is open in a game from the server, and shows that game\'s own answers', () => {
+  it('shows today truth, only person-judged answers, top 3 games, and keeps technical tables inside a closed For the programmer fold', () => {
+    const onDecide = vi.fn();
+    const personItem = { ...answer, id: 'p'.repeat(16), verdict: 'unsure' as const, state: 'held' as const, owner: '', question: 'Which river club?', answer: 'Zorb', reason: 'Close to Zorb Pellin.' };
+    const autoItem = { ...answer, id: 'q'.repeat(16), verdict: 'right' as const, state: 'found' as const, owner: 'reader rule', question: 'Auto question?', answer: 'Auto Ans', reason: 'Rule handles it.' };
+    const rich = {
+      ...data,
+      answers: [personItem, autoItem],
+      totals: { ...data.totals, open: 200, openByGame: { 'pebble-toss': 115, 'gravel-run': 80, 'moss-run': 40, 'sand-cup': 5 } },
+    } as HarnessRefused;
+    render(<RefusedView game="" onGame={vi.fn()} data={rich} nameOf={(g) => g} busy={null} onDecide={onDecide} />);
+    expect(screen.getByText(/7 right answers were refused in the last day, 200 are still refused/)).toBeTruthy();
+    expect(screen.getByText('Which river club?')).toBeTruthy();
+    expect(screen.getByText('Zorb')).toBeTruthy();
+    expect(screen.getByText('Close to Zorb Pellin. Add him')).toBeTruthy();
+    expect(screen.queryByText('Auto Ans')).toBeNull();
+    expect(screen.queryByText(/Works on it:/)).toBeNull();
+    expect(screen.queryByText('Wrongly refused')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Wrong answer' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Right answer' }));
+    expect(onDecide).toHaveBeenCalledWith('p'.repeat(16), 'ready');
+    expect(topRefusedGames(rich, (g) => g).map((x) => [x.game, x.open])).toEqual([['pebble-toss', 115], ['gravel-run', 80], ['moss-run', 40]]);
+    expect(screen.getByText('115 still refused')).toBeTruthy();
+    expect(screen.queryByText('5 still refused')).toBeNull();
+    expect(needsPersonAnswers(rich.answers).map((a) => a.id)).toEqual(['p'.repeat(16)]);
+    // Truth tone is never green when open refusals remain or nothing was read.
+    expect(refusedTruth({ days: [day('2030-01-08', 'pebble-toss', 100, 0, 0)], answers: [], totals: { refused: 100, judged: 0, right: 0, unsure: 0, spentCents: 0, open: 0, states: {} } }, (g) => g).tone).toBe('off');
+    expect(refusedTruth(rich, (g) => g).tone).toBe('soon');
+  });
+
+  it('counts what is open in a game from the server, and shows that game\'s own answers inside For the programmer', () => {
     const mine = { ...data, answers: [{ ...answer, id: 'd'.repeat(16), answer: 'Kai Orlen', verdict: 'right', state: 'found' }] } as HarnessRefused;
     render(<RefusedView game="pebble-toss" onGame={vi.fn()} ofGame={mine} data={{ ...data, totals: { ...data.totals, open: 700, openByGame: { 'pebble-toss': 512 } } }} nameOf={(g) => g} busy={null} onDecide={vi.fn()} />);
-    expect(screen.getByRole('button', { name: /still open/ }).textContent).toBe('Wrongly refused, still open512');
-    expect(screen.getByText('Kai Orlen')).toBeTruthy();
-    expect(screen.queryByText('Zorb Pellin')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^For the programmer/ }));
+    const answersSection = within(screen.getByRole('heading', { name: 'The answers' }).closest('section')!);
+    expect(answersSection.getByRole('button', { name: /still open/ }).textContent).toBe('Wrongly refused, still open512');
+    expect(answersSection.getByText('Kai Orlen')).toBeTruthy();
+    expect(answersSection.queryByText('Zorb Pellin')).toBeNull();
   });
 
   it('never calls a game empty while its own answers are not here, and calls a cut-off list no count', () => {
-    const view = (over: object) => render(<RefusedView game="pebble-toss" onGame={vi.fn()} data={data} nameOf={(g) => g} busy={null} onDecide={vi.fn()} {...over} />);
+    const view = (over: object) => {
+      render(<RefusedView game="pebble-toss" onGame={vi.fn()} data={data} nameOf={(g) => g} busy={null} onDecide={vi.fn()} {...over} />);
+      fireEvent.click(screen.getByRole('button', { name: /^For the programmer/ }));
+    };
     view({});
-    expect(screen.getByRole('status').textContent).toContain('Loading');
+    expect(screen.getByText('Loading…')).toBeTruthy();
     expect(screen.queryByText('None here.')).toBeNull();
     cleanup();
-    view({ failed: true });
+    const retryGame = vi.fn();
+    view({ failed: true, onRetryGame: retryGame });
     expect(screen.getByText(/could not be loaded/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(retryGame).toHaveBeenCalledTimes(1);
     cleanup();
     // The newest 400 held ones are all unsure: older right ones may be behind them.
     const held = Array.from({ length: 400 }, (_, i) => ({ ...answer, id: String(i).padStart(16, '0'), game: 'pebble-toss', verdict: 'unsure', state: 'held' }));
@@ -408,6 +446,7 @@ describe('refused answers', () => {
       days: [{ ...day('2030-01-08', 'pebble-toss', 100, 100, 5), fixed: 3, open: 2, sampled: 100, sampleRight: 10, readOnce: 30, readTwice: 20, notRead: '' }, { ...day('2030-01-08', 'moss-run', 40, 0, 0), notRead: 'It keeps no text.' }],
       checks: [{ day: '2030-01-08', wrongMen: 1200, wrongMenIn: 1, tests: 800, testsBroken: 0, skipped: 100, skippedRight: 0, late: 0, sample: { days: 14, read: 2100, wrong: { share: 3.66, low: 2.44, high: 4.89 }, open: { share: 2.32, low: 1.31, high: 3.33 } } }],
       totals: { ...data.totals, open: 17 } } as HarnessRefused} nameOf={(g) => g} busy={null} onDecide={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /^For the programmer/ }));
     expect(screen.getByText('17', { selector: 'div' })).toBeTruthy();
     expect(screen.getByText('1 of 2')).toBeTruthy();
     const rows = screen.getAllByRole('row').map((r) => within(r).queryAllByRole('cell').map((c) => c.textContent));
@@ -427,6 +466,7 @@ describe('refused answers', () => {
     expect(loadLine({ ...loads, spellings: 0, facts: 0, undone: 2, waiting: 1 })).toBe('Nothing stayed in. 2 were taken back automatically. 1 more waits for the next night.');
     expect(loadLine({ ...loads, spellings: 2, facts: 1, undone: 0, waiting: 0 })).toBe('2 spellings and 1 Tic Tac Toe fact went in.');
     render(<RefusedView game="" onGame={vi.fn()} data={{ ...data, checks: [{ day: '2030-01-08', wrongMen: 1, wrongMenIn: 0, tests: 1, testsBroken: 0, skipped: 0, skippedRight: 0, late: 0, loads }] } as HarnessRefused} nameOf={(g) => g} busy={null} onDecide={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /^For the programmer/ }));
     expect(screen.getByText('Taken back')).toBeTruthy();
     expect(screen.getByText('Show 2 fixes')).toBeTruthy();
     expect(screen.getByText('It let in Pim Dovarel.')).toBeTruthy();
@@ -435,6 +475,7 @@ describe('refused answers', () => {
   it('opens on what is wrongly refused and says who works on it; a person decides about the unsure ones', () => {
     const onDecide = vi.fn();
     render(<RefusedView game="" onGame={vi.fn()} data={{ ...data, answers: data.answers.map((a) => ({ ...a, owner: 'Spelling list' })) }} nameOf={(g) => g} busy={null} onDecide={onDecide} />);
+    fireEvent.click(screen.getByRole('button', { name: /^For the programmer/ }));
     expect(screen.getByText('Ollo Brindle')).toBeTruthy();
     expect(screen.getByText('Works on it: Spelling list')).toBeTruthy();
     expect(screen.queryByText('Zorb Pellin')).toBeNull();
@@ -449,10 +490,11 @@ describe('refused answers', () => {
 
   it('a reason leads to its answers, held or not', () => {
     render(<RefusedView game="" onGame={vi.fn()} data={{ ...data, causes: [{ cause: 'Not in the list', answers: 9, typed: 12, added: 4, ready: 2 }, { cause: 'Small typing mistake', answers: 1, typed: 1, added: 0, ready: 0 }] }} nameOf={(g) => g} busy={null} onDecide={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /^For the programmer/ }));
     fireEvent.click(screen.getByRole('button', { name: /Small typing mistake/ }));
     expect(screen.getByText('None here.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Not in the list/ }));
-    expect(screen.getByText('Zorb Pellin')).toBeTruthy();
+    expect(screen.getAllByText('Zorb Pellin').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('Ollo Brindle')).toBeTruthy();
   });
 

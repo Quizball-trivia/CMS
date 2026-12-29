@@ -41,7 +41,6 @@ import { DoubtCheckerPage } from './doubt-checker';
 import { QuestionCheckerPage } from './question-checker';
 import { NeedsYou } from './questions';
 import { RankedRunway } from './ranked-runway';
-import { PlayerReports } from './player-reports';
 import { Refused } from './refused';
 import { StandsStill } from './stands-still';
 import { LiveCheck } from './live-check';
@@ -350,9 +349,8 @@ export default function HqContentPage() {
               {part === 'programs' && <FactsPrograms data={data} />}
             </>
           )}
-          {(page === 'refused' || page === 'judging') && <LiveCheck data={data} />}
-          {page === 'refused' && <PlayerReports />}
-          {page === 'refused' && <Refused />}
+          {page === 'judging' && <LiveCheck data={data} />}
+          {page === 'refused' && <Refused overview={data} />}
           {page === 'checker' && <QuestionCheckerPage />}
           {page === 'doubts' && <DoubtCheckerPage />}
           {page === 'tester' && <AnswerTesterPage />}

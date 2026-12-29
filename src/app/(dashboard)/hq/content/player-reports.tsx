@@ -52,8 +52,8 @@ function Reported({ item, name, onSettled }: { item: HarnessReportedItem; name: 
   );
 }
 
-export function PlayerReportsView({ data, list, page, onPage, stale, failed, nameOf, onSettled }: {
-  data: HarnessPlayerReports; list: HarnessReportedPage | undefined; page: number; onPage: (page: number) => void; stale: boolean; failed: boolean; nameOf: (game: string) => string; onSettled: () => void;
+export function PlayerReportsView({ data, list, page, onPage, stale, failed, onRetry, nameOf, onSettled }: {
+  data: HarnessPlayerReports; list: HarnessReportedPage | undefined; page: number; onPage: (page: number) => void; stale: boolean; failed: boolean; onRetry?: () => void; nameOf: (game: string) => string; onSettled: () => void;
 }) {
   const pages = list ? Math.max(1, Math.ceil(list.total / list.pageSize)) : 1;
   return (
@@ -61,7 +61,16 @@ export function PlayerReportsView({ data, list, page, onPage, stale, failed, nam
       description="“It is wrong” marks it bad: some games then leave it out by themselves, in the others the team takes it out. “It is fine” closes it.">
       {!data.on && <p className="text-[13px] text-amber-800">The Report Reader is switched off: new reports are kept, but nobody reads them.</p>}
       <Panel>
-        {!list ? <p role="status" className="px-4 py-4 text-sm text-slate-600">{failed ? 'The reports could not be loaded. Try again in a minute.' : 'Loading…'}</p>
+        {!list ? (
+          failed ? (
+            <div role="alert" className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm text-amber-950">
+              <span>The reports could not be loaded.</span>
+              {onRetry && <Button size="sm" variant="outline" onClick={onRetry}>Try again</Button>}
+            </div>
+          ) : (
+            <p role="status" className="px-4 py-4 text-sm text-slate-600">Loading…</p>
+          )
+        )
           : list.total === 0 ? <p className="px-4 py-4 text-sm text-slate-600">Nobody has reported anything yet.</p> : (
             <ul className={cn('divide-y divide-slate-100', stale && 'opacity-60')}>{list.items.map((i) => <Reported key={`${i.game} ${i.shelf} ${i.itemId}`} item={i} name={nameOf(i.game)} onSettled={onSettled} />)}</ul>
           )}
@@ -77,8 +86,8 @@ export function PlayerReportsView({ data, list, page, onPage, stale, failed, nam
   );
 }
 
-/** Nothing while it loads and on a server that does not know reports yet: the page around it says what went wrong. */
-export function PlayerReports() {
+/** Nothing while it loads and on a server that does not know reports yet: the page around it says what went wrong. `mode` lets Refused answers keep urgent/failed reports in sight and quiet ones in For the programmer. */
+export function PlayerReports({ mode = 'all' }: { mode?: 'all' | 'urgent' | 'quiet' } = {}) {
   const { data, refetch } = useHarnessRefused();
   const checks = useHarnessAnswerChecks();
   const [page, setPage] = useState(0);
@@ -88,6 +97,9 @@ export function PlayerReports() {
   const last = list.data && !list.isPlaceholderData ? Math.max(0, Math.ceil(list.data.total / list.data.pageSize) - 1) : page;
   if (page > last) setPage(last);
   if (!reports) return null;
+  const urgent = list.isError || (reports.states.person ?? 0) > 0;
+  if (mode === 'urgent' && !urgent) return null;
+  if (mode === 'quiet' && urgent) return null;
   const names = new Map(checks.data?.games.map((g) => [g.id, g.name]));
-  return <PlayerReportsView data={reports} list={list.data} page={page} onPage={setPage} stale={list.isPlaceholderData} failed={list.isError} nameOf={(game) => names.get(game) ?? game.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase())} onSettled={() => { void refetch(); void list.refetch(); }} />;
+  return <PlayerReportsView data={reports} list={list.data} page={page} onPage={setPage} stale={list.isPlaceholderData} failed={list.isError} onRetry={() => void list.refetch()} nameOf={(game) => names.get(game) ?? game.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase())} onSettled={() => { void refetch(); void list.refetch(); }} />;
 }
