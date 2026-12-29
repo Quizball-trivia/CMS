@@ -8,6 +8,8 @@ export type CheckPointKey = 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g';
 
 export type CheckState = 'passed' | 'open' | 'failed';
 
+export type CountryGateMode = 'wait_for_good' | 'spot_check';
+
 export interface DeskCountry {
   code: string;
   name: string;
@@ -15,6 +17,8 @@ export interface DeskCountry {
   flag: string;
   ownerLive: boolean;
   shortGames: number;
+  firstWave: boolean;
+  gate: CountryGateMode;
 }
 
 export interface LocalNeed {
@@ -34,9 +38,13 @@ export interface LocalNeed {
   whyKa: string;
   where: string;
   whereKa: string;
+  readyTime: string;
+  readyTimeKa: string;
+  afterNext: string;
+  afterNextKa: string;
   ownerLive: boolean;
   priority: number;
-  estUnits: number;
+  estPct: number;
 }
 
 export interface PreviewText {
@@ -96,26 +104,23 @@ export interface MadeBatch {
   status: BatchStatus;
   ownerLive: boolean;
   waitingChecks: number;
-  ready: number;
+  builtOff: number;
   live: number;
   daysLabel: string;
   daysLabelKa: string;
   plays: number;
   solveRate: number | null;
-  refusedNote: string;
-  refusedNoteKa: string;
 }
 
 export interface AgentInfo {
   name: string;
-  provider: string;
-  providerKa?: string;
+  seatLabel: string;
+  seatLabelKa?: string;
   secondReader: string;
   isOn: boolean;
   status: 'idle' | 'working' | 'paused' | 'empty';
   currentTask: string | null;
   weeklyUsed: number;
-  weeklyCapacity: number;
   weeklyLimit: number;
   resetsAt: string;
   resetsAtKa?: string;
@@ -132,11 +137,10 @@ export interface LocalDeskData {
   reviewQueue: ReviewItem[];
   failedCheckItem: ReviewItem;
   madeSummary: {
+    liveDays: number;
+    builtSwitchedOffDays: number;
     waitingChecks: number;
-    readySwitchOff: number;
-    liveDaysTotal: number;
-    liveCountries: string[];
-    blockedChecks: number;
+    failedChecks: number;
   };
   madeBatches: MadeBatch[];
   stuckOrder: MadeBatch;
@@ -149,6 +153,8 @@ export interface PlannedOrder {
   game: LocalGameKey;
   count: number;
   level: 'easy' | 'medium' | 'hard' | 'mixed';
+  readyTime: string;
+  readyTimeKa: string;
   examples: Array<{ en: string; ka: string }>;
   question: {
     text: string;
@@ -156,5 +162,5 @@ export interface PlannedOrder {
     options: Array<{ id: string; label: string; labelKa: string }>;
   } | null;
   selectedOption: string | null;
-  estUnits: number;
+  estPct: number;
 }

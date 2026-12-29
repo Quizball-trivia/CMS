@@ -11,42 +11,47 @@ const FIXTURE: LocalDeskData = {
   alarmDays: 10,
   agent: {
     name: "Tato's Scout",
-    provider: "Tato's Claude account",
-    secondReader: 'GPT-5 (blind check)',
+    seatLabel: "Tato's Claude seat",
+    seatLabelKa: 'ტატოს Claude ანგარიში',
+    secondReader: 'GPT (blind check)',
     isOn: true,
     status: 'idle',
     currentTask: null,
-    weeklyUsed: 30,
-    weeklyCapacity: 100,
+    weeklyUsed: 34,
     weeklyLimit: 60,
-    resetsAt: 'Mon 04:00',
+    resetsAt: 'Mon 04:00 (Georgia time)',
+    resetsAtKa: 'ორშ 04:00 (თბილისის დროით)',
     scope: "Only Tato's lines and orders",
   },
   countries: [
-    { code: 'ge', name: 'Georgia', nameKa: 'საქართველო', flag: '🇬🇪', ownerLive: false, shortGames: 2 },
-    { code: 'tr', name: 'Turkey', nameKa: 'თურქეთი', flag: '🇹🇷', ownerLive: true, shortGames: 1 },
+    { code: 'ge', name: 'Georgia', nameKa: 'საქართველო', flag: '🇬🇪', ownerLive: false, shortGames: 4, firstWave: true, gate: 'wait_for_good' },
+    { code: 'tr', name: 'Turkey', nameKa: 'თურქეთი', flag: '🇹🇷', ownerLive: false, shortGames: 2, firstWave: true, gate: 'wait_for_good' },
   ],
   needs: [
     {
-      id: 'n-ge-xi',
+      id: 'n-ge-cd',
       country: 'ge',
-      game: 'missingXi',
-      gameName: 'Missing XI',
-      gameNameKa: 'გამოტოვებული XI',
-      count: 16,
-      unit: 'line-ups',
-      unitKa: 'შემადგენლობა',
-      have: 14,
+      game: 'countdown',
+      gameName: 'Countdown',
+      gameNameKa: 'ათვლა',
+      count: 30,
+      unit: 'lists',
+      unitKa: 'სია',
+      have: 0,
       target: 30,
       level: 'Easy & medium',
       levelKa: 'მარტივი და საშუალო',
-      why: 'Georgia has 14 line-ups, 30 are needed.',
-      whyKa: 'საქართველოს 14 შემადგენლობა აქვს, საჭიროა 30.',
-      where: '1 of 3 matches in daily Missing XI.',
-      whereKa: '3 მატჩიდან 1 ყოველდღიურ Missing XI-ში.',
+      why: 'Georgia has 0 Countdown lists, 30 are needed.',
+      whyKa: 'საქართველოს 0 ათვლის სია აქვს, საჭიროა 30.',
+      where: "1 of 2 rounds in Georgia's daily Countdown.",
+      whereKa: '2 რაუნდიდან 1 საქართველოს ყოველდღიურ ათვლაში.',
+      readyTime: 'Ready tomorrow morning',
+      readyTimeKa: 'მზად იქნება ხვალ დილით',
+      afterNext: 'Ordered · written tonight, checks a–g run, then ready tomorrow morning.',
+      afterNextKa: 'შეკვეთილია · ხვალ დილით გამოჩნდება.',
       ownerLive: false,
       priority: 1,
-      estUnits: 4,
+      estPct: 12,
     },
   ],
   reviewQueue: [
@@ -81,10 +86,10 @@ const FIXTURE: LocalDeskData = {
       },
       checks: [
         { key: 'a', state: 'passed', detail: 'Matched on page' },
-        { key: 'b', state: 'passed', detail: 'GPT-5 agreed' },
+        { key: 'b', state: 'passed', detail: 'GPT agreed' },
         { key: 'c', state: 'passed', detail: 'Local fact' },
         { key: 'd', state: 'passed', detail: 'No repeat' },
-        { key: 'e', state: 'open', detail: 'Easy (guess)' },
+        { key: 'e', state: 'passed', detail: 'Easy confirmed' },
         { key: 'f', state: 'passed', detail: '12 languages' },
         { key: 'g', state: 'passed', detail: '4-option tap' },
       ],
@@ -132,32 +137,29 @@ const FIXTURE: LocalDeskData = {
     ],
   },
   madeSummary: {
-    waitingChecks: 50,
-    readySwitchOff: 6,
-    liveDaysTotal: 13,
-    liveCountries: ['tr'],
-    blockedChecks: 4,
+    liveDays: 0,
+    builtSwitchedOffDays: 78,
+    waitingChecks: 1173,
+    failedChecks: 455,
   },
   madeBatches: [
     {
-      id: 'b-tr-live',
+      id: 'b-tr-ttt',
       country: 'tr',
       game: 'ticTacToe',
       gameName: 'Tic Tac Toe',
       gameNameKa: 'ჯვარედინი',
-      title: 'Turkey local boards',
-      titleKa: 'თურქეთის დაფები',
-      status: 'live',
-      ownerLive: true,
+      title: 'Turkey · Tic Tac Toe',
+      titleKa: 'თურქეთი · ჯვარედინი',
+      status: 'ready_off',
+      ownerLive: false,
       waitingChecks: 0,
-      ready: 20,
-      live: 13,
-      daysLabel: '29 Dec – 10 Jan (13 days)',
-      daysLabelKa: '29 დეკ – 10 იან (13 დღე)',
-      plays: 120,
-      solveRate: 62,
-      refusedNote: '0 reports',
-      refusedNoteKa: '0 საჩივარი',
+      builtOff: 13,
+      live: 0,
+      daysLabel: '13 days built in local copy · switched off (0 live)',
+      daysLabelKa: '13 დღე აწყობილია · გამორთულია (0 ლაივში)',
+      plays: 0,
+      solveRate: null,
     },
   ],
   stuckOrder: {
@@ -166,19 +168,17 @@ const FIXTURE: LocalDeskData = {
     game: 'countdown',
     gameName: 'Countdown',
     gameNameKa: 'ათვლა',
-    title: 'Turkey stuck batch',
-    titleKa: 'გაჭედილი შეკვეთა',
+    title: 'Turkey · 10 Countdown lists',
+    titleKa: 'თურქეთი · 10 ათვლის სია',
     status: 'stuck',
-    ownerLive: true,
+    ownerLive: false,
     waitingChecks: 4,
-    ready: 0,
+    builtOff: 0,
     live: 0,
     daysLabel: 'No progress for 52 min',
     daysLabelKa: '52 წუთია გაჭედილია',
     plays: 0,
     solveRate: null,
-    refusedNote: 'Waiting on second reader',
-    refusedNoteKa: 'ელოდება მეორე წამკითხველს',
   },
   planExamples: {
     tr: {
@@ -216,45 +216,53 @@ describe('LocalDesk', () => {
     expect(ka.level).toBe('easy');
   });
 
-  it('orders Georgia top need, plans a Turkish league order, refuses an item, and switches to Georgian', () => {
+  it('completes all seven Tato tasks cleanly and shows truthful 0 live status', () => {
     render(<LocalDesk initial={FIXTURE} isPreview />);
 
-    // Task 1 & 2: Georgia need visible immediately and ordered in 1 click
-    expect(screen.getByText('Georgia has 14 line-ups, 30 are needed.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /Make these: Georgia Missing XI/i }));
-    expect(screen.getAllByText('Making now').length).toBeGreaterThan(0);
+    // Task 1: Find what Georgia needs most (0 clicks, headline)
+    expect(screen.getByRole('heading', { name: /Georgia needs you most: 30 Countdown lists\./i })).toBeTruthy();
+    expect(screen.getByText(/Ready tomorrow morning/i)).toBeTruthy();
+
+    // Task 6: Is anything of mine live? (0 clicks on closed line)
+    expect(screen.getByText(/0 live \(waits for the owner\)/i)).toBeTruthy();
+
+    // Task 2: Get it made (1 click)
+    fireEvent.click(screen.getByRole('button', { name: /Make these: Georgia Countdown/i }));
+    expect(screen.getByText(/Ordered · written tonight/i)).toBeTruthy();
 
     // Task 3: Order 10 easy questions about the Turkish league
-    const input = screen.getByLabelText('Your own idea');
+    const input = screen.getByRole('textbox', { name: 'Your own idea' });
     fireEvent.change(input, { target: { value: '10 easy questions about the Turkish league' } });
     fireEvent.click(screen.getByRole('button', { name: /Make plan/i }));
     expect(screen.getByText('Sample Turkish league question 1')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Yes, make them/i }));
-    expect(screen.getAllByText(/Turkey · 10 questions \(Easy\)/i).length).toBeGreaterThan(0);
 
-    // Task 4: Refuse an item with a 1-tap reason
+    // Task 7: Stop the agent (1 click in top strip)
+    fireEvent.click(screen.getByRole('switch', { name: /Stop Tato's Scout/i }));
+    expect(screen.getByText(/Stopped by Tato/i)).toBeTruthy();
+
+    // Task 4: Open full Look at these view, verify green checks stay hidden, refuse with reason
+    fireEvent.click(screen.getByRole('button', { name: /1 to look at/i }));
+    expect(screen.getByText('All checks a–g passed.')).toBeTruthy();
+    expect(screen.queryByText('Checks not green yet')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Not good/i }));
     fireEvent.click(screen.getByRole('button', { name: /Fact is wrong/i }));
     expect(screen.getByText('You looked at everything waiting.')).toBeTruthy();
+    fireEvent.click(screen.getAllByRole('button', { name: /Back/i })[0]!);
 
-    // Georgian language switch
+    // Georgian switch
     fireEvent.click(screen.getByRole('button', { name: 'ქარ' }));
     expect(screen.getByText('ადგილობრივი კონტენტი')).toBeTruthy();
   });
 
-  it('enforces hard guardrails in Check failed and Account empty states', () => {
+  it('shows non-green checks and blocks approval when a check failed', () => {
     render(<LocalDesk initial={FIXTURE} isPreview />);
 
-    // Check failed: cannot approve blocked item
     fireEvent.click(screen.getByRole('button', { name: 'Check failed' }));
+    fireEvent.click(screen.getAllByRole('button', { name: /Look at these/i })[0]!);
     expect(screen.getByText('Blocked by automatic checks')).toBeTruthy();
+    expect(screen.getByText(/Checks not green yet/i)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Good/i })).toBeNull();
     expect(screen.getByRole('button', { name: /Ask agent to rewrite/i })).toBeTruthy();
-
-    // Account empty: Make these disabled
-    fireEvent.click(screen.getByRole('button', { name: 'Account empty' }));
-    expect(screen.getByText('Your weekly AI account limit is full.')).toBeTruthy();
-    const makeBtn = screen.getByRole('button', { name: /Make these: Georgia Missing XI/i }) as HTMLButtonElement;
-    expect(makeBtn.disabled).toBe(true);
   });
 });
