@@ -153,7 +153,7 @@ function Status({ data, questions }: { data: SkyDays; questions: SkyQuestionSumm
       <Fact label="Questions waiting" value={String(data.waiting)} tone={data.waiting >= data.perDay * 7 ? 'good' : data.waiting >= data.perDay ? 'short' : 'bad'}
         note={`Ready and not in a day: enough for ${Math.floor(data.waiting / data.perDay)} more day${Math.floor(data.waiting / data.perDay) === 1 ? '' : 's'}.`} />
       <Fact label="Live check" value={data.liveCheck ? 'On' : 'Off'} tone={data.liveCheck ? 'good' : 'bad'}
-        note={data.liveCheck ? 'An answer the list lacks is checked while the player waits.' : 'A right answer the list lacks is not accepted. The server has no Anthropic key.'} />
+        note={data.liveCheck ? 'An answer the list lacks is checked while the player waits.' : 'A right answer the list lacks is refused, so the lists must be complete.'} />
       <Fact label="Missing languages" value={String(incomplete.length)} tone={incomplete.length === 0 ? 'good' : 'short'}
         note={incomplete.length === 0 ? 'Every question to come is written in all languages.' : 'Left out of every new day until all languages are written.'} />
     </div>
@@ -197,7 +197,7 @@ function Days({ questions }: { questions: SkyQuestionSummary[] }) {
                   <ol className="mt-2 list-decimal space-y-1 pl-5 text-[13px] text-slate-800">
                     {day.kicks.map((kick, index) => (
                       <li key={kick.id}>
-                        {kick.question.en} <span className="text-slate-500">· {kick.answers} answers{kick.open ? ' + live check' : ''}</span>
+                        {kick.question.en} <span className="text-slate-500">· {kick.answers} answers{kick.open ? (data.liveCheck ? ' + live check' : ', open list') : ''}</span>
                         {!day.locked && spare.length > 0 && (
                           swapping?.day === day.day && swapping.kick === index ? (
                             <span className="mt-1 flex items-center gap-2">
@@ -404,7 +404,7 @@ function QuestionList({ rows, onOpen }: { rows: SkyQuestionSummary[]; onOpen: (i
           <span className={cn('rounded-full px-2 py-0.5 text-[12px] font-medium', STATUS[q.status].tone)}>{STATUS[q.status].label}</span>
           <span className="min-w-0 flex-1 text-sm font-medium text-slate-950">{q.question.en || q.id}</span>
           <span className="text-[12px] text-slate-500">
-            {q.answers} answers{q.open ? ' + live check' : ', complete list'} · {q.source === 'owner' ? 'your list' : q.source === 'agent' ? 'written by an agent' : 'written in HQ'}
+            {q.answers} answers{q.open ? ', open list' : ', complete list'} · {q.source === 'owner' ? 'your list' : q.source === 'agent' ? 'written by an agent' : 'written in HQ'}
             {q.usedOn ? ` · in the day of ${q.usedOn}` : ''}{q.pendingJudgements ? ` · ${q.pendingJudgements} to review` : ''}
           </span>
           <span className="flex w-full flex-wrap gap-x-3 text-[12px] tabular-nums text-slate-600">

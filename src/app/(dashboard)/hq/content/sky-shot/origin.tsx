@@ -9,7 +9,7 @@ import { EmptyState, HQ_LABEL, LoadErrorState, Panel, Section } from '../../hq-u
 // Where the content comes from and how it grows: for the whole library, and for one question answer by answer.
 
 const FROM: Record<string, string> = {
-  data: 'our football data', lists: 'published lists', sweep: 'web, region by region', memory: 'AI memory', fans: 'simulated fans', players: 'a player typed it',
+  data: 'our football data', lists: 'published lists', sweep: 'web, region by region', memory: 'AI memory', fans: 'simulated fans', famous: 'going through the famous names', players: 'a player typed it',
 };
 const POINTS = [10, 30, 60, 85, 100];
 const ACTOR: Record<SkyChange['actor'], string> = { pipeline: 'Question builder', learner: 'Learning from players', hq: 'A person in HQ' };
@@ -44,11 +44,12 @@ export function Reviews({ reviews }: { reviews: SkyReview[] }) {
 const STEPS = [
   ['The idea', 'An agent writes ideas in the style of the Monday show. Only those with both easy and very rare answers go on.'],
   ['Four searches', 'Our football data and Wikidata, published lists, the web region by region, and what the AI knows.'],
+  ['Famous names', 'With the full list in hand, the AI goes through the famous clubs, players and places one by one: does this one fit too? Every open list gets this step.'],
   ['Proof', 'Two sources that agree, or one look at the page that proves it. What stays in doubt is left out and listed.'],
   ['Rarity', 'Forty simulated fans answer. What everyone says gives 10 points, what almost nobody says gives 100.'],
   ['12 languages', 'Every question, answer and common spelling. A question that lacks one cannot be played.'],
-  ['Two reviews', 'Two separate reviewers: Opus checks the facts on the web, Astra 6.3 reads it as players in the 12 languages (Opus takes that seat until the HQ server can run Astra). Both must approve this exact version.'],
-  ['Players', 'An answer no list knows is checked while the player waits. The day after, it is looked up a second time and added when both looks agree.'],
+  ['Two reviewers', 'Two AIs from different makers. First Opus checks the facts on the web. Then GPT (Astra 6.3) reads the question as players in the 12 languages will. Both must approve the same version. When GPT has no room the question waits; Opus never approves it alone. Questions made before GPT took this place had Opus for both.'],
+  ['Players', 'An answer that is not on the list is refused. Only while the live check is on is it looked up as the player waits, and added the day after when a second look agrees.'],
 ] as const;
 
 export function HowItIsMade() {
@@ -181,7 +182,7 @@ export function Origin({ question }: { question: SkyQuestion }) {
           <div className="space-y-2"><p className={HQ_LABEL}>Every answer and its proof</p><Proofs answers={content.answers} origin={origin} /></div>
           {origin.leftOut.length > 0 && (
             <details className="rounded-lg border border-slate-200 p-3 text-[13px]">
-              <summary className="cursor-pointer font-medium text-slate-900">{origin.leftOut.length} left out, not proved. A player who types one gets a live check.</summary>
+              <summary className="cursor-pointer font-medium text-slate-900">{origin.leftOut.length} left out, not proved. A player who types one is refused, unless the live check is on.</summary>
               <ul className="mt-2 max-h-72 space-y-1 overflow-y-auto">{origin.leftOut.map((a) => <li key={a.name} className="text-slate-600"><span className="font-medium text-slate-900">{a.name}</span>{a.why ? `: ${a.why}` : ''}</li>)}</ul>
             </details>
           )}
