@@ -178,7 +178,7 @@ describe('asking for content', () => {
     page();
     const running = (await screen.findByText('Moon keepers')).closest('li')!;
     expect(running.textContent).toContain('Kick Off · for Moonland · Moon League · asked by Tester');
-    expect(running.textContent).toContain('9 of 20 in the game, 1 being checked, 2 thrown out');
+    expect(running.textContent).toContain('9 of 20 in the game, 1 being checked, 2 removed');
     const done = screen.getByText('3 days about Moonland').closest('li')!;
     expect(done.textContent).toContain('4 Jan, 6 Jan, 8 Jan. 1 of them ordinary: nothing about Moonland was left');
     expect(within(done).queryByRole('button', { name: /^Cancel/ })).toBeNull();

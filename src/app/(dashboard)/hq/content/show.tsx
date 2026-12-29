@@ -254,7 +254,7 @@ function Pack({ pack, show }: { pack: HarnessShowPack; show: HarnessShow }) {
       {pack.removed && pack.removed.length > 0 && (
         <details className="rounded-lg border border-slate-200 bg-white">
           <summary className="cursor-pointer px-4 py-2.5 text-sm font-medium text-slate-900">
-            Taken out of this pack ({pack.removed.length})
+            Removed from this pack ({pack.removed.length})
           </summary>
           <ul className="divide-y divide-slate-100 border-t border-slate-100">
             {pack.removed.map((r, i) => (

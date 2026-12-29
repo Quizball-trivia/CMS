@@ -31,7 +31,7 @@ import { dayName, FILTERS, MadeFilters, MadeList, MadeOverview, todayInGeorgia, 
 import { inScope, isMarket, MarketNote, MarketSwitcher, type MarketScope } from './markets';
 import { Now } from './now';
 import { GamePage } from './one-game';
-import { some, takenIn, writtenRest, writtenTitle } from './numbers';
+import { newToday, some, takenIn, writtenRest, writtenTitle } from './numbers';
 import { playName } from './play';
 import { twoNumbers } from './way-plan';
 import { addressOf, FOOTBALL_VIEWS, HAS_MARKET, MAIN_PAGES, isDay, MORE_PAGES, pageLabel, pageOf, PICTURES, type PageKey } from './pages';
@@ -221,11 +221,12 @@ function Questions({ data, filter: asked, every, onFilter, onOver, onGameDay, on
   const line = useHarnessGameLines().data?.games.find((g) => g.key === asked.game);
   const mine = made?.games.find((g) => g.key === asked.game);
   const why = line && mine && day === today ? twoNumbers(line, mine.live, takenIn(mine)) : undefined;
+  const kickOffOne = asked.game === 'zone-match' && day === today && line ? newToday(line).n : null;
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <PageTop
-          tone={stuck > 0 ? 'bad' : 'good'} title={made ? `${filter.game ? `${playName({ key: filter.game, name: made.games.find((g) => g.key === filter.game)?.name ?? filter.game.replaceAll('-', ' ') })}: ` : ''}${writtenTitle(made.counts, dayName(day, today).toLowerCase(), Boolean(filter.game))}` : 'What the agents made'}
+          tone={stuck > 0 ? 'bad' : 'good'} title={kickOffOne !== null ? `Kick Off: ${some(kickOffOne, 'new question')} in the game today.` : made ? `${filter.game ? `${playName({ key: filter.game, name: made.games.find((g) => g.key === filter.game)?.name ?? filter.game.replaceAll('-', ' ') })}: ` : ''}${writtenTitle(made.counts, dayName(day, today).toLowerCase(), Boolean(filter.game))}` : 'What the agents made'}
           about={`${made ? writtenRest(made.counts) : ''}${filter.game ? '' : ' Press a game to read what is new in it.'}`.trim()}
           note={why}
           todo={stuck > 0 && `decide on ${some(stuck, 'question', 'questions')} that could not be checked.`}

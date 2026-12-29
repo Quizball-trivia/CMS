@@ -28,7 +28,7 @@ const SHOWS: ReadonlyArray<{ state: HarnessAnswerFind['state']; label: string }>
   { state: 'waiting', label: 'Right, but not in the game' },
   { state: 'added', label: 'Added' },
   { state: 'held', label: 'Kept out' },
-  { state: 'undone', label: 'Taken out again' },
+  { state: 'undone', label: 'Removed again' },
   { state: 'closed', label: 'Wrong or not proven' },
 ];
 
@@ -151,7 +151,7 @@ export function AnswerTesterView({ data, shows, found, busy, onPolicy, onDecide,
     : onPolicy('on', true));
   const flipAdd = () => (data.adds
     ? onPolicy('add', false)
-    : setAsk({ title: 'Let it add spellings by itself?', text: `Up to ${data.perDay} a day go into the live games without a person: only new spellings of answers a game has, which two agents found right. New answers wait here for you. Every one can be taken out here.`, yes: 'Let it add', go: () => onPolicy('add', true) }));
+    : setAsk({ title: 'Let it add spellings by itself?', text: `Up to ${data.perDay} a day go into the live games without a person: only new spellings of answers a game has, which two agents found right. New answers wait here for you. Every one can be removed here.`, yes: 'Let it add', go: () => onPolicy('add', true) }));
   return (
     <div className="space-y-8">
       <Panel className="divide-y divide-slate-100">
@@ -233,7 +233,7 @@ export function AnswerTesterView({ data, shows, found, busy, onPolicy, onDecide,
   );
 }
 
-const SAID = { added: 'Added: the game accepts it now', held: 'Kept out', undone: 'Taken out of the game' } as const;
+const SAID = { added: 'Added: the game accepts it now', held: 'Kept out', undone: 'Removed from the game' } as const;
 
 export function AnswerTesterPage() {
   const { data, error, refetch } = useAnswerTester();

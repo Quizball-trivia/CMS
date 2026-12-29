@@ -216,8 +216,8 @@ export function NowBoard({ team, made, games: known, football, refused, checker,
           <div className="mt-2"><People {...resting(at.check)} {...person} /></div>
           {out > 0 && (
             <button type="button" onClick={() => onPage('questions', { state: 'out' })} className="mt-auto rounded pt-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
-              <Squares count={out} per={per} tone="out" label={`${out} thrown out today`} />
-              <span className="mt-1.5 block text-[12px] leading-4 text-white/75"><b className="font-semibold text-red-300">{n(out)} thrown out today</b>{made!.out.length > 0 && `: ${made!.out.map((o) => `${n(o.n)} ${THREW[o.by]}`).join(', ')}`}</span>
+              <Squares count={out} per={per} tone="out" label={`${out} removed today`} />
+              <span className="mt-1.5 block text-[12px] leading-4 text-white/75"><b className="font-semibold text-red-300">{n(out)} removed today</b>{made!.out.length > 0 && `: ${made!.out.map((o) => `${n(o.n)} ${THREW[o.by]}`).join(', ')}`}</span>
             </button>
           )}
         </Box>
@@ -268,7 +268,7 @@ export function NowBoard({ team, made, games: known, football, refused, checker,
               {checker ? (
                 <>
                   <span className="mt-2 flex h-5 overflow-hidden rounded bg-white/10" aria-hidden><span className="bg-brand/80" style={{ width: `${Math.min(100, (100 * checker.asked) / Math.max(1, checker.total))}%` }} /></span>
-                  <span className="mt-1.5 block text-[12px] leading-4 text-white/75"><b className="font-semibold text-white">{n(checker.asked)} of {n(checker.total)}</b> so far, by two AIs. {n(checker.counts.off)} taken out, {n(checker.counts.repaired)} repaired and back.</span>
+                  <span className="mt-1.5 block text-[12px] leading-4 text-white/75"><b className="font-semibold text-white">{n(checker.asked)} of {n(checker.total)}</b> so far, by two AIs. {n(checker.counts.off)} removed, {n(checker.counts.repaired)} repaired and back.</span>
                 </>
               ) : <span className="mt-1.5 block text-[12px] text-white/70">Not known now.</span>}
             </button>
@@ -287,7 +287,7 @@ export function NowBoard({ team, made, games: known, football, refused, checker,
 
         <Wire on={current(anyWorking(at.repair), repaired > 0)} way="left" className="xl:col-start-4 xl:row-start-3" />
         <Box title="5. Repair" live={anyWorking(at.repair)} className="xl:col-start-3 xl:row-start-3">
-          <p className="text-[12px] leading-4 text-white/75">What was taken out is written right, then checked again by both AIs.</p>
+          <p className="text-[12px] leading-4 text-white/75">What was removed is written right, then checked again by both AIs.</p>
           <div className="mt-2"><People {...split(at.repair, () => false)} more={() => ''} {...person} /></div>
         </Box>
         <p className="mt-2.5 flex items-center justify-center gap-1.5 text-[12px] text-white/70 xl:hidden"><CornerLeftUp className="h-3.5 w-3.5" aria-hidden />Repaired questions go back to 1. Write</p>
@@ -295,7 +295,7 @@ export function NowBoard({ team, made, games: known, football, refused, checker,
         <div className="mt-4 flex flex-wrap items-center justify-between gap-x-8 gap-y-2 text-[12px] text-white/70 max-xl:hidden xl:col-span-full xl:row-start-4">
           <p className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
             One square is {per === 1 ? 'one question' : `${per} questions`}
-            {([['way', 'on its way'], ['live', 'in a game'], ['out', 'thrown out']] as const).map(([k, text]) => <span key={k} className="flex items-center gap-1.5"><span className={cn('h-[9px] w-[9px] rounded-[2px]', SQUARE[k])} aria-hidden />{text}</span>)}
+            {([['way', 'on its way'], ['live', 'in a game'], ['out', 'removed']] as const).map(([k, text]) => <span key={k} className="flex items-center gap-1.5"><span className={cn('h-[9px] w-[9px] rounded-[2px]', SQUARE[k])} aria-hidden />{text}</span>)}
           </p>
           {also.length > 0 && (
             <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-[13px]">

@@ -146,7 +146,7 @@ it('says in one line how far a question is', () => {
   expect([
     at('moving', step('write', 'waits')), at('moving', step('write', 'done'), step('facts', 'now')), at('moving', step('facts', 'done'), step('game', 'waits')),
     at('out', step('write', 'done'), step('facts', 'out')), at('live', step('game', 'done')), at('live', step('game', 'waits')), at('person', step('facts', 'waits')),
-  ]).toEqual(['Not written yet', 'Its facts are being checked now', 'Every check passed, not in the game yet', 'Thrown out: its facts did not pass', 'In the game', 'Every check passed, not in the game yet', 'Waits for a person']);
+  ]).toEqual(['Not written yet', 'Its facts are being checked now', 'Every check passed, not in the game yet', 'Removed: its facts did not pass', 'In the game', 'Every check passed, not in the game yet', 'Waits for a person']);
 });
 
 describe('the questions of a day', () => {
@@ -154,7 +154,7 @@ describe('the questions of a day', () => {
   afterEach(cleanup);
   const page = async () => { const { default: Page } = await import('../content/page'); return render(<Page />); };
 
-  it('opens a question with who did what and why it was thrown out', async () => {
+  it('opens a question with who did what and why it was removed', async () => {
     goTo('?tab=questions&state=live');
     await page();
     // The same question on two pages of the list is one line.
@@ -163,7 +163,7 @@ describe('the questions of a day', () => {
     fireEvent.click(rows[0]!);
     const sheet = within(screen.getByRole('dialog'));
     expect(sheet.getByText('Blip Rovers')).toBeTruthy();
-    expect(sheet.getByText('Facts checked: thrown out')).toBeTruthy();
+    expect(sheet.getByText('Facts checked: removed')).toBeTruthy();
     expect(sheet.getByText('The page names another club')).toBeTruthy();
   });
 
@@ -241,8 +241,8 @@ describe('the questions of a day', () => {
     expect(within(box).getByRole('heading', { name: 'Moon three?' })).toBeTruthy();
   });
 
-  it('says of one that waits for a person where it stopped, not that it was thrown out', () => {
-    expect([stepWord({ state: 'out' }, 'person'), stepWord({ state: 'out' }, 'out'), stepWord({ state: 'waits' }, 'person'), stepWord({ state: 'done' }, 'live')]).toEqual([': did not pass', ': thrown out', ': never finished', '']);
+  it('says of one that waits for a person where it stopped, not that it was removed', () => {
+    expect([stepWord({ state: 'out' }, 'person'), stepWord({ state: 'out' }, 'out'), stepWord({ state: 'waits' }, 'person'), stepWord({ state: 'done' }, 'live')]).toEqual([': did not pass', ': removed', ': never finished', '']);
   });
 
   it('filters by game at the head of the column, also when that day has none of it', async () => {
@@ -267,7 +267,7 @@ describe('the questions of a day', () => {
     expect(screen.getByRole('button', { name: 'Who won the Moon Cup?' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Today, game by game' }));
     expect(window.location.search).toBe('?tab=questions');
-    fireEvent.click(screen.getByRole('button', { name: /^Yesterday, 24 Dec ?9 questions ?3 thrown out/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Yesterday, 24 Dec ?9 questions ?3 removed/ }));
     expect(window.location.search).toBe('?tab=questions&day=2026-12-24');
     expect(h.asked.at(-1)).toMatchObject({ day: '2026-12-24' });
   });
@@ -275,7 +275,7 @@ describe('the questions of a day', () => {
   it('puts the filter into the address, and keeps the day', async () => {
     goTo('?tab=questions&day=2026-12-24&state=live');
     await page();
-    fireEvent.click(screen.getByRole('button', { name: /^Thrown out/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Removed/ }));
     expect(new URLSearchParams(window.location.search).get('state')).toBe('out');
     expect(h.asked.at(-1)).toMatchObject({ day: '2026-12-24', state: 'out' });
     fireEvent.click(screen.getByRole('button', { name: 'Show more, 59 left' }));

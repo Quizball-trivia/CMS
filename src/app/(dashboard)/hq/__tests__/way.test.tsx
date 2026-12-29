@@ -50,7 +50,7 @@ describe('the six steps', () => {
   it('counts the day', () => {
     const { at } = way([worker('w', 'writes')], { made: counts() });
     expect([at('make'), at('check'), at('game')].map((s) => [s.number, s.says])).toEqual([['12', 'Worked 30m ago'], ['9', 'Runs with each new one'], [null, 'Open to players']]);
-    expect(at('check').more).toBe('7 passed, 2 thrown out. 3 still on the way');
+    expect(at('check').more).toBe('7 passed, 2 removed. 3 still on the way');
     const lines = [game(), game({ key: 'krill', made: [{ day: 'b', n: 2 }] }), game({ key: 'copy', sameAs: 'krill', made: [{ day: 'b', n: 2 }] })];
     expect(way([], { made: counts(), lines }).at('game')).toMatchObject({ number: '1', words: 'game got something new today', more: 'Of our 2 games' });
   });
@@ -252,8 +252,10 @@ it('says where the questions are that passed, when the server tells it', () => {
   const made = { ...counts({ all: 12, moving: 0, live: 10, out: 2 }), games: [{ key: 'moon', name: 'Moon Quiz', n: 12, live: 10, moving: 0, out: 2, taken: { in: 4, waits: 5, not: 1 } }] } as unknown as Input['made'];
   const { at } = way([], { game: game({ made: [{ day: 'b', n: 9 }] }), made });
   const step = at('game');
-  expect([at('make').number, at('make').words, at('check').more, step.more]).toEqual(['9', 'new questions today', '2 thrown out today', undefined]);
+  expect([at('make').number, at('make').words, at('check').more, step.more]).toEqual(['9', 'new questions today', '2 removed today', undefined]);
   expect(step.note).toBe('10 questions passed today. 4 of them came into the game today, 5 wait until two AIs have answered them without seeing our answer, and 1 does not go into this game. 9 came in today: these 4, and 5 written on earlier days.');
+  // Kick Off uses one number for its day (what came in today), without a second conflicting passed count.
+  expect(way([], { game: game({ key: 'zone-match', made: [{ day: 'b', n: 9 }] }), made }).at('game').note).toBeUndefined();
 });
 it('says what a bad mark does, game by game', () => {
   const does = (over: Partial<Parameters<typeof badDoes>[0]>) => badDoes({ game: 'moon', shelf: 'all', word: 'question', madeBy: 'Day Builder', ...over });

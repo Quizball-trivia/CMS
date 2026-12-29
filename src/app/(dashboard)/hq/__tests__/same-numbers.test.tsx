@@ -74,14 +74,14 @@ it('says the same days left, with the same last day, on every page', async () =>
   await one('krill');
   expect(step(/^In the game/)).toMatch(/23days ready, to 25 Jan.*Short: 23 of 30 days, more are added by themselves/);
 });
-it('says the same started, checked, on the way and thrown out in the picture on Today and on the page of the game', async () => {
+it('says the same started, checked, on the way and removed in the picture on Today and on the page of the game', async () => {
   await today();
   expect(screen.queryByRole('button', { name: /^Made by/ })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: /^How a question gets to a player/ }));
-  expect([step(/^Made by/), step(/^Checked by/)]).toEqual([expect.stringMatching(/50started today/), expect.stringMatching(/37checked today30 passed, 7 thrown out\. 13 still on the way/)]);
+  expect([step(/^Made by/), step(/^Checked by/)]).toEqual([expect.stringMatching(/50started today/), expect.stringMatching(/37checked today30 passed, 7 removed\. 13 still on the way/)]);
   // One game has one number for its day, the one in its title: what came in.
   await one('moon');
-  expect([step(/^Made by/), step(/^Checked by/)]).toEqual([expect.stringMatching(/9new questions today/), expect.stringMatching(/7 thrown out today\. 13 still on the way/)]);
+  expect([step(/^Made by/), step(/^Checked by/)]).toEqual([expect.stringMatching(/9new questions today/), expect.stringMatching(/7 removed today\. 13 still on the way/)]);
   expect(step(/^Made by/) + step(/^Checked by/)).not.toMatch(/50|37|30/);
 });
 it('says the same number of what is in a game, without what is only stored', async () => {

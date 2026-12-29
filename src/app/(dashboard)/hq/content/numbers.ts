@@ -43,7 +43,7 @@ export function writtenTitle(c: HarnessMade['counts'], when: string, oneGame = f
 /** Pure: and what became of the others. */
 export function writtenRest(c: HarnessMade['counts']): string {
   const w = writtenOf(c);
-  const says = [w.out > 0 && `${n(w.out)} ${w.out === 1 ? 'was' : 'were'} thrown out`, w.moving + w.person > 0 && `${n(w.moving + w.person)} ${w.moving + w.person === 1 ? 'is' : 'are'} on the way`].filter(Boolean).join(', ');
+  const says = [w.out > 0 && `${n(w.out)} ${w.out === 1 ? 'was' : 'were'} removed`, w.moving + w.person > 0 && `${n(w.moving + w.person)} ${w.moving + w.person === 1 ? 'is' : 'are'} on the way`].filter(Boolean).join(', ');
   return says && `${says}.`;
 }
 

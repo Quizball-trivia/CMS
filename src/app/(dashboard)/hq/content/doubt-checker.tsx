@@ -104,7 +104,7 @@ export function DoubtCheckerView({ data, busy, onPolicy }: { data: HarnessDoubtC
       {asleep && <p role="alert" className="text-sm text-red-700">One of its two agents is paused. Switch it on under Agents.</p>}
       {(data.person.length > 0 || c.person > 0) && <Section title="You decide" description="The two AIs do not agree, or no program can change it."><Rows rows={data.person} all={c.person} /></Section>}
       {data.maker.length > 0 && <Section title="With the Darts maker" description="Both AIs call the board wrong. The Darts maker corrects the numbers and makes it again. When fewer than three days are left, a person decides."><Rows rows={data.maker} all={c.maker} /></Section>}
-      <Section title="What it did" description={`${n(c.fine)} had nothing wrong. ${n(c.fixed)} ${c.fixed === 1 ? 'was' : 'were'} repaired or taken out.${c.late ? ` ${n(c.late)} came too late, their day had begun.` : ''}`}><Rows rows={data.done} all={c.fine + c.fixed + c.late} /></Section>
+      <Section title="What it did" description={`${n(c.fine)} had nothing wrong. ${n(c.fixed)} ${c.fixed === 1 ? 'was' : 'were'} repaired or removed.${c.late ? ` ${n(c.late)} came too late, their day had begun.` : ''}`}><Rows rows={data.done} all={c.fine + c.fixed + c.late} /></Section>
       <Panel className="overflow-hidden">
         <Fold title="How it works" says={data.on ? `It is on, and looks up at most ${n(data.perDay)} a day. The switch is here` : 'It is off. The switch is here'}>
           <div className="space-y-3 text-sm text-slate-700">

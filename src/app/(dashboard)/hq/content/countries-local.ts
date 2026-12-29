@@ -160,7 +160,7 @@ export function aboutRows(view: CountryView, desk: Desk | null, kickOff: Country
   // As the Ask window calls it.
   const called = (game: string, plain: string) => desk?.games[game]?.name ?? plain;
   const row = (r: Partial<AboutRow> & Pick<AboutRow, 'key' | 'name' | 'much' | 'short' | 'says'>): AboutRow => ({ games: 1, also: [], has: [], ask: null, button: '', link: null, ...r });
-  const questions = { button: 'Ask for questions' };
+  const questions = { button: 'Ask for content' };
   const next = `of the next ${local.days} days`;
   const nothing = `Nothing in the next ${local.days} days.`;
   const daily = (game: 'tenable' | 'football-race' | 'shared-player', name: string, on: (days: number) => string, none: string, stock: (left: number) => string): AboutRow => {
@@ -171,7 +171,7 @@ export function aboutRows(view: CountryView, desk: Desk | null, kickOff: Country
     const noneLeft = left === undefined && off === null && Boolean(desk?.games[game]) && !desk?.old;
     return row({
       key: game, name: called(game, name), much: muchOf(days, GOOD_DAYS), short: days ? `On ${days} ${next}` : `Not in the next ${local.days} days`, says: days ? on(days) : noneLeft ? none : nothing,
-      also: off !== null ? [off] : left == null || desk?.old ? [] : [stock(left)], ask: left === undefined ? null : { game, amount: 1 }, button: 'Ask for days',
+      also: off !== null ? [off] : left == null || desk?.old ? [] : [stock(left)], ask: left === undefined ? null : { game, amount: 1 }, button: 'Ask for content',
     });
   };
 
@@ -204,7 +204,7 @@ export function aboutRows(view: CountryView, desk: Desk | null, kickOff: Country
       short: local.boards || gridDays ? `${some(local.boards, 'board')}, ${gridDays ? some(gridDays, 'daily puzzle') : 'no daily puzzle'}` : 'Nothing yet',
       says: local.boards ? `${some(local.boards, 'board')} about ${place} can be played now. Players choose them alone or with friends; online matches do not use them yet.` : `No board about ${place} can be played now.`,
       also: local.boards || gridDays ? [`Daily puzzle: ${gridDays ? `on ${gridDays} ${next}` : `none in the next ${local.days} days`}${boards && !desk?.old ? `, ${some(boards, 'board')} can be used` : ''}.${gridOff !== null ? ` ${gridOff}` : ''}`] : [],
-      ask: boards === undefined ? null : { game: 'grid-daily', amount: 1 }, button: 'Ask for days',
+      ask: boards === undefined ? null : { game: 'grid-daily', amount: 1 }, button: 'Ask for content',
     }),
     row({
       key: 'auction', name: called('auction', 'Auction'), much: muchOf(local.packs.reduce((t, p) => t + p.footballers, 0), GOOD_PACK),
@@ -218,7 +218,7 @@ export function aboutRows(view: CountryView, desk: Desk | null, kickOff: Country
     row({
       key: 'pistas', name: called('pistas', 'Who Am I?'), much: 'unknown', short: people.length ? `${n(wanted)} asked for, ${n(ready)} ready` : 'HQ does not count the countries here', says: 'HQ does not count from which country its footballers are.',
       also: asked === null ? ['What was asked for could not be read just now.'] : people.length ? [`Asked for ${place} in the last 90 days${cut ? ` (newest ${MOST_ASKED} requests)` : ''}: ${some(wanted, 'footballer')}, ${n(ready)} ready.`] : [],
-      ask: can('pistas') ? { game: 'pistas', about: `Well-known footballers from ${place}`, amount: 5 } : null, button: 'Ask for footballers',
+      ask: can('pistas') ? { game: 'pistas', about: `Well-known footballers from ${place}`, amount: 5 } : null, button: 'Ask for content',
     }),
     // One order fills them all, so while none has anything they are one line.
     ...quizzes.map(({ key, name, more, ...what }) => row({
@@ -254,7 +254,7 @@ export function ideasFor(view: CountryView, desk: Desk, kickOff: CountryGame | u
     return { title: theirs ? `${r.name}, with footballers from ${place}` : `More for ${r.name}`, ask: about(r, { about: theirs ? localIn(place, r.name) : newIn(r.name) }) };
   };
   const liked = likedMore({ rows }).map(({ row, here, everyone }): Idea => ({
-    ...more(row), key: `liked-${row.key}`, game: kickOffName, button: 'Ask for 20 questions',
+    ...more(row), key: `liked-${row.key}`, game: kickOffName, button: 'Ask for content',
     why: `People here pick ${row.name} ${ofHundred(here)} of 100 times. Everywhere it is ${ofHundred(everyone)}.`,
   }));
 
@@ -263,7 +263,7 @@ export function ideasFor(view: CountryView, desk: Desk, kickOff: CountryGame | u
   const picks = (r: CountryRow) => likingOf(r, { rows }).here ?? 0;
   const few = rows.filter((r) => r.worldCup !== 'card' && r.questions <= middle * 0.8 && (r.home === view.code || forAnybody(r)))
     .sort((a, b) => Number(b.home === view.code) - Number(a.home === view.code) || picks(b) - picks(a) || a.questions - b.questions).map((r): Idea => ({
-      ...more(r), key: `few-${r.key}`, game: kickOffName, button: 'Ask for 20 questions',
+      ...more(r), key: `few-${r.key}`, game: kickOffName, button: 'Ask for content',
       why: `${r.name} has only ${some(r.questions, 'question')}. A usual category has ${n(middle)}.`,
     }));
 
@@ -273,21 +273,21 @@ export function ideasFor(view: CountryView, desk: Desk, kickOff: CountryGame | u
     return here !== null && everyone !== null && here >= MANY_WRONG && here - everyone >= 0.08 ? [{ r, here, everyone }] : [];
   }).sort((a, b) => b.here - b.everyone - (a.here - a.everyone)).map(({ r, here, everyone }): Idea => ({
     key: `hard-${r.key}`, game: kickOffName, title: `Easier questions in the category “${r.name}”`, why: `People in ${place} get ${ofHundred(here)} of 100 wrong. Everywhere it is ${ofHundred(everyone)}.`,
-    ask: about(r, { about: `${r.name}: famous players and big matches everybody knows`, difficulty: 'easy' }), button: 'Ask for 20 easy ones',
+    ask: about(r, { about: `${r.name}: famous players and big matches everybody knows`, difficulty: 'easy' }), button: 'Ask for content',
   }));
 
   const table = aboutRows(view, desk, kickOff, asked);
   const days = table.flatMap((r): Idea[] => {
     // An old read does not say what is missing now.
-    if (view.local!.old || r.ask?.game === undefined || r.button !== 'Ask for days' || isAsked(r.ask.game)) return [];
+    if (view.local!.old || r.ask?.game === undefined || desk.games[r.ask.game]?.offer.kind !== 'days' || isAsked(r.ask.game)) return [];
     const ahead = view.local!.ahead[r.ask.game as keyof typeof view.local.ahead];
     if (ahead > 0) return [];
     const grid = r.key === 'football-grid';
-    return [{ key: `day-${r.key}`, game: desk.games[r.ask.game]?.name ?? r.name, title: `A daily puzzle about ${place}`, why: `There is none in the next ${view.local!.days} days.${r.also.length && !grid ? ` ${r.also.join(' ')}` : ''}`, ask: r.ask, button: 'Ask for 1 puzzle' }];
+    return [{ key: `day-${r.key}`, game: desk.games[r.ask.game]?.name ?? r.name, title: `A daily puzzle about ${place}`, why: `There is none in the next ${view.local!.days} days.${r.also.length && !grid ? ` ${r.also.join(' ')}` : ''}`, ask: r.ask, button: 'Ask for content' }];
   });
 
   const who = table.find((r) => r.key === 'pistas' && r.ask);
-  const people: Idea[] = who && !peopleLately ? [{ key: 'people', game: who.name, title: `Footballers from ${place}`, why: `Nobody asked for footballers from ${place} in the last two weeks.`, ask: who.ask!, button: 'Ask for 5 footballers' }] : [];
+  const people: Idea[] = who && !peopleLately ? [{ key: 'people', game: who.name, title: `Footballers from ${place}`, why: `Nobody asked for footballers from ${place} in the last two weeks.`, ask: who.ask!, button: 'Ask for content' }] : [];
 
   const kinds = [liked, days, few, hard, people];
   const out: Idea[] = [];

@@ -117,7 +117,7 @@ export function GoalReview({ card, busy, onDecide }: { card: GoalCard } & Decidi
   );
 }
 
-const DONE = { publish: 'In the game now', again: 'Sent back to be drawn again', refuse: 'Turned down', undo: 'Taken out of the game' } as const;
+const DONE = { publish: 'In the game now', again: 'Sent back to be drawn again', refuse: 'Turned down', undo: 'Removed from the game' } as const;
 
 export function GoalsPage() {
   const { data, error, isLoading, refetch } = useGoalBoards();

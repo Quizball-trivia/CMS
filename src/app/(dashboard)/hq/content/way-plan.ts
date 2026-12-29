@@ -14,7 +14,7 @@ export const WAY = [
   { key: 'check', title: 'Checked by', note: 'Others than the writer look up every fact and say if the question is good. Nothing new goes into a game before this.' },
   { key: 'translate', title: 'Translated by', note: 'Each question is written in English, then in 11 more languages, and every translation is read again.' },
   { key: 'game', title: 'In the game', note: 'What players get now and on the next days.' },
-  { key: 'again', title: 'Rechecked by', note: 'Agents read again what players already get. A wrong question is taken out, repaired and checked again. What they cannot repair comes to you.' },
+  { key: 'again', title: 'Rechecked by', note: 'Agents read again what players already get. A wrong question is removed, repaired and checked again. What they cannot repair comes to you.' },
 ] as const;
 export type WayKey = (typeof WAY)[number]['key'];
 
@@ -125,14 +125,14 @@ function state(workers: readonly Worker[], game: string | null, ago: WayInput['a
 
 /** Its builder writes, checks and translates by itself. */
 const TRANSLATES_ITSELF: ReadonlySet<string> = new Set(['sky-shot']);
-/** Pure: why "passed today" and "new in the game today" are two numbers. */
+/** Pure: why "passed today" and "new in the game today" are two numbers. Kick Off uses one number (what came in today). */
 export function twoNumbers(game: HarnessGameLine, passed: number, taken: ReturnType<typeof takenIn>): string | undefined {
+  if (game.key === 'zone-match') return undefined;
   const today = newToday(game);
   if (passed === 0 || (game.unit[0] === 'question' && today.n === passed)) return undefined;
   if (game.unit[0] === 'day') return `${some(passed, 'question')} passed today. One day of this game is made of many questions, so here HQ counts days: ${today.says} today.`;
   const earlier = writtenEarlier(today.n, taken);
   if (taken && earlier !== null) return `${some(passed, 'question')} passed today. ${n(taken.in)} of them came into the game today${taken.waits ? `, ${n(taken.waits)} wait until two AIs have answered them without seeing our answer` : ''}${taken.not ? `, and ${n(taken.not)} ${taken.not === 1 ? 'does' : 'do'} not go into this game` : ''}. ${n(today.n)} came in today: these ${n(taken.in)}, and ${n(earlier)} written on earlier days.`;
-  if (game.key === 'zone-match') return `${some(passed, 'question')} passed today, and ${n(today.n)} came into Kick Off. Those are two numbers: a question comes in only after two AIs answered it without seeing our answer, so some still wait, and some that came in today were written earlier.`;
   return `${n(passed)} passed today, and ${today.says} came into the game.`;
 }
 
@@ -173,8 +173,8 @@ export function wayOf({ team, game, desk, lines, made, football, refused, checke
       case 'check': {
         const own = workers.length === 0 && { light: 'fine' as const, says: 'Runs with each new one' };
         const way = day && day.moving + day.person > 0 && `${n(day.moving + day.person)} still on the way`;
-        if (day && !game) return { ...base, number: n(day.checked), words: 'checked today', more: [`${n(day.passed)} passed, ${n(day.out)} thrown out`, way].filter(Boolean).join('. '), ...own };
-        const more = day ? [day.out > 0 && `${n(day.out)} thrown out today`, way].filter(Boolean).join('. ') || undefined : undefined;
+        if (day && !game) return { ...base, number: n(day.checked), words: 'checked today', more: [`${n(day.passed)} passed, ${n(day.out)} removed`, way].filter(Boolean).join('. '), ...own };
+        const more = day ? [day.out > 0 && `${n(day.out)} removed today`, way].filter(Boolean).join('. ') || undefined : undefined;
         return { ...base, words: workers.some((w) => w.agent) ? 'Each one is read before players see it' : 'Programs check the rules, no agent reads each one', more, ...own };
       }
       case 'translate':
@@ -195,7 +195,7 @@ export function wayOf({ team, game, desk, lines, made, football, refused, checke
         return { ...base, workers: [], number: live === null ? null : n(live), words: live === null ? `${game.unit[1].replace(/^./, (c) => c.toUpperCase())} are ready` : `${game.unit[live === 1 ? 0 : 1]} players can get`, light: 'fine', says: 'Does not run out', note: note ?? (unused ? `${n(unused)} more are stored. Players do not get them.` : undefined) };
       }
       case 'again': {
-        const after = 'A wrong one is taken out, repaired and checked again, or it comes to you';
+        const after = 'A wrong one is removed, repaired and checked again, or it comes to you';
         if (night && !game) return { ...base, number: n(night.asked), words: 'questions read again last night', more: after };
         if (night && RECHECKED.has(game!.key)) return { ...base, number: null, words: 'Read again at night, a few each time', more: after };
         if (typed) return { ...base, number: n(typed.judged), words: `refused answers read again on ${shortDay(typed.day)}`, more: `${n(typed.right)} ${typed.right === 1 ? 'was' : 'were'} right after all` };

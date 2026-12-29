@@ -23,7 +23,7 @@ export function IdeaList({ ideas, named, onAsk }: { ideas: readonly Idea[]; /** 
       {ideas.map((i) => (
         <li key={i.key} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5">
           <span className="min-w-0 flex-1 basis-64"><b className="block text-sm font-semibold text-slate-950">{named ? `${i.title}, for ${i.game}` : i.title}</b><span className="text-[13px] text-slate-600">{i.why}</span></span>
-          <Button variant="outline" aria-label={`${i.button}: ${i.title}`} onClick={() => onAsk(i.ask)} className="h-10 max-sm:w-full sm:h-9">{i.button}</Button>
+          <Button variant="outline" aria-label={`Ask for content: ${i.title}`} onClick={() => onAsk(i.ask)} className="h-10 max-sm:w-full sm:h-9">Ask for content</Button>
         </li>
       ))}
     </ul>
@@ -53,7 +53,7 @@ export function AboutCountry({ place, rows, ideas, readAt, off, onAsk, steered, 
     const on = open.has(r.key);
     const mine = ideas.filter((i) => rowOf(i) === r.key);
     const bare = r.much === 'nothing' || r.much === 'unknown' || r.much === 'making';
-    const act = r.much === 'nothing' ? 'Ask for this' : r.ask?.game === 'pistas' ? `Ask for ${r.ask.amount} footballers` : 'Ask for more';
+    const act = 'Ask for content';
     // Without a button the line itself says how something gets in.
     const short = r.short !== 'Nothing yet' ? r.short : r.ask ? '' : (r.also[0] ?? '');
     return (
@@ -72,7 +72,7 @@ export function AboutCountry({ place, rows, ideas, readAt, off, onAsk, steered, 
           {r.also.map((text) => <p key={text} className="max-w-[44rem] text-[13px] text-slate-600">{text}</p>)}
           {mine.length > 0 && !bare && <IdeaList ideas={mine} onAsk={onAsk} />}
           <div className="flex flex-wrap gap-2 empty:hidden">
-            {!bare && r.ask && <Button variant="outline" disabled={off !== undefined} aria-describedby={off} aria-label={`${r.button}: ${r.name}`} onClick={() => onAsk(r.ask!)} className="h-10"><Plus className="h-4 w-4" aria-hidden />{r.button}</Button>}
+            {!bare && r.ask && <Button variant="outline" disabled={off !== undefined} aria-describedby={off} aria-label={`Ask for content: ${r.name}`} onClick={() => onAsk(r.ask!)} className="h-10"><Plus className="h-4 w-4" aria-hidden />Ask for content</Button>}
             {steered.has(r.key) && <Button variant="outline" onClick={() => onSteer(r.key)} className="h-auto min-h-10 max-sm:whitespace-normal">{`Choose what ${place} sees more of in ${r.name}`}</Button>}
             {r.link && <Button asChild variant="outline" className="h-10"><Link href={r.link.href}>{r.link.label}</Link></Button>}
           </div>
