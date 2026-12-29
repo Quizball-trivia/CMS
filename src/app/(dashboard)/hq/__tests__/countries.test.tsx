@@ -340,7 +340,7 @@ describe('what each game has about the country', () => {
     // One order fills both, so only one of them has the button.
     expect([r.get('party-quiz')!.ask?.game, r.get('daily-challenges')!.ask, r.get('daily-challenges')!.also]).toEqual(['party-quiz', null, ['What is asked for Party quiz goes in here too.']]);
     const none = rows({ quiz: { 'free-kicks': [], 'party-quiz': [], 'daily-challenges': [] } });
-    expect([none.get('party-quiz')!.name, none.get('party-quiz')!.games, none.has('daily-challenges')]).toEqual(['Party quiz and Daily challenges', 2, false]);
+    expect([none.get('party-quiz')!.name, none.get('party-quiz')!.games, none.get('daily-challenges')!.name, none.get('daily-challenges')!.games]).toEqual(['Party quiz', 1, 'Daily challenges', 1]);
     const lot = [{ id: 'moon', name: 'Moon League', questions: 150 }];
     expect(rows({ quiz: { 'free-kicks': lot, 'party-quiz': lot, 'daily-challenges': lot } }).get('daily-challenges')!.much).toBe('good');
   });
@@ -492,7 +492,7 @@ describe('the page about a country', () => {
   type Window = ReturnType<typeof within>;
   /** The window, opened from the idea of easier questions in the Ice Cup. */
   const easy = async (): Promise<Window> => {
-    fireEvent.click(await screen.findByRole('button', { name: 'Ask for content: Easier questions in the category “Ice Cup”' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Ask for 20 easy ones: Easier questions in the category “Ice Cup”' }));
     return within(await screen.findByRole('dialog', { name: 'Ask for content' }));
   };
   const make = (dialog: Window) => dialog.getByRole('button', { name: 'Make 20 questions' }) as HTMLButtonElement;
@@ -513,7 +513,7 @@ describe('the page about a country', () => {
     h.country.mockResolvedValue(moon({ ahead: { 'grid-daily': 0, tenable: 4, 'football-race': 0, 'shared-player': 0 } }));
     show();
     const missing = (await screen.findByRole('heading', { name: 'Nothing yet' })).closest('section')!;
-    expect(within(missing).getAllByRole('button', { name: /^Ask for content: / }).map((b) => b.getAttribute('aria-label'))).toEqual(['Ask for content: Horserace']);
+    expect(within(missing).getAllByRole('button', { name: /^Ask for / }).map((b) => b.getAttribute('aria-label'))).toEqual(['Ask for days: Horserace']);
     const open = () => ['country-has', 'country-plays', 'country-likes'].filter((id) => !document.getElementById(id)!.hidden);
     expect(open()).toEqual(['country-has']);
     fireEvent.click(within(document.getElementById('country-has')!).getByRole('button', { name: 'What people in Moonland play' }));
@@ -532,7 +532,7 @@ describe('the page about a country', () => {
     h.askCategories.mockResolvedValue({ categories: [{ id: 'ice', name: 'Ice Cup', home: 'aa', only: true }] });
     show();
     expect(await about()).toBeTruthy();
-    fireEvent.click(await screen.findByRole('button', { name: 'Ask for content: Easier questions in the category “Ice Cup”' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Ask for 20 easy ones: Easier questions in the category “Ice Cup”' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'Ask for content' }));
     expect(h.askForContent).not.toHaveBeenCalled();
     expect(dialog.getByRole('button', { name: 'Easy' }).getAttribute('aria-pressed')).toBe('true');
@@ -690,7 +690,7 @@ describe('the page about a country', () => {
     fireEvent.change(first.getByLabelText(/^Category/), { target: { value: 'moon' } });
     expect([topic(first).value, make(first).disabled]).toEqual(['', true]);
     fireEvent.click(first.getByRole('button', { name: 'Cancel' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Ask for content: Kick Off' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Ask for questions: Kick Off' }));
     const next = within(await screen.findByRole('dialog', { name: 'Ask for content' }));
     const brought = topic(next).value;
     expect(brought).toContain('Moonland');
