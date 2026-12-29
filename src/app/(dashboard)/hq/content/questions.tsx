@@ -113,6 +113,7 @@ const DONE: Record<HarnessItemAction, string> = {
   reject: 'Rejected',
   send_back: 'Sent back to the writer',
   flag: 'Removed from Kick Off',
+  use: 'It goes into the game',
 };
 
 export function useItemDecision() {
@@ -121,8 +122,8 @@ export function useItemDecision() {
     act.mutate(
       { itemId: item.id, version: item.version, action, note },
       {
-        onSuccess: () => {
-          toast.success(DONE[action]);
+        onSuccess: (r) => {
+          toast.success(action === 'approve' && r.stage !== 'approved' ? 'Its translations are checked first, then it goes into the games' : DONE[action]);
           after?.();
         },
         onError: (e) => toast.error(errorMessage(e, 'That did not work')),
