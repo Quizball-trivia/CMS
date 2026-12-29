@@ -120,6 +120,7 @@ it('lists what only a person can settle, the most pressing first, and nothing wh
     team: team({ agents: [group('writes', [worker({ state: 'failed', name: 'Writer', failing: 'No answer came' }), worker({ id: 'b', state: 'failed', name: 'Limited', agent: {} as never, failing: 'The AI account had reached its limit' })])], programs: [group('days', [worker({ state: 'look', name: 'Quiet' }), worker({ state: 'failed', name: 'Reader', games: new Set(['moon']) }), worker({ state: 'failed', name: 'Hidden', games: new Set(['ultimo']) })]), group('facts', [worker({ state: 'failed', name: 'Crawler', group: 'facts' })])] }),
     games: [game, { ...game, key: 'ultimo', name: 'Not on the Play page' }], checker: { counts: { person: 1 } as never }, now, check: { at: '', passed: false, tests: [{ id: 't', title: 'Pebbles stay round', ok: false, detail: '' }], watch: [{ id: 'x', title: 'Squad list', ok: false, detail: '' }, { id: 'y', title: 'Rebuild', ok: true, detail: '' }] },
     makers: [{ id: 'm', name: 'Pebble gate', waits: true, connected: false, state: 'silent' } as never, { id: 'm-staging', name: 'Test gate', waits: true, connected: false, state: 'silent' } as never],
+    refused: { looksRight: 2, unsure: 3, total: 5, capped: true },
   });
   expect(list.map((x) => [x.kind, x.n, x.text, x.detail, x.to])).toEqual([
     ['broken', 1, 'Moon Quiz runs out in 1 day', 'After that players find an empty game', 'games'],
@@ -127,9 +128,10 @@ it('lists what only a person can settle, the most pressing first, and nothing wh
     ['broken', 1, 'The safety check stopped the new football database', 'Pebbles stay round. The games keep the old copy', 'football'],
     ['decide', 1, 'The Monday show is ready', 'It is played only after you approve its questions', 'show'],
     ['decide', 1, '1 wrong question could not be repaired', 'It is out of the games. You decide what goes back', 'checker'],
+    ['decide', 1, '5+ refused answers wait for your yes', '2+ look right and wait for one yes', 'refused'],
     ['decide', 1, '1 new automatic helper waits for your yes', 'Pebble gate. Ready to turn on, has not run yet', 'agents'],
   ]);
-  expect(todoSays(list)).toBe('look at 5 broken things, then decide on the Monday show, 1 wrong question and 1 new automatic helper.');
+  expect(todoSays(list)).toBe('look at 5 broken things, then decide on the Monday show, 1 wrong question, 5+ refused answers and 1 new automatic helper.');
   expect(todoSays([])).toBeNull();
 });
 

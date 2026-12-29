@@ -52,7 +52,7 @@ export function AboutCountry({ place, rows, ideas, readAt, off, onAsk, steered, 
   const line = (r: AboutRow) => {
     const on = open.has(r.key);
     const mine = ideas.filter((i) => rowOf(i) === r.key);
-    const bare = r.much === 'nothing' || r.much === 'unknown' || r.much === 'making';
+    const bare = r.much === 'nothing' || r.much === 'unknown';
     const act = r.button || 'Ask for content';
     // Without a button the line itself says how something gets in.
     const short = r.short !== 'Nothing yet' ? r.short : r.ask ? '' : (r.also[0] ?? '');
@@ -63,7 +63,11 @@ export function AboutCountry({ place, rows, ideas, readAt, off, onAsk, steered, 
             <span className="text-sm font-semibold text-slate-950">{r.name}</span>
             {short && <span className="text-[13px] text-slate-700">{short}</span>}
           </button>
-          {bare && r.ask && <Button variant="outline" disabled={off !== undefined} aria-describedby={off} aria-label={`${act}: ${r.name}`} onClick={() => onAsk(r.ask!)} className={ASK}>{act}</Button>}
+          {r.much === 'making' ? (
+            <span className="shrink-0 text-[13px] font-medium text-slate-600">Waiting to go live</span>
+          ) : bare && r.ask ? (
+            <Button variant="outline" disabled={off !== undefined} aria-describedby={off} aria-label={`${act}: ${r.name}`} onClick={() => onAsk(r.ask!)} className={ASK}>{act}</Button>
+          ) : null}
           <ChevronDown className={cn('h-4 w-4 shrink-0 text-slate-500 transition-transform motion-reduce:transition-none', on && 'rotate-180')} aria-hidden />
         </div>
         <div id={`about-${r.key}`} hidden={!on} className="space-y-2 bg-slate-50 px-4 pb-3.5 pt-2.5 text-sm text-slate-700">

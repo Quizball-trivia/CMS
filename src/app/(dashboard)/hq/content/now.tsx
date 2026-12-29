@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { ChevronDown, ChevronRight, Loader2, TriangleAlert } from 'lucide-react';
-import { useDoubtChecker, useGoalBoards, useHarnessAnswerChecks, useHarnessGameLines, useHarnessOutput } from '@/hooks';
+import { useDoubtChecker, useGoalBoards, useHarnessAnswerChecks, useHarnessGameLines, useHarnessOutput, useHarnessRefused } from '@/hooks';
 import { formatTbilisi } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
 import type { ContentDesk, HarnessGameLine, HarnessMade, HarnessOverview } from '@/types';
@@ -20,6 +20,7 @@ import { brokenIn, decisionsIn, Needs, needsList } from './needs';
 import { daysOf, inGame, n, newToday, runningOut, writtenIn, type Days } from './numbers';
 import { PICTURES, type PageKey, type Picture } from './pages';
 import { shownGames } from './play';
+import { refusedWaitCounts } from './refused';
 import { standOf } from './stand';
 import { tooOld } from './stands-still';
 import { useSwitches } from './switches';
@@ -118,6 +119,7 @@ export function Now({ data, diagram = false, picture, onPicture, agent, onAgent,
   const lines = linesQuery.data;
   const output = useHarnessOutput();
   const doubts = useDoubtChecker();
+  const refusedQuery = useHarnessRefused();
   const { switches, dialog } = useSwitches(games);
   const [step, setStep] = useState<WayKey | null>(null);
   if (pending || (!lines && !linesQuery.error)) return <p className="flex min-h-[60vh] items-start gap-2 text-sm text-slate-600"><Loader2 className="h-4 w-4 motion-safe:animate-spin" /> Loading…</p>;
@@ -156,11 +158,12 @@ export function Now({ data, diagram = false, picture, onPicture, agent, onAgent,
   );
   const paused = data.settings.paused;
   // "Nothing" may only be said when everybody was asked.
-  const lost = [output, doubts].some((q) => q.error && !tooOld(q.error)) || Boolean(linesQuery.error) || Boolean(drawnQuery.error);
+  const lost = [output, doubts].some((q) => q.error && !tooOld(q.error)) || Boolean(linesQuery.error) || Boolean(drawnQuery.error) || Boolean(refusedQuery.error);
   const known = fresh && !lost && Boolean(lines && makers.data && flow.data && football && checker && drawn);
   const alarms = output.data?.alarms ?? [];
   const goals = drawn ? drawn.cards.filter((c) => c.state === 'waiting').length : null;
-  const needs = needsList({ data, team, games, checker, check: football?.check, makers: makers.data?.makers, goals: goals ?? 0, doubts: doubts.data?.counts.person, alarms, now });
+  const refusedWaiting = refused ? refusedWaitCounts(refused) : null;
+  const needs = needsList({ data, team, games, checker, check: football?.check, makers: makers.data?.makers, goals: goals ?? 0, doubts: doubts.data?.counts.person, refused: refusedWaiting, alarms, now });
   const broken = brokenIn(needs);
   const decide = decisionsIn(needs);
   const shown = everybody(team.agents).filter(forPlayers);

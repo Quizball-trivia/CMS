@@ -39,14 +39,16 @@ export interface NeedsInput {
   goals?: number;
   /** Doubts about a question that two AIs could not settle. */
   doubts?: number;
+  /** Refused answers waiting for a person to judge. */
+  refused?: { looksRight: number; unsure: number; total: number; capped: boolean } | null;
   /** What the server says stands still. */
   alarms?: readonly Alarm[];
   now: number;
 }
 
 /** Pure: the most pressing first. Empty: nothing to do. */
-export function needsList({ data, team, games, checker, check, makers = [], goals = 0, doubts = 0, alarms = [], now }: NeedsInput): Need[] {
-  const refused = check && !check.passed ? check.tests.filter((t) => !t.ok) : null;
+export function needsList({ data, team, games, checker, check, makers = [], goals = 0, doubts = 0, refused = null, alarms = [], now }: NeedsInput): Need[] {
+  const refusedGate = check && !check.passed ? check.tests.filter((t) => !t.ok) : null;
   const waits = makers.filter((m) => isWaiting(m) && !isTestCopy(m.id)).map((m) => ({ name: nameOf(m) }));
   const low = games.filter((g) => g.daysLeft !== null && g.daysLeft < URGENT_DAYS && isShown(g.key)).sort((a, b) => a.daysLeft! - b.daysLeft!);
   const broken = needHand([...everybody(team.agents), ...everybody(team.programs)].filter(forPlayers));
@@ -56,17 +58,20 @@ export function needsList({ data, team, games, checker, check, makers = [], goal
   const ideas = waitingIdeas(data.ideas, { market: 'all', withEveryone: true }).length;
   const person = checker?.counts.person ?? 0;
   const them = (v: number, one: string, many: string) => (v === 1 ? one : many);
+  const refusedCount = refused && refused.total > 0 ? `${num(refused.total)}${refused.capped ? '+' : ''}` : '';
+  const refusedOne = Boolean(refused && refused.total === 1 && !refused.capped);
   const own: Need[] = [
     ...low.map((g): Need => ({ key: `low-${g.key}`, kind: 'broken', n: 1, text: g.daysLeft === 0 ? `${g.name} has nothing after today` : `${g.name} runs out in ${some(g.daysLeft!, 'day')}`, detail: 'After that players find an empty game', to: 'games', more: { game: g.key }, act: 'Open the game' })),
     ...(logins.length ? [{ key: 'login', kind: 'broken' as const, n: logins.length, text: `${some(logins.length, 'AI account needs', 'AI accounts need')} a new login`, detail: names(logins.map((a) => ({ name: a.label }))), to: 'engine' as const, act: 'Open the accounts' }] : []),
     ...(broken.length > 2 ? [{ key: 'broken', kind: 'broken' as const, n: broken.length, ids: broken.map((w) => w.id), text: `${broken.length} agents and programs failed`, detail: names(broken), to: 'agents' as const, more: { state: 'needs' }, act: `See the ${broken.length}` }]
       : broken.map((w): Need => ({ key: `broken-${w.id}`, kind: 'broken', n: 1, text: `${w.name} is broken: its last try failed`, detail: w.group === 'facts' ? 'The games go on with the last good copy' : w.does.replace(/\.$/, ''), to: 'agents', more: { state: 'needs', agent: w.id }, act: 'See why' }))),
-    ...(refused ? [{ key: 'gate', kind: 'broken' as const, n: 1, text: 'The safety check stopped the new football database', detail: `${refused.length ? `${names(refused.map((t) => ({ name: t.title })))}. ` : ''}The games keep the old copy`, to: 'football' as const, more: { view: 'programs' }, act: 'See why' }] : []),
+    ...(refusedGate ? [{ key: 'gate', kind: 'broken' as const, n: 1, text: 'The safety check stopped the new football database', detail: `${refusedGate.length ? `${names(refusedGate.map((t) => ({ name: t.title })))}. ` : ''}The games keep the old copy`, to: 'football' as const, more: { view: 'programs' }, act: 'See why' }] : []),
     ...(stuck ? [{ key: 'stuck', kind: 'broken' as const, n: 1, text: `${some(stuck, 'question was', 'questions were')} not checked`, detail: data.settings.paused ? 'The checking program broke off. HQ is paused' : 'HQ tried three times and gave up', to: 'questions' as const, more: { state: 'person' }, act: them(stuck, 'Open it', `Open the ${num(stuck)}`) }] : []),
     ...(data.show?.pack?.status === 'ready' ? [{ key: 'show', kind: 'decide' as const, n: 1, what: 'the Monday show', text: 'The Monday show is ready', detail: 'It is played only after you approve its questions', to: 'show' as const, act: 'Read and approve' }] : []),
     ...(answered ? [{ key: 'asks', kind: 'decide' as const, n: 1, what: `${some(answered, 'answer')} from the assistant`, text: `${some(answered, 'answer', 'answers')} from the assistant`, detail: 'It does only what you tick', to: 'orders' as const, act: them(answered, 'Read the answer', 'Read the answers') }] : []),
     ...(person ? [{ key: 'person', kind: 'decide' as const, n: 1, what: some(person, 'wrong question'), text: `${some(person, 'wrong question', 'wrong questions')} could not be repaired`, detail: `${them(person, 'It is', 'They are')} out of the games. You decide what goes back`, to: 'checker' as const, act: them(person, 'Read it', `Read the ${num(person)}`) }] : []),
     ...(goals ? [{ key: 'goals', kind: 'decide' as const, n: 1, what: some(goals, 'goal'), text: `${some(goals, 'goal waits', 'goals wait')} for your yes`, detail: 'Yes puts a goal into Guess the Goal', to: 'goals' as const, act: them(goals, 'Watch it', `Watch the ${num(goals)}`) }] : []),
+    ...(refusedCount ? [{ key: 'refused', kind: 'decide' as const, n: 1, what: `${refusedCount} refused ${refusedOne ? 'answer' : 'answers'}`, text: `${refusedCount} refused ${refusedOne ? 'answer waits' : 'answers wait'} for your yes`, detail: refused!.looksRight > 0 ? `${num(refused!.looksRight)}${refused!.capped ? '+' : ''} look right and wait for one yes` : 'Nobody is sure on these yet. You decide what goes in', to: 'refused' as const, act: 'See the answers' }] : []),
     ...(doubts ? [{ key: 'doubts', kind: 'decide' as const, n: 1, what: some(doubts, 'doubt'), text: `${some(doubts, 'question looks', 'questions look')} untrue`, detail: `Two AIs looked ${them(doubts, 'it', 'them')} up and could not settle it`, to: 'doubts' as const, act: them(doubts, 'Read it', `Read the ${num(doubts)}`) }] : []),
     ...(waits.length ? [{ key: 'waits', kind: 'decide' as const, n: 1, what: some(waits.length, 'new automatic helper'), text: `${some(waits.length, 'new automatic helper waits', 'new automatic helpers wait')} for your yes`, detail: `${names(waits)}. Ready to turn on, has not run yet`, to: 'agents' as const, more: { state: 'yes' }, act: 'Read what it does' }] : []),
     ...(ideas ? [{ key: 'ideas', kind: 'decide' as const, n: 1, what: some(ideas, 'idea'), text: `${some(ideas, 'idea waits', 'ideas wait')} for a yes or no`, detail: 'From the agents and the team', to: 'ideas' as const, act: them(ideas, 'Read it', 'Read the ideas') }] : []),

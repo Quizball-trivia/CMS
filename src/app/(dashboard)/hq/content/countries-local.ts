@@ -215,7 +215,7 @@ export function aboutRows(view: CountryView, desk: Desk | null, kickOff: Country
     daily('tenable', 'Top 10', (d) => `A list about ${place} on ${d} ${next}.`, `${nothing} No list about ${place} is left to use.`, (l) => `${some(l, 'more list')} can be used.`),
     daily('football-race', 'Horserace', (d) => `${several ? `One of ${their} national teams` : 'Its national team'} runs on ${d} ${next}.`, `${nothing} Nothing about ${place} can be made for this game yet.`, (l) => `${some(l, 'more day')} can be made.`),
     row({
-      key: 'pistas', name: called('pistas', 'Who Am I?'), much: 'unknown', short: people.length ? `${n(wanted)} asked for, ${n(ready)} ready` : 'HQ does not count the countries here', says: 'HQ does not count from which country its footballers are.',
+      key: 'pistas', name: called('pistas', 'Who Am I?'), much: 'unknown', short: people.length ? `${n(wanted)} asked for, ${n(ready)} ready` : 'Countries are not counted for this game yet', says: 'Countries are not counted for this game yet.',
       also: asked === null ? ['What was asked for could not be read just now.'] : people.length ? [`Asked for ${place} in the last 90 days${cut ? ` (newest ${MOST_ASKED} requests)` : ''}: ${some(wanted, 'footballer')}, ${n(ready)} ready.`] : [],
       ask: can('pistas') ? { game: 'pistas', about: `Well-known footballers from ${place}`, amount: 5 } : null, button: 'Ask for 5 footballers',
     }),

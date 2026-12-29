@@ -14,7 +14,7 @@ const { faultText, lineOf, stepStands } = await import('../content/way');
 const { firstStep, forPlayers, inOrder, lightOf, refusedLately, stepOf, wayOf, whoSay } = await import('../content/way-plan');
 const { jobImpact, lateFacts, needHand, oldSources, jobsOf, settled } = await import('../content/trouble');
 const { stopsWhat } = await import('../content/switches');
-const { shortLine } = await import('../content/all-games');
+const { DaysTop, shortLine } = await import('../content/all-games');
 const { boardOf } = await import('../content/each-game');
 const { AGENT_PLAN } = await import('../content/agents-plan');
 const { worksFor } = await import('../content/agents-team');
@@ -97,11 +97,17 @@ it('leaves out the games that are not on the Play page', () => {
   expect([isShown('free-kicks'), forPlayers({ games: new Set(['ultimo']) }), forPlayers({ games: new Set() }), listed(['a', 'b', 'c'])]).toEqual([false, false, true, 'a, b and c']);
 });
 
-it('says in one line whether there is anything to do about the days', () => {
+  it('says in one line whether there is anything to do about the days, and never shows a green tick while a daily game is short', () => {
   const day = (name: string, left: number, keeps: number | null, filling = true) => ({ key: name, name, days: { left, to: null, wants: Math.max(30, keeps ?? 0), keeps, short: left < Math.max(30, keeps ?? 0), urgent: left < 7, filling } });
   expect(shortLine([day('Pebble', 13, 13), day('Krill', 23, 30)])).toBe('');
   expect(shortLine([day('Zorb', 9, 30, false), day('Krill', 23, 30)])).toBe('Nobody adds days to Zorb (9 of 30).');
   expect([shortLine([day('Moss', 40, null)]), shortLine([day('Moss', 3, null, false)])]).toEqual(['', 'Nobody adds days to Moss (3 of 30).']);
+  render(<DaysTop id="d" list={[day('Krill', 23, 30)]} known about="Daily games" all={23} />);
+  expect(screen.queryByRole('img', { name: 'Good' })).toBeNull();
+  expect(screen.getByRole('img', { name: 'Good to know' })).toBeTruthy();
+  cleanup();
+  render(<DaysTop id="d" list={[day('Moss', 40, 30)]} known about="Daily games" all={23} />);
+  expect(screen.getByRole('img', { name: 'Good' })).toBeTruthy();
 });
 it('reads a 3×3 board out of its text, and nothing else', () => {
   const lines = (...text: string[]) => text.map((t) => ({ text: t, mark: 'right' as const }));
@@ -239,7 +245,7 @@ describe('the headline', () => {
   });
   it('is never green when important football facts are missing, even when nothing waits for the owner', () => {
     const { tone, title, subline, rows } = standOf({ ...input, jobs: [{ state: 'known', id: 'source-last_match', detail: 'Played on 4 Mar, 90 days ago; the matches since then are missing.' }, { state: 'known' }, { state: 'fine' }], failed: 1, failedNames: ['Fact Checker'] });
-    expect(rows[2]!.head).toBe('Line-ups and goals since 4 March are missing.');
+    expect(rows[2]!.head).toBe('2 of our 3 sources are out of date.');
     expect(title.map((p) => p.text).join(' ')).toBe('Line-ups and goals since 4 March are missing.');
     expect(subline).toBe('All 2 games are live. Nothing waits for you.');
     expect([tone, rows.slice(2).map((r) => [r.tone, r.text, r.then])]).toEqual(['soon', [
