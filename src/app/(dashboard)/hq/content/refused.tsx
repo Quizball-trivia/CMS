@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { Loader2 } from 'lucide-react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -8,8 +8,12 @@ import { Button } from '@/components/ui/button';
 import { useContentFixes, useDecideRefused, useHarnessAnswerChecks, useHarnessRefused, useHarnessRefusedOf } from '@/hooks';
 import { formatTbilisi } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
-import type { HarnessRefused, HarnessRefusedAnswer, HarnessRefusedChecks, HarnessRefusedDay, HarnessRefusedLoads } from '@/types';
+import type { HarnessOverview, HarnessRefused, HarnessRefusedAnswer, HarnessRefusedChecks, HarnessRefusedDay, HarnessRefusedLoads } from '@/types';
 import { EmptyState, HQ_LABEL, LoadErrorState, Panel, RefreshErrorBanner, Section, Stat } from '../hq-ui';
+import { Fold } from './fold';
+import { LiveCheck } from './live-check';
+import { PlayerReports } from './player-reports';
+import { PageTop, type TitlePart, type Tone } from './top';
 
 // HQ → Content → Refused answers: every answer a player typed and a game refused is read again. How many were right
 // after all, how many of those still wait, and who works on them. The number to bring to zero is on top.
@@ -129,6 +133,17 @@ function Numbers({ of: s }: { of: RefusedSum }) {
 }
 const FIVE = <><th>Refused</th><th>Read</th><th>Wrongly refused</th><th>Fixed</th><th>Still open</th></>;
 
+/** Pure: what the last check of the checking found wrong, in plain words. Empty: nothing. */
+export function checkFaults(c: HarnessRefusedChecks | undefined): Array<{ text: string; bad: boolean }> {
+  if (!c) return [];
+  return [
+    ...(c.wrongMenIn > 0 ? [{ text: `Games accepted ${n(c.wrongMenIn)} wrong ${c.wrongMenIn === 1 ? 'footballer' : 'footballers'} in the last test.`, bad: true }] : []),
+    ...(c.testsBroken > 0 ? [{ text: `${n(c.testsBroken)} ${c.testsBroken === 1 ? 'answer' : 'answers'} fixed before ${c.testsBroken === 1 ? 'is' : 'are'} refused again.`, bad: true }] : []),
+    ...(c.late > 0 ? [{ text: `${n(c.late)} ${c.late === 1 ? 'answer has' : 'answers have'} waited more than two days to be read.`, bad: false }] : []),
+    ...(c.skippedRight * 200 > c.skipped ? [{ text: 'Too many right answers are among those we do not send to the readers.', bad: false }] : []),
+  ];
+}
+
 /** What watches the checking itself. */
 function Checks({ checks: c }: { checks: HarnessRefusedChecks }) {
   const lines: Array<[string, string, boolean]> = [
@@ -227,18 +242,183 @@ const SHOWS: Array<{ key: string; label: string; fits: (a: HarnessRefusedAnswer)
   { key: '', label: 'All', fits: () => true },
 ];
 
+/** Pure: ONLY answers a person really must judge — not already fixed/rejected/approved, not wrong, not already settled, and not owned by an automated rule or program. */
+export function needsPersonAnswers(answers: readonly HarnessRefusedAnswer[]): HarnessRefusedAnswer[] {
+  return answers.filter((a) =>
+    a.verdict !== 'wrong'
+    && (a.state === 'held' || a.state === 'found')
+    && !a.stateBy
+    && (!a.owner || /^(person|owner|human)$/i.test(a.owner.trim()))
+  );
+}
+
+/** Pure: sort person-held answers strictly by the server verdict, never by English phrases in the explanation. */
+export function splitPersonAnswers(answers: readonly HarnessRefusedAnswer[]): { looksRight: HarnessRefusedAnswer[]; unsure: HarnessRefusedAnswer[]; capped: { right: boolean; unsure: boolean } } {
+  const mine = needsPersonAnswers(answers);
+  const foundCapped = answers.filter((a) => a.state === 'found').length >= LIST_FULL;
+  const heldCapped = answers.filter((a) => a.state === 'held').length >= LIST_FULL;
+  return {
+    looksRight: mine.filter((a) => a.verdict === 'right'),
+    unsure: mine.filter((a) => a.verdict === 'unsure'),
+    capped: { right: foundCapped || heldCapped, unsure: heldCapped || foundCapped },
+  };
+}
+
+/** Pure: counts of refused answers waiting for a person (for Today and Refused answers), with truncation honesty. */
+export function refusedWaitCounts(data: Pick<HarnessRefused, 'answers'>): { looksRight: number; unsure: number; total: number; capped: boolean } {
+  const { looksRight, unsure, capped } = splitPersonAnswers(data.answers);
+  return { looksRight: looksRight.length, unsure: unsure.length, total: looksRight.length + unsure.length, capped: capped.right || capped.unsure };
+}
+
+/** Pure: full explanation for why an answer waits, never stripping caveats or two-reader requirements. */
+export function whyItWaits(a: Pick<HarnessRefusedAnswer, 'reason' | 'action'>): string {
+  const reason = a.reason.trim();
+  const action = a.action.trim();
+  if (reason && action && !reason.includes(action)) return `${reason} ${action}`;
+  return reason || action || 'No explanation sent by the server.';
+}
+
+/** Pure: who has the refused answers that are still open, in a few words. Answers nobody is sure of have a section of their own. */
+export function refusedBreakdown(data: Pick<HarnessRefused, 'answers' | 'totals'>): string {
+  const open = data.totals.open ?? data.answers.filter(SHOWS[0].fits).length;
+  if (open === 0) return '';
+  const { looksRight, capped } = splitPersonAnswers(data.answers);
+  // A person said Hold: nobody repairs it, and it does not wait for a yes either.
+  const onHold = data.answers.filter((a) => a.verdict === 'right' && a.state === 'held' && Boolean(a.stateBy)).length;
+  const heldFull = data.answers.filter((a) => a.state === 'held').length >= LIST_FULL;
+  const autoInList = data.answers.filter((a) => a.verdict === 'right' && (a.state === 'ready' || ((a.state === 'found' || a.state === 'held') && !a.stateBy && !/^(|person|owner|human)$/i.test((a.owner ?? '').trim())))).length;
+  const auto = capped.right ? autoInList : Math.max(0, open - looksRight.length - onHold);
+  const count = (v: number, isCapped: boolean) => (isCapped ? `${n(v)}+` : n(v));
+  const are = (v: number, isCapped: boolean) => (v === 1 && !isCapped ? 'is' : 'are');
+  return [
+    auto > 0 && `${capped.right ? 'At least ' : ''}${n(auto)} ${are(auto, capped.right)} being fixed automatically.`,
+    looksRight.length > 0 && `${count(looksRight.length, capped.right)} ${looksRight.length === 1 && !capped.right ? 'needs' : 'need'} your yes.`,
+    onHold > 0 && `${count(onHold, heldFull)} ${are(onHold, heldFull)} on hold because a person said so.`,
+  ].filter(Boolean).join(' ');
+}
+
+/** Pure: whether the live answer checker is down (login, limit, or unresponsive). Null when working or absent. */
+export function liveCheckProblem(overview?: Pick<HarnessOverview, 'accounts'>): string | null {
+  const c = overview?.accounts.find((a) => a.liveChecks)?.liveChecks;
+  if (!c || c.open) return null;
+  if (c.why === 'limit') return 'The live answer checker is stopped at its limit';
+  if (c.why === 'login') return 'The live answer checker needs a new login';
+  return 'The live answer checker is down';
+}
+
+/** Pure: the three games with the most right answers still refused. */
+export function topRefusedGames(data: Pick<HarnessRefused, 'days' | 'totals'>, nameOf: (game: string) => string): Array<{ game: string; name: string; open: number }> {
+  const byServer = data.totals.openByGame;
+  if (byServer) {
+    return Object.entries(byServer)
+      .filter(([, count]) => count > 0)
+      .map(([game, open]) => ({ game, name: nameOf(game), open }))
+      .sort((a, b) => b.open - a.open || a.name.localeCompare(b.name))
+      .slice(0, 3);
+  }
+  return byGame(weeksOf(data.days).now)
+    .map((g) => ({ game: g.game, name: nameOf(g.game), open: g.open ?? g.likely }))
+    .filter((g) => g.open > 0)
+    .sort((a, b) => b.open - a.open || a.name.localeCompare(b.name))
+    .slice(0, 3);
+}
+
+/** Pure: one short headline with today's truth; only claims "Getting better/worse" when both periods have complete coverage, and surfaces a down live answer checker in the headline. */
+export function refusedTruth(data: Pick<HarnessRefused, 'days' | 'answers' | 'totals'>, nameOf: (game: string) => string, extraAttention = false, liveCheckDown: string | null = null, faults: ReadonlyArray<{ text: string; bad: boolean }> = []): { tone: Tone; title: TitlePart[]; about: string; notes: string[] } {
+  const weeks = weeksOf(data.days);
+  const now = sumOf(weeks.now);
+  const allDays = [...new Set(data.days.map((d) => d.day))].sort().reverse();
+  const earlierDays = allDays.slice(7, 14);
+  const prevDays = weeks.before.length > 0 ? 7 : earlierDays.length >= 3 ? earlierDays.length : 0;
+  const prevRows = prevDays === 7 ? weeks.before : prevDays >= 3 ? data.days.filter((d) => earlierDays.includes(d.day)) : [];
+  const prev = prevRows.length > 0 ? sumOf(prevRows) : null;
+  const unreadNow = unread(weeks.now);
+  const unreadPrev = unread(prevRows);
+  const fullCoverage = unreadNow.length === 0 && unreadPrev.length === 0;
+  const { looksRight, unsure, capped } = splitPersonAnswers(data.answers);
+  const open = data.totals.open ?? data.answers.filter(SHOWS[0].fits).length;
+  const span = weeks.days === 1 ? 'day' : `${weeks.days} days`;
+  const coverageNote = unreadNow.length > 0
+    ? `${unreadNow.length} ${unreadNow.length === 1 ? 'game was' : 'games were'} not fully read in the last ${span}: there may be more right answers, and we cannot say yet if it gets better.`
+    : unreadPrev.length > 0 && prev
+      ? ' Earlier days did not read every game, so we cannot compare with them yet.'
+      : '';
+  const breakdown = open > 0 || looksRight.length > 0 || unsure.length > 0 ? refusedBreakdown(data) : '';
+  // The worst one is the headline, the others are the first thing under it.
+  const worst = faults.find((f) => f.bad);
+  const faultTitle: TitlePart[] = worst ? [{ text: worst.text, bad: true }] : [];
+  const otherFaults = faults.filter((f) => f !== worst).map((f) => f.text);
+  const badFault = Boolean(worst);
+  if (now.judged === 0) {
+    const title: TitlePart[] = [
+      ...(liveCheckDown ? [{ text: `${liveCheckDown}.`, bad: true }] : []),
+      ...faultTitle,
+      { text: `No refused answers were read in the last ${span}.` },
+    ];
+    return { tone: liveCheckDown || badFault ? 'bad' : faults.length ? 'soon' : 'off', title, about: 'Every day we re-read answers that players typed and a game refused.', notes: [...otherFaults, coverageNote.trim()].filter(Boolean) };
+  }
+  let trendKind: 'better' | 'worse' | 'same' | 'unknown' = 'unknown';
+  let trendShort = '';
+  let trendDetail = '';
+  if (fullCoverage && prev && prev.judged > 0) {
+    const nowP = pct(now.right, now.judged);
+    const prevP = pct(prev.right, prev.judged);
+    const diff = nowP - prevP;
+    const prevSpan = prevDays === 7 ? 'the week before' : `the ${prevDays} days before`;
+    if (diff <= -0.1) {
+      trendKind = 'better';
+      trendShort = ' Getting better.';
+      trendDetail = ` (${share(now.right, now.judged)}, down from ${share(prev.right, prev.judged)} in ${prevSpan})`;
+    } else if (diff >= 0.1) {
+      trendKind = 'worse';
+      trendShort = ' Getting worse.';
+      trendDetail = ` (${share(now.right, now.judged)}, up from ${share(prev.right, prev.judged)} in ${prevSpan})`;
+    } else {
+      trendKind = 'same';
+      trendShort = ' About the same.';
+      trendDetail = ` (${share(now.right, now.judged)}, about the same as ${prevSpan})`;
+    }
+  }
+  const head = open === 0 ? 'No right answers are still refused.' : `${n(open)} right ${open === 1 ? 'answer is' : 'answers are'} still refused.`;
+  const title: TitlePart[] = [
+    ...(liveCheckDown ? [{ text: `${liveCheckDown}.`, bad: true }] : []),
+    ...faultTitle,
+    { text: `${head}${trendShort}` },
+  ];
+  const about = breakdown || 'Every day we re-read answers that players typed and a game refused.';
+  const notes = [...otherFaults, `${n(now.right)} right ${now.right === 1 ? 'answer was' : 'answers were'} refused in the last ${span}${trendDetail}.`, coverageNote.trim()].filter(Boolean);
+  const tone: Tone = liveCheckDown || badFault || trendKind === 'worse'
+    ? 'bad'
+    : open > 0 || looksRight.length > 0 || unsure.length > 0 || unreadNow.length > 0 || faults.length > 0 || extraAttention || (data.totals.open === undefined && capped.right)
+      ? 'soon'
+      : 'good';
+  return { tone, title, about, notes };
+}
+
 interface ViewProps {
   data: HarnessRefused; nameOf: (game: string) => string; busy: string | null; onDecide: (id: string, state: 'ready' | 'held') => void;
   game: string; onGame: (game: string) => void;
   /** The answers of the chosen game: null while they load, or when they could not be loaded. */
   ofGame?: HarnessRefused | null;
   failed?: boolean;
+  onRetryGame?: () => void;
+  /** True when older fixes wait/failed or player reports wait, preventing a false green tick. */
+  extraAttention?: boolean;
+  /** Non-null when the live answer checker is down (limit, login, or unresponsive). */
+  liveCheckDown?: string | null;
+  /** Shown between the top truth and Looks right (e.g. older held fixes when > 0 or error, failing/waiting player reports). */
+  beforeTasks?: ReactNode;
+  /** Technical details placed inside the closed For the programmer fold. */
+  programmerExtra?: ReactNode;
 }
-export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame = null, failed = false }: ViewProps) {
+export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame = null, failed = false, onRetryGame, extraAttention = false, liveCheckDown = null, beforeTasks, programmerExtra }: ViewProps) {
   const [show, setShow] = useState(() => SHOWS.find((s) => s.key && data.answers.some(s.fits))?.key ?? '');
   const [cause, setCause] = useState('');
   const [shown, setShown] = useState(40);
+  const [rightShown, setRightShown] = useState(3);
+  const [unsureShown, setUnsureShown] = useState(3);
   const [allDays, setAllDays] = useState(false);
+  const [progOpen, setProgOpen] = useState(false);
   const weeks = useMemo(() => weeksOf(data.days), [data.days]);
   const days = useMemo(() => byDay(data.days.filter((d) => !game || d.game === game)), [data.days, game]);
   const games = useMemo(() => byGame(weeks.now).filter((g) => g.refused > 0 || g.judged > 0), [weeks]);
@@ -269,112 +449,254 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
   const notRead = unread(last);
   const why = new Map(last.map((d) => [d.game, d.notRead ?? '']));
   const open = data.totals.open ?? data.answers.filter(SHOWS[0].fits).length;
+  const truth = useMemo(() => refusedTruth(data, nameOf, extraAttention, liveCheckDown, checkFaults(data.checks?.[0])), [data, nameOf, extraAttention, liveCheckDown]);
+  const { looksRight, unsure, capped } = useMemo(() => splitPersonAnswers(data.answers), [data.answers]);
+  const topThree = useMemo(() => topRefusedGames(data, nameOf), [data, nameOf]);
+  const allGamesOpenCount = byGameOpen ? Object.values(byGameOpen).filter((c) => c > 0).length : games.filter((g) => (g.open ?? g.likely) > 0).length;
+  const countBadge = (v: number, isCapped: boolean) => (v > 0 && isCapped ? `${n(v)}+` : n(v));
+  const answerRow = (a: HarnessRefusedAnswer) => (
+    <li key={a.id} className="flex items-start gap-4 px-4 py-3 max-md:flex-col max-md:gap-3">
+      <div className="min-w-0 flex-1 space-y-1.5 text-sm">
+        <p className="flex flex-wrap items-center gap-2 text-[12px] text-slate-600">
+          <span>{nameOf(a.game)} · typed {a.players === 1 ? 'once' : `${n(a.players)} times`} · {dayLabel(a.day)}</span>
+        </p>
+        <dl className="space-y-1 text-[13px] [&>div]:grid [&>div]:grid-cols-[6.5rem_minmax(0,1fr)] [&>div]:gap-2">
+          <div>
+            <dt className="text-slate-600">Asked</dt>
+            <dd className="break-words text-slate-900">{a.question}</dd>
+          </div>
+          <div>
+            <dt className="text-slate-600">Player typed</dt>
+            <dd className="break-words font-semibold text-slate-950">{a.answer}</dd>
+          </div>
+          <div>
+            <dt className="text-slate-600">Why it waits</dt>
+            <dd className="break-words text-slate-700">{whyItWaits(a)}</dd>
+          </div>
+        </dl>
+      </div>
+      <div className="flex shrink-0 items-center gap-2">
+        <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => onDecide(a.id, 'ready')}>
+          {busy === a.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+          Accept answer
+        </Button>
+      </div>
+    </li>
+  );
   return (
-    <div className="space-y-8">
-      <Panel className="grid grid-cols-2 divide-x divide-slate-100 lg:grid-cols-4">
-        <Stat label="Wrong refusals still open" value={n(open)} hint="Right answers a game still refuses" tone={open > 0 ? 'attention' : 'good'} />
-        <Stat label="Wrongly refused" value={share(now.right, now.judged)} hint={before ? `${share(before.right, before.judged)} the week before` : `${n(now.right)} of ${n(now.judged)} read`} />
-        <Stat label="Random check, all games" value={sample ? `${sample.wrong.share.toFixed(1)}%` : 'Not known yet'} hint={sample ? `${sample.wrong.low.toFixed(1)} to ${sample.wrong.high.toFixed(1)}% wrongly refused. Still refused: ${sample.open.share.toFixed(1)}%` : 'Read by outside readers only'} />
-        <Stat label="Games read" value={`${last.length - notRead.length} of ${last.length}`} hint={`On ${dayLabel(last[0]?.day ?? '')}`} tone={notRead.length ? 'attention' : 'good'} />
-      </Panel>
+    <div className="space-y-6">
+      <PageTop tone={truth.tone} title={truth.title} about={truth.about} />
 
-      <Section title="Is it going to zero?" description={`Share of refused answers that were right${game ? `, ${nameOf(game)}` : ''}. Every refused answer is read again.`}>
-        <Panel className="px-4 pb-3 pt-4">{days.length ? <DayChart rows={days} nameOf={nameOf} /> : <p className="text-sm text-slate-600">Nothing for this game.</p>}</Panel>
-      </Section>
+      {beforeTasks}
 
-      <Section title="By game" description={`The last ${weeks.days === 1 ? 'day' : `${weeks.days} days`}. Press a game to see only its answers. The random check is a small part of every game, read by two AIs that do not know our data.${readers(now)}`}>
-        <Panel className="overflow-x-auto">
-          <table className="w-full min-w-[48rem] text-left text-[13px]">
-            <thead><tr className={HEAD}><th>Game</th>{FIVE}<th>Random check</th></tr></thead>
-            <tbody>
-              {games.map((g) => (
-                <tr key={g.game} className={cn(ROW, game === g.game && 'bg-sky-50')}>
-                  <td>
-                    <button type="button" aria-pressed={game === g.game} onClick={() => onGame(game === g.game ? '' : g.game)} className="rounded text-left font-semibold text-slate-950 underline decoration-slate-300 underline-offset-2 hover:decoration-slate-900 focus-visible:outline-2 focus-visible:outline-brand">{nameOf(g.game)}</button>
-                    {why.get(g.game) && <span className="block text-amber-800">{why.get(g.game)}</span>}
-                  </td>
-                  <Numbers of={g} />
-                  <td className="text-slate-700">{g.sampled && g.sampleRight !== null ? <>{share(g.sampleRight, g.sampled)} <span className="text-slate-500">({rangeText(g.sampleRight, g.sampled)})</span></> : '–'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Panel>
-        {uncollected.length > 0 && <p className="text-[13px] text-slate-600">Not collected yet: {uncollected.map((g) => `${nameOf(g.game)} (${g.why.replace(/\.$/, '')})`).join(', ')}.</p>}
-      </Section>
-
-      <Section title="By day" description={`Newest first${game ? `, ${nameOf(game)}` : ''}. Paid in the last ${weeks.days} days: $${(paid / 100).toFixed(2)}.`}>
-        <Panel className="overflow-x-auto">
-          <table className="w-full min-w-[40rem] text-left text-[13px]">
-            <thead><tr className={HEAD}><th>Day</th>{FIVE}</tr></thead>
-            <tbody>
-              {[...days].reverse().slice(0, allDays ? undefined : 7).map((d) => (
-                <tr key={d.day} className={ROW}>
-                  <td><span className="font-semibold text-slate-950">{dayLabel(d.day)}</span>{d.missing.length > 0 && <span className="block text-amber-800" title={d.missing.map(nameOf).join(', ')}>{d.missing.length === 1 ? `${nameOf(d.missing[0])} not fully read` : `${d.missing.length} games not fully read`}</span>}</td>
-                  <Numbers of={d} />
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Panel>
-        {days.length > 7 && !allDays && <Button variant="outline" size="sm" onClick={() => setAllDays(true)}>Show all {days.length} days</Button>}
-      </Section>
-
-      {data.checks?.[0]?.loads && <Section title="Fixes that went in by themselves" description={`On ${dayLabel(data.checks[0].day)}. At most 100 a night, each tried on the real games before and after.`}><Loads loads={data.checks[0].loads} nameOf={nameOf} /></Section>}
-
-      {data.checks?.[0] && <Section title="Is the checking itself right?" description={`On ${dayLabel(data.checks[0].day)}. Each of these should be 0.`}><Checks checks={data.checks[0]} /></Section>}
-
-      {data.causes && data.causes.length > 0 && (
-        <Section title="Why good answers were refused" description="Different answers that are right, or may be. Press a reason to see its answers.">
-          <Panel><Causes causes={data.causes} on={cause} onPick={(c) => { setCause(cause === c ? '' : c); setShow(''); setShown(40); }} /></Panel>
+      {(looksRight.length > 0 || unsure.length === 0) && (
+        <Section
+          title={`Looks right, one yes from you (${countBadge(looksRight.length, capped.right)})`}
+          description="Accept one, and the games take it from the next nightly run. If it is wrong, just leave it."
+        >
+          {looksRight.length === 0 ? (
+            <EmptyState>
+              {capped.right
+                ? 'None among the newest answers. Older ones could not all be checked here.'
+                : 'Nothing marked right waits for your yes right now.'}
+            </EmptyState>
+          ) : (
+            <Panel className="overflow-hidden">
+              <ul className="divide-y divide-slate-100">
+                {looksRight.slice(0, rightShown).map(answerRow)}
+              </ul>
+              {looksRight.length > rightShown && (
+                <button
+                  type="button"
+                  onClick={() => setRightShown(rightShown + 15)}
+                  className="w-full border-t border-slate-100 px-4 py-2.5 text-left text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
+                >
+                  Show more ({countBadge(looksRight.length - rightShown, capped.right)})
+                </button>
+              )}
+            </Panel>
+          )}
         </Section>
       )}
 
-      <Section title="The answers" description={`${cause ? `Only “${cause}”. ` : ''}The newest of each kind. A right one is closed only when the real game accepts it.`}>
-        <div className="flex flex-wrap items-center gap-2">
-          <div role="group" aria-label="Which answers" className="flex flex-wrap gap-1.5">
-            {SHOWS.map((s) => (
-              <button key={s.key} type="button" aria-pressed={show === s.key} onClick={() => { setShow(s.key); setShown(40); }} className={cn('h-9 rounded-lg border px-3 text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-brand', show === s.key ? 'border-slate-950 bg-slate-950 text-white' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-400')}>
-                {s.label}{total(s) !== null && <span className="ml-1 tabular-nums opacity-70">{total(s)}</span>}
+      {unsure.length > 0 && (
+        <Section
+          title={`You decide (${countBadge(unsure.length, capped.unsure)})`}
+          description="Our checks could not settle these. Accept one, and the games take it from the next nightly run. If it is wrong, just leave it."
+        >
+          <Panel className="overflow-hidden">
+            <ul className="divide-y divide-slate-100">
+              {unsure.slice(0, unsureShown).map(answerRow)}
+            </ul>
+            {unsure.length > unsureShown && (
+              <button
+                type="button"
+                onClick={() => setUnsureShown(unsureShown + 15)}
+                className="w-full border-t border-slate-100 px-4 py-2.5 text-left text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
+              >
+                Show more ({countBadge(unsure.length - unsureShown, capped.unsure)})
               </button>
-            ))}
-          </div>
-          <select aria-label="Game" value={game} onChange={(e) => onGame(e.target.value)} className={FIELD}>
-            <option value="">All games</option>
-            {[...new Set(data.days.filter((d) => !nothing(d)).map((d) => d.game))].map((g) => [g, nameOf(g)] as const).sort((a, b) => a[1].localeCompare(b[1])).map(([g, label]) => <option key={g} value={g}>{label}</option>)}
-          </select>
-        </div>
-        {waits ? (
-          failed ? <EmptyState>These answers could not be loaded. Try again in a minute.</EmptyState> : <p role="status" className="flex items-center gap-2 text-sm text-slate-600"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</p>
-        ) : list.length === 0 ? (
-          <EmptyState>{cut.added || cut.waiting || cut.wrong ? 'None among the newest ones.' : 'None here.'}</EmptyState>
+            )}
+          </Panel>
+        </Section>
+      )}
+
+      <Section
+        title="Three games with the most still refused"
+        description={allGamesOpenCount > 3 ? `Top 3 of ${n(allGamesOpenCount)} games with refused right answers.` : undefined}
+      >
+        {topThree.length === 0 ? (
+          <EmptyState>
+            {open > 0
+              ? `The server did not say which games the ${n(open)} open ${open === 1 ? 'refusal belongs' : 'refusals belong'} to.`
+              : notRead.length > 0
+                ? 'None found in the games read so far, but some games were not fully read.'
+                : 'No game has right answers still refused.'}
+          </EmptyState>
         ) : (
           <Panel className="overflow-hidden">
-            {list.slice(0, shown).map((a) => (
-              <div key={a.id} className="flex items-start gap-4 border-b border-slate-100 px-4 py-3 last:border-b-0 max-md:flex-col max-md:gap-2">
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm"><span className="font-semibold text-slate-950">{a.answer}</span> <span className="text-slate-600">to “{a.question}”</span></p>
-                  <p className="mt-0.5 text-[13px] text-slate-600">
-                    <span className={cn('font-medium', VERDICT[a.verdict].tone)}>{VERDICT[a.verdict].label}</span>{a.reason && `. ${a.reason}`}
-                  </p>
-                  {(a.cause || a.action) && a.verdict !== 'wrong' && <p className="mt-0.5 text-[13px] text-slate-600">{[a.cause && `Why it was refused: ${a.cause}`, a.action && `Fix: ${a.action}`].filter(Boolean).join('. ')}</p>}
-                </div>
-                <div className="w-56 shrink-0 text-[13px] text-slate-600 max-md:w-auto">
-                  <p className="text-slate-900">{STATE[a.state]}</p>
-                  {a.owner && a.state !== 'added' && a.state !== 'rejected' && <p>Works on it: {a.owner}</p>}
-                  <p>{nameOf(a.game)}, typed {a.players === 1 ? 'once' : `${n(a.players)} times`}, last on {dayLabel(a.day)}</p>
-                  {a.stateBy && <p>By {a.stateBy}, {formatTbilisi(a.stateAt)}</p>}
-                </div>
-                <div className="flex w-32 shrink-0 justify-end gap-2 max-md:w-auto">
-                  {a.verdict !== 'wrong' && a.state !== 'added' && a.state !== 'ready' && <Button size="sm" disabled={busy !== null} onClick={() => onDecide(a.id, 'ready')}>{busy === a.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Accept it</Button>}
-                  {a.state === 'ready' && <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => onDecide(a.id, 'held')}>{busy === a.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Hold</Button>}
-                </div>
-              </div>
-            ))}
+            <ul className="divide-y divide-slate-100">
+              {topThree.map((g) => (
+                <li key={g.game} className="flex items-baseline justify-between gap-4 px-4 py-3 text-sm">
+                  <span className="font-semibold text-slate-950">{g.name}</span>
+                  <span className="shrink-0 tabular-nums text-amber-800">{n(g.open)} still refused</span>
+                </li>
+              ))}
+            </ul>
           </Panel>
         )}
-        {!waits && list.length > shown && <Button variant="outline" size="sm" onClick={() => setShown(shown + 80)}>Show more ({n(list.length - shown)} left)</Button>}
       </Section>
+
+      {truth.notes.length > 0 && (
+        <Section title="About this check">
+          <Panel><ul className="divide-y divide-slate-100">
+            {truth.notes.map((note) => <li key={note} className="px-4 py-2.5 text-[13px] leading-snug text-slate-700">{note}</li>)}
+          </ul></Panel>
+        </Section>
+      )}
+
+      <Panel className="overflow-hidden">
+        <Fold
+          title="For the programmer"
+          says="Charts, random check, costs, logs, checker tables and all answers"
+          open={progOpen}
+          onOpen={setProgOpen}
+        >
+          <div className="space-y-8">
+            {programmerExtra}
+
+            <Panel className="grid grid-cols-2 divide-x divide-slate-100 lg:grid-cols-4">
+              <Stat label="Wrong refusals still open" value={n(open)} hint="Right answers a game still refuses" tone={open > 0 ? 'attention' : 'good'} />
+              <Stat label="Wrongly refused" value={share(now.right, now.judged)} hint={before ? `${share(before.right, before.judged)} the week before` : `${n(now.right)} of ${n(now.judged)} read`} />
+              <Stat label="Random check, all games" value={sample ? `${sample.wrong.share.toFixed(1)}%` : 'Not known yet'} hint={sample ? `${sample.wrong.low.toFixed(1)} to ${sample.wrong.high.toFixed(1)}% wrongly refused. Still refused: ${sample.open.share.toFixed(1)}%` : 'Read by outside readers only'} />
+              <Stat label="Games read" value={`${last.length - notRead.length} of ${last.length}`} hint={`On ${dayLabel(last[0]?.day ?? '')}`} tone={notRead.length ? 'attention' : 'good'} />
+            </Panel>
+
+            <Section title="Is it going to zero?" description={`Share of refused answers that were right${game ? `, ${nameOf(game)}` : ''}. Every refused answer is read again.`}>
+              <Panel className="px-4 pb-3 pt-4">{days.length ? <DayChart rows={days} nameOf={nameOf} /> : <p className="text-sm text-slate-600">Nothing for this game.</p>}</Panel>
+            </Section>
+
+            <Section title="By game" description={`The last ${weeks.days === 1 ? 'day' : `${weeks.days} days`}. Press a game to see only its answers. The random check is a small part of every game, read by two AIs that do not know our data.${readers(now)}`}>
+              <Panel className="overflow-x-auto">
+                <table className="w-full min-w-[48rem] text-left text-[13px]">
+                  <thead><tr className={HEAD}><th>Game</th>{FIVE}<th>Random check</th></tr></thead>
+                  <tbody>
+                    {games.map((g) => (
+                      <tr key={g.game} className={cn(ROW, game === g.game && 'bg-sky-50')}>
+                        <td>
+                          <button type="button" aria-pressed={game === g.game} onClick={() => onGame(game === g.game ? '' : g.game)} className="rounded text-left font-semibold text-slate-950 underline decoration-slate-300 underline-offset-2 hover:decoration-slate-900 focus-visible:outline-2 focus-visible:outline-brand">{nameOf(g.game)}</button>
+                          {why.get(g.game) && <span className="block text-amber-800">{why.get(g.game)}</span>}
+                        </td>
+                        <Numbers of={g} />
+                        <td className="text-slate-700">{g.sampled && g.sampleRight !== null ? <>{share(g.sampleRight, g.sampled)} <span className="text-slate-500">({rangeText(g.sampleRight, g.sampled)})</span></> : '–'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </Panel>
+              {uncollected.length > 0 && <p className="text-[13px] text-slate-600">Not collected yet: {uncollected.map((g) => `${nameOf(g.game)} (${g.why.replace(/\.$/, '')})`).join(', ')}.</p>}
+            </Section>
+
+            <Section title="By day" description={`Newest first${game ? `, ${nameOf(game)}` : ''}. Paid in the last ${weeks.days} days: $${(paid / 100).toFixed(2)}.`}>
+              <Panel className="overflow-x-auto">
+                <table className="w-full min-w-[40rem] text-left text-[13px]">
+                  <thead><tr className={HEAD}><th>Day</th>{FIVE}</tr></thead>
+                  <tbody>
+                    {[...days].reverse().slice(0, allDays ? undefined : 7).map((d) => (
+                      <tr key={d.day} className={ROW}>
+                        <td><span className="font-semibold text-slate-950">{dayLabel(d.day)}</span>{d.missing.length > 0 && <span className="block text-amber-800" title={d.missing.map(nameOf).join(', ')}>{d.missing.length === 1 ? `${nameOf(d.missing[0])} not fully read` : `${d.missing.length} games not fully read`}</span>}</td>
+                        <Numbers of={d} />
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </Panel>
+              {days.length > 7 && !allDays && <Button variant="outline" size="sm" onClick={() => setAllDays(true)}>Show all {days.length} days</Button>}
+            </Section>
+
+            {data.checks?.[0]?.loads && <Section title="Fixes that went in by themselves" description={`On ${dayLabel(data.checks[0].day)}. At most 100 a night, each tried on the real games before and after.`}><Loads loads={data.checks[0].loads} nameOf={nameOf} /></Section>}
+
+            {data.checks?.[0] && <Section title="Is the checking itself right?" description={`On ${dayLabel(data.checks[0].day)}. Each of these should be 0.`}><Checks checks={data.checks[0]} /></Section>}
+
+            {data.causes && data.causes.length > 0 && (
+              <Section title="Why good answers were refused" description="Different answers that are right, or may be. Press a reason to see its answers.">
+                <Panel><Causes causes={data.causes} on={cause} onPick={(c) => { setCause(cause === c ? '' : c); setShow(''); setShown(40); }} /></Panel>
+              </Section>
+            )}
+
+            <Section title="The answers" description={`${cause ? `Only “${cause}”. ` : ''}The newest of each kind. A right one is closed only when the real game accepts it.`}>
+              <div className="flex flex-wrap items-center gap-2">
+                <div role="group" aria-label="Which answers" className="flex flex-wrap gap-1.5">
+                  {SHOWS.map((s) => (
+                    <button key={s.key} type="button" aria-pressed={show === s.key} onClick={() => { setShow(s.key); setShown(40); }} className={cn('h-9 rounded-lg border px-3 text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-brand', show === s.key ? 'border-slate-950 bg-slate-950 text-white' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-400')}>
+                      {s.label}{total(s) !== null && <span className="ml-1 tabular-nums opacity-70">{total(s)}</span>}
+                    </button>
+                  ))}
+                </div>
+                <select aria-label="Game" value={game} onChange={(e) => onGame(e.target.value)} className={FIELD}>
+                  <option value="">All games</option>
+                  {[...new Set(data.days.filter((d) => !nothing(d)).map((d) => d.game))].map((g) => [g, nameOf(g)] as const).sort((a, b) => a[1].localeCompare(b[1])).map(([g, label]) => <option key={g} value={g}>{label}</option>)}
+                </select>
+              </div>
+              {waits ? (
+                failed ? (
+                  <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+                    <span>These answers could not be loaded.</span>
+                    {onRetryGame && <Button size="sm" variant="outline" onClick={onRetryGame}>Try again</Button>}
+                  </div>
+                ) : <p role="status" className="flex items-center gap-2 text-sm text-slate-600"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</p>
+              ) : list.length === 0 ? (
+                <EmptyState>{cut.added || cut.waiting || cut.wrong ? 'None among the newest ones.' : 'None here.'}</EmptyState>
+              ) : (
+                <Panel className="overflow-hidden">
+                  {list.slice(0, shown).map((a) => (
+                    <div key={a.id} className="flex items-start gap-4 border-b border-slate-100 px-4 py-3 last:border-b-0 max-md:flex-col max-md:gap-2">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm"><span className="font-semibold text-slate-950">{a.answer}</span> <span className="text-slate-600">to “{a.question}”</span></p>
+                        <p className="mt-0.5 text-[13px] text-slate-600">
+                          <span className={cn('font-medium', VERDICT[a.verdict].tone)}>{VERDICT[a.verdict].label}</span>{a.reason && `. ${a.reason}`}
+                        </p>
+                        {(a.cause || a.action) && a.verdict !== 'wrong' && <p className="mt-0.5 text-[13px] text-slate-600">{[a.cause && `Why it was refused: ${a.cause}`, a.action && `Fix: ${a.action}`].filter(Boolean).join('. ')}</p>}
+                      </div>
+                      <div className="w-56 shrink-0 text-[13px] text-slate-600 max-md:w-auto">
+                        <p className="text-slate-900">{STATE[a.state]}</p>
+                        {a.owner && a.state !== 'added' && a.state !== 'rejected' && <p>Works on it: {a.owner}</p>}
+                        <p>{nameOf(a.game)}, typed {a.players === 1 ? 'once' : `${n(a.players)} times`}, last on {dayLabel(a.day)}</p>
+                        {a.stateBy && <p>By {a.stateBy}, {formatTbilisi(a.stateAt)}</p>}
+                      </div>
+                      <div className="flex w-32 shrink-0 justify-end gap-2 max-md:w-auto">
+                        {a.verdict !== 'wrong' && a.state !== 'added' && a.state !== 'ready' && <Button size="sm" disabled={busy !== null} onClick={() => onDecide(a.id, 'ready')}>{busy === a.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Accept it</Button>}
+                        {a.state === 'ready' && <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => onDecide(a.id, 'held')}>{busy === a.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Hold</Button>}
+                      </div>
+                    </div>
+                  ))}
+                </Panel>
+              )}
+              {!waits && list.length > shown && <Button variant="outline" size="sm" onClick={() => setShown(shown + 80)}>Show more ({n(list.length - shown)} left)</Button>}
+            </Section>
+          </div>
+        </Fold>
+      </Panel>
     </div>
   );
 }
@@ -418,13 +740,14 @@ export function OlderFixes({ count, capped = false, error, onRetry }: { count?: 
   );
 }
 
-export function Refused() {
+export function Refused({ overview }: { overview?: Pick<HarnessOverview, 'accounts'> } = {}) {
   const { data, error, refetch } = useHarnessRefused();
   const heldFixes = useContentFixes({ status: 'held', limit: 100 });
   const [game, setGame] = useState('');
   const ofGame = useHarnessRefusedOf(game);
   const checks = useHarnessAnswerChecks();
   const decide = useDecideRefused();
+  const heldUrgent = Boolean(heldFixes.error || (heldFixes.data?.length ?? 0) > 0);
   const olderLine = (
     <OlderFixes
       count={heldFixes.data?.length}
@@ -433,15 +756,41 @@ export function Refused() {
       onRetry={() => void heldFixes.refetch()}
     />
   );
-  if (!data) return error ? <div className="space-y-4">{olderLine}<LoadErrorState error={error} fallback="Could not load the refused answers" onRetry={() => void refetch()} /></div> : <div className="flex items-center gap-2 text-sm text-slate-600"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div>;
-  if (data.days.length === 0) return <div className="space-y-4">{olderLine}<EmptyState>The daily check of refused answers has not run yet.</EmptyState></div>;
+  const liveDown = liveCheckProblem(overview);
+  const liveLine = liveDown && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-800">{liveDown}.</p>;
+  if (!data) return error ? <div className="space-y-4">{liveLine}{olderLine}<LoadErrorState error={error} fallback="Could not load the refused answers" onRetry={() => void refetch()} /></div> : <div className="flex items-center gap-2 text-sm text-slate-600"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div>;
+  if (data.days.length === 0) return <div className="space-y-4">{liveLine}{olderLine}<PlayerReports mode="urgent" /><EmptyState>The daily check of refused answers has not run yet.</EmptyState></div>;
   const names = new Map(checks.data?.games.map((g) => [g.id, g.name]));
   const nameOf = (game: string) => names.get(game) ?? game.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase());
   return (
     <div className="space-y-4">
       {(error || (ofGame.isError && ofGame.data)) && <RefreshErrorBanner />}
-      {olderLine}
-      <RefusedView data={data} game={game} onGame={setGame} ofGame={game ? ofGame.data : null} failed={ofGame.isError} nameOf={nameOf} busy={decide.isPending ? decide.variables.id : null} onDecide={(id, state) => decide.mutate({ id, state })} />
+      <RefusedView
+        data={data}
+        game={game}
+        onGame={setGame}
+        ofGame={game ? ofGame.data : null}
+        failed={ofGame.isError}
+        onRetryGame={() => void ofGame.refetch()}
+        extraAttention={Boolean(heldUrgent || (data.reports?.states.person ?? 0) > 0)}
+        liveCheckDown={liveDown}
+        nameOf={nameOf}
+        busy={decide.isPending ? decide.variables.id : null}
+        onDecide={(id, state) => decide.mutate({ id, state })}
+        beforeTasks={(
+          <>
+            {heldUrgent && olderLine}
+            <PlayerReports mode="urgent" />
+          </>
+        )}
+        programmerExtra={(
+          <>
+            {!heldUrgent && olderLine}
+            {overview && <LiveCheck data={overview} />}
+            <PlayerReports mode="quiet" />
+          </>
+        )}
+      />
     </div>
   );
 }

@@ -23,6 +23,7 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('../content/ranked-runway', () => ({ RankedRunway: () => null }));
 vi.mock('@/hooks', () => ({
   useShowEmail: () => ({ data: h.showEmail, isLoading: false }),
+  useGoalBoards: () => ({ data: undefined, error: null, isLoading: false, refetch: vi.fn() }),
   useTestShowEmail: () => ({ mutate: vi.fn(), isPending: false }),
   useSendShowEmail: () => ({ mutate: h.sendEmailMutate, isPending: false }),
   useHarnessDays: () => ({ data: { games: [] }, error: null }),

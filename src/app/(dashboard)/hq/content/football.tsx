@@ -12,7 +12,8 @@ import { BEHIND, jobImpact, lastNight, lookedAt, missingAnswers, newsOf, plainWo
 import { Fold } from './fold';
 import { some } from './numbers';
 import { listed } from './play';
-import { ToneMark } from './top';
+import { FixBadge, ToneMark } from './top';
+import { whoFixes } from './who-fixes';
 
 // HQ → Content → Live map → Football database: what we know about every club, footballer by footballer, and what is
 // missing or wrong. A copy the database sends every night.
@@ -136,11 +137,12 @@ function Bars({ rows, total }: { rows: Array<[string, number]>; total: number })
   );
 }
 
-export function FaultRow({ f, counted, clubs, next, onClubs }: { f: HarnessFootballFault; counted: boolean; clubs: number; /** In the copy that waits to go in: said only when it is worse. */ next?: number; onClubs: (() => void) | null }) {
+export function FaultRow({ f, counted, clubs, next, now, onClubs }: { f: HarnessFootballFault; counted: boolean; clubs: number; /** In the copy that waits to go in: said only when it is worse. */ next?: number; now?: number; onClubs: (() => void) | null }) {
   const [open, setOpen] = useState(false);
   const done = f.status === 'fixed';
   const prev = previousCount(f);
   const wasText = prev ? (prev.isDayBefore ? `was ${n(prev.count)}` : `was ${n(prev.count)} on ${dayLabel(prev.day)}`) : null;
+  const fixMark = !done ? whoFixes(`${f.id} ${titleOf(f)}`, now) : null;
   return (
     <div className="border-b border-slate-100 last:border-b-0">
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center gap-x-4 px-4 py-2.5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">
@@ -152,6 +154,7 @@ export function FaultRow({ f, counted, clubs, next, onClubs }: { f: HarnessFootb
         <span className="min-w-0 flex-1">
           <span className={cn('block text-sm font-semibold', done ? 'text-slate-500' : 'text-slate-950')}>{titleOf(f)}</span>
           <span className="block text-[13px] leading-snug text-slate-600">{counted ? plainWords(f.hurts) : `Not looked at since ${formatTbilisi(f.checkedAt)}`}</span>
+          {fixMark && <FixBadge mark={fixMark} className="mt-1" />}
         </span>
         {done && <span className="shrink-0 text-[13px] text-emerald-700">Repaired</span>}
         <ChevronDown className={cn('h-4 w-4 shrink-0 text-slate-400 transition-transform', open && 'rotate-180')} aria-hidden />
@@ -364,7 +367,7 @@ export function Watch({ jobs, at }: { jobs: readonly HarnessFootballTest[]; at: 
     </Section>
   );
 }
-function TestRow({ t, impact }: { t: HarnessFootballTest; impact?: ReturnType<typeof jobImpact> }) {
+function TestRow({ t, impact, now }: { t: HarnessFootballTest; impact?: ReturnType<typeof jobImpact>; now?: number }) {
   const [open, setOpen] = useState(false);
   const Icon = t.ok ? Check : X;
   return (
@@ -374,13 +377,14 @@ function TestRow({ t, impact }: { t: HarnessFootballTest; impact?: ReturnType<ty
         <span className="block text-sm font-semibold text-slate-950">{impact ? impact.name : t.title}</span>
         {impact && <span className="block text-[13px] leading-relaxed text-slate-800">{impact.forPlayers} {impact.action}</span>}
         <span className={cn('block text-[13px] leading-relaxed text-slate-600', !open && (t.ok ? 'truncate' : 'line-clamp-2'))}>{t.detail}</span>
+        {!t.ok && <FixBadge mark={whoFixes(`${t.id} ${t.title} ${t.detail}`, now)} className="mt-1" />}
       </span>
     </button>
   );
 }
 
 const PAGE = 15;
-export function FootballView({ data, onOpen, onPrograms, onTransfers, transfers, comes = [], late: facts = [], broken, behind: late }: { /** What of the football is missing, and since when. */ late?: ReadonlyArray<{ name: string; since: string }>;  /** What still comes in every day. */ comes?: readonly string[]; data: HarnessFootball; /** "6 of our 43 sources are out of date" */ behind?: string; onOpen: (id: string) => void; onPrograms?: () => void; onTransfers?: () => void; /** New ones confirmed today. */ transfers?: number; /** The jobs that need a person. Missing: every one that is not fine. */ broken?: ReadonlyArray<Pick<Job, 'id' | 'title' | 'state' | 'detail'>> }) {
+export function FootballView({ data, now, onOpen, onPrograms, onTransfers, transfers, comes = [], late: facts = [], missingWho, broken, behind: late }: { /** What of the football is missing, and since when. */ late?: ReadonlyArray<{ name: string; since: string; who?: string }>; /** Who acts on Tic Tac Toe missing answers, only when really known. */ missingWho?: string; /** What still comes in every day. */ comes?: readonly string[]; data: HarnessFootball; now?: number; /** "6 of our 43 sources are out of date" */ behind?: string; onOpen: (id: string) => void; onPrograms?: () => void; onTransfers?: () => void; /** New ones confirmed today. */ transfers?: number; /** The jobs that need a person. Missing: every one that is not fine. */ broken?: ReadonlyArray<Pick<Job, 'id' | 'title' | 'state' | 'detail'>> }) {
   const [filter, setFilter] = useState<ClubFilter>({ text: '', country: '', show: '', sort: 'players' });
   const [shown, setShown] = useState(PAGE);
   const set = (part: Partial<ClubFilter>) => { setFilter({ ...filter, ...part }); setShown(PAGE); };
@@ -396,7 +400,7 @@ export function FootballView({ data, onOpen, onPrograms, onTransfers, transfers,
   const showGap = (f: HarnessFootballFault) => Object.keys(ISSUE).find((code) => ISSUE[code].fault === f.id && withGap.has(code)) ?? null;
   const fault = (f: HarnessFootballFault) => {
     const code = showGap(f);
-    return <FaultRow key={f.id} f={f} counted={lookedAt(f, data.takenAt)} clubs={code ? (withGap.get(code) ?? 0) : 0} next={data.check?.counts?.[f.id]} onClubs={code ? () => goTo(code) : null} />;
+    return <FaultRow key={f.id} f={f} counted={lookedAt(f, data.takenAt)} clubs={code ? (withGap.get(code) ?? 0) : 0} next={data.check?.counts?.[f.id]} now={now} onClubs={code ? () => goTo(code) : null} />;
   };
   const goTo = (code: string) => {
     set({ show: code, text: '', country: '' });
@@ -408,12 +412,13 @@ export function FootballView({ data, onOpen, onPrograms, onTransfers, transfers,
     <div className="space-y-8">
       {empty.length > 0 && (
         <button type="button" onClick={onPrograms} className="flex w-full items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-left text-sm text-red-900 hover:border-red-400 focus-visible:outline-2 focus-visible:outline-brand">
-          <ul className="min-w-0 flex-1 space-y-1.5">
+          <ul className="min-w-0 flex-1 space-y-2">
             {empty.map((w) => {
               const impact = jobImpact(w);
               return (
-                <li key={w.id}>
-                  <b className="font-semibold">{impact.name}:</b> {impact.forPlayers} {impact.action}{w.detail ? ` (${w.detail})` : ''}
+                <li key={w.id} className="space-y-1">
+                  <p><b className="font-semibold">{impact.name}:</b> {impact.forPlayers} {impact.action}{w.detail ? ` (${w.detail})` : ''}</p>
+                  <FixBadge mark={whoFixes(`${w.id} ${w.title} ${w.detail}`, now)} />
                 </li>
               );
             })}
@@ -427,7 +432,20 @@ export function FootballView({ data, onOpen, onPrograms, onTransfers, transfers,
 
       {(facts.length > 0 || Boolean(missing)) && (
         <Section title="What is missing" description={BEHIND}>
-          <Panel><dl className="divide-y divide-slate-100">{[...facts, ...(missing ? [{ name: 'Right answers in Tic Tac Toe', since: n(missing) }] : [])].map((x) => <div key={x.name} className="flex items-baseline justify-between gap-4 px-4 py-3 text-sm"><dt className="font-semibold text-slate-950">{x.name}</dt><dd className="shrink-0 tabular-nums text-slate-700">{x.since}</dd></div>)}</dl></Panel>
+          <Panel>
+            <dl className="divide-y divide-slate-100">
+              {[...facts, ...(missing ? [{ name: 'Right answers in Tic Tac Toe', since: `${n(missing)} missing`, who: missingWho }] : [])].map((x) => (
+                <div key={x.name} className="flex items-baseline justify-between gap-4 px-4 py-3 text-sm max-sm:flex-col max-sm:gap-1.5">
+                  <dt className="min-w-0 space-y-1">
+                    <span className="block font-semibold text-slate-950">{x.name}</span>
+                    {x.who && <span className="block text-[13px] font-normal text-slate-600">{x.who}</span>}
+                    <FixBadge mark={whoFixes(`${x.name} ${x.since}`, now)} />
+                  </dt>
+                  <dd className="shrink-0 tabular-nums text-slate-700">{x.since}</dd>
+                </div>
+              ))}
+            </dl>
+          </Panel>
         </Section>
       )}
 
@@ -683,7 +701,7 @@ export function ClubList({ data, error, now, onRetry, onClub, ...more }: { data:
       {now - Date.parse(data.takenAt) > OLD_MS ? (
         <p role="alert" className="text-[13px] font-medium text-red-700">This copy is old: {formatTbilisi(data.takenAt)}. A new one should come every night.</p>
       ) : null}
-      <FootballView data={data} onOpen={onClub} {...more} />
+      <FootballView data={data} now={now} onOpen={onClub} {...more} />
       <p className="text-[13px] text-slate-600">Counted {formatTbilisi(data.takenAt)}, and again every night.</p>
     </div>
   );

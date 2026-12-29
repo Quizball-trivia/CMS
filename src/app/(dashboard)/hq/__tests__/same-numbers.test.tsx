@@ -56,7 +56,8 @@ const show = async (page: React.ReactElement, until: () => unknown) => {
   await waitFor(() => { expect(until()).toBeTruthy(); });
   return document.body.textContent!.replace(/\s+/g, ' ');
 };
-const today = () => show(<Now data={data} picture="steps" onPicture={vi.fn()} agent={null} onAgent={vi.fn()} onPage={vi.fn()} />, () => screen.queryByText(/thing is broken|things are broken/));
+const today = () => show(<Now data={data} picture="steps" onPicture={vi.fn()} agent={null} onAgent={vi.fn()} onPage={vi.fn()} />, () => screen.queryByText(/things need you today|thing needs you today|thing is broken|things are broken/));
+const how = () => show(<Now data={data} diagram picture="steps" onPicture={vi.fn()} agent={null} onAgent={vi.fn()} onPage={vi.fn()} />, () => screen.queryByRole('button', { name: /^Made by/ }));
 const list = () => show(<AllGames now={NOW} onOpen={vi.fn()} />, () => screen.queryAllByText(/it is filled only up to 13 days/)[0] ?? null);
 const days = () => show(<DaysReady rows={[]} onOpen={vi.fn()} />, () => screen.queryAllByText(/it is filled only up to 13 days/)[0] ?? null);
 const one = (game: string) => show(<GamePage data={data} game={game} agent={null} onAgent={vi.fn()} onBack={vi.fn()} onQuestions={vi.fn()} />, () => screen.queryByRole('button', { name: /^In the game/ }));
@@ -74,10 +75,10 @@ it('says the same days left, with the same last day, on every page', async () =>
   await one('krill');
   expect(step(/^In the game/)).toMatch(/23days ready, to 25 Jan.*Short: 23 of 30 days, more are added by themselves/);
 });
-it('says the same started, checked, on the way and removed in the picture on Today and on the page of the game', async () => {
+it('says the same started, checked, on the way and removed in the diagram and on the page of the game', async () => {
   await today();
   expect(screen.queryByRole('button', { name: /^Made by/ })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: /^How a question gets to a player/ }));
+  await how();
   expect([step(/^Made by/), step(/^Checked by/)]).toEqual([expect.stringMatching(/50started today/), expect.stringMatching(/37checked today30 passed, 7 removed\. 13 still on the way/)]);
   // One game has one number for its day, the one in its title: what came in.
   await one('moon');
@@ -98,9 +99,9 @@ it('says the same number of what is in a game, without what is only stored', asy
 });
 it('counts the same broken things on Today, in the picture and on Agents, and nobody twice', async () => {
   await today();
-  expect(screen.getByRole('status').textContent).toBe('1 thing is broken.');
+  expect(screen.getByRole('status').textContent).toBe('3 things need you today.');
   expect(screen.getByRole('heading', { name: /^What you have to do/ }).textContent).toBe('What you have to do: 3 1 broken, 2 decisions');
-  fireEvent.click(screen.getByRole('button', { name: /^How a question gets to a player/ }));
+  await how();
   expect(step(/^Comes from/)).toContain('1 broken');
   await agents();
   const count = (title: RegExp) => Number(screen.getByRole('heading', { name: title }).textContent!.match(/(\d+)$/)![1]);

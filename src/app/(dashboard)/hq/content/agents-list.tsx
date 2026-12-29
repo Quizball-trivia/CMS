@@ -39,9 +39,9 @@ export function teamSays(workers: readonly Worker[], paused = false): { tone: To
   const who = `${some(agents, 'agent')} and ${some(workers.length - agents, 'program')}`;
   const [broken, yes] = [workers.filter((w) => isWho(w, 'needs')).length, workers.filter((w) => isWho(w, 'yes')).length];
   return {
-    tone: broken > 0 ? 'bad' : paused ? 'off' : 'good', who,
+    tone: broken > 0 ? 'bad' : paused ? 'off' : yes > 0 ? 'soon' : 'good', who,
     title: [broken > 0 ? { text: `${broken} of ${workers.length} ${broken === 1 ? 'is' : 'are'} broken.`, bad: true } : { text: paused ? 'All agents are paused.' : `None of our ${who} is broken.` }],
-    todo: [broken > 0 && `look at the ${broken} that ${broken === 1 ? 'is' : 'are'} broken`, yes > 0 && `say yes or no to ${some(yes, 'new program')}`].filter(Boolean).join(', ').replace(/.$/, '$&.') || null,
+    todo: [broken > 0 && `look at the ${broken} that ${broken === 1 ? 'is' : 'are'} broken`, yes > 0 && `say yes or no to ${some(yes, 'new automatic helper')}`].filter(Boolean).join(', ').replace(/.$/, '$&.') || null,
     go: broken > 0 ? 'needs' : yes > 0 ? 'yes' : null,
   };
 }
@@ -76,7 +76,7 @@ export function AgentsList({ data, who, onWho, game, onGame, open, onOpen }: Age
   const hidden = only ? [] : everyone.filter((w) => !forPlayers(w));
   const q = text.trim().toLowerCase();
   const found = mine.filter((w) => isWho(w, who) && (!q || has(w, q)));
-  const row = { games, ago: (iso: string) => formatRelative(iso, now), switches, onOpen };
+  const row = { games, ago: (iso: string) => formatRelative(iso, now), now, switches, onOpen };
   const says = teamSays(mine, data.settings.paused);
   const picked = who !== 'all' || q !== '';
   const { needs, busy, rest: all } = groupsOf(mine);

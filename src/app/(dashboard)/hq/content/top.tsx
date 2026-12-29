@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { ArrowRight, Check, Minus, TriangleAlert, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import type { FixMark, FixOwner } from './who-fixes';
 
 // The top of every page of HQ → Content, always the same three answers in the first screen: is it good or bad (the
 // title, with the number it rests on), what is this page, and what do I have to do.
@@ -17,6 +18,22 @@ const MARK: Record<Tone, { icon: typeof Check; look: string; word: string }> = {
 export function ToneMark({ tone, className }: { tone: Tone; className?: string }) {
   const { icon: Icon, look, word } = MARK[tone];
   return <span role="img" aria-label={word} className={cn('inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full', look, className)}><Icon className={tone === 'soon' ? 'h-5 w-5' : 'h-3.5 w-3.5'} strokeWidth={tone === 'soon' ? 2.25 : 3} aria-hidden /></span>;
+}
+
+const FIX_LOOK: Record<FixOwner, string> = {
+  you: 'border-amber-300 bg-amber-50 text-amber-950',
+  fixing: 'border-sky-200 bg-sky-50 text-sky-900',
+  nobody: 'border-red-200 bg-red-50 text-red-800',
+  'ask-again': 'border-slate-300 bg-slate-100 text-slate-800',
+};
+/** Plain mark on every red or orange item: You, Being fixed (+ when), Nobody yet, or Ask again. Colour never alone. */
+export function FixBadge({ mark, className }: { mark: FixMark; className?: string }) {
+  return (
+    <span className={cn('inline-flex flex-wrap items-center gap-1.5 text-[12px] leading-snug', className)}>
+      <span className={cn('inline-flex items-center rounded border px-1.5 py-0.5 font-semibold whitespace-nowrap', FIX_LOOK[mark.owner])}>{mark.label}</span>
+      {mark.note && <span className="text-slate-600">{mark.note}</span>}
+    </span>
+  );
 }
 
 export interface PageTopProps {

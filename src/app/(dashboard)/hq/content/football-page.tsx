@@ -17,9 +17,17 @@ const ofFacts = (g: { key: string }) => g.key === 'facts' || g.key === 'answers'
 // HQ → Content → Football data, with the same word on what is broken as Today.
 
 export function FootballClubs({ data, ...more }: { data: HarnessOverview; club: string | null; onClub: (id: string | null) => void; onPrograms: () => void; onTransfers: () => void }) {
-  const { jobs } = useHq(data);
+  const { jobs, team } = useHq(data);
   const transfers = useHarnessTransferScout().data?.today.confirmed;
-  return <Football {...more} transfers={transfers} late={lateFacts(jobs)} comes={stillIn(jobs)} broken={jobs.filter((j) => j.state === 'new')} behind={jobs.some((j) => j.state === 'known') ? sourcesBehind(jobs) : undefined} />;
+  const ttt = everybody(team.programs).find((w) => w.id === 'ttt-morning-live');
+  const missingWho = !ttt
+    ? undefined
+    : ttt.state === 'off'
+      ? 'Automatic morning update is switched off'
+      : ttt.state === 'failed'
+        ? 'Automatic morning update failed'
+        : 'Updated every morning automatically';
+  return <Football {...more} transfers={transfers} late={lateFacts(jobs)} missingWho={missingWho} comes={stillIn(jobs)} broken={jobs.filter((j) => j.state === 'new')} behind={jobs.some((j) => j.state === 'known') ? sourcesBehind(jobs) : undefined} />;
 }
 
 /** Over all three parts of Football data. */
@@ -34,14 +42,14 @@ export function FootballTop({ data, onSources, onYes, onBack }: { data: HarnessO
     <>
     {onBack && <button type="button" onClick={onBack} className="-mt-2 mb-2 inline-flex min-h-9 items-center gap-1.5 rounded text-[13px] font-medium text-slate-700 hover:text-slate-950 focus-visible:outline-2 focus-visible:outline-brand"><ArrowLeft className="h-4 w-4" aria-hidden />Football data</button>}
     <PageTop
-      tone={broken ? 'bad' : old ? 'soon' : jobs.length === 0 ? 'off' : 'good'}
+      tone={broken ? 'bad' : old || yes ? 'soon' : jobs.length === 0 ? 'off' : 'good'}
       title={[
         ...(!onBack && totals.people ? [{ text: `We know ${some(totals.people, 'footballer')}.` }] : []),
         ...(broken ? [{ text: `${some(broken, 'thing is', 'things are')} broken.`, bad: true }] : []),
         ...(old ? [{ text: onBack ? `${sourcesBehind(jobs)}.` : missingSince(jobs) }] : broken ? [] : [{ text: jobs.length === 0 ? 'Sources were not checked.' : 'Nothing is broken.' }]),
       ]}
       about="Where our games take their right answers from: who played where, who won and who scored."
-      todo={broken ? 'look at what is broken.' : yes ? `say yes or no to ${some(yes, 'new program')}.` : null}
+      todo={broken ? 'look at what is broken.' : yes ? `say yes or no to ${some(yes, 'new automatic helper')}.` : null}
       act={onSources && broken > 0 ? { label: 'See what is broken', onClick: onSources } : !broken && yes ? { label: 'Read what it does', onClick: onYes } : undefined}
     />
     </>
@@ -50,7 +58,7 @@ export function FootballTop({ data, onSources, onYes, onBack }: { data: HarnessO
 
 /** Where the facts come from, and whether the newest are safe. Who brings them stands on Agents. */
 export function FactsPrograms({ data }: { data: HarnessOverview }) {
-  const { jobs, check, pending } = useHq(data);
+  const { jobs, check, now, pending } = useHq(data);
   if (pending) return <div className="flex items-center gap-2 text-sm text-slate-600"><Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden />Loading…</div>;
-  return <div className="space-y-8">{check && jobs.length > 0 && <Jobs jobs={jobs} at={check.at} />}<FactsChecks /></div>;
+  return <div className="space-y-8">{check && jobs.length > 0 && <Jobs jobs={jobs} at={check.at} now={now} />}<FactsChecks /></div>;
 }

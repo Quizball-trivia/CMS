@@ -148,6 +148,8 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
       decided.set(String(id), { state: state as 'ready' | 'held', stateBy: 'You, in the preview', stateAt: new Date().toISOString() });
       return { id, state };
     },
+    playerReports: async (page: unknown) => ({ total: 0, page: Number(page) || 0, pageSize: 25, items: [] }),
+    playerReportFine: async () => ({ state: 'fine', said: 'Closed in preview' }),
     footballPeople: (q: unknown) => saved(`football-people&q=${encodeURIComponent(String(q))}`),
     footballClub: (id: unknown) => saved(`football&club=${encodeURIComponent(String(id))}`),
     // Levels of the countries live here until a reload.
