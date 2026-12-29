@@ -57,6 +57,20 @@ export interface HarnessNeedsYouItem {
   tries?: number;
 }
 
+export interface HarnessSecondReader {
+  on: boolean;
+  waiting: number;
+  since: string | null;
+  red: boolean;
+  /** The oldest has waited two days. */
+  late: boolean;
+  /** Names of the categories it leaves with less than 30 days of questions. */
+  short: string[];
+  setAsideTotal: number;
+  /** `languages`: every one somebody objected to. */
+  setAside: Array<HarnessNeedsYouItem & { languages: string[] }>;
+}
+
 export interface HarnessLiveItem {
   id: string;
   version: number;
@@ -182,7 +196,7 @@ export interface HarnessCreateEvent {
   difficulty: 'easy' | 'medium' | 'hard' | 'mixed';
 }
 
-export type HarnessItemAction = 'flag' | 'approve' | 'reject' | 'send_back' | 'again';
+export type HarnessItemAction = 'flag' | 'approve' | 'reject' | 'send_back' | 'again' | 'use';
 
 export interface HarnessCreateRequest {
   categoryId: string;
@@ -377,6 +391,8 @@ export interface HarnessOverview {
   asks: HarnessAsk[];
   /** The newest 30 stuck questions; the full count is the escalated stage count. */
   needsYou: HarnessNeedsYouItem[];
+  /** Corrected translations that wait for the second reader, and those it refused twice. Missing on an older server. */
+  secondReader?: HarnessSecondReader;
   recentLive: HarnessLiveItem[];
   requests: HarnessRequest[];
   classic: { viewCap: number; shortCategories: number; totalShortage: number; categories: HarnessCategoryHealth[] };

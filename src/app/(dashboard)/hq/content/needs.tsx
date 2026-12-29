@@ -13,7 +13,7 @@ import { isWaiting } from './makers';
 import { n as num, some, URGENT_DAYS } from './numbers';
 import type { PageKey } from './pages';
 import { isShown, listed } from './play';
-import { seatState, stuckCount } from './plain';
+import { readerAlarm, seatState, stuckCount } from './plain';
 import { nameOf, needHand } from './trouble';
 import { forPlayers } from './way-plan';
 
@@ -50,6 +50,7 @@ export function needsList({ data, team, games, checker, check, makers = [], goal
   const broken = needHand([...everybody(team.agents), ...everybody(team.programs)].filter(forPlayers));
   const logins = data.accounts.filter((a) => seatState(a, now).kind === 'login');
   const stuck = stuckCount(data);
+  const reader = readerAlarm(data.secondReader);
   const answered = data.asks.filter((a) => a.status === 'answered').length;
   const ideas = waitingIdeas(data.ideas, { market: 'all', withEveryone: true }).length;
   const person = checker?.counts.person ?? 0;
@@ -61,6 +62,7 @@ export function needsList({ data, team, games, checker, check, makers = [], goal
       : broken.map((w): Need => ({ key: `broken-${w.id}`, kind: 'broken', n: 1, text: `${w.name} is broken: its last try failed`, detail: w.group === 'facts' ? 'The games go on with the last good copy' : w.does.replace(/\.$/, ''), to: 'agents', more: { state: 'needs', agent: w.id }, act: 'See why' }))),
     ...(refused ? [{ key: 'gate', kind: 'broken' as const, n: 1, text: 'The safety check stopped the new football database', detail: `${refused.length ? `${names(refused.map((t) => ({ name: t.title })))}. ` : ''}The games keep the old copy`, to: 'football' as const, more: { view: 'programs' }, act: 'See why' }] : []),
     ...(stuck ? [{ key: 'stuck', kind: 'broken' as const, n: 1, text: `${some(stuck, 'question was', 'questions were')} not checked`, detail: data.settings.paused ? 'The checking program broke off. HQ is paused' : 'HQ tried three times and gave up', to: 'questions' as const, more: { state: 'person' }, act: them(stuck, 'Open it', `Open the ${num(stuck)}`) }] : []),
+    ...(reader ? [{ key: 'second-reader', kind: 'broken' as const, n: 1, text: 'Translations wait too long for the second reader', detail: reader, to: 'questions' as const, act: 'Open them' }] : []),
     ...(data.show?.pack?.status === 'ready' ? [{ key: 'show', kind: 'decide' as const, n: 1, what: 'the Monday show', text: 'The Monday show is ready', detail: 'It is played only after you approve its questions', to: 'show' as const, act: 'Read and approve' }] : []),
     ...(answered ? [{ key: 'asks', kind: 'decide' as const, n: 1, what: `${some(answered, 'answer')} from the assistant`, text: `${some(answered, 'answer', 'answers')} from the assistant`, detail: 'It does only what you tick', to: 'orders' as const, act: them(answered, 'Read the answer', 'Read the answers') }] : []),
     ...(person ? [{ key: 'person', kind: 'decide' as const, n: 1, what: some(person, 'wrong question'), text: `${some(person, 'wrong question', 'wrong questions')} could not be repaired`, detail: `${them(person, 'It is', 'They are')} out of the games. You decide what goes back`, to: 'checker' as const, act: them(person, 'Read it', `Read the ${num(person)}`) }] : []),
