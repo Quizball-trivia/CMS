@@ -24,11 +24,13 @@ import {
   COPY,
   GAME_LABELS,
   LEVEL_LABELS,
+  PLAIN_FAIL_REASONS,
   REJECTION_REASONS,
   countryName,
 } from './local-desk.copy';
 import type {
   DeskLang,
+  DeskQueueFilter,
   LocalDeskCancelOrderResult,
   LocalDeskConfirmIdeaResult,
   LocalDeskCreateOrderPayload,
@@ -67,8 +69,10 @@ function batchTone(status: MadeBatch['status']): Tone {
 
 export function LocalDesk({
   data,
+  filter = 'open',
   isFetchingCountry = false,
   onSelectCountry,
+  onSelectFilter,
   onReview,
   onUndoDecision,
   onCreateOrder,
@@ -78,8 +82,10 @@ export function LocalDesk({
   onCancelIdea,
 }: {
   data: LocalDeskData;
+  filter?: DeskQueueFilter;
   isFetchingCountry?: boolean;
   onSelectCountry: (country: string) => void;
+  onSelectFilter?: (filter: DeskQueueFilter) => void;
   onReview: (itemId: string, body: LocalDeskReviewPayload) => Promise<LocalDeskReviewResult>;
   onUndoDecision: (decisionId: string) => Promise<LocalDeskUndoResult>;
   onCreateOrder: (body: LocalDeskCreateOrderPayload) => Promise<LocalDeskCreateOrderResult>;
@@ -112,16 +118,22 @@ export function LocalDesk({
   const [ideaSubmitting, setIdeaSubmitting] = useState<boolean>(false);
   const [ideaResult, setIdeaResult] = useState<LocalDeskIdeaResult | null>(null);
 
-  // Rule 3: While any mutation runs, country buttons and action buttons are disabled.
+  // Rule 3 + local-desk-5 LATER: lock country/filter/review/purchasing actions during mutations or country/filter loads.
   const mutating = savingReview || undoing || orderingId !== null || cancellingId !== null || ideaSubmitting;
+  const busy = mutating || isFetchingCountry;
 
-  // Reset inline UI state when switching countries (leaving a country hides Undo & clears drafts)
+  // Reset inline UI state when switching countries or filter (leaving a country hides Undo & clears drafts)
   useEffect(() => {
     setReviewAction('none');
     setChangeNote('');
     setConfirmed(null);
     setIdeaResult(null);
   }, [data.selectedCountry]);
+
+  useEffect(() => {
+    setReviewAction('none');
+    setChangeNote('');
+  }, [filter]);
 
   const countryByCode = useMemo(
     () => new Map(data.countries.map((c) => [c.code, c])),
@@ -131,10 +143,24 @@ export function LocalDesk({
   const activeCountryName = activeCountry ? countryName(activeCountry, lang) : data.selectedCountry.toUpperCase();
 
   // Strictly from server `data` — zero local copies or local arithmetic
-  const leftCount = data.reviewTotal;
+  const openCount = data.openTotal ?? (filter === 'open' ? data.reviewTotal : 0);
+  const failedCount = data.failedTotal ?? (filter === 'failed' ? data.reviewTotal : 0);
+  const leftCount = openCount;
   const doneTodayCount = data.reviewedToday;
   const currentItem = data.reviewQueue[0] ?? null;
-  const currentBlocked = Boolean(currentItem?.blockedReason);
+  const failedChecks = useMemo(
+    () => (currentItem ? currentItem.checks.filter((ck) => ck.state === 'failed') : []),
+    [currentItem],
+  );
+  const currentBlocked = Boolean(currentItem?.blockedReason || failedChecks.length > 0);
+  const plainFailSummary = useMemo(() => {
+    if (!currentBlocked) return '';
+    const labels = [...new Set(failedChecks.map((ck) => PLAIN_FAIL_REASONS[ck.key][lang]))];
+    if (labels.length > 0) return labels.join(' · ');
+    return lang === 'ka'
+      ? currentItem?.blockedReasonKa || t.blockedBannerFallback
+      : currentItem?.blockedReason || t.blockedBannerFallback;
+  }, [currentBlocked, failedChecks, currentItem, lang, t]);
   const nonGreenChecks = useMemo(
     () => (currentItem ? currentItem.checks.filter((ck) => ck.state !== 'passed') : []),
     [currentItem],
@@ -260,9 +286,9 @@ export function LocalDesk({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [currentItem, currentBlocked, reviewAction, lastConfirmed, mutating, isFetchingCountry, lang, submitReview, handleUndo]);
 
-  // Step 3: real order creation & cancellation (server returns fresh `desk` view)
+  // Step 3: real order creation & cancellation (server returns fresh `desk` view; locked during country switch)
   const handleMakeNeed = async (need: LocalNeed) => {
-    if (!need.makerAvailable || mutating) return;
+    if (!need.makerAvailable || busy) return;
     const pairKey = `${need.game}:${need.country}`;
     const usedPair = data.nightlyCap.usedByGameCountry[pairKey] ?? 0;
     const availPair = Math.max(0, data.nightlyCap.maxPerGameCountry - usedPair);
@@ -289,7 +315,7 @@ export function LocalDesk({
   };
 
   const handleCancelOrder = async (order: LocalDeskOrder) => {
-    if (mutating || order.state === 'cancelled' || order.state === 'done') return;
+    if (busy || order.state === 'cancelled' || order.state === 'done') return;
     setCancellingId(order.id);
     try {
       await onCancelOrder(order.id);
@@ -398,7 +424,8 @@ export function LocalDesk({
       <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Country">
         {data.countries.map((c) => {
           const selected = c.code === data.selectedCountry;
-          const pendingForC = data.reviewCountsByCountry[c.code] ?? 0;
+          const badgeMap = data.openCountsByCountry ?? data.reviewCountsByCountry;
+          const pendingForC = badgeMap[c.code] ?? 0;
           return (
             <button
               key={c.code}
@@ -432,6 +459,44 @@ export function LocalDesk({
           );
         })}
       </div>
+
+      {/* Queue switch: open items first ("To look at (84)"), failed items behind filter ("Did not pass a check (22)") */}
+      {onSelectFilter && (
+        <div
+          role="group"
+          aria-label="Queue filter"
+          className="inline-flex flex-wrap items-center gap-1.5"
+        >
+          <button
+            type="button"
+            aria-pressed={filter === 'open'}
+            disabled={busy}
+            onClick={() => onSelectFilter('open')}
+            className={cn(
+              'rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50',
+              filter === 'open'
+                ? 'border-slate-950 bg-slate-950 text-white'
+                : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:text-slate-950',
+            )}
+          >
+            {t.tabOpen(openCount)}
+          </button>
+          <button
+            type="button"
+            aria-pressed={filter === 'failed'}
+            disabled={busy}
+            onClick={() => onSelectFilter('failed')}
+            className={cn(
+              'rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50',
+              filter === 'failed'
+                ? 'border-red-700 bg-red-700 text-white'
+                : 'border-slate-200 bg-white text-slate-700 hover:border-red-300 hover:text-red-800',
+            )}
+          >
+            {t.tabFailed(failedCount)}
+          </button>
+        </div>
+      )}
 
       {/* Owner live switch notice — strictly from server ownerLive */}
       {activeCountry && !activeCountry.ownerLive && (
@@ -472,20 +537,37 @@ export function LocalDesk({
         </Panel>
       ) : !currentItem ? (
         <Panel className="py-10 text-center">
-          <p className="text-base font-semibold text-slate-950">{t.reviewEmptyTitle}</p>
-          <p className="mt-1 text-sm text-slate-600">{t.reviewEmptyBody}</p>
+          <p className="text-base font-semibold text-slate-950">
+            {filter === 'failed' ? t.failedEmptyTitle : t.reviewEmptyTitle}
+          </p>
+          <p className="mt-1 text-sm text-slate-600">
+            {filter === 'failed' ? t.failedEmptyBody : t.reviewEmptyBody}
+          </p>
         </Panel>
       ) : (
         <Panel className="space-y-4">
           {currentBlocked && (
-            <div className="flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-950">
+            <div
+              data-testid="failed-reason-banner"
+              className="flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-3 text-sm text-red-950"
+            >
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" aria-hidden />
-              <div>
-                <p className="font-semibold">{t.blockedBannerTitle}</p>
-                <p className="mt-0.5 text-xs text-red-900">
-                  {lang === 'ka' ? currentItem.blockedReasonKa : currentItem.blockedReason}
-                </p>
-                <p className="mt-0.5 text-xs text-red-800">{t.blockedBannerHint}</p>
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold">{t.blockedBannerTitle(plainFailSummary)}</p>
+                {failedChecks.length > 0 ? (
+                  <ul className="mt-1 space-y-0.5 text-xs text-red-900">
+                    {failedChecks.map((ck) => (
+                      <li key={ck.key}>
+                        <span className="font-medium">{PLAIN_FAIL_REASONS[ck.key][lang]}:</span> {ck.detail}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-0.5 text-xs text-red-900">
+                    {lang === 'ka' ? currentItem.blockedReasonKa : currentItem.blockedReason}
+                  </p>
+                )}
+                <p className="mt-1 text-xs text-red-800">{t.blockedBannerHint}</p>
               </div>
             </div>
           )}
@@ -544,22 +626,32 @@ export function LocalDesk({
             </p>
           )}
 
-          {/* THE THREE BUTTONS — disabled while any mutation runs; confirmation only after server yes */}
+          {/* THE THREE BUTTONS — disabled while any mutation runs; Good is off with plain reason beside it on failed cards */}
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-            <Button
-              type="button"
-              disabled={mutating || currentBlocked}
-              onClick={() => void submitReview('good')}
-              className="h-11 gap-1.5 bg-emerald-700 text-white hover:bg-emerald-800 disabled:opacity-50"
-            >
-              {savingReview ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Check className="h-4 w-4" aria-hidden />}
-              {savingReview ? t.saving : t.btnGood}
-            </Button>
+            <div className="flex flex-col gap-1">
+              <Button
+                type="button"
+                disabled={busy || currentBlocked}
+                onClick={() => void submitReview('good')}
+                className="h-11 w-full gap-1.5 bg-emerald-700 text-white hover:bg-emerald-800 disabled:opacity-50"
+              >
+                {savingReview ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Check className="h-4 w-4" aria-hidden />}
+                <span>{savingReview ? t.saving : t.btnGood}</span>
+                {currentBlocked && (
+                  <span className="truncate text-xs font-normal opacity-90">({plainFailSummary})</span>
+                )}
+              </Button>
+              {currentBlocked && (
+                <p className="text-center text-[11px] font-medium text-red-800 sm:text-left" data-testid="good-off-reason">
+                  {t.goodOffReason(plainFailSummary)}
+                </p>
+              )}
+            </div>
 
             <Button
               type="button"
               variant="outline"
-              disabled={mutating}
+              disabled={busy}
               aria-expanded={reviewAction === 'change'}
               onClick={() => setReviewAction((prev) => (prev === 'change' ? 'none' : 'change'))}
               className="h-11 gap-1.5 border-slate-300 text-slate-900"
@@ -570,7 +662,7 @@ export function LocalDesk({
             <Button
               type="button"
               variant="outline"
-              disabled={mutating}
+              disabled={busy}
               aria-expanded={reviewAction === 'not_good'}
               onClick={() => setReviewAction((prev) => (prev === 'not_good' ? 'none' : 'not_good'))}
               className="h-11 gap-1.5 border-red-300 text-red-700 hover:bg-red-50 hover:text-red-800"
@@ -721,7 +813,7 @@ export function LocalDesk({
                         <Button
                           type="button"
                           size="sm"
-                          disabled={mutating || availBatch <= 0}
+                          disabled={busy || availBatch <= 0}
                           onClick={() => void handleMakeNeed(need)}
                           className="shrink-0 bg-slate-950 text-white hover:bg-slate-800 disabled:opacity-50"
                         >
@@ -768,7 +860,7 @@ export function LocalDesk({
                             type="button"
                             size="sm"
                             variant="outline"
-                            disabled={mutating}
+                            disabled={busy}
                             onClick={() => void handleCancelOrder(o)}
                             className="h-7 px-2.5 text-xs"
                           >

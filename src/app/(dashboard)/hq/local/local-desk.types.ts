@@ -1,4 +1,5 @@
 export type DeskLang = 'en' | 'ka';
+export type DeskQueueFilter = 'open' | 'failed';
 
 export type LocalGameKey = 'missingXi' | 'countdown' | 'careerPath' | 'moneyDrop' | 'ticTacToe';
 export type ReviewableGameKey = 'moneyDrop' | 'careerPath' | 'missingXi' | 'countdown';
@@ -152,10 +153,15 @@ export interface LocalDeskData {
   targetDays: number;
   alarmDays: number;
   selectedCountry: string;
+  filter?: 'open' | 'failed' | 'all';
   pageSize: number;
   reviewTotal: number;
+  openTotal?: number;
+  failedTotal?: number;
   hasMore: boolean;
   reviewCountsByCountry: Record<string, number>;
+  openCountsByCountry?: Record<string, number>;
+  failedCountsByCountry?: Record<string, number>;
   reviewedToday: number;
   agent: AgentInfo;
   countries: DeskCountry[];
@@ -192,10 +198,11 @@ export interface LocalDeskReviewResult {
   reportedToCheckLine: boolean;
   reportId: string | null;
   by: string;
-  reviewTotal: number;
-  reviewCountsByCountry: Record<string, number>;
-  reviewedToday: number;
-  desk: LocalDeskData;
+  reviewTotal: number | null;
+  reviewCountsByCountry: Record<string, number> | null;
+  reviewedToday: number | null;
+  desk: LocalDeskData | null;
+  refreshFailed?: boolean;
 }
 
 export interface LocalDeskUndoResult {
@@ -206,28 +213,32 @@ export interface LocalDeskUndoResult {
   country?: string;
   undone: boolean;
   restoredMarkets: string[];
-  reviewTotal: number;
-  reviewCountsByCountry: Record<string, number>;
-  reviewedToday: number;
-  desk: LocalDeskData;
+  reviewTotal: number | null;
+  reviewCountsByCountry: Record<string, number> | null;
+  reviewedToday: number | null;
+  desk: LocalDeskData | null;
+  refreshFailed?: boolean;
 }
 
 export interface LocalDeskCreateOrderResult extends LocalDeskOrder {
-  desk: LocalDeskData;
+  desk: LocalDeskData | null;
+  refreshFailed?: boolean;
 }
 
 export interface LocalDeskCancelOrderResult {
   id: string;
   state: 'cancelled';
   market: string;
-  desk: LocalDeskData;
+  desk: LocalDeskData | null;
+  refreshFailed?: boolean;
 }
 
 export interface LocalDeskConfirmIdeaResult {
   ideaId: string;
   status: 'ordered';
   order: LocalDeskOrder;
-  desk: LocalDeskData;
+  desk: LocalDeskData | null;
+  refreshFailed?: boolean;
 }
 
 export interface LocalDeskCreateOrderPayload {

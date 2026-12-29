@@ -355,4 +355,31 @@ describe('HqLocalDeskPage stateless server-driven view (local-desk-4.md cases 1-
     await waitFor(() => expect(screen.getByText(/what we need · georgia \(0\)/i)).not.toBeNull());
     expect(screen.getByText(/no shortages right now for this country/i)).not.toBeNull();
   });
+
+  it('Post-commit refresh failure: decision saved with desk=null shows "Saved" and reads again, NEVER "failed"', async () => {
+    renderPage();
+    await waitFor(() => expect(screen.getByText('GE Card One: FC Tarnwick 1998')).not.toBeNull());
+
+    const readsBefore = apiMocks.localDesk.mock.calls.length;
+    apiMocks.localDeskReview.mockImplementationOnce(async (itemId: string, body: LocalDeskReviewPayload) => {
+      const committed = commitReview(itemId, body);
+      // Simulate post-commit refresh failure: decision IS saved, server returns desk: null, refreshFailed: true
+      return {
+        ...committed,
+        reviewTotal: null,
+        reviewCountsByCountry: null,
+        reviewedToday: null,
+        desk: null,
+        refreshFailed: true,
+      };
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /^good$/i }));
+
+    // Page MUST say "Saved" (Undo banner shows saved label, NEVER "Could not save decision") AND re-read fresh view!
+    await waitFor(() => expect(screen.getByText(/saved: marked good/i)).not.toBeNull());
+    expect(screen.queryByText(/could not save/i)).toBeNull();
+    await waitFor(() => expect(apiMocks.localDesk.mock.calls.length).toBeGreaterThan(readsBefore));
+    await waitFor(() => expect(screen.getByText(/nothing left to look at/i)).not.toBeNull());
+  });
 });

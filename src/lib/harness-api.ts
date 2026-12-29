@@ -173,9 +173,12 @@ export const harnessApi = {
   localDeskMe(): Promise<{ localEditor: boolean; role: string }> {
     return apiClient.get<{ localEditor: boolean; role: string }>(`${BASE}/local-desk/me`);
   },
-  localDesk(country?: string): Promise<LocalDeskData> {
-    const q = country ? `?country=${encodeURIComponent(country)}` : '';
-    return apiClient.get<LocalDeskData>(`${BASE}/local-desk${q}`);
+  localDesk(country?: string, filter?: 'open' | 'failed'): Promise<LocalDeskData> {
+    const params = new URLSearchParams();
+    if (country) params.set('country', country);
+    if (filter) params.set('filter', filter);
+    const qs = params.toString();
+    return apiClient.get<LocalDeskData>(`${BASE}/local-desk${qs ? `?${qs}` : ''}`);
   },
   localDeskReview(itemId: string, body: LocalDeskReviewPayload): Promise<LocalDeskReviewResult> {
     return apiClient.post(`${BASE}/local-desk/review/${encodeURIComponent(itemId)}`, body);

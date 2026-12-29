@@ -6,21 +6,25 @@ import { Loader2 } from 'lucide-react';
 import { harnessApi } from '@/lib/harness-api';
 import { EmptyState, LoadErrorState } from '../hq-ui';
 import { LocalDesk } from './local-desk';
-import type { LocalDeskData } from './local-desk.types';
+import type { DeskQueueFilter, LocalDeskData } from './local-desk.types';
 
 const statusOf = (error: unknown) => (error as { status?: number } | null)?.status;
 
 export default function HqLocalDeskPage() {
   const queryClient = useQueryClient();
   const [selectedCountry, setSelectedCountry] = useState<string | undefined>(undefined);
+  const [filter, setFilter] = useState<DeskQueueFilter>('open');
   const [lastData, setLastData] = useState<LocalDeskData | null>(null);
 
-  const queryKey = useMemo(() => ['hq', 'local-desk', selectedCountry ?? 'default'] as const, [selectedCountry]);
+  const queryKey = useMemo(
+    () => ['hq', 'local-desk', selectedCountry ?? 'default', filter] as const,
+    [selectedCountry, filter],
+  );
 
-  // Rule 1: NO cache on the desk query (staleTime 0, gcTime 0, always refetch on country change).
+  // Rule 1: NO cache on the desk query (staleTime 0, gcTime 0, always refetch on country/filter change).
   const { data, error, isFetching, refetch } = useQuery({
     queryKey,
-    queryFn: () => harnessApi.localDesk(selectedCountry),
+    queryFn: () => harnessApi.localDesk(selectedCountry, filter),
     staleTime: 0,
     gcTime: 0,
     refetchOnMount: 'always',
@@ -34,37 +38,47 @@ export default function HqLocalDeskPage() {
 
   const effectiveData = data ?? lastData;
 
-  // Track the LIVE open country and query key in refs so delayed mutation responses
-  // never overwrite a different country's view.
+  // Track the LIVE open country, filter, and query key in refs so delayed mutation responses
+  // never overwrite a different country's or filter's view.
   const openCountryRef = useRef<string | undefined>(selectedCountry ?? effectiveData?.selectedCountry);
-  const activeKeyRef = useRef<readonly [string, string, string]>(queryKey);
+  const activeFilterRef = useRef<DeskQueueFilter>(filter);
+  const activeKeyRef = useRef<readonly [string, string, string, DeskQueueFilter]>(queryKey);
   useEffect(() => {
     openCountryRef.current = selectedCountry ?? effectiveData?.selectedCountry;
+    activeFilterRef.current = filter;
     activeKeyRef.current = queryKey;
-  }, [selectedCountry, effectiveData?.selectedCountry, queryKey]);
+  }, [selectedCountry, effectiveData?.selectedCountry, filter, queryKey]);
 
   const handleSelectCountry = useCallback((country: string) => {
     openCountryRef.current = country;
-    activeKeyRef.current = ['hq', 'local-desk', country];
+    activeKeyRef.current = ['hq', 'local-desk', country, activeFilterRef.current];
     setSelectedCountry(country);
   }, []);
 
-  // Rule 2: Every mutation returns the complete fresh server desk view for its country.
-  // If that country is still the open one, show it directly; otherwise discard it and re-read the open country.
+  const handleSelectFilter = useCallback((nextFilter: DeskQueueFilter) => {
+    activeFilterRef.current = nextFilter;
+    activeKeyRef.current = ['hq', 'local-desk', selectedCountry ?? 'default', nextFilter];
+    setFilter(nextFilter);
+  }, [selectedCountry]);
+
+  // Rule 2 & post-commit refresh resilience:
+  // If the mutation saved cleanly (`desk` present) AND matches the currently open country & filter,
+  // apply it directly; if `desk` is null (saved, but fresh view could not be read) or country/filter
+  // changed, NEVER fail — simply trigger a fresh read of the active view.
   const applyMutationDesk = useCallback(
-    (desk: LocalDeskData | undefined) => {
-      if (!desk) {
-        void refetch();
-        return;
-      }
-      if (desk.selectedCountry === openCountryRef.current) {
+    (desk: LocalDeskData | null | undefined) => {
+      if (
+        desk &&
+        desk.selectedCountry === openCountryRef.current &&
+        (desk.filter ?? 'open') === activeFilterRef.current
+      ) {
         queryClient.setQueryData(activeKeyRef.current, desk);
         setLastData(desk);
       } else {
         void queryClient.refetchQueries({ queryKey: activeKeyRef.current, exact: true });
       }
     },
-    [queryClient, refetch],
+    [queryClient],
   );
 
   if (error) {
@@ -105,8 +119,10 @@ export default function HqLocalDeskPage() {
   return (
     <LocalDesk
       data={effectiveData}
+      filter={filter}
       isFetchingCountry={isFetching && !data}
       onSelectCountry={handleSelectCountry}
+      onSelectFilter={handleSelectFilter}
       onReview={async (itemId, body) => {
         await queryClient.cancelQueries({ queryKey: ['hq', 'local-desk'] });
         const res = await harnessApi.localDeskReview(itemId, body);

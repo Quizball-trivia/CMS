@@ -155,17 +155,27 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
     // Levels of the countries live here until a reload.
     countries: async () => ((await saved('countries')) as SavedCountries).list,
     localDeskMe: async () => ({ localEditor: true, role: 'local_editor' }),
-    localDesk: async (country?: unknown) => {
+    localDesk: async (country?: unknown, filter?: unknown) => {
       const raw = (await saved('local-desk')) as Record<string, unknown>;
       const chosen = typeof country === 'string' && country ? country : 'ge';
-      const allQueue = Array.isArray(raw.reviewQueue) ? (raw.reviewQueue as Array<{ country: string }>) : [];
-      const counts: Record<string, number> = { ge: 0, tr: 0, es: 0, it: 0, uk: 0, fr: 0, de: 0, br: 0 };
-      for (const item of allQueue) counts[item.country] = (counts[item.country] ?? 0) + 1;
-      const filtered = allQueue.filter((i) => i.country === chosen);
+      const activeFilter = filter === 'failed' ? 'failed' : 'open';
+      const allQueue = Array.isArray(raw.reviewQueue)
+        ? (raw.reviewQueue as Array<{ country: string; blockedReason?: string; checks?: Array<{ state: string }> }>)
+        : [];
+      const isFailed = (item: { blockedReason?: string; checks?: Array<{ state: string }> }) =>
+        Boolean(item.blockedReason || item.checks?.some((c) => c.state === 'failed'));
+      const openCounts: Record<string, number> = { ge: 0, tr: 0, es: 0, it: 0, uk: 0, fr: 0, de: 0, br: 0 };
+      const failedCounts: Record<string, number> = { ge: 0, tr: 0, es: 0, it: 0, uk: 0, fr: 0, de: 0, br: 0 };
+      for (const item of allQueue) {
+        if (isFailed(item)) failedCounts[item.country] = (failedCounts[item.country] ?? 0) + 1;
+        else openCounts[item.country] = (openCounts[item.country] ?? 0) + 1;
+      }
+      const filtered = allQueue.filter((i) => i.country === chosen && (activeFilter === 'failed' ? isFailed(i) : !isFailed(i)));
+      const activeCounts = activeFilter === 'failed' ? failedCounts : openCounts;
       const countries = Array.isArray(raw.countries)
         ? (raw.countries as Array<Record<string, unknown>>).map((c) => ({
             ...c,
-            reviewCount: counts[String(c.code)] ?? 0,
+            reviewCount: openCounts[String(c.code)] ?? 0,
           }))
         : [];
       const needs = Array.isArray(raw.needs)
@@ -187,10 +197,15 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
       return {
         ...raw,
         selectedCountry: chosen,
+        filter: activeFilter,
         pageSize: 20,
-        reviewTotal: counts[chosen] ?? 0,
+        reviewTotal: activeCounts[chosen] ?? 0,
+        openTotal: openCounts[chosen] ?? 0,
+        failedTotal: failedCounts[chosen] ?? 0,
         hasMore: false,
-        reviewCountsByCountry: counts,
+        reviewCountsByCountry: activeCounts,
+        openCountsByCountry: openCounts,
+        failedCountsByCountry: failedCounts,
         reviewedToday: 0,
         countries,
         needs,

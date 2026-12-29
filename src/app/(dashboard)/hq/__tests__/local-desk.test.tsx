@@ -318,10 +318,46 @@ describe('LocalDesk Decisions 1-7', () => {
     // Says "open questions", never "open checks"
     expect(screen.getByText(/0 live · 12 built & switched off · 53 open questions · 17 failed/i)).not.toBeNull();
 
-    // Red card Good disabled + "This fact is wrong" calls server -> honest local flag log message
-    expect((screen.getByRole('button', { name: /^good$/i }) as HTMLButtonElement).disabled).toBe(true);
+    // Red card Good disabled WITH plain reason beside it + plain reason banner on top
+    const goodBtn = screen.getByRole('button', { name: /^good/i }) as HTMLButtonElement;
+    expect(goodBtn.disabled).toBe(true);
+    expect(goodBtn.textContent).toContain('Repeat');
+    expect(screen.getByTestId('failed-reason-banner').textContent).toContain('Did not pass a check: Repeat');
+    expect(screen.getByTestId('good-off-reason').textContent).toContain('Good is off: Repeat');
+
+    // Switch UI language to Georgian -> plain reason & Good-off reason both render in Georgian
+    fireEvent.click(screen.getByRole('button', { name: 'ქართული' }));
+    expect(screen.getByTestId('failed-reason-banner').textContent).toContain('შემოწმება ვერ გაიარა: განმეორება');
+    expect(screen.getByTestId('good-off-reason').textContent).toContain('გამორთულია: განმეორება');
+
+    // Switch back to English and verify "This fact is wrong" calls server -> honest local flag log message
+    fireEvent.click(screen.getByRole('button', { name: /english/i }));
     fireEvent.click(screen.getByRole('button', { name: /this fact is wrong/i }));
     await waitFor(() => expect(onReview).toHaveBeenCalled());
     expect(screen.getByText(/removed from all local lists and saved to the local desk flag log/i)).not.toBeNull();
+  });
+
+  it('Queue switch shows "To look at (84)" and "Did not pass a check (22)" in EN and KA and calls onSelectFilter', () => {
+    const onSelectFilter = vi.fn();
+    const data = makeData({
+      openTotal: 84,
+      failedTotal: 22,
+      openCountsByCountry: { ge: 84, tr: 12 },
+      failedCountsByCountry: { ge: 22, tr: 4 },
+    });
+    render(<LocalDesk data={data} filter="open" {...noopProps()} onSelectFilter={onSelectFilter} />);
+
+    const openBtn = screen.getByRole('button', { name: 'To look at (84)' });
+    const failedBtn = screen.getByRole('button', { name: 'Did not pass a check (22)' });
+    expect(openBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(failedBtn.getAttribute('aria-pressed')).toBe('false');
+
+    fireEvent.click(failedBtn);
+    expect(onSelectFilter).toHaveBeenCalledWith('failed');
+
+    // Georgian labels
+    fireEvent.click(screen.getByRole('button', { name: 'ქართული' }));
+    expect(screen.getByRole('button', { name: 'სანახავი (84)' })).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'შემოწმება ვერ გაიარა (22)' })).not.toBeNull();
   });
 });
