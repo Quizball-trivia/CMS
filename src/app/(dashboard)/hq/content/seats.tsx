@@ -83,17 +83,33 @@ export function Seats({ data, folded = false }: { data: HarnessOverview; /** Beh
   const seats = data.accounts.filter((a) => !a.reservedForPeople).sort((a, b) => Number(b.provider === 'codex') - Number(a.provider === 'codex'));
   const personalSeats = data.accounts.filter((a) => a.reservedForPeople).sort((a, b) => Number(b.provider === 'codex') - Number(a.provider === 'codex'));
   const full = seats.filter((a) => seatState(a, now).kind === 'used-up');
+  const usable = seats.filter((a) => {
+    const k = seatState(a, now).kind;
+    return k === 'free' || k === 'working';
+  });
+  const needLogin = seats.filter((a) => seatState(a, now).kind === 'login');
   const each = (['claude', 'codex'] as const).flatMap((ai) => { const v = seats.filter((a) => a.provider === ai).length; return v ? `${v} for ${AI_NAME[ai]}` : []; }).join(', ');
   const back = full.length === 1 ? seatState(full[0]!, now).label.replace(/^U/, 'u') : '';
-  const stands = `${each}. ${full.length === 0 ? 'All of them can work now' : `${seats.length - full.length} can work now, ${full.length === 1 ? `1 for ${AI_NAME[full[0]!.provider]} is ${back}` : `${full.length} are used up for now`}`}${personalSeats.length ? ` · ${personalSeats.length} personal` : ''}`;
-  const how = 'The agents use every account below, and the worker refreshes all limits every 15 minutes. When one is used up, the next one takes the work.';
+  const agentSummary =
+    seats.length === 0
+      ? 'No agent accounts'
+      : full.length === 0 && needLogin.length === 0 && usable.length === seats.length
+        ? `${each}. All of them can work now`
+        : `${each}. ${usable.length} can work now${full.length === 1 ? `, 1 for ${AI_NAME[full[0]!.provider]} is ${back}` : full.length > 1 ? `, ${full.length} are used up for now` : ''}${needLogin.length ? `, ${needLogin.length} need a new login` : ''}`;
+  const stands = `${agentSummary}${personalSeats.length ? ` · ${personalSeats.length} personal` : ''}`;
+  const how = 'The agents use every account below. Active accounts update on every run, and stale accounts refresh automatically while HQ is running.';
   const onRefresh = () =>
     refresh.mutate(undefined, {
-      onSuccess: () => {
+      onSuccess: (res) => {
+        const waitMs = Math.max(15, Math.min(120, res?.cooldownSeconds ?? 60)) * 1_000;
         setRefreshQueued(true);
-        toast.success('Refreshing all account limits — updated readings appear in ~15 seconds.');
+        toast.success(
+          res?.accepted === false
+            ? 'A refresh is already in progress — HQ updates automatically as accounts respond.'
+            : 'Refresh requested — HQ updates automatically as each account responds.',
+        );
         if (timerRef.current) clearTimeout(timerRef.current);
-        timerRef.current = setTimeout(() => setRefreshQueued(false), 15_000);
+        timerRef.current = setTimeout(() => setRefreshQueued(false), waitMs);
       },
       onError: (e) => toast.error(errorMessage(e, 'Could not request a refresh.')),
     });
@@ -104,7 +120,7 @@ export function Seats({ data, folded = false }: { data: HarnessOverview; /** Beh
       disabled={refresh.isPending || refreshQueued}
       className="rounded border border-slate-300 bg-white px-2.5 py-1 text-[12px] font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50"
     >
-      {refresh.isPending ? 'Asking…' : refreshQueued ? 'Refreshing…' : 'Refresh limits'}
+      {refresh.isPending ? 'Asking…' : refreshQueued ? 'Refresh requested' : 'Refresh limits'}
     </button>
   );
   const cards = (
@@ -175,13 +191,14 @@ function weeklyResetOf(rows: AllowanceRow[]): string | null {
 
 function Allowance({ row: r, softPct, personal = false }: { row: AllowanceRow; softPct: number; personal?: boolean }) {
   const hit = r.hitUntil !== undefined;
+  const showHitBanner = hit && (!personal || r.hitHard);
   const until = r.hitUntil ? georgianDateTime(r.hitUntil) : 'its reset';
   return (
     <div className="text-[12px] text-slate-600">
       <div className="flex flex-wrap justify-between gap-x-2">
         <span className="font-medium text-slate-800">{SPAN[r.key] ?? r.label}</span>
         <span className="tabular-nums">
-          {[r.used !== null ? `${r.used}% used` : null, r.note, !hit && r.resets ? `begins again ${georgianDateTime(r.resets)}` : null].filter(Boolean).join(', ')}
+          {[r.used !== null ? `${r.used}% used` : null, r.note, !showHitBanner && r.resets ? `begins again ${georgianDateTime(r.resets)}` : null].filter(Boolean).join(', ')}
         </span>
       </div>
       {/* Always show the bar when we have a reading so both 5-hour and weekly usage are easy to compare at a glance. */}
@@ -190,7 +207,7 @@ function Allowance({ row: r, softPct, personal = false }: { row: AllowanceRow; s
           <div className={cn('h-full', r.high ? 'bg-amber-500' : 'bg-emerald-500')} style={{ width: `${r.used}%` }} />
         </div>
       )}
-      {hit && (!personal || r.hitHard) && (
+      {showHitBanner && (
         <p className="mt-1 font-medium text-amber-800">
           {r.hitHard ? `Used up until ${until}` : `Our agents start nothing new here above ${softPct}%: the rest is for people. They come back ${until}`}
         </p>

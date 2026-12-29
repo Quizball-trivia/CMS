@@ -363,7 +363,7 @@ describe('subscription cards', () => {
     expect(screen.queryByText('Email not noted yet')).toBeNull();
   });
 
-  it('shows personal accounts separately, displays reading freshness, and triggers Refresh limits', () => {
+  it('shows personal accounts separately, keeps personal reset dates above softPct, catches partial staleness, rejects future clock skew, and triggers Refresh limits', () => {
     h.refreshAccountsMutate.mockReset();
     show([
       seat({
@@ -371,15 +371,26 @@ describe('subscription cards', () => {
         label: 'Claude Premium 1',
         windows: {
           five_hour: { status: 'allowed', utilization: 0.2, resets_at: '2026-11-26T22:00:00Z', seen_at: '2026-11-26T17:50:00Z' },
+          seven_day: { status: 'allowed', utilization: 0.4, resets_at: '2026-12-01T20:00:00Z', seen_at: '2026-11-26T17:50:00Z' },
         },
       }),
       seat({
         id: 'claude-nika',
         label: 'Nika Mac',
         email: 'nika@quizball.io',
+        status: 'disabled',
         reservedForPeople: true,
         windows: {
-          seven_day: { status: 'allowed', utilization: 0.4, resets_at: '2026-12-01T20:00:00Z', seen_at: '2026-11-24T18:00:00Z' },
+          // Fresh 5-hour reading must NOT mask a 2-day-old weekly reading, and >=90% personal seat must still show reset times.
+          five_hour: { status: 'allowed', utilization: 0.92, resets_at: '2026-11-26T20:00:00Z', seen_at: '2026-11-26T17:59:00Z' },
+          seven_day: { status: 'allowed', utilization: 0.96, resets_at: '2026-12-01T20:00:00Z', seen_at: '2026-11-24T18:00:00Z' },
+        },
+      }),
+      seat({
+        id: 'claude-skew',
+        label: 'Clock Skew Seat',
+        windows: {
+          five_hour: { status: 'allowed', utilization: 0.1, resets_at: '2026-11-26T22:00:00Z', seen_at: '2026-11-27T18:00:00Z' },
         },
       }),
     ]);
@@ -388,12 +399,23 @@ describe('subscription cards', () => {
     const personalCard = screen.getByRole('article', { name: 'Nika Mac' });
     expect(within(personalCard).getByText('Personal · agents never use')).toBeTruthy();
     expect(within(personalCard).getByText('nika@quizball.io')).toBeTruthy();
-    expect(within(personalCard).getByText('Updated 2 d ago')).toBeTruthy();
+    expect(within(personalCard).getByText('Weekly reading 2 d ago')).toBeTruthy();
+    // Both personal reset times remain visible even above softPct (90%)
+    expect(within(personalCard).getByText(/92% used, begins again Fri 27 Nov 00:00/)).toBeTruthy();
+    expect(within(personalCard).getByText(/96% used, begins again Wed 2 Dec 00:00/)).toBeTruthy();
 
     const agentCard = screen.getByRole('article', { name: 'Claude Premium 1' });
     expect(within(agentCard).getByText('Updated 10 min ago')).toBeTruthy();
 
+    const skewCard = screen.getByRole('article', { name: 'Clock Skew Seat' });
+    expect(within(skewCard).getByText('Not checked yet')).toBeTruthy();
+
     fireEvent.click(screen.getByRole('button', { name: 'Refresh limits' }));
     expect(h.refreshAccountsMutate).toHaveBeenCalledTimes(1);
+  });
+
+  it('handles personal-only accounts cleanly without a broken agent summary', () => {
+    show([seat({ id: 'claude-nika', label: 'Nika Mac', status: 'disabled', reservedForPeople: true })]);
+    expect(screen.getByText(/No agent accounts · 1 personal/)).toBeTruthy();
   });
 });
