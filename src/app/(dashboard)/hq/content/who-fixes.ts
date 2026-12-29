@@ -23,11 +23,10 @@ export interface FixMark {
 
 export const STALE_DAYS = 7;
 
+// Never matched by the name of a game alone: a new fault in the same game must not get the note of an old one.
 export const PRESENT_TRUTH: readonly FixEntry[] = [
   { id: 'repeats', match: /repeat|16\.2\s*%|same question/i, owner: 'fixing', note: 'Repaired, goes live tonight', dated: '2026-12-29' },
-  { id: 'card-detective', match: /card-detective|card detective/i, owner: 'fixing', note: 'False alarm, repaired, goes live tonight', dated: '2026-12-29' },
-  { id: 'short-rooms', match: /connections|darts-501|darts-days|\bdarts\b/i, owner: 'fixing', note: 'New boards are being checked, in tonight', dated: '2026-12-29' },
-  { id: 'horserace', match: /horserace|football-race/i, owner: 'fixing', note: 'False alarm, ten are enough; goes live tonight', dated: '2026-12-29' },
+  { id: 'short-rooms', match: /(connections|darts)\b.*(runs out|nothing after|days? (?:left|ready))/i, owner: 'fixing', note: 'More boards are being made and checked', dated: '2026-12-29' },
   { id: 'wikidata', match: /wikidata/i, owner: 'fixing', note: 'New way switched on 29 Dec, first data 30 Dec', dated: '2026-12-29' },
   { id: 'squad-list', match: /tm-crawl|squad list/i, owner: 'fixing', note: 'Wikipedia pages took its place on 29 Dec', dated: '2026-12-29' },
   { id: 'season-numbers', match: /transfermarkt_seasons|season numbers|seasons_missing|games and goals per season/i, owner: 'fixing', note: 'Wikipedia pages since 29 Dec, first data 30 Dec', dated: '2026-12-29' },

@@ -219,7 +219,7 @@ function Questions({ data, filter: asked, every, onFilter, onOver, onGameDay, on
   const kickOffToday = day === today && kickOffLine ? newToday(kickOffLine).n : null;
   const kickOffOne = asked.game === 'zone-match' && kickOffToday !== null ? kickOffToday : null;
   const visibleSum = made ? overviewTotal(made.games, kickOffToday) : null;
-  const stuckAges = made ? stuckByAge(made.days, today, stuck) : [];
+  const stuckAges = made ? stuckByAge(made.days, today) : [];
   const whenLower = dayName(day, today).toLowerCase();
   const whenPhrase = /^\w{3} \d/.test(whenLower) ? `on ${whenLower}` : whenLower;
   const verb = day === today ? 'are' : 'were';
@@ -264,7 +264,7 @@ function Questions({ data, filter: asked, every, onFilter, onOver, onGameDay, on
           <h3 id="made-day" className="font-display text-lg font-semibold text-slate-950">{dayName(day, today)}</h3>
           <MadeFilters data={made} filter={filter} over={over} onFilter={onFilter} />
         </div>
-        {over && made ? <MadeOverview data={made} today={today} goals={goals} personWaiting={stuck} onGoals={onGoals} onRetryGoals={() => void goalsQuery.refetch()} onFilter={(f) => (f.game ? onGameDay(f) : onOver(f.day))} /> : <MadeList filter={filter} onFilter={onFilter} now={now} onGame={onGame} />}
+        {over && made ? <MadeOverview data={made} today={today} goals={goals} onGoals={onGoals} onRetryGoals={() => void goalsQuery.refetch()} onFilter={(f) => (f.game ? onGameDay(f) : onOver(f.day))} /> : <MadeList filter={filter} onFilter={onFilter} now={now} onGame={onGame} />}
       </section>
       <Panel className="overflow-hidden"><Fold title="Where a new question goes" says={releaseStatus(data) === 'published' ? 'Into the games once every check passed. Kick Off gives each one a last test first, and new goals wait for your yes' : 'To a waiting list, where a person reads it first'}><WhereNewGo data={data} /></Fold></Panel>
     </div>

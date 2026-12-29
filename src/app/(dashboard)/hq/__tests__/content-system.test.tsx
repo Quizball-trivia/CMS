@@ -7,7 +7,7 @@ import { TryAnswerResult, whyOf } from '../content/try-answer';
 import { ClubList, ClubView, filterClubs, FaultRow, Fixer, FootballView, PeopleList, SafetyCheck, Watch, yearsOf } from '../content/football';
 import { Jobs } from '../content/jobs';
 import { kickOffWaiting } from '../content/numbers';
-import { byDay, byGame, liveCheckProblem, needsPersonAnswers, notCollected, OlderFixes, range, refusedBreakdown, RefusedView, refusedTruth, loadLine, splitPersonAnswers, sumOf, topRefusedGames, unread, weeksOf, whyItWaits } from '../content/refused';
+import { byDay, byGame, checkFaults, liveCheckProblem, needsPersonAnswers, notCollected, OlderFixes, range, refusedBreakdown, RefusedView, refusedTruth, loadLine, splitPersonAnswers, sumOf, topRefusedGames, unread, weeksOf, whyItWaits } from '../content/refused';
 import { MakersView, needLook, OffDialog, stateOf } from '../content/makers';
 
 // The search asks through react-query; these tests render without a client.
@@ -431,6 +431,16 @@ describe('refused answers', () => {
     const downTruth = refusedTruth({ days: [cleanDay], answers: [], totals: { refused: 100, judged: 100, right: 0, unsure: 0, spentCents: 0, open: 0, states: {} } }, (g) => g, false, downMsg);
     expect(downTruth.tone).toBe('bad');
     expect(downTruth.title[0]).toEqual({ text: 'The live answer checker is stopped at its limit.', bad: true });
+    // Failed checks of the checking are in the headline, never green.
+    const clean = { days: [cleanDay], answers: [], totals: { refused: 100, judged: 100, right: 0, unsure: 0, spentCents: 0, open: 0, states: {} } };
+    const fine = { day: '2030-01-08', wrongMen: 50, wrongMenIn: 0, tests: 90, testsBroken: 0, skipped: 400, skippedRight: 0, late: 0 };
+    expect(checkFaults(fine)).toEqual([]);
+    expect(refusedTruth(clean, (g) => g, false, null, checkFaults({ ...fine, wrongMenIn: 2 }))).toMatchObject({ tone: 'bad', title: [{ text: 'Games accepted 2 wrong footballers in the last test.', bad: true }, {}] });
+    expect(refusedTruth(clean, (g) => g, false, null, checkFaults({ ...fine, testsBroken: 1 })).tone).toBe('bad');
+    expect(refusedTruth(clean, (g) => g, false, null, checkFaults({ ...fine, late: 3 })).tone).toBe('soon');
+    // An answer a person put on hold is not "being fixed".
+    const hold = { ...answer, id: 'h'.repeat(16), verdict: 'right' as const, state: 'held' as const, stateBy: 'Pim' };
+    expect(refusedBreakdown({ answers: [hold], totals: { refused: 0, judged: 0, right: 0, unsure: 0, spentCents: 0, open: 3, states: {} } })).toBe('Of the 3 right answers still refused, 2 are being fixed automatically and 0 need your yes. 1 is on hold because a person said so.');
     // Never claims Getting better when either compared period has incomplete coverage.
     const partialDays = [
       ...Array.from({ length: 7 }, (_, i) => ({ ...day(`2030-02-${String(8 + i).padStart(2, '0')}`, 'pebble-toss', 100, 100, 2), fixed: 2, open: 0 })),

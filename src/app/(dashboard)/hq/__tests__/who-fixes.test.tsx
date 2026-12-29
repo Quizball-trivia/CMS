@@ -11,11 +11,12 @@ const STALE_NOW = Date.parse('2027-01-06T12:00:00Z');
 describe('who fixes it', () => {
   it('returns the present truth for every known item when fresh', () => {
     const by = (text: string) => whoFixes(text, FRESH_NOW);
-    for (const text of ['repeats 16.2%', 'card-detective no round', 'Horserace', 'Connections', 'darts-days', 'wikidata', 'quizball-tm-crawl', 'source-transfermarkt_seasons', 'Games and goals per season', 'source-last_match', 'source-match_records', 'source-word_list']) {
+    for (const text of ['repeats 16.2%', 'low-connections Connections runs out in 5 days', 'wikidata', 'quizball-tm-crawl', 'source-transfermarkt_seasons', 'Games and goals per season', 'source-last_match', 'source-match_records', 'source-word_list']) {
       expect([text, by(text).owner, by(text).label]).toEqual([text, 'fixing', 'Being fixed']);
       expect(by(text).note).not.toBe('');
     }
-    expect(by('Horserace').note).toContain('False alarm');
+    // The name of a game alone says nothing about a new fault in it.
+    for (const text of ['horserace Horserace has nothing after today', 'card-detective has nothing after today', 'Connections cannot be opened']) expect(by(text).owner).toBe('nobody');
     expect(by('same_man_twice')).toMatchObject({ owner: 'nobody', label: 'Nobody yet', note: '' });
   });
 

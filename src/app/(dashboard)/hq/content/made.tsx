@@ -126,37 +126,17 @@ export const itemStuckDays = (i: Pick<HarnessMadeItem, 'state' | 'at'>, now: num
   const started = Date.parse(i.at);
   return Number.isFinite(started) ? Math.max(0, Math.floor((now - started) / 86_400_000)) : 0;
 };
-/** Pure: older days with unfinished work not waiting for a person, each with its own count and age, oldest first. */
+/** Pure: older days with work that stands still, each with its own count and age, oldest first. Only where the server says how many wait for a person: without that nobody can tell stuck from waiting. */
 export function stuckByAge(
   days: ReadonlyArray<{ day: string; n: number; live: number; out: number; person?: number }>,
   today: string,
-  personWaiting = 0,
 ): Array<{ day: string; count: number; age: number; label: string }> {
-  const older = days
-    .filter((d) => d.day < today)
-    .map((d) => ({
-      day: d.day,
-      age: stuckDays(d.day, today),
-      hasPersonField: d.person !== undefined,
-      count: Math.max(0, d.n - d.live - d.out - (d.person ?? 0)),
-    }))
+  return days
+    .filter((d) => d.day < today && d.person !== undefined)
+    .map((d) => ({ day: d.day, age: stuckDays(d.day, today), count: Math.max(0, d.n - d.live - d.out - (d.person ?? 0)) }))
     .filter((d) => d.count > 0 && d.age >= 1)
-    .sort((a, b) => b.day.localeCompare(a.day));
-  let deduct = personWaiting;
-  const adjusted = older.map((d) => {
-    if (d.hasPersonField || deduct <= 0) return d;
-    const take = Math.min(d.count, deduct);
-    deduct -= take;
-    return { ...d, count: d.count - take };
-  }).filter((d) => d.count > 0);
-  return adjusted
     .sort((a, b) => a.day.localeCompare(b.day))
-    .map((d) => ({
-      day: d.day,
-      count: d.count,
-      age: d.age,
-      label: d.age === 1 ? `${n(d.count)} since yesterday` : `${n(d.count)} since ${shortDay(d.day)}`,
-    }));
+    .map((d) => ({ ...d, label: d.age === 1 ? `${n(d.count)} since yesterday` : `${n(d.count)} since ${shortDay(d.day)}` }));
 }
 
 const COLUMNS = 'xl:grid-cols-[2.75rem_minmax(0,1fr)_9.5rem_13rem_11rem_1rem]';
@@ -322,13 +302,13 @@ function OverLine({ name, many, says, warning, mark, action, onOpen }: { name: s
   );
 }
 /** A day, one line for each game, and under it the days before. A press opens the questions. */
-export function MadeOverview({ data, today, goals, personWaiting = 0, onGoals, onRetryGoals, onFilter }: { data: HarnessMade; today: string; /** Waiting goals for Guess the Goal; null when failed to load. */ goals?: number | null; /** Questions escalated to a person (not stuck in the pipeline). */ personWaiting?: number; onGoals?: () => void; onRetryGoals?: () => void; onFilter: (next: MadeFilter) => void }) {
+export function MadeOverview({ data, today, goals, onGoals, onRetryGoals, onFilter }: { data: HarnessMade; today: string; /** Waiting goals for Guess the Goal; null when failed to load. */ goals?: number | null; onGoals?: () => void; onRetryGoals?: () => void; onFilter: (next: MadeFilter) => void }) {
   const others = useOtherGames(data);
   const kickOffLine = useHarnessGameLines().data?.games.find((g) => g.key === 'zone-match');
   const kickOffToday = data.day === today && kickOffLine ? newToday(kickOffLine).n : null;
   const day = data.day === today ? undefined : data.day;
   const days = data.days.filter((d) => d.day !== data.day);
-  const stuckMap = new Map(stuckByAge(data.days, today, personWaiting).map((s) => [s.day, s]));
+  const stuckMap = new Map(stuckByAge(data.days, today).map((s) => [s.day, s]));
   const [older, setOlder] = useState(false);
   const shown = older ? days : days.slice(0, 6);
   const hasGoalRow = data.games.some((g) => g.key === 'guess-the-goal');
@@ -416,7 +396,7 @@ export function MadeOverview({ data, today, goals, personWaiting = 0, onGoals, o
                   key={d.day}
                   name={dayName(d.day, today).replace('Yesterday', `Yesterday, ${shortDay(d.day)}`)}
                   many={some(d.live, 'question')}
-                  says={warning ? saysParts : wentSays(d.out, Math.max(0, d.n - d.live - d.out - waitingPerson))}
+                  says={warning ? saysParts : d.person === undefined && d.n - d.live - d.out > 0 ? [saysParts, `${n(d.n - d.live - d.out)} not finished`].filter(Boolean).join(', ') : wentSays(d.out, Math.max(0, d.n - d.live - d.out - waitingPerson))}
                   warning={warning}
                   mark={stuckInfo ? { owner: 'nobody', label: 'Nobody yet', note: '' } : waitingPerson > 0 ? { owner: 'you', label: 'You', note: '' } : undefined}
                   onOpen={() => onFilter({ day: d.day === today ? undefined : d.day })}

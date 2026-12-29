@@ -368,26 +368,28 @@ it('shows waiting Guess the Goal items with a button and marks work stuck for da
   const onGoals = vi.fn();
   const made: HarnessMade = {
     at: '2026-12-27T08:00:00Z', day: '2026-12-27', page: 0, total: 8, items: [], line: { write: 0, facts: 0, quality: 0, languages: 0, game: 0 }, out: [],
-    days: [{ day: '2026-12-26', n: 127, live: 97, out: 26 }, { day: '2026-12-25', n: 231, live: 138, out: 85 }],
+    days: [{ day: '2026-12-26', n: 127, live: 97, out: 26, person: 0 }, { day: '2026-12-25', n: 231, live: 138, out: 85, person: 0 }, { day: '2026-12-24', n: 20, live: 12, out: 3 }],
     counts: { all: 8, live: 0, moving: 8, out: 0, person: 0 },
     games: [{ key: 'guess-the-goal', name: 'Guess the Goal', n: 8, live: 0, moving: 8, out: 0 }],
   };
   expect(stuckByAge([
-    { day: '2026-12-26', n: 19, live: 10, out: 0 },
-    { day: '2026-12-24', n: 12, live: 10, out: 1 },
+    { day: '2026-12-26', n: 19, live: 10, out: 0, person: 0 },
+    { day: '2026-12-24', n: 12, live: 10, out: 1, person: 0 },
   ], '2026-12-27').map((s) => s.label)).toEqual(['1 since 24 Dec', '9 since yesterday']);
   // Items waiting for a person are never counted as stuck.
   expect(stuckByAge([
     { day: '2026-12-26', n: 15, live: 10, out: 0, person: 5 },
     { day: '2026-12-24', n: 12, live: 10, out: 1, person: 0 },
   ], '2026-12-27').map((s) => s.label)).toEqual(['1 since 24 Dec']);
-  expect(stuckByAge([{ day: '2026-12-26', n: 15, live: 10, out: 0 }], '2026-12-27', 5)).toEqual([]);
+  // An older server does not say who waits for a person: then nothing is called stuck.
+  expect(stuckByAge([{ day: '2026-12-26', n: 15, live: 10, out: 0 }], '2026-12-27')).toEqual([]);
   render(<MadeOverview data={made} today="2026-12-27" goals={14} onGoals={onGoals} onFilter={vi.fn()} />);
   expect(screen.getByText('14 wait for your yes')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Watch the 14' }));
   expect(onGoals).toHaveBeenCalledTimes(1);
   expect(screen.getByText('4 stuck since yesterday')).toBeTruthy();
   expect(screen.getByText('8 stuck for 2 days')).toBeTruthy();
+  expect(screen.getByText(/5 not finished/)).toBeTruthy();
   expect(screen.getAllByText('Nobody yet')).toHaveLength(2);
   expect(screen.getByText('You')).toBeTruthy();
   expect(screen.queryByText(/hanging/i)).toBeNull();

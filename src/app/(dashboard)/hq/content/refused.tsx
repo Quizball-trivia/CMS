@@ -133,6 +133,17 @@ function Numbers({ of: s }: { of: RefusedSum }) {
 }
 const FIVE = <><th>Refused</th><th>Read</th><th>Wrongly refused</th><th>Fixed</th><th>Still open</th></>;
 
+/** Pure: what the last check of the checking found wrong, in plain words. Empty: nothing. */
+export function checkFaults(c: HarnessRefusedChecks | undefined): Array<{ text: string; bad: boolean }> {
+  if (!c) return [];
+  return [
+    ...(c.wrongMenIn > 0 ? [{ text: `Games accepted ${n(c.wrongMenIn)} wrong ${c.wrongMenIn === 1 ? 'footballer' : 'footballers'} in the last test.`, bad: true }] : []),
+    ...(c.testsBroken > 0 ? [{ text: `${n(c.testsBroken)} ${c.testsBroken === 1 ? 'answer' : 'answers'} fixed before ${c.testsBroken === 1 ? 'is' : 'are'} refused again.`, bad: true }] : []),
+    ...(c.late > 0 ? [{ text: `${n(c.late)} ${c.late === 1 ? 'answer has' : 'answers have'} waited more than two days to be read.`, bad: false }] : []),
+    ...(c.skippedRight * 200 > c.skipped ? [{ text: 'Too many right answers are among those we do not send to the readers.', bad: false }] : []),
+  ];
+}
+
 /** What watches the checking itself. */
 function Checks({ checks: c }: { checks: HarnessRefusedChecks }) {
   const lines: Array<[string, string, boolean]> = [
@@ -271,13 +282,16 @@ export function whyItWaits(a: Pick<HarnessRefusedAnswer, 'reason' | 'action'>): 
 export function refusedBreakdown(data: Pick<HarnessRefused, 'answers' | 'totals'>): string {
   const open = data.totals.open ?? data.answers.filter(SHOWS[0].fits).length;
   const { looksRight, unsure, capped } = splitPersonAnswers(data.answers);
-  const autoInList = data.answers.filter((a) => a.verdict === 'right' && (a.state === 'ready' || ((a.state === 'found' || a.state === 'held') && Boolean(a.owner)))).length;
+  // A person said Hold: nobody repairs it, and it does not wait for a yes either.
+  const onHold = data.answers.filter((a) => a.verdict === 'right' && a.state === 'held' && Boolean(a.stateBy)).length;
+  const autoInList = data.answers.filter((a) => a.verdict === 'right' && (a.state === 'ready' || ((a.state === 'found' || a.state === 'held') && !a.stateBy && !/^(|person|owner|human)$/i.test((a.owner ?? '').trim())))).length;
   const plus = (v: number, isCapped: boolean) => (v > 0 && isCapped ? `${n(v)}+` : n(v));
   const parts: string[] = [];
   if (open > 0) {
-    const autoText = capped.right ? `at least ${n(autoInList)} are being fixed automatically` : `${n(Math.max(0, open - looksRight.length))} are being fixed automatically`;
+    const heldFull = data.answers.filter((a) => a.state === 'held').length >= LIST_FULL;
+    const autoText = capped.right ? `at least ${n(autoInList)} are being fixed automatically` : `${n(Math.max(0, open - looksRight.length - onHold))} are being fixed automatically`;
     const yesText = looksRight.length === 0 && capped.right ? 'none among the newest need your yes' : `${plus(looksRight.length, capped.right)} ${looksRight.length === 1 && !capped.right ? 'needs' : 'need'} your yes`;
-    parts.push(`Of the ${n(open)} right ${open === 1 ? 'answer' : 'answers'} still refused, ${autoText} and ${yesText}`);
+    parts.push(`Of the ${n(open)} right ${open === 1 ? 'answer' : 'answers'} still refused, ${autoText} and ${yesText}${onHold > 0 ? `. ${plus(onHold, heldFull)} ${onHold === 1 && !heldFull ? 'is' : 'are'} on hold because a person said so` : ''}`);
   }
   if (unsure.length > 0) {
     const more = open > 0 ? ' more' : '';
@@ -313,7 +327,7 @@ export function topRefusedGames(data: Pick<HarnessRefused, 'days' | 'totals'>, n
 }
 
 /** Pure: one short headline with today's truth; only claims "Getting better/worse" when both periods have complete coverage, and surfaces a down live answer checker in the headline. */
-export function refusedTruth(data: Pick<HarnessRefused, 'days' | 'answers' | 'totals'>, nameOf: (game: string) => string, extraAttention = false, liveCheckDown: string | null = null): { tone: Tone; title: TitlePart[]; about: string } {
+export function refusedTruth(data: Pick<HarnessRefused, 'days' | 'answers' | 'totals'>, nameOf: (game: string) => string, extraAttention = false, liveCheckDown: string | null = null, faults: ReadonlyArray<{ text: string; bad: boolean }> = []): { tone: Tone; title: TitlePart[]; about: string } {
   const weeks = weeksOf(data.days);
   const now = sumOf(weeks.now);
   const allDays = [...new Set(data.days.map((d) => d.day))].sort().reverse();
@@ -333,12 +347,15 @@ export function refusedTruth(data: Pick<HarnessRefused, 'days' | 'answers' | 'to
       ? ' Earlier days did not read every game, so we cannot compare with them yet.'
       : '';
   const breakdown = open > 0 || looksRight.length > 0 || unsure.length > 0 ? ` ${refusedBreakdown(data)}` : '';
+  const faultTitle: TitlePart[] = faults.map((f) => ({ text: f.text, ...(f.bad ? { bad: true } : {}) }));
+  const badFault = faults.some((f) => f.bad);
   if (now.judged === 0) {
     const title: TitlePart[] = [
       ...(liveCheckDown ? [{ text: `${liveCheckDown}.`, bad: true }] : []),
+      ...faultTitle,
       { text: `No refused answers were read in the last ${span}.` },
     ];
-    return { tone: liveCheckDown ? 'bad' : 'off', title, about: `Every day we re-read answers that players typed and a game refused.${coverageNote}` };
+    return { tone: liveCheckDown || badFault ? 'bad' : faults.length ? 'soon' : 'off', title, about: `Every day we re-read answers that players typed and a game refused.${coverageNote}` };
   }
   let trendKind: 'better' | 'worse' | 'same' | 'unknown' = 'unknown';
   let trendShort = '';
@@ -365,12 +382,13 @@ export function refusedTruth(data: Pick<HarnessRefused, 'days' | 'answers' | 'to
   const head = open === 0 ? 'No right answers are still refused.' : `${n(open)} right ${open === 1 ? 'answer is' : 'answers are'} still refused.`;
   const title: TitlePart[] = [
     ...(liveCheckDown ? [{ text: `${liveCheckDown}.`, bad: true }] : []),
+    ...faultTitle,
     { text: `${head}${trendShort}` },
   ];
   const about = `${n(now.right)} right ${now.right === 1 ? 'answer was' : 'answers were'} refused in the last ${span}${trendDetail}.${breakdown}${coverageNote}`;
-  const tone: Tone = liveCheckDown || trendKind === 'worse'
+  const tone: Tone = liveCheckDown || badFault || trendKind === 'worse'
     ? 'bad'
-    : open > 0 || looksRight.length > 0 || unsure.length > 0 || unreadNow.length > 0 || extraAttention || (data.totals.open === undefined && capped.right)
+    : open > 0 || looksRight.length > 0 || unsure.length > 0 || unreadNow.length > 0 || faults.length > 0 || extraAttention || (data.totals.open === undefined && capped.right)
       ? 'soon'
       : 'good';
   return { tone, title, about };
@@ -430,7 +448,7 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
   const notRead = unread(last);
   const why = new Map(last.map((d) => [d.game, d.notRead ?? '']));
   const open = data.totals.open ?? data.answers.filter(SHOWS[0].fits).length;
-  const truth = useMemo(() => refusedTruth(data, nameOf, extraAttention, liveCheckDown), [data, nameOf, extraAttention, liveCheckDown]);
+  const truth = useMemo(() => refusedTruth(data, nameOf, extraAttention, liveCheckDown, checkFaults(data.checks?.[0])), [data, nameOf, extraAttention, liveCheckDown]);
   const { looksRight, unsure, capped } = useMemo(() => splitPersonAnswers(data.answers), [data.answers]);
   const topThree = useMemo(() => topRefusedGames(data, nameOf), [data, nameOf]);
   const allGamesOpenCount = byGameOpen ? Object.values(byGameOpen).filter((c) => c > 0).length : games.filter((g) => (g.open ?? g.likely) > 0).length;
@@ -733,8 +751,9 @@ export function Refused({ overview }: { overview?: Pick<HarnessOverview, 'accoun
     />
   );
   const liveDown = liveCheckProblem(overview);
-  if (!data) return error ? <div className="space-y-4">{olderLine}<LoadErrorState error={error} fallback="Could not load the refused answers" onRetry={() => void refetch()} /></div> : <div className="flex items-center gap-2 text-sm text-slate-600"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div>;
-  if (data.days.length === 0) return <div className="space-y-4">{olderLine}<PlayerReports mode="urgent" /><EmptyState>The daily check of refused answers has not run yet.</EmptyState></div>;
+  const liveLine = liveDown && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-800">{liveDown}.</p>;
+  if (!data) return error ? <div className="space-y-4">{liveLine}{olderLine}<LoadErrorState error={error} fallback="Could not load the refused answers" onRetry={() => void refetch()} /></div> : <div className="flex items-center gap-2 text-sm text-slate-600"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div>;
+  if (data.days.length === 0) return <div className="space-y-4">{liveLine}{olderLine}<PlayerReports mode="urgent" /><EmptyState>The daily check of refused answers has not run yet.</EmptyState></div>;
   const names = new Map(checks.data?.games.map((g) => [g.id, g.name]));
   const nameOf = (game: string) => names.get(game) ?? game.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase());
   return (
