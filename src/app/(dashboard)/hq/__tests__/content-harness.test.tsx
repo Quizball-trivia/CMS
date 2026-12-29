@@ -414,8 +414,25 @@ describe('subscription cards', () => {
     expect(h.refreshAccountsMutate).toHaveBeenCalledTimes(1);
   });
 
-  it('handles personal-only accounts cleanly without a broken agent summary', () => {
-    show([seat({ id: 'claude-nika', label: 'Nika Mac', status: 'disabled', reservedForPeople: true })]);
+  it('handles personal-only accounts cleanly and shows active provider limit blocks on personal seats', () => {
+    show([
+      seat({
+        id: 'claude-nika',
+        label: 'Nika Mac',
+        status: 'disabled',
+        reservedForPeople: true,
+        state: 'limit',
+        blockedUntil: '2026-11-26T20:00:00Z',
+        windows: {
+          five_hour: { status: 'allowed', utilization: 0.1, resets_at: '2026-11-26T22:00:00Z', seen_at: '2026-11-26T17:55:00Z' },
+          seven_day: { status: 'allowed', utilization: 0.5, resets_at: '2026-12-01T20:00:00Z', seen_at: '2026-11-27T18:00:00Z' },
+        },
+      }),
+    ]);
     expect(screen.getByText(/No agent accounts · 1 personal/)).toBeTruthy();
+    const card = screen.getByRole('article', { name: 'Nika Mac' });
+    expect(within(card).getByText('Limit hit until Fri 27 Nov 00:00')).toBeTruthy();
+    // Skewed weekly reading must prevent the card from claiming "Updated 5 min ago"
+    expect(within(card).getByText('Not checked yet')).toBeTruthy();
   });
 });

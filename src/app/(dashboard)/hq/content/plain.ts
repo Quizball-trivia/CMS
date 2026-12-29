@@ -136,16 +136,26 @@ function formatAge(ageMs: number): { label: string; stale: boolean } {
 }
 
 /**
- * How fresh the usage readings on a seat are. Uses the oldest valid reading among present windows so a fresh
- * 5-hour reading never masks a days-old weekly reading, and rejects significant future clock skew.
+ * How fresh the displayed usage readings on a seat are. Evaluates only the windows displayed on the card
+ * (for Claude: five_hour & seven_day plus live extra windows; for Codex: live windows), uses the oldest
+ * reading so a fresh 5-hour reading never masks a stale weekly one, and flags future clock skew.
  */
-export function lastSeenInfo(a: Pick<Seat, 'windows'>, now: number = Date.now()): { text: string; stale: boolean } {
-  const entries = Object.entries(a.windows ?? {})
-    .map(([key, w]) => ({ key, ms: w?.seen_at ? Date.parse(w.seen_at) : NaN }))
-    .filter((e) => Number.isFinite(e.ms) && e.ms <= now + MAX_CLOCK_SKEW_MS);
-  if (!entries.length) return { text: 'Not checked yet', stale: true };
-  const oldest = entries.reduce((min, cur) => (cur.ms < min.ms ? cur : min));
-  const newest = entries.reduce((max, cur) => (cur.ms > max.ms ? cur : max));
+export function lastSeenInfo(a: Pick<Seat, 'provider' | 'windows'>, now: number = Date.now()): { text: string; stale: boolean } {
+  const stored = a.windows ?? {};
+  const live = (key: string) => !stored[key]?.resets_at || Date.parse(stored[key]!.resets_at as string) > now;
+  const displayedKeys =
+    a.provider === 'claude'
+      ? [...CLAUDE_WINDOWS, ...Object.keys(stored).filter((k) => !CLAUDE_WINDOWS.includes(k) && live(k))]
+      : Object.keys(stored).filter(live);
+  const present = displayedKeys
+    .filter((k) => stored[k]?.seen_at)
+    .map((key) => ({ key, ms: Date.parse(stored[key]!.seen_at as string) }))
+    .filter((e) => Number.isFinite(e.ms));
+  if (!present.length) return { text: 'Not checked yet', stale: true };
+  // If any displayed window has a future timestamp past skew tolerance, never report the card as fresh.
+  if (present.some((e) => e.ms > now + MAX_CLOCK_SKEW_MS)) return { text: 'Not checked yet', stale: true };
+  const oldest = present.reduce((min, cur) => (cur.ms < min.ms ? cur : min));
+  const newest = present.reduce((max, cur) => (cur.ms > max.ms ? cur : max));
   const oldFmt = formatAge(now - oldest.ms);
   const newFmt = formatAge(now - newest.ms);
   // If one window is fresh while another (e.g. weekly) is stale, call out the stale one explicitly.

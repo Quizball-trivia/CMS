@@ -31,9 +31,19 @@ type Seat = HarnessOverview['accounts'][number];
 
 function personalBadge(a: Seat, now: number): SeatState {
   if (a.state === 'auth') return { kind: 'login', label: 'Needs a new login', until: null };
-  const rejected = Object.values(a.windows ?? {}).filter((w) => w.status === 'rejected' && (!w.resets_at || Date.parse(w.resets_at) > now));
-  if (rejected.length > 0) {
-    const times = rejected.map((w) => (w.resets_at ? Date.parse(w.resets_at) : NaN)).filter(Number.isFinite);
+  const times: number[] = [];
+  let limited = false;
+  if (a.state === 'limit' && a.blockedUntil && Date.parse(a.blockedUntil) > now) {
+    limited = true;
+    times.push(Date.parse(a.blockedUntil));
+  }
+  for (const w of Object.values(a.windows ?? {})) {
+    if (w.status === 'rejected' && (!w.resets_at || Date.parse(w.resets_at) > now)) {
+      limited = true;
+      if (w.resets_at) times.push(Date.parse(w.resets_at));
+    }
+  }
+  if (limited) {
     const until = times.length ? new Date(Math.max(...times)).toISOString() : null;
     return { kind: 'used-up', label: until ? `Limit hit until ${georgianDateTime(until)}` : 'Limit hit for now', until };
   }
@@ -105,7 +115,7 @@ export function Seats({ data, folded = false }: { data: HarnessOverview; /** Beh
         setRefreshQueued(true);
         toast.success(
           res?.accepted === false
-            ? 'A refresh is already in progress — HQ updates automatically as accounts respond.'
+            ? 'A refresh was just requested — HQ updates automatically as accounts respond.'
             : 'Refresh requested — HQ updates automatically as each account responds.',
         );
         if (timerRef.current) clearTimeout(timerRef.current);
@@ -138,7 +148,7 @@ export function Seats({ data, folded = false }: { data: HarnessOverview; /** Beh
         <div className="space-y-2 border-t border-slate-200 pt-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h4 className="text-[13px] font-semibold text-slate-900">Team &amp; personal accounts</h4>
-            <p className="text-[12px] text-slate-600">Agents never spend these; shown here so every subscription’s limit and reset stays in one place.</p>
+            <p className="text-[12px] text-slate-600">Agents never run jobs on these; shown here so every subscription’s limit and reset stays in one place.</p>
           </div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {personalSeats.map((a) => (
