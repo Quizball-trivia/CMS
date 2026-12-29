@@ -202,6 +202,7 @@ export interface LocalDeskUndoResult {
   itemId: string;
   game: ReviewableGameKey;
   market: string;
+  country?: string;
   undone: boolean;
   restoredMarkets: string[];
   reviewTotal: number;

@@ -138,10 +138,11 @@ export function LocalDesk({
     setPageQueue(data.reviewQueue);
   }, [data]);
 
-  // Reset sub-panel state when country switches
+  // Decision 6C: leaving a country hides the undo bar and resets inline forms
   useEffect(() => {
     setReviewAction('none');
     setChangeNote('');
+    setConfirmed([]);
   }, [data.selectedCountry]);
 
   const countryByCode = useMemo(
@@ -170,7 +171,7 @@ export function LocalDesk({
     [data.madeBatches, data.selectedCountry],
   );
 
-  const lastConfirmed = confirmed[0] ?? null;
+  const lastConfirmed = confirmed.find((d) => d.item.country === data.selectedCountry) ?? null;
 
   // B4 & Decision 6: wait for server YES, apply exact server counts, fetch next 20 cards if page runs out while more remain
   const submitReview = useCallback(
@@ -201,9 +202,13 @@ export function LocalDesk({
                   : t.savedFactWrongLocal
                 : t.savedNotGood(opts?.reasonLabel ?? opts?.reason ?? '');
 
+        const nextCounts = {
+          ...res.reviewCountsByCountry,
+          [res.market]: res.reviewTotal,
+        };
         setServerCounts({
-          reviewTotal: res.reviewTotal,
-          reviewCountsByCountry: res.reviewCountsByCountry,
+          reviewTotal: nextCounts[data.selectedCountry] ?? 0,
+          reviewCountsByCountry: nextCounts,
           reviewedToday: res.reviewedToday,
         });
         let remainingInPage = 0;
@@ -231,7 +236,7 @@ export function LocalDesk({
         else toast(label);
 
         // Decision 6: automatically load next page of 20 until really none are left!
-        if (remainingInPage === 0 && res.reviewTotal > 0 && onFetchNextPage) {
+        if (remainingInPage === 0 && (nextCounts[data.selectedCountry] ?? 0) > 0 && onFetchNextPage) {
           setLoadingMore(true);
           try {
             await onFetchNextPage();
@@ -246,22 +251,27 @@ export function LocalDesk({
         setSavingReview(false);
       }
     },
-    [currentItem, savingReview, undoing, onReview, onFetchNextPage, t],
+    [currentItem, savingReview, undoing, onReview, onFetchNextPage, data.selectedCountry, t],
   );
 
-  // B3, B4 & Decision 7: undo strictly by server-returned decisionId; server refuses with 409 if changed since
+  // B3, B4, Decision 6C & Decision 7: undo strictly by server-returned decisionId;
+  // put the returned number at the decision's own country (`res.market`), never blindly onto another country.
   const handleUndo = useCallback(async () => {
     if (!lastConfirmed || undoing || savingReview) return;
     setUndoing(true);
     try {
       const res = await onUndoDecision(lastConfirmed.decisionId);
+      const nextCounts = {
+        ...res.reviewCountsByCountry,
+        [res.market]: res.reviewTotal,
+      };
       setServerCounts({
-        reviewTotal: res.reviewTotal,
-        reviewCountsByCountry: res.reviewCountsByCountry,
+        reviewTotal: nextCounts[data.selectedCountry] ?? 0,
+        reviewCountsByCountry: nextCounts,
         reviewedToday: res.reviewedToday,
       });
       setConfirmed((prev) => prev.filter((d) => d.decisionId !== lastConfirmed.decisionId));
-      if (lastConfirmed.item.country === data.selectedCountry) {
+      if (res.market === data.selectedCountry && lastConfirmed.item.country === data.selectedCountry) {
         setPageQueue((prev) => [
           lastConfirmed.item,
           ...prev.filter((c) => itemKey(c) !== lastConfirmed.key),
@@ -489,18 +499,21 @@ export function LocalDesk({
         </div>
       </div>
 
-      {/* B5: One country at a time (each switch fetches that country's real queue from server) */}
+      {/* B5 & 6B: One country at a time; badge comes strictly from serverCounts (never stale fallback) */}
       <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Country">
         {data.countries.map((c) => {
           const selected = c.code === data.selectedCountry;
-          const pendingForC = serverCounts.reviewCountsByCountry[c.code] ?? c.reviewCount;
+          const pendingForC = serverCounts.reviewCountsByCountry[c.code] ?? 0;
           return (
             <button
               key={c.code}
               type="button"
               role="tab"
               aria-selected={selected}
-              onClick={() => onSelectCountry(c.code)}
+              onClick={() => {
+                if (c.code !== data.selectedCountry) setConfirmed([]);
+                onSelectCountry(c.code);
+              }}
               className={cn(
                 'inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors',
                 selected

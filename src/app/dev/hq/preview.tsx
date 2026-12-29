@@ -159,7 +159,7 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
       const raw = (await saved('local-desk')) as Record<string, unknown>;
       const chosen = typeof country === 'string' && country ? country : 'ge';
       const allQueue = Array.isArray(raw.reviewQueue) ? (raw.reviewQueue as Array<{ country: string }>) : [];
-      const counts: Record<string, number> = {};
+      const counts: Record<string, number> = { ge: 0, tr: 0, es: 0, it: 0, uk: 0, fr: 0, de: 0, br: 0 };
       for (const item of allQueue) counts[item.country] = (counts[item.country] ?? 0) + 1;
       const filtered = allQueue.filter((i) => i.country === chosen);
       const countries = Array.isArray(raw.countries)
