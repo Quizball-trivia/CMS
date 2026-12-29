@@ -58,8 +58,8 @@ export function needsList({ data, team, games, checker, check, makers = [], goal
   const ideas = waitingIdeas(data.ideas, { market: 'all', withEveryone: true }).length;
   const person = checker?.counts.person ?? 0;
   const them = (v: number, one: string, many: string) => (v === 1 ? one : many);
-  const refusedCount = refused && refused.total > 0 ? `${num(refused.total)}${refused.capped ? '+' : ''}` : '';
-  const refusedOne = Boolean(refused && refused.total === 1 && !refused.capped);
+  const refusedCount = refused && refused.looksRight > 0 ? `${num(refused.looksRight)}${refused.capped ? '+' : ''}` : '';
+  const refusedOne = Boolean(refused && refused.looksRight === 1 && !refused.capped);
   const own: Need[] = [
     ...low.map((g): Need => ({ key: `low-${g.key}`, kind: 'broken', n: 1, text: g.daysLeft === 0 ? `${g.name} has nothing after today` : `${g.name} runs out in ${some(g.daysLeft!, 'day')}`, detail: 'After that players find an empty game', to: 'games', more: { game: g.key }, act: 'Open the game' })),
     ...(logins.length ? [{ key: 'login', kind: 'broken' as const, n: logins.length, text: `${some(logins.length, 'AI account needs', 'AI accounts need')} a new login`, detail: names(logins.map((a) => ({ name: a.label }))), to: 'engine' as const, act: 'Open the accounts' }] : []),
@@ -71,7 +71,7 @@ export function needsList({ data, team, games, checker, check, makers = [], goal
     ...(answered ? [{ key: 'asks', kind: 'decide' as const, n: 1, what: `${some(answered, 'answer')} from the assistant`, text: `${some(answered, 'answer', 'answers')} from the assistant`, detail: 'It does only what you tick', to: 'orders' as const, act: them(answered, 'Read the answer', 'Read the answers') }] : []),
     ...(person ? [{ key: 'person', kind: 'decide' as const, n: 1, what: some(person, 'wrong question'), text: `${some(person, 'wrong question', 'wrong questions')} could not be repaired`, detail: `${them(person, 'It is', 'They are')} out of the games. You decide what goes back`, to: 'checker' as const, act: them(person, 'Read it', `Read the ${num(person)}`) }] : []),
     ...(goals ? [{ key: 'goals', kind: 'decide' as const, n: 1, what: some(goals, 'goal'), text: `${some(goals, 'goal waits', 'goals wait')} for your yes`, detail: 'Yes puts a goal into Guess the Goal', to: 'goals' as const, act: them(goals, 'Watch it', `Watch the ${num(goals)}`) }] : []),
-    ...(refusedCount ? [{ key: 'refused', kind: 'decide' as const, n: 1, what: `${refusedCount} refused ${refusedOne ? 'answer' : 'answers'}`, text: `${refusedCount} refused ${refusedOne ? 'answer waits' : 'answers wait'} for your yes`, detail: refused!.looksRight > 0 ? `${num(refused!.looksRight)}${refused!.capped ? '+' : ''} look right and wait for one yes` : 'Nobody is sure on these yet. You decide what goes in', to: 'refused' as const, act: 'See the answers' }] : []),
+    ...(refusedCount ? [{ key: 'refused', kind: 'decide' as const, n: 1, what: `${refusedCount} refused ${refusedOne ? 'answer' : 'answers'}`, text: `${refusedCount} refused ${refusedOne ? 'answer waits' : 'answers wait'} for your yes`, detail: 'They look right. Your yes lets them in with the next nightly run', to: 'refused' as const, act: 'See the answers' }] : []),
     ...(doubts ? [{ key: 'doubts', kind: 'decide' as const, n: 1, what: some(doubts, 'doubt'), text: `${some(doubts, 'question looks', 'questions look')} untrue`, detail: `Two AIs looked ${them(doubts, 'it', 'them')} up and could not settle it`, to: 'doubts' as const, act: them(doubts, 'Read it', `Read the ${num(doubts)}`) }] : []),
     ...(waits.length ? [{ key: 'waits', kind: 'decide' as const, n: 1, what: some(waits.length, 'new automatic helper'), text: `${some(waits.length, 'new automatic helper waits', 'new automatic helpers wait')} for your yes`, detail: `${names(waits)}. Ready to turn on, has not run yet`, to: 'agents' as const, more: { state: 'yes' }, act: 'Read what it does' }] : []),
     ...(ideas ? [{ key: 'ideas', kind: 'decide' as const, n: 1, what: some(ideas, 'idea'), text: `${some(ideas, 'idea waits', 'ideas wait')} for a yes or no`, detail: 'From the agents and the team', to: 'ideas' as const, act: them(ideas, 'Read it', 'Read the ideas') }] : []),
@@ -107,7 +107,8 @@ export function Needs({ needs, known, now, onPage }: { needs: readonly Need[]; /
           <li key={x.key} className={cn('flex items-center gap-x-4 gap-y-2 px-4 py-2.5 max-sm:flex-wrap', x.kind === 'broken' && 'bg-red-50/60')}>
             <div className="min-w-0 flex-1 text-sm leading-snug text-slate-950">
               <p>{x.kind === 'broken' && <span className="mr-2 inline-block h-2 w-2 rounded-full bg-red-600" role="img" aria-label="Broken" />}<b className="font-semibold">{x.text}</b><span className="block text-[13px] text-slate-700">{x.detail}</span></p>
-              <FixBadge mark={markOf(x)} className="mt-1" />
+              {/* Under "What you have to do" only the exceptions are said: somebody else has it already. */}
+              {markOf(x).owner !== 'you' && <FixBadge mark={markOf(x)} className="mt-1" />}
             </div>
             <Button size="sm" variant="outline" className="h-9 shrink-0" onClick={() => onPage(x.to, x.more)}>{x.act}</Button>
           </li>

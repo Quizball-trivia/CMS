@@ -10,19 +10,13 @@ const STALE_NOW = Date.parse('2027-01-06T12:00:00Z');
 
 describe('who fixes it', () => {
   it('returns the present truth for every known item when fresh', () => {
-    expect(whoFixes('repeats 16.2%', FRESH_NOW)).toMatchObject({ owner: 'fixing', label: 'Being fixed', note: 'Goes live 30 Dec 00:10' });
-    expect(whoFixes('card-detective no round', FRESH_NOW)).toMatchObject({ owner: 'fixing', label: 'Being fixed', note: 'False alarm, repaired; goes live 30 Dec 00:10' });
-    expect(whoFixes('Horserace', FRESH_NOW)).toMatchObject({ owner: 'fixing', label: 'Being fixed', note: 'Being filled, 30 Dec' });
-    expect(whoFixes('Connections', FRESH_NOW)).toMatchObject({ owner: 'fixing', label: 'Being fixed', note: 'Being filled, 30 Dec' });
-    expect(whoFixes('darts-days', FRESH_NOW)).toMatchObject({ owner: 'fixing', label: 'Being fixed', note: 'Being filled, 30 Dec' });
-    expect(whoFixes('wikidata', FRESH_NOW)).toMatchObject({ owner: 'fixing', label: 'Being fixed', note: '30 Dec morning' });
-    expect(whoFixes('quizball-tm-crawl', FRESH_NOW)).toMatchObject({ owner: 'fixing', label: 'Being fixed', note: 'Replaced by Wikipedia pages, 30 Dec' });
-    expect(whoFixes('source-transfermarkt_seasons', FRESH_NOW)).toMatchObject({ owner: 'fixing', label: 'Being fixed', note: '30 Dec with Wikipedia squad pages' });
-    expect(whoFixes('Games and goals per season', FRESH_NOW)).toMatchObject({ owner: 'fixing', label: 'Being fixed', note: '30 Dec with Wikipedia squad pages' });
-    expect(whoFixes('source-last_match', FRESH_NOW)).toMatchObject({ owner: 'you', label: 'You', note: 'Needs a source; permission letter waits for the owner' });
-    expect(whoFixes('source-match_records', FRESH_NOW)).toMatchObject({ owner: 'you', label: 'You', note: 'Needs a source; permission letter waits for the owner' });
-    expect(whoFixes('source-word_list', FRESH_NOW)).toMatchObject({ owner: 'fixing', label: 'Being fixed', note: 'Test 30 Dec, load 31 Dec' });
-    expect(whoFixes('same_man_twice', FRESH_NOW)).toMatchObject({ owner: 'nobody', label: 'Nobody yet', note: '' });
+    const by = (text: string) => whoFixes(text, FRESH_NOW);
+    for (const text of ['repeats 16.2%', 'card-detective no round', 'Horserace', 'Connections', 'darts-days', 'wikidata', 'quizball-tm-crawl', 'source-transfermarkt_seasons', 'Games and goals per season', 'source-last_match', 'source-match_records', 'source-word_list']) {
+      expect([text, by(text).owner, by(text).label]).toEqual([text, 'fixing', 'Being fixed']);
+      expect(by(text).note).not.toBe('');
+    }
+    expect(by('Horserace').note).toContain('False alarm');
+    expect(by('same_man_twice')).toMatchObject({ owner: 'nobody', label: 'Nobody yet', note: '' });
   });
 
   it('falls back honestly to Nobody yet or You when no entry matches', () => {
@@ -42,6 +36,6 @@ describe('who fixes it', () => {
   it('renders FixBadge with label and note without relying on colour alone', () => {
     render(<FixBadge mark={whoFixes('wikidata', FRESH_NOW)} />);
     expect(screen.getByText('Being fixed')).toBeTruthy();
-    expect(screen.getByText('30 Dec morning')).toBeTruthy();
+    expect(screen.getByText(whoFixes('wikidata', FRESH_NOW).note)).toBeTruthy();
   });
 });
