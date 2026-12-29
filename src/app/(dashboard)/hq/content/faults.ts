@@ -12,21 +12,30 @@ type Fault = Pick<HarnessFootballFault, 'id' | 'title' | 'status' | 'count' | 'c
 /** HQ has no page to settle these yet. */
 const BY_PERSON: ReadonlySet<string> = new Set(['clubs_stored_twice', 'same_man_twice', 'stars_split_in_two', 'two_men_merged']);
 
-/** Pure: the count from the day before, only when it differs from the newest copy. */
-export function dayBefore(f: Pick<HarnessFootballFault, 'count' | 'history'> & { countBefore?: number | null }): number | null {
+export interface PreviousCount { count: number; day: string; isDayBefore: boolean }
+/** Pure: the earlier measurement from history, with its date. Never guesses "day before" when history has gaps or is missing. */
+export function previousCount(f: Pick<HarnessFootballFault, 'count' | 'history'>): PreviousCount | null {
   const [was, is] = (f.history ?? []).slice(-2);
-  if (was && is && Date.parse(is.day) - Date.parse(was.day) === 86_400_000) return was.count !== f.count ? was.count : null;
-  return f.countBefore != null && f.countBefore !== f.count ? f.countBefore : null;
+  if (!was || !is || was.count === f.count) return null;
+  const gap = Date.parse(is.day) - Date.parse(was.day);
+  if (!Number.isFinite(gap) || gap <= 0) return null;
+  return { count: was.count, day: was.day, isDayBefore: gap === 86_400_000 };
 }
 
-const betterFirst = <T extends Fault & { countBefore?: number | null }>(list: T[]): T[] => {
+/** Pure: the count from the day before, only when history confirms consecutive days and the count changed. */
+export function dayBefore(f: Pick<HarnessFootballFault, 'count' | 'history'>): number | null {
+  const prev = previousCount(f);
+  return prev?.isDayBefore ? prev.count : null;
+}
+
+const betterFirst = <T extends Fault>(list: T[]): T[] => {
   const isBetter = (f: T) => { const w = dayBefore(f); return w !== null && f.count < w; };
   return [...list.filter(isBetter), ...list.filter((f) => !isBetter(f))];
 };
 
 /** Pure: a fault counted before the newest copy came may be gone by now, so it is never told as a fact. */
 export const lookedAt = (f: Pick<Fault, 'checkedAt'>, takenAt: string | null): boolean => !takenAt || f.checkedAt >= takenAt;
-export function sortFaults<T extends Fault & { countBefore?: number | null }>(faults: readonly T[], takenAt: string | null): { person: T[]; program: T[]; repaired: T[]; stale: T[] } {
+export function sortFaults<T extends Fault>(faults: readonly T[], takenAt: string | null): { person: T[]; program: T[]; repaired: T[]; stale: T[] } {
   const fresh = faults.filter((f) => lookedAt(f, takenAt));
   const open = fresh.filter((f) => f.status !== 'fixed' && f.count > 0);
   return { person: betterFirst(open.filter((f) => BY_PERSON.has(f.id))), program: betterFirst(open.filter((f) => !BY_PERSON.has(f.id))), repaired: fresh.filter((f) => !open.includes(f)), stale: faults.filter((f) => !fresh.includes(f)) };
@@ -89,35 +98,52 @@ export interface Job extends Omit<HarnessFootballTest, 'state'> { state: JobStat
 export const SQUADS = /squad list/i;
 export const plainTitle = (title: string): string => title.replace(/ \((production|prod|live)\)$/, '').replace(/^The (.)/, (_, c: string) => c.toUpperCase());
 
-/** The old sources in plain words: what each one is, what it means for players, and whether somebody has to do something. `log`: what the program wrote helps only a programmer. */
-const SOURCES: Readonly<Record<string, { name: string; means: string; action: string; log?: true }>> = {
-  'source-word_list': { name: 'The list for games where players type a name', means: 'Some footballers are not in it yet, so a game can refuse a right answer.', action: 'A programmer needs to rebuild the list.', log: true },
-  'source-last_match': { name: 'The newest matches', means: 'Who played and who scored since then is missing.', action: 'Nothing you can fix today. Needs a fresh import.' },
-  'source-match_records': { name: 'Match records', means: 'The newest results can be missing.', action: 'Nothing you can fix today. Needs a fresh import.' },
-  seasons: { name: 'Games and goals per season', means: 'The numbers of this season can be too low.', action: 'Nothing you can fix today. Needs a fresh import.' },
-  squads: { name: 'Squad lists', means: 'Nothing new comes in now. We go on with the lists we have.', action: 'Nothing to do now. It tries again later.', log: true },
-  wikidata: { name: 'Careers from a public fact list', means: 'Nothing new comes in now. We go on with the careers we have.', action: 'Nothing to do now. The site blocks our reader.', log: true },
-  'quizball-career-refresh': { name: 'Rebuild of the football database', means: 'The games keep the last saved copy until a new build passes.', action: 'Somebody needs to check why the rebuild stopped.' },
-  'quizball-squad-spin-lists-prod': { name: 'Squad Spin answers', means: 'Squad Spin keeps its last saved answers, so new signings are not added yet.', action: 'Somebody needs to check why it failed.' },
+/** Known sources in plain words: what each one feeds for players. Action text is only chosen after checking the job's state and reported detail. */
+const SOURCES: Readonly<Record<string, { name: string; means: string; knownAction?: string; needsRefused?: true; log?: true }>> = {
+  'source-word_list': { name: 'The list for games where players type a name', means: 'Some footballers are not in it yet, so a game can refuse a right answer.', knownAction: 'A programmer needs to rebuild the list.', log: true },
+  'source-last_match': { name: 'The newest matches', means: 'Who played and who scored since then is missing.', knownAction: 'Needs a fresh import.' },
+  'source-match_records': { name: 'Match records', means: 'The newest results can be missing.', knownAction: 'Needs a fresh import.' },
+  seasons: { name: 'Games and goals per season', means: 'The numbers of this season can be too low.', knownAction: 'Needs a fresh import.' },
+  squads: { name: 'Squad lists', means: 'Games go on with the squad lists we have.', knownAction: 'Nothing to do now. It tries again later.', needsRefused: true, log: true },
+  wikidata: { name: 'Careers from a public fact list', means: 'Games go on with the careers we have.', knownAction: 'Nothing to do now. The site blocks our reader.', needsRefused: true, log: true },
+  'quizball-career-refresh': { name: 'Rebuild of the football database', means: 'The games keep the last saved copy until a new build passes.' },
+  'quizball-squad-spin-lists-prod': { name: 'Squad Spin answers', means: 'Squad Spin keeps its last saved answers, so new signings are not added yet.' },
 };
 const sourceKey = (j: Pick<Job, 'id' | 'title'>): string => (SQUADS.test(j.title) ? 'squads' : /^source-.*_seasons$/.test(j.id) ? 'seasons' : j.id);
+const ASKS_PERSON = /\b(a person|human|manual|manually|look at|needs a look|needs fixing|check why|must fix)\b/i;
+const matchesKnownBlock = (key: string, detail: string): boolean => {
+  if (ASKS_PERSON.test(detail)) return false;
+  if (key === 'squads') return /\brefuses\b/i.test(detail) && /\bwaits until\b/i.test(detail);
+  if (key === 'wikidata') return /\brefuses\b/i.test(detail);
+  return true;
+};
 /** Pure: an old source as a person reads it. Those that can refuse a right answer first. */
-export function oldSources(jobs: readonly Job[]): Array<{ id: string; name: string; means: string; action: string; detail: string; log: boolean }> {
+export function oldSources(jobs: readonly Job[]): Array<{ id: string; name: string; means: string; action: string; detail: string; log: boolean; needsAction: boolean }> {
   const at = Object.keys(SOURCES);
   const place = (j: Job) => (at.includes(sourceKey(j)) ? at.indexOf(sourceKey(j)) : at.length);
   return jobs.filter((j) => j.state === 'known').sort((a, b) => place(a) - place(b)).map((j) => {
-    const s = SOURCES[sourceKey(j)];
-    return { id: j.id, name: s?.name ?? j.title, means: s?.means ?? '', action: s?.action ?? 'Nothing to do today.', detail: j.detail.replace(/,? and no game can accept them/i, ''), log: s?.log ?? false };
+    const key = sourceKey(j);
+    const s = SOURCES[key];
+    const impact = jobImpact(j);
+    const knownMatch = Boolean(s?.log) && (!s?.needsRefused || matchesKnownBlock(key, j.detail));
+    return { id: j.id, name: s?.name ?? j.title, means: s?.means ?? '', action: impact.action, detail: j.detail.replace(/,? and no game can accept them/i, ''), log: knownMatch, needsAction: impact.needsAction };
   });
 }
 
-/** Pure: per job, what it means for players and whether somebody has to do something. */
+/** Pure: per job, what it means for players and whether somebody has to do something. The real reported reason wins over fixed text. */
 export function jobImpact(j: Pick<Job, 'id' | 'title' | 'state' | 'detail'>): { name: string; forPlayers: string; action: string; needsAction: boolean } {
-  const s = SOURCES[sourceKey(j)];
+  const key = sourceKey(j);
+  const s = SOURCES[key];
   const name = s?.name ?? plainTitle(j.title);
   if (j.state === 'fine') return { name, forPlayers: 'Up to date for players.', action: 'Nothing to do.', needsAction: false };
-  if (j.state === 'solved') return { name, forPlayers: 'Players have the working copy.', action: 'Nothing to do. Already solved.', needsAction: false };
-  if (j.state === 'off') return { name, forPlayers: s?.means ?? 'Games keep what they already have.', action: 'Nothing to do while it is switched off.', needsAction: false };
-  if (j.state === 'known') return { name, forPlayers: s?.means ?? 'Games keep using the last saved copy.', action: s?.action ?? 'Nothing to do today.', needsAction: j.id === 'source-word_list' };
-  return { name, forPlayers: s?.means ?? 'Games keep using the last saved copy, so new updates wait.', action: s?.action ?? 'Somebody needs to check why it stopped.', needsAction: true };
+  if (j.state === 'solved') return { name, forPlayers: 'Players have the working copy.', action: /a person looked|new copy went in/i.test(j.detail) ? 'Nothing to do. Already solved.' : 'Marked as solved.', needsAction: false };
+  if (j.state === 'off') return { name, forPlayers: s?.means ?? 'Games keep what they already have.', action: 'Switched off.', needsAction: false };
+  if (j.state === 'known') {
+    if (j.id === 'source-word_list') return { name, forPlayers: s?.means ?? 'Games keep using the last saved copy.', action: s?.knownAction ?? 'A programmer needs to rebuild the list.', needsAction: true };
+    if (ASKS_PERSON.test(j.detail)) return { name, forPlayers: s?.means ?? 'Games keep using the last saved copy.', action: 'Somebody needs to look at this.', needsAction: true };
+    if (s?.needsRefused && !matchesKnownBlock(key, j.detail)) return { name, forPlayers: s.means, action: 'Somebody needs to check why it stopped.', needsAction: true };
+    return { name, forPlayers: s?.means ?? 'Games keep using the last saved copy.', action: s?.knownAction ?? 'See the details below.', needsAction: false };
+  }
+  // state === 'new': a broken job that needs a person — never overridden with "Nothing to do".
+  return { name, forPlayers: s?.means ?? 'Games keep using the last saved copy, so new updates wait.', action: 'Somebody needs to check why it stopped.', needsAction: true };
 }

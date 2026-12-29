@@ -110,3 +110,10 @@ it('counts the same broken things on Today, in the picture and on Agents, and no
   await agents('needs');
   expect(screen.getAllByText('Job lost')).toHaveLength(1);
 });
+
+it('shows unknown-stock games in the open Today list with a plain notice instead of counting them as having enough', async () => {
+  h.gameLines!.mockResolvedValue({ at: ago(0), ageMs: 0, games: [line('moon', 'Moon Quiz'), line('football-grid', 'Grid', { stock: 5000, playable: undefined, unit: ['board', 'boards'] } as never)] });
+  await today();
+  expect(screen.getByText('We do not know how much is left')).toBeTruthy();
+  expect(screen.getByRole('button', { name: /Show all games.*1 other game has enough/ })).toBeTruthy();
+});

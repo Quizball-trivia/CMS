@@ -17,6 +17,17 @@ const QUIET: ReadonlyArray<{ key: JobState; says: (v: number) => string }> = [
   { key: 'off', says: (v) => `${v} switched off` },
   { key: 'fine', says: (v) => `${v} did ${v === 1 ? 'its' : 'their'} work` },
 ];
+const LONG = 140;
+const Detail = ({ text, fold = false }: { text: string; fold?: boolean }) =>
+  fold || text.length > LONG ? (
+    <details className="mt-1">
+      <summary className="w-fit cursor-pointer rounded text-[13px] font-medium text-slate-700 hover:text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">Details</summary>
+      <p className="mt-1 text-[13px] leading-relaxed text-slate-600 [overflow-wrap:anywhere]">{text}</p>
+    </details>
+  ) : (
+    <p className="mt-0.5 text-[13px] leading-relaxed text-slate-600 [overflow-wrap:anywhere]">{text}</p>
+  );
+
 const Line = ({ job }: { job: Job }) => {
   const impact = jobImpact(job);
   return (
@@ -24,7 +35,7 @@ const Line = ({ job }: { job: Job }) => {
       <p className="text-sm font-semibold text-slate-950">{impact.name}</p>
       <p className="text-[13px] leading-relaxed text-slate-800">{impact.forPlayers}</p>
       <p className={cn('text-[13px] leading-relaxed', impact.needsAction ? 'font-medium text-red-700' : 'text-slate-600')}>{impact.action}</p>
-      {job.detail && job.state === 'fine' && <p className="text-[13px] leading-relaxed text-slate-600 [overflow-wrap:anywhere]">{job.detail}</p>}
+      {job.detail && <Detail text={job.detail} />}
     </li>
   );
 };
@@ -33,8 +44,8 @@ const OldLine = ({ s }: { s: ReturnType<typeof oldSources>[number] }) => (
   <li className="px-4 py-2.5">
     <p className="text-sm font-semibold text-slate-950">{s.name}</p>
     {s.means && <p className="text-[13px] leading-relaxed text-slate-800">{s.means}</p>}
-    <p className="text-[13px] leading-relaxed text-slate-600">{s.action}</p>
-    {s.detail && !s.log && <p className="text-[13px] leading-relaxed text-slate-500 [overflow-wrap:anywhere]">{s.detail}</p>}
+    <p className={cn('text-[13px] leading-relaxed', s.needsAction ? 'font-medium text-red-700' : 'text-slate-600')}>{s.action}</p>
+    {s.detail && <Detail text={s.detail} fold={s.log} />}
   </li>
 );
 

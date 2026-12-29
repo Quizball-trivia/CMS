@@ -2,7 +2,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { HarnessGame, HarnessGames, HarnessOverview, HqAnalytics, HqMainNumbers } from '@/types';
 
-const h = vi.hoisted(() => ({ overview: undefined as unknown, games: undefined as unknown, gamesError: null as unknown, analytics: undefined as unknown, main: undefined as unknown, mainError: null as unknown }));
+const h = vi.hoisted(() => ({ overview: undefined as unknown, games: undefined as unknown, gamesError: null as unknown, analytics: undefined as unknown, fixes: [] as unknown[], fixesError: null as unknown, main: undefined as unknown, mainError: null as unknown }));
 vi.mock('@/providers', () => ({ useAuth: () => ({ user: { role: 'admin', email: 'a@quizball.io' } }) }));
 vi.mock('@/hooks', () => ({
   useHarnessOverview: () => ({ data: h.overview, error: null }),
@@ -12,6 +12,7 @@ vi.mock('@/hooks', () => ({
   useHqClock: () => new Date('2026-11-27T10:00:00Z'),
   useSetSeatEmail: () => ({ mutate: vi.fn(), isPending: false }),
   useRefreshAccounts: () => ({ mutate: vi.fn(), isPending: false }),
+  useContentFixes: () => ({ data: h.fixes, error: h.fixesError }),
   useHarnessReports: () => ({ data: undefined, error: null }),
   useHarnessDays: () => ({ data: undefined, error: null }),
   useHarnessFeedback: () => ({ data: undefined, error: null }),
@@ -49,6 +50,8 @@ const analytics = { series: series(30), actives: { dau: 1200, wau: 6400, mau: 21
 afterEach(() => {
   cleanup();
   h.gamesError = null;
+  h.fixes = [];
+  h.fixesError = null;
   h.main = undefined;
   h.mainError = null;
 });
@@ -75,30 +78,31 @@ it('compares two whole weeks for the pulse and gives nothing when there are too 
   expect(pulse(undefined)).toBeNull();
 });
 
-it('counts Ask HQ answers as things that need a person, and never gives the all-clear on stale data', () => {
+it('counts held content fixes in Needs you linking to Refused answers, and never gives the all-clear when they fail', () => {
   const o = overview({ runway: [], asks: [{ id: 'a', message: 'm', askedBy: null, status: 'answered', reply: '', actions: [], createdAt: '' }] as never });
-  expect(needsYou(o, undefined, Date.parse('2026-11-27T10:00:00Z')).map((i) => [i.key, i.text])).toEqual([
-    ['asks', '1 answer from Ask HQ is waiting for you to apply or dismiss.'],
+  expect(needsYou(o, undefined, Date.parse('2026-11-27T10:00:00Z'), 54).map((i) => [i.key, i.text, i.href])).toEqual([
+    ['asks', '1 answer from Ask HQ is waiting for you to apply or dismiss.', '/hq/content?tab=orders'],
+    ['fixes', '54 older fixes wait for a person.', '/hq/content?tab=refused#older-fixes'],
   ]);
-  // Everything loaded and empty, but the last refresh of one source failed: no all-clear.
+  // Everything loaded and empty, but the last refresh of held content fixes failed: no all-clear.
   h.overview = overview({ runway: [] });
   h.games = games([game('Fine', [1000, 1000], [800, 800])]);
   h.analytics = analytics;
-  h.gamesError = new Error('refresh failed');
+  h.fixesError = new Error('refresh failed');
   render(<HqHomePage />);
   expect(screen.queryByText('Nothing needs you right now.')).toBeNull();
-  expect(screen.getByRole('status').textContent).toBe('Could not check the games, so this list may be missing something.');
+  expect(screen.getByRole('status').textContent).toBe('Could not check the held content fixes, so this list may be missing something.');
 });
 
 it('tells a person when built days wait for them, and what players report as broken', () => {
   const dayGame = (over: Record<string, unknown> = {}) => ({ game: 'pistas', label: 'Who Am I?', unit: 'footballer', ahead: 21, daysLeft: 11, storedThrough: '2026-12-09', storing: false, rounds: { planned: 0, written: 0, checked: 0, localized: 0, ready: 60 }, readyByDifficulty: { easy: 17, medium: 25, hard: 18 }, perDay: { easy: 3, medium: 4, hard: 3 }, builtLately: [], droppedLately: { count: 0, examples: [] }, planning: false, agent: 'active', ...over });
   const recap = (urgent: string[]) => ({ recap: { recap: { summary: 's', themes: [], praise: [], urgent } } });
-  const items = needsYou(undefined, undefined, 0, { days: { games: [dayGame(), dayGame({ game: 'ultimo', label: 'Último', storing: true }), dayGame({ game: 'x', label: 'Empty', readyByDifficulty: { easy: 2, medium: 9, hard: 9 } })] } as never, feedback: recap(['Tenable does not accept Georgian typing (77).', 'Lag in penalties (21).']) as never });
+  const items = needsYou(undefined, undefined, 0, undefined, { days: { games: [dayGame(), dayGame({ game: 'ultimo', label: 'Último', storing: true }), dayGame({ game: 'x', label: 'Empty', readyByDifficulty: { easy: 2, medium: 9, hard: 9 } })] } as never, feedback: recap(['Tenable does not accept Georgian typing (77).', 'Lag in penalties (21).']) as never });
   expect(items.map((i) => [i.key, i.area, i.href])).toEqual([['days-pistas', 'Content', '/hq/content?tab=days'], ['feedback', 'Feedback', '/hq/feedback']]);
   // 17 easy at 3 a day is 5 days, whatever the other difficulties could make.
   expect(items[0]!.text).toBe('Who Am I?: the Day Builder has rounds ready for 5 new days, and 11 days are left in the game. Nothing is stored until you have read some of them and turned storing on.');
   expect(items[1]!.text).toBe('Players report 2 things that may be broken: Tenable does not accept Georgian typing (77). (and 1 more)');
-  expect(needsYou(undefined, undefined, 0, { feedback: recap([]) as never })).toEqual([]);
+  expect(needsYou(undefined, undefined, 0, undefined, { feedback: recap([]) as never })).toEqual([]);
   expect(needsYou(undefined, undefined, 0)).toEqual([]);
 });
 

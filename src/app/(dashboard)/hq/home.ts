@@ -21,6 +21,7 @@ export function needsYou(
   o: HarnessOverview | undefined,
   games: HarnessGames | undefined,
   now: number = Date.now(),
+  heldFixes?: number,
   more: { days?: HarnessDays; feedback?: HarnessFeedback } = {},
 ): NeedsYouItem[] {
   const out: NeedsYouItem[] = [];
@@ -61,6 +62,9 @@ export function needsYou(
       const names = short.slice(0, 4).map((r) => `${r.label} (${plural(r.daysLeft, 'day', 'days')})`).join(', ');
       out.push({ key: 'runway', area: 'Content', text: `${plural(short.length, 'daily game runs', 'daily games run')} out of content within two weeks: ${names}${short.length > 4 ? ' and more' : ''}.`, href: '/hq/content?tab=days', action: 'See the runway' });
     }
+  }
+  if (heldFixes && heldFixes > 0) {
+    out.push({ key: 'fixes', area: 'Content', text: `${plural(heldFixes, 'older fix waits', 'older fixes wait')} for a person${heldFixes >= 100 ? ' (or more)' : ''}.`, href: '/hq/content?tab=refused#older-fixes', action: 'See them' });
   }
   if (games) {
     const flags = worthALook(games.games);

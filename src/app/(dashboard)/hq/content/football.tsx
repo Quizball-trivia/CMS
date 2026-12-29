@@ -8,7 +8,7 @@ import { formatTbilisi } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
 import type { HarnessFootball, HarnessFootballClub, HarnessFootballClubDetail, HarnessFootballFault, HarnessFootballFixes, HarnessFootballPeople, HarnessFootballPerson, HarnessFootballPlayer, HarnessFootballTest } from '@/types';
 import { EmptyState, HQ_LABEL, LoadErrorState, Panel, RefreshErrorBanner, Section, Spark, Stat } from '../hq-ui';
-import { BEHIND, dayBefore, jobImpact, lastNight, lookedAt, missingAnswers, newsOf, plainWords, sortFaults, titleOf, toCompare, type Job } from './faults';
+import { BEHIND, jobImpact, lastNight, lookedAt, missingAnswers, newsOf, plainWords, previousCount, sortFaults, titleOf, toCompare, type Job } from './faults';
 import { Fold } from './fold';
 import { some } from './numbers';
 import { listed } from './play';
@@ -139,13 +139,14 @@ function Bars({ rows, total }: { rows: Array<[string, number]>; total: number })
 function FaultRow({ f, counted, clubs, onClubs }: { f: HarnessFootballFault; counted: boolean; clubs: number; onClubs: (() => void) | null }) {
   const [open, setOpen] = useState(false);
   const done = f.status === 'fixed';
-  const was = dayBefore(f);
+  const prev = previousCount(f);
+  const wasText = prev ? (prev.isDayBefore ? `was ${n(prev.count)}` : `was ${n(prev.count)} on ${dayLabel(prev.day)}`) : null;
   return (
     <div className="border-b border-slate-100 last:border-b-0">
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center gap-x-4 px-4 py-2.5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">
-        <span className="w-20 shrink-0 text-right tabular-nums">
+        <span className="w-28 shrink-0 text-right tabular-nums">
           <span className="block font-display text-lg font-semibold leading-6 text-slate-950">{n(f.count)}</span>
-          {was !== null && <span className="block text-[12px] text-slate-600">was {n(was)}</span>}
+          {wasText && <span className="block text-[12px] text-slate-600">{wasText}</span>}
         </span>
         <span className="min-w-0 flex-1">
           <span className={cn('block text-sm font-semibold', done ? 'text-slate-500' : 'text-slate-950')}>{titleOf(f)}</span>
@@ -155,12 +156,12 @@ function FaultRow({ f, counted, clubs, onClubs }: { f: HarnessFootballFault; cou
         <ChevronDown className={cn('h-4 w-4 shrink-0 text-slate-400 transition-transform', open && 'rotate-180')} aria-hidden />
       </button>
       {open && (
-        <div className="space-y-3 pb-4 pl-[6.5rem] pr-4 text-[13px] leading-relaxed max-sm:pl-4">
+        <div className="space-y-3 pb-4 pl-[8.5rem] pr-4 text-[13px] leading-relaxed max-sm:pl-4">
           <dl className="max-w-3xl space-y-1 [&>div]:grid [&>div]:grid-cols-[7.5rem_1fr] [&>div]:gap-3 [&_dt]:text-slate-500 [&_dd]:text-slate-800">
             <div><dt>Why it happens</dt><dd>{plainWords(f.cause)}</dd></div>
             <div><dt>Players meet</dt><dd>{plainWords(f.hurts)}</dd></div>
             <div><dt>When repaired</dt><dd>{done ? 'Already repaired' : f.status === 'fixing' ? 'The repair is ready, not switched on' : f.status === 'accepted' ? 'Left as it is' : f.priority === 1 ? 'First' : f.priority === 2 ? 'After the first ones' : 'Later'}</dd></div>
-            {was !== null && <div><dt>Day before</dt><dd>{n(f.count)} now, was {n(was)}</dd></div>}
+            {prev && <div><dt>{prev.isDayBefore ? 'Day before' : 'Earlier'}</dt><dd>{n(f.count)} now, {wasText}</dd></div>}
             <div><dt>How it is fixed</dt><dd>{plainWords(f.fix)}</dd></div>
             {(f.history?.length ?? 0) > 1 && (
               <div>
@@ -410,7 +411,7 @@ export function FootballView({ data, onOpen, onPrograms, onTransfers, transfers,
               const impact = jobImpact(w);
               return (
                 <li key={w.id}>
-                  <b className="font-semibold">{impact.name}:</b> {impact.forPlayers} {impact.action}
+                  <b className="font-semibold">{impact.name}:</b> {impact.forPlayers} {impact.action}{w.detail ? ` (${w.detail})` : ''}
                 </li>
               );
             })}

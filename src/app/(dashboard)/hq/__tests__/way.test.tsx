@@ -23,7 +23,7 @@ const { badDoes, marksDo, markTeaches, whoMade, whoOf } = await import('../conte
 const { limitSays, limitTime, weekOf, whenSays, without } = await import('../content/limit');
 const { gameTop } = await import('../content/one-game');
 const { sayMatch } = await import('../content/say-match');
-const { dayBefore, lastNight, newsOf, plainWords, sortFaults, titleOf } = await import('../content/faults');
+const { dayBefore, lastNight, newsOf, plainWords, previousCount, sortFaults, titleOf } = await import('../content/faults');
 type Worker = import('../content/agents-team').Worker;
 type Input = Parameters<typeof wayOf>[0];
 
@@ -119,6 +119,28 @@ it('shows only games that need something, and puts the rest behind Show all game
   expect([noneSays(rest.slice(1)), noneSays(rest)]).toEqual(['1 other game has enough.', '2 other games have enough.']);
   // An older server does not say what is on its way.
   expect(gamesToday(lines, { games: [{ key: 'moon', name: '', n: 12, live: 7 }] } as never, undefined).rest.find((r) => r.key === 'moon')!.written).toEqual({ all: 12, passed: 7, moving: null, out: null });
+});
+
+it('keeps games with unknown stock in the open list with a plain notice instead of counting them as having enough', () => {
+  const lines = [game({ key: 'football-grid', name: 'Grid', stock: 5000, playable: undefined }), game({ key: 'moon', name: 'Moon Quiz', stock: 900 })];
+  const { needs, rest } = gamesToday(lines, null, undefined);
+  expect(needs.map((r) => [r.key, r.live])).toEqual([['football-grid', null]]);
+  expect(rest.map((r) => r.key)).toEqual(['moon']);
+  expect(noneSays(rest)).toBe('1 other game has enough.');
+});
+
+it('never says Nothing to do when a squad list or Wikidata failure is new or asks for a person', () => {
+  const newWiki = jobImpact({ id: 'wikidata', title: 'The nightly read of Wikidata', state: 'new', detail: 'Disk full while writing file' });
+  const newSquads = jobImpact({ id: 'quizball-tm-crawl', title: 'The nightly squad list crawl', state: 'new', detail: 'Parser crashed after layout change' });
+  const asksPerson = jobImpact({ id: 'wikidata', title: 'The nightly read of Wikidata', state: 'known', detail: 'Wikidata refuses us and a person needs to look at the login' });
+  const knownBlock = jobImpact({ id: 'wikidata', title: 'The nightly read of Wikidata', state: 'known', detail: 'Wikidata refuses us: 10 nights in a row nothing new came' });
+  const knownSquads = jobImpact({ id: 'quizball-tm-crawl', title: 'The nightly squad list crawl', state: 'known', detail: 'The site refuses us, and the crawl waits until 28 Dec 12:58.' });
+  for (const impact of [newWiki, newSquads, asksPerson]) {
+    expect(impact.needsAction).toBe(true);
+    expect(impact.action).not.toMatch(/nothing to do/i);
+  }
+  expect(knownBlock).toMatchObject({ needsAction: false, action: expect.stringMatching(/Nothing to do/) });
+  expect(knownSquads).toMatchObject({ needsAction: false, action: expect.stringMatching(/Nothing to do/) });
 });
 
 describe('what is broken', () => {
@@ -327,8 +349,8 @@ describe('the list of agents', () => {
   });
 });
 it('puts the old source that can refuse a right answer first, and says what each one means', () => {
-  const job = (id: string, state: string) => ({ id, title: `Raw ${id}`, detail: `Log of ${id}`, ok: false, state, worker: null }) as never;
-  const list = oldSources([job('wikidata', 'known'), job('krill', 'known'), job('source-word_list', 'known'), job('source-last_match', 'fine')]);
+  const job = (id: string, state: string, detail = `Log of ${id}`) => ({ id, title: `Raw ${id}`, detail, ok: false, state, worker: null }) as never;
+  const list = oldSources([job('wikidata', 'known', 'Wikidata refuses us: 10 nights in a row'), job('krill', 'known'), job('source-word_list', 'known'), job('source-last_match', 'fine')]);
   expect(list.map((s) => [s.id, s.log])).toEqual([['source-word_list', true], ['wikidata', true], ['krill', false]]);
   expect([list[0]!.means, list[2]!.name, list[2]!.means]).toEqual(['Some footballers are not in it yet, so a game can refuse a right answer.', 'Raw krill', '']);
 });
@@ -346,10 +368,12 @@ it('sorts the faults of the football data by who settles them, and tells an unch
   const night = lastNight(all, at);
   expect([night.better.map((c) => c.id), night.worse.map((c) => c.id)]).toEqual([['same_man_twice', 'moss', 'sand'], ['up']]);
   expect([titleOf({ id: 'moss', title: 'Links only Wikidata knows' }), plainWords('Wikidata mixes years')]).toEqual(['Links only one site knows', 'The public fact list mixes years']);
-  expect(dayBefore({ count: 3, countBefore: 9, history: [{ day: '2031-01-02', count: 5 }, { day: '2031-01-03', count: 3 }] })).toBe(5);
-  expect(dayBefore({ count: 3, countBefore: 9, history: [{ day: '2031-01-02', count: 3 }, { day: '2031-01-03', count: 3 }] })).toBeNull();
+  expect(dayBefore({ count: 3, history: [{ day: '2031-01-02', count: 5 }, { day: '2031-01-03', count: 3 }] })).toBe(5);
+  expect(dayBefore({ count: 3, history: [{ day: '2031-01-02', count: 3 }, { day: '2031-01-03', count: 3 }] })).toBeNull();
+  expect(dayBefore({ count: 3, history: [{ day: '2031-01-01', count: 5 }, { day: '2031-01-03', count: 3 }] })).toBeNull();
+  expect(previousCount({ count: 3, history: [{ day: '2031-01-01', count: 5 }, { day: '2031-01-03', count: 3 }] })).toEqual({ count: 5, day: '2031-01-01', isDayBefore: false });
   const lines = newsOf({ better: [{ id: 'seasons_missing', title: '', before: 100, now: 80 }], worse: [{ id: 'current_season_thin', title: '', before: 10, now: 12 }] }, 2);
   expect(lines.map((l) => [l.good, l.text])).toEqual([[true, '2 new transfers confirmed'], [true, 'Footballers added for 20 more league seasons'], [false, '2 more clubs have too few footballers this season']]);
   expect(jobImpact({ id: 'source-word_list', title: 'Word list', state: 'known', detail: '' })).toMatchObject({ forPlayers: expect.stringMatching(/refuse a right answer/), action: expect.stringMatching(/rebuild the list/), needsAction: true });
-  expect(jobImpact({ id: 'wikidata', title: 'Wikidata', state: 'known', detail: '' })).toMatchObject({ action: expect.stringMatching(/Nothing to do/), needsAction: false });
+  expect(jobImpact({ id: 'wikidata', title: 'Wikidata', state: 'known', detail: 'Wikidata refuses us' })).toMatchObject({ action: expect.stringMatching(/Nothing to do/), needsAction: false });
 });
