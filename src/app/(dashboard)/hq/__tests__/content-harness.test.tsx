@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
   showEmail: undefined as unknown,
   sendEmailMutate: vi.fn(),
   seatEmailMutate: vi.fn(),
+  refreshAccountsMutate: vi.fn(),
 }));
 vi.mock('next/navigation', () => import('./address'));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -55,6 +56,7 @@ vi.mock('@/hooks', () => ({
   useHarnessGameLines: () => ({ data: undefined, error: null }),
   useHqClock: () => new Date('2026-11-26T18:00:00Z'),
   useSetSeatEmail: () => ({ mutate: h.seatEmailMutate, isPending: false }),
+  useRefreshAccounts: () => ({ mutate: h.refreshAccountsMutate, isPending: false }),
 }));
 
 const { default: HqContentPage } = await import('../content/page');
@@ -359,5 +361,39 @@ describe('subscription cards', () => {
   it('shows no login line when the backend does not send one yet', () => {
     show([seat({})]);
     expect(screen.queryByText('Email not noted yet')).toBeNull();
+  });
+
+  it('shows personal accounts separately, displays reading freshness, and triggers Refresh limits', () => {
+    h.refreshAccountsMutate.mockReset();
+    show([
+      seat({
+        id: 'claude-premium-1',
+        label: 'Claude Premium 1',
+        windows: {
+          five_hour: { status: 'allowed', utilization: 0.2, resets_at: '2026-11-26T22:00:00Z', seen_at: '2026-11-26T17:50:00Z' },
+        },
+      }),
+      seat({
+        id: 'claude-nika',
+        label: 'Nika Mac',
+        email: 'nika@quizball.io',
+        reservedForPeople: true,
+        windows: {
+          seven_day: { status: 'allowed', utilization: 0.4, resets_at: '2026-12-01T20:00:00Z', seen_at: '2026-11-24T18:00:00Z' },
+        },
+      }),
+    ]);
+
+    expect(screen.getByText('Team & personal accounts')).toBeTruthy();
+    const personalCard = screen.getByRole('article', { name: 'Nika Mac' });
+    expect(within(personalCard).getByText('Personal · agents never use')).toBeTruthy();
+    expect(within(personalCard).getByText('nika@quizball.io')).toBeTruthy();
+    expect(within(personalCard).getByText('Updated 2 d ago')).toBeTruthy();
+
+    const agentCard = screen.getByRole('article', { name: 'Claude Premium 1' });
+    expect(within(agentCard).getByText('Updated 10 min ago')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh limits' }));
+    expect(h.refreshAccountsMutate).toHaveBeenCalledTimes(1);
   });
 });

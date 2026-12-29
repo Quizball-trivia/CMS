@@ -288,6 +288,9 @@ export const harnessApi = {
   setSeatEmail(id: string, email: string | null): Promise<{ id: string; email: string | null }> {
     return apiClient.put(`${BASE}/accounts/${encodeURIComponent(id)}/email`, { email });
   },
+  refreshAccounts(): Promise<{ requestedAt: string }> {
+    return apiClient.post(`${BASE}/accounts/refresh`, {});
+  },
   setPolicy(key: string, value: unknown): Promise<{ key: string; value: unknown }> {
     return apiClient.put(`${BASE}/policies/${encodeURIComponent(key)}`, { value });
   },

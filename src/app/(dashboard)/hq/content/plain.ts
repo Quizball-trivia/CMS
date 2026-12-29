@@ -125,6 +125,19 @@ function usedUpUntil(a: Seat, now: number): string | null | undefined {
   return times.length ? new Date(Math.max(...times)).toISOString() : null;
 }
 
+/** How fresh the latest usage reading on a seat is, from the newest window's `seen_at`. */
+export function lastSeenInfo(a: Pick<Seat, 'windows'>, now: number = Date.now()): { text: string; stale: boolean } {
+  const times = Object.values(a.windows ?? {})
+    .map((w) => (w?.seen_at ? Date.parse(w.seen_at) : NaN))
+    .filter((t) => Number.isFinite(t));
+  if (!times.length) return { text: 'Not checked yet', stale: true };
+  const ageMin = Math.max(0, Math.floor((now - Math.max(...times)) / 60_000));
+  if (ageMin < 2) return { text: 'Updated just now', stale: false };
+  if (ageMin < 60) return { text: `Updated ${ageMin} min ago`, stale: false };
+  if (ageMin < 24 * 60) return { text: `Updated ${Math.floor(ageMin / 60)} h ago`, stale: true };
+  return { text: `Updated ${Math.floor(ageMin / (24 * 60))} d ago`, stale: true };
+}
+
 /** One subscription in plain words: off, needs a login, used up (until when), working, or free. */
 export function seatState(a: Seat, now: number = Date.now()): SeatState {
   if (a.reservedForPeople || a.status !== 'active') return { kind: 'off', label: 'Not used by agents', until: null };
