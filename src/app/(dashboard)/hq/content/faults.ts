@@ -1,0 +1,70 @@
+import type { HarnessFootball, HarnessFootballFault } from '@/types';
+import { some } from './numbers';
+import { listed } from './play';
+
+// The faults of the football data: which ones a program repairs by itself, which only a person can settle, which were
+// not looked at again, and what got better last night. Pure.
+
+/** What it does that the newest matches are missing. */
+export const BEHIND = 'The games go on, but a right answer about a new match can be refused.';
+
+type Fault = Pick<HarnessFootballFault, 'id' | 'title' | 'status' | 'count' | 'checkedAt' | 'history'>;
+/** HQ has no page to settle these yet. */
+const BY_PERSON: ReadonlySet<string> = new Set(['clubs_stored_twice', 'same_man_twice', 'stars_split_in_two', 'two_men_merged']);
+
+/** Pure: a fault counted before the newest copy came may be gone by now, so it is never told as a fact. */
+export const lookedAt = (f: Pick<Fault, 'checkedAt'>, takenAt: string | null): boolean => !takenAt || f.checkedAt >= takenAt;
+export function sortFaults<T extends Fault>(faults: readonly T[], takenAt: string | null): { person: T[]; program: T[]; repaired: T[]; stale: T[] } {
+  const fresh = faults.filter((f) => lookedAt(f, takenAt));
+  const open = fresh.filter((f) => f.status !== 'fixed' && f.count > 0);
+  return { person: open.filter((f) => BY_PERSON.has(f.id)), program: open.filter((f) => !BY_PERSON.has(f.id)), repaired: fresh.filter((f) => !open.includes(f)), stale: faults.filter((f) => !fresh.includes(f)) };
+}
+
+/** What a kind of gap is called here: the server's own title is written for somebody who knows the database. */
+const TITLES: Readonly<Record<string, string>> = {
+  clue_players_missing_from_tic_tac_toe: 'Right answers missing from Tic Tac Toe', wikidata_only_links: 'Footballers at a club that only one site confirms', nationality_missing: 'Footballers without a country',
+  b_team_as_first_team: 'Footballers who perhaps played only for the B team', current_season_thin: 'Clubs with too few footballers this season', seasons_missing: 'League seasons with hardly any footballers',
+  sources_disagree: 'Footballers whose number of games differs from site to site', labels_as_clubs: 'Names of clubs we cannot match to a club', nationality_conflict: 'Footballers with two possible countries',
+  same_man_twice: 'Footballers who may be stored twice', stars_split_in_two: 'Famous footballers who may be stored twice', old_open_spells: 'Retired footballers still shown at a club', players_not_in_game_list: 'Footballers the games do not know',
+  women_at_mens_clubs: 'Women shown at a men’s club', two_men_merged: 'Two footballers stored as one',
+};
+export const titleOf = (f: { id: string; title: string }): string => TITLES[f.id] ?? plainWords(f.title);
+
+export interface Change { id: string; title: string; before: number; now: number }
+/** Pure: what the last night changed, the biggest first. Only two nights in a row are compared. */
+export function lastNight(faults: readonly Fault[], takenAt: string | null): { better: Change[]; worse: Change[] } {
+  const all = faults.filter((f) => lookedAt(f, takenAt)).flatMap((f): Change[] => {
+    const [was, is] = (f.history ?? []).slice(-2);
+    if (!was || !is || Date.parse(is.day) - Date.parse(was.day) !== 86_400_000 || was.count === is.count) return [];
+    return [{ id: f.id, title: f.title, before: was.count, now: is.count }];
+  });
+  const size = (c: Change) => Math.abs(c.before - c.now);
+  const by = (list: Change[]) => list.sort((a, b) => size(b) - size(a));
+  return { better: by(all.filter((c) => c.now < c.before)), worse: by(all.filter((c) => c.now > c.before)) };
+}
+
+/** What a player would notice of a change, in plain words: for the better, for the worse. */
+const FELT: Readonly<Record<string, readonly [(v: string) => string, (v: string) => string]>> = {
+  clue_players_missing_from_tic_tac_toe: [(v) => `Tic Tac Toe accepts ${v} more right answers`, (v) => `Tic Tac Toe can refuse ${v} more right answers`],
+  current_season_thin: [(v) => `${v} more clubs have enough footballers this season`, (v) => `${v} more clubs have too few footballers this season`],
+  seasons_missing: [(v) => `Footballers added for ${v} more league seasons`, (v) => `${v} more league seasons have hardly any footballers`],
+  nationality_missing: [(v) => `The country of ${v} more footballers is known`, (v) => `The country of ${v} more footballers is missing`],
+};
+const LINES = 3;
+/** Pure: the last night in at most three plain lines; what got worse comes first. */
+export function newsOf({ better, worse }: ReturnType<typeof lastNight>, transfers = 0): Array<{ text: string; good: boolean }> {
+  const say = (good: boolean) => (c: Change) => (FELT[c.id] ? [{ text: FELT[c.id]![good ? 0 : 1](Math.abs(c.before - c.now).toLocaleString('en-US')), good }] : []);
+  return [...worse.flatMap(say(false)), ...(transfers > 0 ? [{ text: `${transfers} new ${transfers === 1 ? 'transfer' : 'transfers'} confirmed`, good: true }] : []), ...better.flatMap(say(true))].slice(0, LINES);
+}
+
+const COMPARE: Readonly<Record<string, readonly [string, string]>> = { clubs_stored_twice: ['club', 'clubs'], same_man_twice: ['footballer', 'footballers'], stars_split_in_two: ['famous footballer', 'famous footballers'], two_men_merged: ['mix-up', 'mix-ups'] };
+/** Pure: what a programmer still has to compare, "562 clubs, 190 footballers and 10 stars". */
+export const toCompare = (person: readonly Fault[]): string => listed(person.map((f) => some(f.count, ...(COMPARE[f.id] ?? ['thing', 'things']))));
+
+/** Pure: the server's words without the names only a programmer knows. */
+export const plainWords = (text: string): string => text
+  .replace(/\bonly Wikidata knows\b/g, 'only one site knows').replace(/\bWikidata\b/g, 'the public fact list')
+  .replace(/\bsecond record\b/g, 'second entry').replace(/^the public/, 'The public').replace(/\bOne man\b/g, 'One player').replace('His career looks empty, so no check about him works', 'Their career looks empty, so no check on them works').replace(/\bcorpus\b/gi, 'football data').replace(/\bnight(ly)? job\b/gi, 'program');
+
+/** Pure: how many right answers Tic Tac Toe still refuses. Undefined: not counted in the copy the games have. */
+export const missingAnswers = (data: Pick<HarnessFootball, 'faults' | 'takenAt'> | null): number | undefined => data?.faults?.find((f) => f.id === 'clue_players_missing_from_tic_tac_toe' && lookedAt(f, data.takenAt))?.count;

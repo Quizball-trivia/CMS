@@ -211,7 +211,7 @@ export function Stat({
       >
         {value}
       </div>
-      {hint && <div className="mt-0.5 truncate text-[13px] text-slate-600">{hint}</div>}
+      {hint && <div className="mt-0.5 text-[13px] leading-snug text-slate-600 sm:truncate">{hint}</div>}
       {spark && <Spark values={spark} tone={sparkTone} className="mt-2" />}
     </div>
   );

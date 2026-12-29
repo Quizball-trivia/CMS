@@ -3,18 +3,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HarnessFlow, HarnessMade, HarnessMadeItem, HarnessMadeStep, HarnessOverview } from '@/types';
 import { elsewhere, hereNow, isResting, lowest, perSquare, placeOf, ranToday, restLine, stagesOf } from '../content/board-plan';
 import { agentName, type Team, type Worker } from '../content/agents-team';
-import { needsList } from '../content/needs';
-import { stepWord } from '../content/made';
+import { needsList, todoSays } from '../content/needs';
+import { byDay, rowSays, stepWord } from '../content/made';
 import { addressOf, isDay, MAIN_PAGES, pageOf } from '../content/pages';
 import { goTo } from './address';
 
 // The pages of HQ → Content: their addresses, the board on Now, and the questions of a day. Invented questions and games.
 
-const h = vi.hoisted(() => ({ texts: {} as Record<string, unknown>, textsOf: [] as unknown[], made: undefined as unknown, asked: [] as unknown[], more: vi.fn(), overview: undefined as unknown }));
+const h = vi.hoisted(() => ({ texts: {} as Record<string, unknown>, textsOf: [] as unknown[], made: undefined as unknown, asked: [] as unknown[], more: vi.fn(), overview: undefined as unknown, linesError: null as unknown, linesRefetch: vi.fn() }));
 vi.mock('next/navigation', () => import('./address'));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('../content/questions', async (load) => ({ ...(await load<object>()), NeedsYou: () => <p>Stuck questions</p> }));
 vi.mock('../content/marks', async (load) => ({ ...(await load<object>()), MarkItem: () => <input aria-label="Your note" /> }));
+vi.mock('../content/use-desk', async (load) => ({ ...(await load<object>()), useDesk: () => ({ data: undefined, error: null, refetch: vi.fn() }) }));
 vi.mock('@/hooks', async (importOriginal) => {
   const idle = () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false });
   const none = () => ({ data: undefined, error: null, isLoading: false, isPending: false, refetch: vi.fn(), dataUpdatedAt: 0 });
@@ -22,6 +23,7 @@ vi.mock('@/hooks', async (importOriginal) => {
   return {
     ...Object.fromEntries(Object.keys(await importOriginal<object>()).map((k) => [k, reads.test(k) ? none : idle])),
     useHarnessOverview: () => ({ ...none(), data: h.overview }),
+    useHarnessGameLines: () => ({ ...none(), data: undefined, error: h.linesError, refetch: h.linesRefetch }),
     useHqClock: () => new Date('2026-12-25T08:00:00Z'),
     useHarnessMadeTexts: (id: unknown) => { h.textsOf.push(id); return { ...none(), data: h.texts[String(id)] }; },
     useHarnessMade: (q: unknown) => { h.asked.push(q); return { ...none(), data: h.made, hasNextPage: true, fetchNextPage: h.more }; },
@@ -55,7 +57,7 @@ describe('the address of a page', () => {
   });
 });
 
-const worker = (over: Partial<Worker>): Worker => ({ id: 'a', name: 'Writer', does: '', brand: 'claude', ai: 'Claude Opus 5.6', instead: null, state: 'waiting', now: [], detail: 'Waits for work', made: [], failed: 0, failing: null, lastAt: null, told: true, ...over }) as Worker;
+const worker = (over: Partial<Worker>): Worker => ({ id: 'a', name: 'Writer', does: '', brand: 'claude', ai: 'Claude Opus 5.6', instead: null, state: 'waiting', now: [], detail: 'Waits for work', made: [], failed: 0, failing: null, lastAt: null, told: true, games: new Set(), ...over }) as Worker;
 const team = (over: Partial<Team> = {}): Team => ({ agents: [], programs: [], copies: 0, ...over }) as Team;
 const group = (key: string, workers: Worker[]) => ({ key, title: key, note: '', workers }) as Team['agents'][number];
 
@@ -84,7 +86,7 @@ describe('the board on Now', () => {
     expect([ranToday([worker({ lastAt: today })], now), ranToday([worker({ lastAt: old })], now)]).toEqual([true, false]);
     const at = team({ programs: [group('facts', [worker({ id: 'reader', state: 'working' })]), group('sky', [worker({ id: 'builder', state: 'working' }), worker({ id: 'loader' })])] });
     expect(elsewhere(at).map((w) => w.id)).toEqual(['builder']);
-    expect([agentName('Answer Checker (Codex)'), agentName('Answer Checker (Claude)')]).toEqual(['Answer Checker GPT', 'Answer Checker Opus']);
+    expect([agentName('Answer Checker (Codex)'), agentName('Answer Checker (Claude)')]).toEqual(['Answer Checker GPT', 'Answer Checker Claude']);
   });
   it('counts what is at each box and lets one square stand for more when there is a lot', () => {
     expect(hereNow({ write: 3, facts: 4, quality: 5, languages: 1, game: 2 })).toEqual({ write: 3, check: 9, translate: 3 });
@@ -114,20 +116,20 @@ it('lists what only a person can settle, the most pressing first, and nothing wh
   expect(needsList({ data: overview(), team: team(), games: [{ ...game, daysLeft: 8 }], checker: null, now })).toEqual([]);
   const list = needsList({
     data: overview({ show: { pack: { status: 'ready' } } as never }),
-    team: team({ agents: [group('writes', [worker({ state: 'failed', name: 'Writer', failing: 'No answer came' }), worker({ id: 'b', state: 'failed', name: 'Limited', failing: 'The AI account had reached its limit' })])], programs: [group('days', [worker({ state: 'look', name: 'Reader' })]), group('facts', [worker({ state: 'failed', name: 'Crawler', group: 'facts' })])] }),
-    games: [game], checker: { counts: { person: 1 } as never }, now, check: { at: '', passed: false, tests: [{ id: 't', title: 'Pebbles stay round', ok: false, detail: '' }], watch: [{ id: 'x', title: 'Squad list', ok: false, detail: '' }, { id: 'y', title: 'Rebuild', ok: true, detail: '' }] },
-    makers: [{ id: 'm', name: 'Pebble gate', waits: true, connected: false, state: 'silent' } as never],
+    team: team({ agents: [group('writes', [worker({ state: 'failed', name: 'Writer', failing: 'No answer came' }), worker({ id: 'b', state: 'failed', name: 'Limited', agent: {} as never, failing: 'The AI account had reached its limit' })])], programs: [group('days', [worker({ state: 'look', name: 'Quiet' }), worker({ state: 'failed', name: 'Reader', games: new Set(['moon']) }), worker({ state: 'failed', name: 'Hidden', games: new Set(['ultimo']) })]), group('facts', [worker({ state: 'failed', name: 'Crawler', group: 'facts' })])] }),
+    games: [game, { ...game, key: 'ultimo', name: 'Not on the Play page' }], checker: { counts: { person: 1 } as never }, now, check: { at: '', passed: false, tests: [{ id: 't', title: 'Pebbles stay round', ok: false, detail: '' }], watch: [{ id: 'x', title: 'Squad list', ok: false, detail: '' }, { id: 'y', title: 'Rebuild', ok: true, detail: '' }] },
+    makers: [{ id: 'm', name: 'Pebble gate', waits: true, connected: false, state: 'silent' } as never, { id: 'm-staging', name: 'Test gate', waits: true, connected: false, state: 'silent' } as never],
   });
-  expect(list.map((x) => [x.text, x.detail, x.to])).toEqual([
-    ['Moon Quiz runs out of content', '1 day left', 'games'],
-    ['Writer stopped', 'No answer came', 'now'],
-    ['The safety check stopped the new football database', 'Pebbles stay round', 'football'],
-    ['1 database job brought nothing new', 'Squad list', 'football'],
-    ['1 program failed or brought nothing', 'Reader', 'makers'],
-    ['The Monday show is ready to approve', 'Read its questions and approve them', 'show'],
-    ['1 old question could not be repaired', 'Taken out of the games. A person has to look', 'checker'],
-    ['1 built job waits for your yes', 'Pebble gate', 'makers'],
+  expect(list.map((x) => [x.kind, x.n, x.text, x.detail, x.to])).toEqual([
+    ['broken', 1, 'Moon Quiz runs out in 1 day', 'After that players find an empty game', 'games'],
+    ['broken', 3, '3 agents and programs failed', 'Writer, Reader and Crawler', 'agents'],
+    ['broken', 1, 'The safety check stopped the new football database', 'Pebbles stay round. The games keep the old copy', 'football'],
+    ['decide', 1, 'The Monday show is ready', 'It is played only after you approve its questions', 'show'],
+    ['decide', 1, '1 wrong question could not be repaired', 'It is out of the games. You decide what goes back', 'checker'],
+    ['decide', 1, '1 new program waits for your yes', 'Pebble gate. It is ready and has never run', 'agents'],
   ]);
+  expect(todoSays(list)).toBe('look at 5 broken things, then decide on the Monday show, 1 wrong question and 1 new program.');
+  expect(todoSays([])).toBeNull();
 });
 
 const step = (key: HarnessMadeStep['key'], state: HarnessMadeStep['state'], over: Partial<HarnessMadeStep> = {}): HarnessMadeStep => ({ key, state, who: '', model: '', at: null, says: '', ...over });
@@ -137,7 +139,15 @@ const item = (id: string, title: string, over: Partial<HarnessMadeItem> = {}): H
   steps: [step('write', 'done', { who: 'Question Maker', model: 'claude-opus-5-6' }), step('facts', 'out', { who: 'Fact Checker', says: 'The page names another club' }), step('quality', 'next'), step('languages', 'next'), step('game', 'next')],
   ...over,
 }) as HarnessMadeItem;
-const made = (items: HarnessMadeItem[]) => ({ pages: [{ day: '2026-12-25', items, total: 60, page: 0, next: 1, counts: { all: 60, moving: 10, live: 40, out: 10, person: 0 }, games: [{ key: 'quiz', name: 'Moon Quiz', n: 60 }], line: {}, out: [], days: [{ day: '2026-12-24', n: 12, live: 9, out: 3 }] } as unknown as HarnessMade], pageParams: [0] });
+const made = (items: HarnessMadeItem[]) => ({ pages: [{ day: '2026-12-25', items, total: 60, page: 0, next: 1, counts: { all: 60, moving: 10, live: 40, out: 10, person: 0 }, games: [{ key: 'quiz', name: 'Moon Quiz', n: 60, live: 40 }], line: {}, out: [], days: [{ day: '2026-12-24', n: 12, live: 9, out: 3 }] } as unknown as HarnessMade], pageParams: [0] });
+
+it('says in one line how far a question is', () => {
+  const at = (state: HarnessMadeItem['state'], ...steps: HarnessMadeStep[]) => rowSays({ state, steps });
+  expect([
+    at('moving', step('write', 'waits')), at('moving', step('write', 'done'), step('facts', 'now')), at('moving', step('facts', 'done'), step('game', 'waits')),
+    at('out', step('write', 'done'), step('facts', 'out')), at('live', step('game', 'done')), at('live', step('game', 'waits')), at('person', step('facts', 'waits')),
+  ]).toEqual(['Not written yet', 'Its facts are being checked now', 'Every check passed, not in the game yet', 'Thrown out: its facts did not pass', 'In the game', 'Every check passed, not in the game yet', 'Waits for a person']);
+});
 
 describe('the questions of a day', () => {
   beforeEach(() => { h.overview = overview(); h.made = made([item('1', 'Who won the Moon Cup?'), item('1', 'Who won the Moon Cup?')]); h.asked = []; h.more.mockReset(); });
@@ -145,7 +155,7 @@ describe('the questions of a day', () => {
   const page = async () => { const { default: Page } = await import('../content/page'); return render(<Page />); };
 
   it('opens a question with who did what and why it was thrown out', async () => {
-    goTo('?tab=questions');
+    goTo('?tab=questions&state=live');
     await page();
     // The same question on two pages of the list is one line.
     const rows = screen.getAllByRole('button', { name: 'Who won the Moon Cup?' });
@@ -159,7 +169,7 @@ describe('the questions of a day', () => {
 
   it('walks through the list from inside the window, and asks for more before it ends', async () => {
     h.made = made([item('1', 'Moon one?'), item('2', 'Moon two?', { shelf: 'bank' })]);
-    goTo('?tab=questions');
+    goTo('?tab=questions&state=live');
     await page();
     fireEvent.click(screen.getByRole('button', { name: 'Moon one?' }));
     const box = screen.getByRole('dialog');
@@ -182,7 +192,7 @@ describe('the questions of a day', () => {
     const ka = (title: string, right: string) => ({ texts: { ka: { title, lines: [{ text: right, mark: 'right' }, { text: 'კრილი', mark: 'wrong' }], note: 'ასეა.' } } });
     h.texts = { 1: ka('რომელი მთვარე?', 'ბლიპი'), 2: ka('მეორე მთვარე?', 'ბლოპი') };
     h.made = made([item('bank:1', 'Moon one?', through), item('bank:2', 'Moon two?', { ...through, id: 'bank:2' }), item('round:3', 'Moon day')]);
-    goTo('?tab=questions');
+    goTo('?tab=questions&state=live');
     await page();
     fireEvent.click(screen.getByRole('button', { name: 'Moon one?' }));
     const box = within(screen.getByRole('dialog'));
@@ -202,7 +212,7 @@ describe('the questions of a day', () => {
 
   it('goes on with the question that took its place when the open one leaves the list', async () => {
     h.made = made([item('1', 'Moon one?'), item('2', 'Moon two?'), item('3', 'Moon three?')]);
-    goTo('?tab=questions');
+    goTo('?tab=questions&state=live');
     const { default: Page } = await import('../content/page');
     const shown = render(<Page />);
     fireEvent.click(screen.getByRole('button', { name: 'Moon two?' }));
@@ -217,7 +227,7 @@ describe('the questions of a day', () => {
 
   it('knows where the open one stood last, not where it was opened', async () => {
     h.made = made([item('1', 'Moon one?'), item('2', 'Moon two?'), item('3', 'Moon three?'), item('4', 'Moon four?')]);
-    goTo('?tab=questions');
+    goTo('?tab=questions&state=live');
     const { default: Page } = await import('../content/page');
     const shown = render(<Page />);
     fireEvent.click(screen.getByRole('button', { name: 'Moon two?' }));
@@ -236,7 +246,7 @@ describe('the questions of a day', () => {
   });
 
   it('filters by game at the head of the column, also when that day has none of it', async () => {
-    goTo('?tab=questions');
+    goTo('?tab=questions&state=live');
     await page();
     for (const select of screen.getAllByLabelText('Game')) expect(within(select).getByRole('option', { name: 'Moon Quiz (60)' })).toBeTruthy();
     fireEvent.change(screen.getAllByLabelText('Game').at(-1)!, { target: { value: 'quiz' } });
@@ -248,16 +258,26 @@ describe('the questions of a day', () => {
     expect([select.value, select.selectedOptions[0]!.textContent]).toEqual(['pebble-toss', 'pebble toss (0)']);
   });
 
-  it('puts the day and the filter into the address, and "today" back out of it', async () => {
+  it('opens on the day, game by game, and a press opens the questions; the days before stand under it', async () => {
     goTo('?tab=questions');
     await page();
-    fireEvent.click(screen.getByRole('button', { name: /^Yesterday: 12 written, 9 in a game, 3 thrown out/ }));
+    expect(screen.queryByRole('button', { name: 'Who won the Moon Cup?' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^Moon Quiz ?\d+ questions?/ }));
+    expect(window.location.search).toBe('?tab=questions&game=quiz&state=all');
+    expect(screen.getByRole('button', { name: 'Who won the Moon Cup?' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Today, game by game' }));
+    expect(window.location.search).toBe('?tab=questions');
+    fireEvent.click(screen.getByRole('button', { name: /^Yesterday, 24 Dec ?9 questions ?3 thrown out/ }));
     expect(window.location.search).toBe('?tab=questions&day=2026-12-24');
+    expect(h.asked.at(-1)).toMatchObject({ day: '2026-12-24' });
+  });
+
+  it('puts the filter into the address, and keeps the day', async () => {
+    goTo('?tab=questions&day=2026-12-24&state=live');
+    await page();
     fireEvent.click(screen.getByRole('button', { name: /^Thrown out/ }));
     expect(new URLSearchParams(window.location.search).get('state')).toBe('out');
     expect(h.asked.at(-1)).toMatchObject({ day: '2026-12-24', state: 'out' });
-    fireEvent.click(screen.getByRole('button', { name: /^Today:/ }));
-    expect(new URLSearchParams(window.location.search).get('day')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Show more, 59 left' }));
     expect(h.more).toHaveBeenCalled();
   });
@@ -268,7 +288,7 @@ describe('the questions of a day', () => {
     const nav = within(screen.getByRole('navigation', { name: 'Content pages' }));
     expect(nav.getByRole('button', { name: 'Questions' }).getAttribute('aria-current')).toBe('page');
     act(() => goTo('?tab=show'));
-    expect(nav.getByRole('button', { name: 'Monday show' })).toBeTruthy();
+    expect(nav.getByRole('button', { name: /^Monday show/ }).getAttribute('aria-current')).toBe('page');
     expect(screen.getByText('The Monday show is not available yet.')).toBeTruthy();
   });
 });
@@ -276,14 +296,14 @@ describe('the questions of a day', () => {
 describe('the old Content page beside the new one', () => {
   beforeEach(() => { h.overview = overview({ classic: { categories: [], totalShortage: 0, shortCategories: 0 }, allCategories: [], contentEvents: [], proposals: [], events: [], jobs: [], runway: [], requests: [], recentLive: [], today: { runs: 0, costCents: 0, failed: 0, live: 7 } } as never); });
   afterEach(cleanup);
-  it('is one click away, with Runway in the first row of the new one', async () => {
+  it('is one click away, with the days that are ready in the first row of the new one', async () => {
     goTo('');
     const { default: Page } = await import('../content/page');
     render(<Page />);
     const nav = within(screen.getByRole('navigation', { name: 'Content pages' }));
-    expect(nav.getByRole('link', { name: 'Old view' }).getAttribute('href')).toBe('/hq/content/old');
-    expect(MAIN_PAGES.map((p) => p.label)).toContain('Runway');
-    expect(nav.getByRole('button', { name: 'Runway' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Old view' }).getAttribute('href')).toBe('/hq/content/old');
+    expect(MAIN_PAGES.map((p) => p.key)).toContain('days');
+    expect(nav.getByRole('button', { name: 'Days ready' })).toBeTruthy();
   });
   it('still has every tab it had', async () => {
     goTo('?tab=today');
@@ -293,4 +313,27 @@ describe('the old Content page beside the new one', () => {
     expect(screen.getByRole('link', { name: 'New view' }).getAttribute('href')).toBe('/hq/content');
     expect(screen.getByText('new questions in Kickoff today')).toBeTruthy();
   });
+  it('renders Today with a retryable error instead of hanging when game lines fail to load', async () => {
+    h.linesError = new Error('503 Service Unavailable');
+    h.linesRefetch.mockClear();
+    goTo('');
+    try {
+      const { default: Page } = await import('../content/page');
+      render(<Page />);
+      expect(screen.getByRole('heading', { name: 'What you have to do' })).toBeTruthy();
+      expect(screen.getByRole('heading', { name: 'The games today' })).toBeTruthy();
+      expect(screen.getByText('503 Service Unavailable')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+      expect(h.linesRefetch).toHaveBeenCalledTimes(1);
+    } finally {
+      h.linesError = null;
+    }
+  });
+});
+
+it('puts the questions of one day of one game in one line, from three on', () => {
+  const made = (id: string, game: string, day: string | null, state = 'live') => ({ id, game, gameName: game, state, at: '', steps: [], item: { tags: day ? [`in the game of ${day}`] : [] } }) as unknown as HarnessMadeItem;
+  const three = ['a', 'b', 'c'].map((id) => made(id, 'krill', 'Mon 3 Mar'));
+  const list = [made('x', 'moon', null), ...three, made('d', 'krill', 'Tue 4 Mar'), made('e', 'krill', 'Tue 4 Mar'), made('f', 'krill', 'Mon 3 Mar', 'out')];
+  expect(byDay(list).map((r) => [r.from, r.items.length, r.day])).toEqual([[0, 1, undefined], [1, 3, 'Mon 3 Mar'], [4, 1, undefined], [5, 1, undefined], [6, 1, undefined]]);
 });

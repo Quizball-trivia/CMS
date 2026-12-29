@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -12,6 +11,7 @@ import { formatRelative } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
 import type { AskCategory, AskContentBody, AskedContent, ContentDesk, ContentOffer } from '@/types';
 import { errorMessage, Panel } from '../hq-ui';
+import { isShown, listed } from './play';
 import { isRunning, useAskCategories, useAskForContent, useSentBefore } from './use-desk';
 
 // One window to ask for content: which game, for whom, what and how much. And the list of what was asked for.
@@ -20,8 +20,6 @@ type Difficulty = NonNullable<AskContentBody['difficulty']>;
 export interface AskStart { game?: string; market?: string; category?: { id: string; name: string }; about?: string; amount?: number; difficulty?: Difficulty }
 const HARD: ReadonlyArray<readonly [Difficulty, string]> = [['mixed', 'Mixed'], ['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']];
 const FIELD = 'h-10 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-brand';
-/** Games where a country can be shown a category more or less often. */
-const LEVELS: ReadonlySet<string> = new Set(['zone-match', 'free-kicks', 'daily-challenges']);
 
 const KINDS = [
   { kind: 'questions', title: 'New questions' },
@@ -30,9 +28,9 @@ const KINDS = [
   { kind: null, title: 'Nothing to ask for' },
 ] as const;
 
-/** Pure: the games by what can be asked for in them, in the order of the page. */
-export function askGroups(desk: Pick<ContentDesk, 'games'>): Array<{ title: string; games: Array<{ key: string; name: string }> }> {
-  const games = Object.entries(desk.games);
+/** Pure: the games players can open, by what can be asked for in them, in the order of the page. `also`: the hidden game the window was opened for. */
+export function askGroups(desk: Pick<ContentDesk, 'games'>, also?: string): Array<{ title: string; games: Array<{ key: string; name: string }> }> {
+  const games = Object.entries(desk.games).filter(([key]) => isShown(key) || key === also);
   return KINDS.map(({ kind, title }) => ({ title, games: games.filter(([, g]) => g.offer.kind === kind).map(([key, g]) => ({ key, name: g.name })) })).filter((g) => g.games.length > 0);
 }
 
@@ -74,7 +72,7 @@ function CloseWhenSent({ status, onShow, onClose }: { status: string; onShow: ()
 
 /** `onReadAgain`: set when `desk` could not be read again, so nothing can be sent before it is. */
 export function AskForContent({ desk, start, onClose, onReadAgain }: { desk: ContentDesk; start: AskStart; onClose: () => void; onReadAgain?: () => void }) {
-  const groups = askGroups(desk);
+  const groups = askGroups(desk, start.game);
   const [game, setGame] = useState([start.game, 'zone-match'].find((g) => g && desk.games[g]) ?? groups[0]?.games[0]?.key ?? '');
   const [market, setMarket] = useState(start.market ?? '');
   const [about, setAbout] = useState(start.about ?? '');
@@ -111,8 +109,7 @@ export function AskForContent({ desk, start, onClose, onReadAgain }: { desk: Con
   const needs = offer.kind === null ? null
     : missing || (needsMarket && !place) ? 'Choose a country first.'
       : dropped ? `The category you had is not for ${place?.name ?? 'everybody'}. Choose another one.`
-        : offer.words && about.trim().length < 3 ? 'Write what it should be about.'
-          : needsCategory && !picked && !list.isError ? 'Choose a category.' : null;
+        : listed([offer.words && about.trim().length < 3 && 'write what it should be about', needsCategory && !picked && !list.isError && 'choose a category'].filter((x) => x !== false)).replace(/^(.)(.*)$/, (_, a: string, b: string) => `${a.toUpperCase()}${b}.`) || null;
   const unread = onReadAgain ? { says: 'What can be asked for could not be read just now.', again: onReadAgain }
     : offer.kind === 'questions' && list.isError ? { says: 'The categories could not be read just now.', again: () => void list.refetch() } : null;
   // A category is sent only once the list says it still can be asked for.
@@ -130,7 +127,7 @@ export function AskForContent({ desk, start, onClose, onReadAgain }: { desk: Con
         <CloseWhenSent key={order} status={status} onShow={() => { onScreen.current = order; }} onClose={onClose} />
         <DialogHeader className="pr-6 text-left">
           <DialogTitle>Ask for content</DialogTitle>
-          <DialogDescription>Say what you want. HQ makes it, checks it and puts it into the game.</DialogDescription>
+          <DialogDescription>Say what you want. Our agents make it, check it and put it into the game.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-4">
           <div className={cn('grid gap-4', offer.kind !== null && 'sm:grid-cols-2')}>
@@ -142,29 +139,25 @@ export function AskForContent({ desk, start, onClose, onReadAgain }: { desk: Con
             </div>
             {offer.kind !== null && (
               <div className="grid content-start gap-1.5">
-                <Label htmlFor="ask-market">{needsMarket ? 'About' : 'For'}</Label>
+                <Label htmlFor="ask-market">{needsMarket ? 'About which country' : 'Which players get it'}</Label>
                 <select id="ask-market" value={missing ? '' : market} onChange={(e) => { setMarket(e.target.value); dropTopic(); setAmount(null); }} className={FIELD}>
-                  <option value="" disabled={needsMarket}>{needsMarket ? 'Choose a country' : 'Everybody'}</option>
+                  <option value="" disabled={needsMarket}>{needsMarket ? 'Choose a country' : 'Players in all countries'}</option>
                   {markets.map(option)}
                 </select>
               </div>
             )}
           </div>
-          <p className="rounded-lg bg-slate-50 px-3 py-2.5 text-[13px] leading-relaxed text-slate-700">
-            {offer.says}{missing && offer.kind !== null && ` Nothing about ${desk.markets.find((m) => m.code === market)?.name ?? 'this country'} is left for this game.`}
-            {LEVELS.has(game) && !(start.market && start.market === market) && <> To show a category more or less often in one country, <Link href={`/hq/content?tab=countries${market ? `&country=${market}` : ''}`} className="font-medium text-sky-700 underline underline-offset-2">open Countries</Link>.</>}
-          </p>
           {offer.words && (
             <div className="grid gap-1.5">
-              <Label htmlFor="ask-about">What should it be about?</Label>
-              <Textarea id="ask-about" rows={3} maxLength={300} value={about} onChange={(e) => { setAbout(e.target.value); setTyped(true); }} placeholder={offer.kind === 'people' ? 'Goalkeepers of the nineties. In your own words.' : 'A club, a derby, a player, a year. In your own words.'} />
+              <Label htmlFor="ask-about">What it is about</Label>
+              <Textarea id="ask-about" rows={3} maxLength={300} value={about} onChange={(e) => { setAbout(e.target.value); setTyped(true); }} placeholder={offer.kind === 'people' ? 'Goalkeepers of the nineties. In your own words.' : 'A country, a club, a player, a year. In your own words.'} />
             </div>
           )}
           {offer.kind === 'questions' && (
             <div className="grid gap-1.5">
-              <Label htmlFor="ask-category">Category</Label>
+              <Label htmlFor="ask-category">Category{!needsCategory && ' (optional)'}</Label>
               <select id="ask-category" value={picked} onChange={(e) => { setCategory(e.target.value); if (start.category) dropTopic(); }} className={FIELD}>
-                <option value="" disabled={needsCategory}>{list.isPending ? 'Loading…' : needsCategory ? 'Choose a category' : 'Let HQ choose'}</option>
+                <option value="" disabled={needsCategory}>{list.isPending ? 'Loading…' : needsCategory ? 'Choose a category' : 'Let the agents choose'}</option>
                 {brought && <option value={brought.id}>{brought.name}</option>}
                 {cats.own.length > 0 && <optgroup label={`About ${place!.name}`}>{cats.own.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</optgroup>}
                 {cats.others.length > 0 && <optgroup label={cats.own.length ? 'All others' : 'Categories'}>{cats.others.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</optgroup>}
@@ -177,9 +170,12 @@ export function AskForContent({ desk, start, onClose, onReadAgain }: { desk: Con
               {offer.kind === 'questions' && <Choice label="How hard" options={HARD} value={difficulty} onPick={setDifficulty} />}
             </div>
           )}
+          <p className="rounded-lg bg-slate-50 px-3 py-2.5 text-[13px] leading-relaxed text-slate-700">
+            {offer.says}{missing && offer.kind !== null && ` Nothing about ${desk.markets.find((m) => m.code === market)?.name ?? 'this country'} is left for this game.`}
+          </p>
         </div>
         {ask.error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-700">{errorMessage(ask.error, 'It was not sent. Ask again.')}</p>}
-        <DialogFooter className="sticky bottom-0 -mx-6 items-center border-t border-slate-200 bg-background px-6 py-4 max-sm:[&>button]:w-full">
+        <DialogFooter className="sticky bottom-0 -mx-6 items-center border-t border-slate-200 bg-background px-6 py-4 max-sm:flex-row max-sm:flex-wrap max-sm:py-3 max-sm:[&>button]:flex-1 max-sm:[&>p]:w-full">
           {offer.kind !== null && unread
             ? <p id="ask-unread" role="alert" className="text-[13px] text-red-700 sm:mr-auto">{unread.says} <button type="button" onClick={unread.again} className="rounded font-medium underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-brand">Retry</button></p>
             : (needs || going) && <p id="ask-needs" className="text-[13px] text-slate-600 sm:mr-auto">{going ? 'This is being sent now.' : needs}</p>}
@@ -197,11 +193,15 @@ const shortDay = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateStrin
 
 /** Pure: made, not in the game yet. */
 const onWay = (a: Pick<AskedContent, 'made' | 'ready' | 'out'>): number => Math.max(0, a.made - a.ready - a.out);
+/** Pure: asked for and never written, once nobody works on it any more. */
+export const notWritten = (a: Pick<AskedContent, 'made' | 'wanted' | 'status'>): number => (a.status === 'done' ? Math.max(0, a.wanted - a.made) : 0);
 /** Pure: how far it is, in two or three words. */
-export const statusOf = (a: Pick<AskedContent, 'kind' | 'status' | 'ready' | 'wanted'>): string => (a.kind !== 'questions' && a.status === 'done' && a.ready < a.wanted ? 'No more found' : STATUS[a.status][0]);
+export const statusOf = (a: Pick<AskedContent, 'kind' | 'status' | 'ready' | 'wanted'>): string => (a.status !== 'done' || a.ready >= a.wanted ? STATUS[a.status][0] : a.kind === 'questions' ? `Finished: ${a.ready} of ${a.wanted}` : `No more found: ${a.ready} of ${a.wanted}`);
 /** Pure: what was asked for, in one line a person reads. */
 export const askedTitle = (a: AskedContent, country: string | null): string => (a.kind === 'days' ? `${a.wanted} ${a.unit[a.wanted === 1 ? 0 : 1]} about ${country ?? 'a country'}` : a.about);
 
+/** Pure: without the orders that only tried the machine. */
+export const realOrders = (asked: readonly AskedContent[]): AskedContent[] => asked.filter((a) => !/\btest order\b/i.test(a.by ?? ''));
 export function AskedList({ asked, desk, now, hideCountry = false }: { asked: readonly AskedContent[]; desk: Pick<ContentDesk, 'markets' | 'games'>; now: number; hideCountry?: boolean }) {
   const [all, setAll] = useState(false);
   const { cancel } = useAskForContent();
@@ -215,14 +215,14 @@ export function AskedList({ asked, desk, now, hideCountry = false }: { asked: re
             <li key={a.id} className="grid items-center gap-x-5 gap-y-2 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_13rem_9rem]">
               <div className="min-w-0">
                 <p className="text-sm font-medium text-slate-950 [overflow-wrap:anywhere]">{askedTitle(a, country)}</p>
-                <p className="text-[13px] text-slate-600">{[a.game === 'quiz' ? 'The quiz games' : desk.games[a.game]?.name ?? a.game, !hideCountry && a.kind !== 'days' && (country ?? 'everybody'), a.category, a.by && `asked by ${a.by}`, formatRelative(a.at, now)].filter(Boolean).join(' · ')}</p>
+                <p className="text-[13px] text-slate-600">{[a.game === 'quiz' ? 'The quiz games' : desk.games[a.game]?.name ?? a.game, !hideCountry && a.kind !== 'days' && (country ? `for ${country}` : 'for all countries'), a.category !== country && a.category, a.by && `asked by ${a.by}`, formatRelative(a.at, now)].filter(Boolean).join(' · ')}</p>
               </div>
               <div>
                 <div className="flex h-2 gap-[2px] overflow-hidden rounded-full bg-slate-100" aria-hidden>
                   <span className="bg-emerald-600" style={{ width: `${(100 * a.ready) / Math.max(1, a.wanted)}%` }} />
-                  <span className="bg-sky-300" style={{ width: `${(100 * onWay(a)) / Math.max(1, a.wanted)}%` }} />
+                  <span className="bg-emerald-300" style={{ width: `${(100 * onWay(a)) / Math.max(1, a.wanted)}%` }} />
                 </div>
-                <p className="mt-1 text-[13px] tabular-nums text-slate-700">{a.ready} of {a.wanted} {a.kind === 'people' ? 'ready' : 'in the game'}{onWay(a) > 0 && <span className="text-sky-800">, {onWay(a)} {a.kind === 'days' ? 'on the way' : 'being checked'}</span>}{a.out > 0 && <span className="text-slate-600">, {a.out} thrown out</span>}{a.days.length > 0 && <span className="text-slate-600">: {a.days.slice(0, 5).map(shortDay).join(', ')}</span>}{a.plain > 0 && <span className="text-amber-800">. {a.plain === a.wanted ? 'Ordinary' : `${a.plain} of them ordinary`}: nothing about {country ?? 'the country'} was left</span>}</p>
+                <p className="mt-1 text-[13px] tabular-nums text-slate-700">{a.ready} of {a.wanted} {a.kind === 'questions' ? 'in the game' : 'ready'}{onWay(a) > 0 && <span className="text-slate-600">, {onWay(a)} {a.kind === 'days' ? 'on the way' : 'being checked'}</span>}{a.out > 0 && <span className="text-slate-600">, {a.out} thrown out</span>}{notWritten(a) > 0 && <span className="text-slate-600">, {notWritten(a)} {a.kind === 'questions' ? 'not written' : 'not found'}</span>}{a.days.length > 0 && <span className="text-slate-600">, for {a.days.slice(0, 5).map(shortDay).join(', ')}</span>}{a.plain > 0 && <span className="text-slate-700">. {a.plain === a.wanted ? 'Ordinary' : `${a.plain} of them ordinary`}: nothing about {country ?? 'the country'} was left</span>}</p>
               </div>
               <div className="flex items-center justify-between gap-2 text-[13px]">
                 <span className={cn('font-medium', STATUS[a.status][1])}>{statusOf(a)}</span>

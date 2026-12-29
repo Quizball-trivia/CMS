@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
   showEmail: undefined as unknown,
   sendEmailMutate: vi.fn(),
   seatEmailMutate: vi.fn(),
+  refreshAccountsMutate: vi.fn(),
 }));
 vi.mock('next/navigation', () => import('./address'));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -55,6 +56,7 @@ vi.mock('@/hooks', () => ({
   useHarnessGameLines: () => ({ data: undefined, error: null }),
   useHqClock: () => new Date('2026-11-26T18:00:00Z'),
   useSetSeatEmail: () => ({ mutate: h.seatEmailMutate, isPending: false }),
+  useRefreshAccounts: () => ({ mutate: h.refreshAccountsMutate, isPending: false }),
 }));
 
 const { default: HqContentPage } = await import('../content/page');
@@ -158,8 +160,10 @@ it('says what broke off in words, and keeps the words of the program behind a cl
 });
 
 it('asks before it pauses everybody', () => {
+  goTo('?tab=engine');
   render(<HqContentPage />);
-  fireEvent.click(screen.getByRole('button', { name: 'Pause all' }));
+  fireEvent.click(screen.getByRole('button', { name: /^Pause agents ?Stop/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Pause agents' }));
   const dialog = within(screen.getByRole('dialog', { name: 'Pause all agents?' }));
   fireEvent.click(dialog.getByRole('button', { name: 'Let them work' }));
   expect(screen.queryByRole('dialog')).toBeNull();
@@ -306,7 +310,7 @@ describe('a subscription\'s allowances', () => {
   });
   it('counts a spent allowance as fully used, and gives no number for one past its reset', () => {
     const rows = allowanceRows({ provider: 'claude', softPct: 90, windows: { five_hour: win(0.6, '2026-11-29T11:00:00Z'), seven_day: win(null, '2026-12-01T21:00:00Z', 'rejected') } }, at);
-    expect(rows[0]).toMatchObject({ used: null, left: null, resets: null, note: 'no run since it reset' });
+    expect(rows[0]).toMatchObject({ used: null, left: null, resets: null, note: 'not used yet since it began again' });
     expect(rows[1]).toMatchObject({ used: 100, left: 0, resets: '2026-12-01T21:00:00Z', high: true, hitUntil: '2026-12-01T21:00:00Z', hitHard: true });
   });
   it('counts the stop share by the unrounded reading, like the router', () => {
@@ -332,8 +336,8 @@ describe('subscription cards', () => {
 
   it('says until when each limit is hit, session and weekly', () => {
     show([seat({ windows: { five_hour: { status: 'rejected', utilization: null, resets_at: '2026-11-26T20:00:00Z' }, seven_day: { status: 'allowed', utilization: 0.92, resets_at: '2026-11-28T20:00:00Z' } } })]);
-    expect(screen.getByText('Limit hit until Fri 27 Nov 00:00')).toBeTruthy();
-    expect(screen.getByText('Limit hit (agents stop at 90%) until Sun 29 Nov 00:00')).toBeTruthy();
+    expect(screen.getByText('Used up until Fri 27 Nov 00:00')).toBeTruthy();
+    expect(screen.getByText('Our agents start nothing new here above 90%: the rest is for people. They come back Sun 29 Nov 00:00')).toBeTruthy();
     expect(screen.getByText('Used up until Sun 29 Nov 00:00')).toBeTruthy();
   });
 
@@ -341,7 +345,7 @@ describe('subscription cards', () => {
     show([seat({ email: 'a@quizball.io' }), seat({ id: 'claude-premium-2', label: 'Claude Premium 2', email: null, windows: { seven_day: { status: 'allowed', utilization: 0.1, resets_at: '2026-11-28T20:00:00Z' } } })]);
     expect(screen.getByText('a@quizball.io')).toBeTruthy();
     const second = screen.getByRole('article', { name: 'Claude Premium 2' });
-    fireEvent.click(within(second).getByRole('button', { name: 'Set email' }));
+    fireEvent.click(within(second).getByRole('button', { name: 'Note it' }));
     expect(within(second).getByText(/If its weekly limit resets Sun 29 Nov 00:00, it is this one/)).toBeTruthy();
     fireEvent.change(within(second).getByLabelText('Login of Claude Premium 2'), { target: { value: ' b@quizball.io ' } });
     fireEvent.click(within(second).getByRole('button', { name: 'Save' }));
@@ -350,12 +354,85 @@ describe('subscription cards', () => {
 
   it('does not offer a guessed weekly reset to match the account by', () => {
     show([seat({ email: null, windows: { seven_day: { status: 'rejected', utilization: null, resets_at: '2026-11-26T18:15:00.000Z', seen_at: '2026-11-26T18:00:00.000Z' } } })]);
-    fireEvent.click(screen.getByRole('button', { name: 'Set email' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Note it' }));
     expect(screen.getByText(/no weekly reset time yet/)).toBeTruthy();
   });
 
   it('shows no login line when the backend does not send one yet', () => {
     show([seat({})]);
-    expect(screen.queryByText('Login not set yet')).toBeNull();
+    expect(screen.queryByText('Email not noted yet')).toBeNull();
+  });
+
+  it('shows personal accounts separately, keeps personal reset dates above softPct, catches partial staleness, rejects future clock skew, and triggers Refresh limits', () => {
+    h.refreshAccountsMutate.mockReset();
+    show([
+      seat({
+        id: 'claude-premium-1',
+        label: 'Claude Premium 1',
+        windows: {
+          five_hour: { status: 'allowed', utilization: 0.2, resets_at: '2026-11-26T22:00:00Z', seen_at: '2026-11-26T17:50:00Z' },
+          seven_day: { status: 'allowed', utilization: 0.4, resets_at: '2026-12-01T20:00:00Z', seen_at: '2026-11-26T17:50:00Z' },
+        },
+      }),
+      seat({
+        id: 'claude-nika',
+        label: 'Nika Mac',
+        email: 'nika@quizball.io',
+        status: 'disabled',
+        reservedForPeople: true,
+        windows: {
+          // Fresh 5-hour reading must NOT mask a 2-day-old weekly reading, and >=90% personal seat must still show reset times.
+          five_hour: { status: 'allowed', utilization: 0.92, resets_at: '2026-11-26T20:00:00Z', seen_at: '2026-11-26T17:59:00Z' },
+          seven_day: { status: 'allowed', utilization: 0.96, resets_at: '2026-12-01T20:00:00Z', seen_at: '2026-11-24T18:00:00Z' },
+        },
+      }),
+      seat({
+        id: 'claude-skew',
+        label: 'Clock Skew Seat',
+        windows: {
+          five_hour: { status: 'allowed', utilization: 0.1, resets_at: '2026-11-26T22:00:00Z', seen_at: '2026-11-27T18:00:00Z' },
+        },
+      }),
+    ]);
+
+    expect(screen.getByText('Team & personal accounts')).toBeTruthy();
+    const personalCard = screen.getByRole('article', { name: 'Nika Mac' });
+    expect(within(personalCard).getByText('Personal · agents never use')).toBeTruthy();
+    expect(within(personalCard).getByText('nika@quizball.io')).toBeTruthy();
+    expect(within(personalCard).getByText('Weekly reading 2 d ago')).toBeTruthy();
+    // Both personal reset times remain visible even above softPct (90%)
+    expect(within(personalCard).getByText(/92% used, begins again Fri 27 Nov 00:00/)).toBeTruthy();
+    expect(within(personalCard).getByText(/96% used, begins again Wed 2 Dec 00:00/)).toBeTruthy();
+
+    const agentCard = screen.getByRole('article', { name: 'Claude Premium 1' });
+    expect(within(agentCard).getByText('Updated 10 min ago')).toBeTruthy();
+
+    const skewCard = screen.getByRole('article', { name: 'Clock Skew Seat' });
+    expect(within(skewCard).getByText('Not checked yet')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh limits' }));
+    expect(h.refreshAccountsMutate).toHaveBeenCalledTimes(1);
+  });
+
+  it('handles personal-only accounts cleanly and shows active provider limit blocks on personal seats', () => {
+    show([
+      seat({
+        id: 'claude-nika',
+        label: 'Nika Mac',
+        status: 'disabled',
+        reservedForPeople: true,
+        state: 'limit',
+        blockedUntil: '2026-11-26T20:00:00Z',
+        windows: {
+          five_hour: { status: 'allowed', utilization: 0.1, resets_at: '2026-11-26T22:00:00Z', seen_at: '2026-11-26T17:55:00Z' },
+          seven_day: { status: 'allowed', utilization: 0.5, resets_at: '2026-12-01T20:00:00Z', seen_at: '2026-11-27T18:00:00Z' },
+        },
+      }),
+    ]);
+    expect(screen.getByText(/No agent accounts · 1 personal/)).toBeTruthy();
+    const card = screen.getByRole('article', { name: 'Nika Mac' });
+    expect(within(card).getByText('Limit hit until Fri 27 Nov 00:00')).toBeTruthy();
+    // Skewed weekly reading must prevent the card from claiming "Updated 5 min ago"
+    expect(within(card).getByText('Not checked yet')).toBeTruthy();
   });
 });

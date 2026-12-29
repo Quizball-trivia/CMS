@@ -281,7 +281,7 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
         <Panel className="px-4 pb-3 pt-4">{days.length ? <DayChart rows={days} nameOf={nameOf} /> : <p className="text-sm text-slate-600">Nothing for this game.</p>}</Panel>
       </Section>
 
-      <Section title="By game" description={`The last ${weeks.days === 1 ? 'day' : `${weeks.days} days`}. Click a game to see only its answers. The random check is a small part of every game, read by two AIs that do not know our data.${readers(now)}`}>
+      <Section title="By game" description={`The last ${weeks.days === 1 ? 'day' : `${weeks.days} days`}. Press a game to see only its answers. The random check is a small part of every game, read by two AIs that do not know our data.${readers(now)}`}>
         <Panel className="overflow-x-auto">
           <table className="w-full min-w-[48rem] text-left text-[13px]">
             <thead><tr className={HEAD}><th>Game</th>{FIVE}<th>Random check</th></tr></thead>
@@ -324,7 +324,7 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
       {data.checks?.[0] && <Section title="Is the checking itself right?" description={`On ${dayLabel(data.checks[0].day)}. Each of these should be 0.`}><Checks checks={data.checks[0]} /></Section>}
 
       {data.causes && data.causes.length > 0 && (
-        <Section title="Why good answers were refused" description="Different answers that are right, or may be. Click a reason to see its answers.">
+        <Section title="Why good answers were refused" description="Different answers that are right, or may be. Press a reason to see its answers.">
           <Panel><Causes causes={data.causes} on={cause} onPick={(c) => { setCause(cause === c ? '' : c); setShow(''); setShown(40); }} /></Panel>
         </Section>
       )}

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { infiniteQueryOptions, type InfiniteData, useInfiniteQuery, useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { infiniteQueryOptions, type InfiniteData, useInfiniteQuery, useIsMutating, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { harnessApi } from '@/lib/harness-api';
 import { ApiClientError } from '@/services';
@@ -60,6 +60,10 @@ function useHarnessMutation<V, R>(fn: (v: V) => Promise<R>, opts: { touchesCateg
 
 export function useSetSeatEmail() {
   return useHarnessMutation((v: { id: string; email: string | null }) => harnessApi.setSeatEmail(v.id, v.email));
+}
+
+export function useRefreshAccounts() {
+  return useHarnessMutation(() => harnessApi.refreshAccounts());
 }
 
 export function useSetHarnessSteering() {
@@ -400,8 +404,8 @@ export function useSettleHarnessMark() {
 }
 
 /** Our football database. It changes once a night. */
-export function useHarnessFootball() {
-  return useQuery({ queryKey: [...harnessKeys.all, 'football'] as const, queryFn: () => harnessApi.football(), staleTime: 5 * 60_000, retry: 1 });
+export function useHarnessFootball(enabled = true) {
+  return useQuery({ queryKey: [...harnessKeys.all, 'football'] as const, queryFn: () => harnessApi.football(), enabled, staleTime: 5 * 60_000, retry: 1 });
 }
 /** The same without the clubs, for the pages that only show totals. */
 export function useHarnessFootballSummary() {
@@ -490,6 +494,14 @@ export function useUndoGoal() {
 export function useHarnessMakers() {
   return useQuery({ queryKey: [...harnessKeys.all, 'makers'] as const, queryFn: () => harnessApi.makers(), refetchInterval: HARNESS_REFETCH_MS, retry: 1 });
 }
+/** What really came out for every game. An older server has no such page, so it is asked once. */
+export function useHarnessOutput() {
+  return useQuery({ queryKey: [...harnessKeys.all, 'output'] as const, queryFn: () => harnessApi.output(), refetchInterval: 5 * 60_000, retry: false });
+}
+/** How much was read. Counted every half hour; an older server has no such page. */
+export function useHarnessReads() {
+  return useQuery({ queryKey: [...harnessKeys.all, 'reads'] as const, queryFn: () => harnessApi.reads(), refetchInterval: 30 * 60_000, retry: false });
+}
 export function useSwitchMaker() {
   return useHarnessMutation((v: { id: string; on: boolean }) => harnessApi.switchMaker(v.id, v.on));
 }
@@ -535,6 +547,14 @@ export function useHarnessMadeTexts(id: string | null) {
 /** One agent's latest work, asked for once somebody opens it. */
 export function useHarnessAgentLatest(slug: string | null) {
   return useQuery({ queryKey: [...agentLatestKey, slug] as const, queryFn: () => harnessApi.agentLatest(slug!), enabled: slug !== null, refetchInterval: 30_000, retry: 1 });
+}
+
+/** The latest of several agents at once, each read as on its own panel. */
+export function useHarnessAgentsLatest(slugs: readonly string[]) {
+  return useQueries({
+    queries: slugs.map((slug) => ({ queryKey: [...agentLatestKey, slug] as const, queryFn: () => harnessApi.agentLatest(slug), refetchInterval: 30_000, retry: 1 })),
+    combine: (all) => ({ outputs: all.flatMap((q) => q.data?.outputs.map((o) => ({ ...o, agent: q.data.agent })) ?? []), pending: all.some((q) => q.isPending), failed: all.length > 0 && all.every((q) => q.isError) }),
+  });
 }
 
 /** One day of one game, fetched once a person opens it, and again when the map says the day has changed (`state`). */

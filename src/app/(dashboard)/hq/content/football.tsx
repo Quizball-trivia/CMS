@@ -8,6 +8,11 @@ import { formatTbilisi } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
 import type { HarnessFootball, HarnessFootballClub, HarnessFootballClubDetail, HarnessFootballFault, HarnessFootballFixes, HarnessFootballPeople, HarnessFootballPerson, HarnessFootballPlayer, HarnessFootballTest } from '@/types';
 import { EmptyState, HQ_LABEL, LoadErrorState, Panel, RefreshErrorBanner, Section, Spark, Stat } from '../hq-ui';
+import { BEHIND, lastNight, lookedAt, missingAnswers, newsOf, plainWords, sortFaults, titleOf, toCompare } from './faults';
+import { Fold } from './fold';
+import { some } from './numbers';
+import { listed } from './play';
+import { ToneMark } from './top';
 
 // HQ → Content → Live map → Football database: what we know about every club, footballer by footballer, and what is
 // missing or wrong. A copy the database sends every night.
@@ -17,7 +22,7 @@ const dayLabel = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateStrin
 const GAME: Record<string, string> = { ttt: 'Tic Tac Toe', pass_chain: 'Pass Chain', auction: 'Auction', squad_spin: 'Squad Spin' };
 const SOURCE: Record<string, string> = {
   wikipedia: 'Wikipedia',
-  wikidata: 'Wikidata',
+  wikidata: 'A public fact list',
   tm_season: 'Transfermarkt squads',
   tm_match: 'Match reports',
   tm_lineup: 'Match reports',
@@ -27,7 +32,7 @@ const SOURCE: Record<string, string> = {
 const FLAG: Record<string, string> = {
   no_game_id: 'The games do not know this player',
   second_record: 'Hidden under a second copy of the club',
-  wikidata_only: 'Only Wikidata says so',
+  wikidata_only: 'Only one site says so',
   maybe_b_team: 'Perhaps only the B team',
   no_games: 'No league game',
 };
@@ -38,9 +43,9 @@ const ISSUE: Record<string, { label: string; say: (count: number) => string; fau
   thin_2026_27_squad: { label: 'Thin squad this season', say: (c) => `This season's squad has only ${n(c)} footballers`, fault: 'current_season_thin' },
   seasons_missing: { label: 'Seasons nearly empty', say: (c) => `${n(c)} top-flight ${c === 1 ? 'season has' : 'seasons have'} fewer than 11 footballers`, fault: 'seasons_missing' },
   nationality_missing: { label: 'Nationality missing', say: (c) => `Nationality is missing for ${n(c)} footballers`, fault: 'nationality_missing' },
-  wikidata_only_links: { label: 'Weak proof', say: (c) => `For ${n(c)} footballers only Wikidata says they played here`, fault: 'wikidata_only_links' },
+  wikidata_only_links: { label: 'Weak proof', say: (c) => `For ${n(c)} footballers only one site says they played here`, fault: 'wikidata_only_links' },
   b_team_mixed_in: { label: 'B team mixed in', say: (c) => `${n(c)} footballers may have played only for the B team`, fault: 'b_team_as_first_team' },
-  wrong_wikidata_link: { label: 'Wrong Wikidata page', say: () => 'The club is linked to the wrong Wikidata page', fault: 'clubs_stored_twice' },
+  wrong_wikidata_link: { label: 'Wrong Wikidata page', say: () => 'The club is linked to the page of another club', fault: 'clubs_stored_twice' },
 };
 const HEALTH: Record<HarnessFootballClub['health'], { label: string; dot: string }> = {
   red: { label: 'Big gaps', dot: 'bg-red-500' },
@@ -137,25 +142,23 @@ function FaultRow({ f, counted, clubs, next, onClubs }: { f: HarnessFootballFaul
   const moved = f.countBefore !== null && f.countBefore !== f.count ? `was ${n(f.countBefore)}` : '';
   return (
     <div className="border-b border-slate-100 last:border-b-0">
-      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center gap-x-4 px-4 py-2.5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand max-sm:flex-wrap">
-        <span className="w-[4.5rem] shrink-0 text-right font-display text-lg font-semibold tabular-nums text-slate-950">{n(f.count)}</span>
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center gap-x-4 px-4 py-2.5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">
+        <span className="w-14 shrink-0 text-right font-display text-lg font-semibold tabular-nums text-slate-950">{n(f.count)}</span>
         <span className="min-w-0 flex-1">
-          <span className={cn('block text-sm font-semibold', done ? 'text-slate-500' : 'text-slate-950')}>{f.title}</span>
-          <span className="block truncate text-[13px] text-slate-600">{counted ? f.hurts : `Not counted again since ${formatTbilisi(f.checkedAt)}`}</span>
+          <span className={cn('block text-sm font-semibold', done ? 'text-slate-500' : 'text-slate-950')}>{titleOf(f)}</span>
+          <span className="block text-[13px] leading-snug text-slate-600">{counted ? plainWords(f.hurts) : `Not looked at since ${formatTbilisi(f.checkedAt)}`}</span>
         </span>
-        <span className={cn('shrink-0 text-right text-[13px] max-sm:order-last max-sm:w-full max-sm:pl-[5.5rem] max-sm:text-left', done ? 'text-emerald-700' : f.status === 'fixing' ? 'text-sky-700' : f.priority === 1 ? 'text-red-700' : 'text-slate-500')}>
-          {done ? 'Fixed' : f.status === 'fixing' ? 'Fix ready, not switched on' : f.status === 'accepted' ? 'Left as it is' : f.priority === 1 ? 'Fix first' : f.priority === 2 ? 'Next' : 'Later'}
-          {moved && <span className="text-slate-500">, {moved}</span>}
-          {next !== undefined && next !== f.count && <span className={cn('block', next < f.count ? 'text-emerald-700' : 'text-amber-800')}>{n(next)} in the new copy</span>}
-        </span>
+        {done && <span className="shrink-0 text-[13px] text-emerald-700">Repaired</span>}
         <ChevronDown className={cn('h-4 w-4 shrink-0 text-slate-400 transition-transform', open && 'rotate-180')} aria-hidden />
       </button>
       {open && (
-        <div className="space-y-3 pb-4 pl-[6.5rem] pr-4 text-[13px] leading-relaxed max-sm:pl-4">
+        <div className="space-y-3 pb-4 pl-[5.5rem] pr-4 text-[13px] leading-relaxed max-sm:pl-4">
           <dl className="max-w-3xl space-y-1 [&>div]:grid [&>div]:grid-cols-[7.5rem_1fr] [&>div]:gap-3 [&_dt]:text-slate-500 [&_dd]:text-slate-800">
-            <div><dt>Why it happens</dt><dd>{f.cause}</dd></div>
-            <div><dt>Players meet</dt><dd>{f.hurts}</dd></div>
-            <div><dt>How it is fixed</dt><dd>{f.fix}</dd></div>
+            <div><dt>Why it happens</dt><dd>{plainWords(f.cause)}</dd></div>
+            <div><dt>Players meet</dt><dd>{plainWords(f.hurts)}</dd></div>
+            <div><dt>When repaired</dt><dd>{done ? 'Already repaired' : f.status === 'fixing' ? 'The repair is ready, not switched on' : f.status === 'accepted' ? 'Left as it is' : f.priority === 1 ? 'First' : f.priority === 2 ? 'After the first ones' : 'Later'}</dd></div>
+            {(moved || (next !== undefined && next !== f.count)) && <div><dt>How many</dt><dd>{[`${n(f.count)} now`, moved, next !== undefined && next !== f.count && `${n(next)} in the new copy of the data, which is tested before the games use it`].filter(Boolean).join(', ')}</dd></div>}
+            <div><dt>How it is fixed</dt><dd>{plainWords(f.fix)}</dd></div>
             {(f.history?.length ?? 0) > 1 && (
               <div>
                 <dt>Day by day</dt>
@@ -180,18 +183,27 @@ export function verdictOf(c: HarnessFootballPerson['clubs'][number]): { label: s
   return c.asked ? { label: 'Not in the list', tone: 'text-red-700' } : { label: 'Club not asked', tone: 'text-slate-500' };
 }
 
+/** Pure: do our games know this footballer? In one sentence. */
+export function personSays(p: Pick<HarnessFootballPerson, 'clubs'>): string {
+  if (!p.clubs.some((c) => c.usedIn.length > 0)) return 'No. None of our games knows this footballer yet.';
+  const asked = p.clubs.filter((c) => c.asked).length;
+  const taken = p.clubs.filter((c) => c.usedIn.includes('ttt')).length;
+  if (asked === 0) return 'Yes. But Tic Tac Toe asks about none of these clubs.';
+  return taken >= asked ? `Yes. Tic Tac Toe accepts the name for ${asked === 1 ? 'the club' : `all ${n(asked)} clubs`} it asks about.` : `Yes, but Tic Tac Toe accepts the name for only ${n(taken)} of ${n(asked)} clubs it asks about.`;
+}
+
 function Person({ p, onOpen }: { p: HarnessFootballPerson; onOpen: (id: string) => void }) {
   return (
     <div className="border-b border-slate-100 px-4 py-3 last:border-b-0">
-      <p className="text-sm">
+      <p className="text-[15px] font-semibold leading-snug text-slate-950">{personSays(p)}</p>
+      <p className="mt-0.5 text-[13px]">
         <span className="font-semibold text-slate-950">{p.name}</span>
         <span className="text-slate-600">{[p.nationality ?? 'nationality not known', p.position].filter(Boolean).map((x) => `, ${x}`).join('')}</span>
-        {p.clubs.some((c) => c.flags.includes('no_game_id')) && !p.clubs.some((c) => c.usedIn.length) && <span className="ml-2 text-[13px] text-amber-800">{FLAG.no_game_id}</span>}
       </p>
       <div className="mt-1.5 overflow-x-auto">
-        <table className="w-full min-w-[44rem] table-fixed text-left text-[13px]">
-          <colgroup><col className="w-[28%]" /><col className="w-[16%]" /><col className="w-[10%]" /><col className="w-[24%]" /><col className="w-[22%]" /></colgroup>
-          <thead className="sr-only"><tr><th>Club</th><th>Years</th><th>Games</th><th>Who says so</th><th>Tic Tac Toe</th></tr></thead>
+        <table className="w-full table-fixed sm:min-w-[44rem] text-left text-[13px]">
+          <colgroup><col className="w-[28%]" /><col className="w-[16%]" /><col className="w-[10%] max-sm:hidden" /><col className="w-[24%] max-sm:hidden" /><col className="w-[22%]" /></colgroup>
+          <thead className="sr-only"><tr><th>Club</th><th>Years</th><th className="max-sm:hidden">Games</th><th className="max-sm:hidden">Who says so</th><th>Tic Tac Toe</th></tr></thead>
           <tbody>
             {p.clubs.map((c) => {
               const verdict = verdictOf(c);
@@ -200,8 +212,8 @@ function Person({ p, onOpen }: { p: HarnessFootballPerson; onOpen: (id: string) 
                 <tr key={c.id} className="align-top [&>td]:py-1 [&>td]:pr-4">
                   <td><button type="button" onClick={() => onOpen(c.id)} className="max-w-full truncate rounded text-left text-slate-900 underline decoration-slate-300 underline-offset-2 hover:decoration-slate-900 focus-visible:outline-2 focus-visible:outline-brand">{c.club}</button></td>
                   <td className="tabular-nums text-slate-700">{yearsOf(c.from, c.to, c.flags.includes('current'))}</td>
-                  <td className="tabular-nums text-slate-700">{c.games === null ? '' : `${n(c.games)} ${c.games === 1 ? 'game' : 'games'}`}</td>
-                  <td className="text-slate-600">{sourcesOf(c).join(', ')}{doubts.length > 0 && <span className="block text-amber-800">{doubts.join('. ')}</span>}</td>
+                  <td className="tabular-nums text-slate-700 max-sm:hidden">{c.games === null ? '' : `${n(c.games)} ${c.games === 1 ? 'game' : 'games'}`}</td>
+                  <td className="text-slate-600 max-sm:hidden">{sourcesOf(c).join(', ')}{doubts.length > 0 && <span className="block text-amber-800">{doubts.join('. ')}</span>}</td>
                   <td className={verdict.tone}>{verdict.label}</td>
                 </tr>
               );
@@ -238,14 +250,14 @@ function FindFootballer({ onOpen }: { onOpen: (id: string) => void }) {
   // Another name's result never stands under the one being typed.
   const own = asked === q && !isPlaceholderData;
   return (
-    <Section title="Find a footballer" description="Where he played, who says so, and whether Tic Tac Toe takes his name.">
-      <label className="relative block max-w-md">
+    <div className="space-y-2.5">
+      <label className="relative block max-w-2xl">
         <span className="sr-only">Name of the footballer</span>
-        <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" aria-hidden />
-        <input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Type at least three letters" autoComplete="off" spellCheck={false} className={cn(FIELD, 'w-full pl-9')} />
+        <Search className="pointer-events-none absolute left-4 top-4 h-5 w-5 text-slate-500" aria-hidden />
+        <input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Type a name" autoComplete="off" spellCheck={false} className={cn(FIELD, 'h-13 w-full pl-12 text-base')} />
       </label>
       {q.length >= 3 && <PeopleList data={own ? data : undefined} error={own ? error : null} onOpen={onOpen} />}
-    </Section>
+    </div>
   );
 }
 
@@ -255,17 +267,17 @@ export function SafetyCheck({ check, days }: { check: NonNullable<HarnessFootbal
   const failed = tests.filter((t) => !t.ok).length;
   const [all, setAll] = useState(false);
   return (
-    <Section title="Safety check" description="The games get a new copy only when every test passes.">
+    <Section title="Was last night’s data safe?" description="Every night the games get new data, but only when no right answer was lost.">
       <Panel className="overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
           <p className="text-sm">
-            <span className={cn('font-semibold', check.passed ? 'text-emerald-700' : 'text-red-700')}>{check.passed ? `The last copy passed all ${tests.length} tests` : `The last copy was stopped: ${failed} of ${tests.length} tests failed`}</span>
+            <span className={cn('font-semibold', check.passed ? 'text-emerald-700' : 'text-red-700')}>{check.passed ? `Yes, it passed all ${tests.length} checks` : `It was stopped: ${failed} of ${tests.length} checks failed. The games keep the data of before`}</span>
             <span className="text-slate-600">, {formatTbilisi(check.at)}</span>
           </p>
           {days.length > 1 && (
-            <ol className="flex gap-1" aria-label="The last checks, the newest right">
+            <div className="flex items-center gap-2 text-[13px] text-slate-600">The last {days.length} nights<ol className="flex gap-1" aria-label="The last checks, the newest right">
               {[...days].reverse().map((d) => <li key={d.at} title={`${formatTbilisi(d.at)}: ${d.passed ? 'passed' : 'stopped'}`} className={cn('h-4 w-2 rounded-sm', d.passed ? 'bg-emerald-600' : 'bg-red-600')}><span className="sr-only">{formatTbilisi(d.at)}: {d.passed ? 'passed' : 'stopped'}</span></li>)}
-            </ol>
+            </ol></div>
           )}
         </div>
         <div className="border-t border-slate-100">{tests.filter((t) => all || !t.ok).map((t) => <TestRow key={t.id} t={t} />)}</div>
@@ -317,20 +329,19 @@ export function Fixer({ nights, titles }: { nights: readonly HarnessFootballFixe
     </Section>
   );
 }
-/** What the watchman found: a job that says "done" but brought nothing is a job that did not run. */
-/** What the programs brought, whether a new copy may be used, and what the gap fixer proposed. */
+/** Whether a new copy may be used, and what the gap fixer proposed. */
 export function FactsChecks() {
   const { data } = useHarnessFootball();
   if (!data) return null;
   return (
     <>
-      {data.check && data.check.watch.length > 0 && <Watch jobs={data.check.watch} at={data.check.at} />}
       {data.check && <SafetyCheck check={data.check} days={data.checks ?? []} />}
       {data.fixes && data.fixes.length > 0 && <Fixer nights={data.fixes} titles={new Map(data.faults.map((f) => [f.id, f.title]))} />}
     </>
   );
 }
 
+/** What the watchman found: a job that says "done" but brought nothing is a job that did not run. */
 export function Watch({ jobs, at }: { jobs: readonly HarnessFootballTest[]; at: string }) {
   const stopped = jobs.filter((w) => !w.ok);
   const [all, setAll] = useState(false);
@@ -362,62 +373,69 @@ function TestRow({ t }: { t: HarnessFootballTest }) {
 }
 
 const PAGE = 15;
-const FAULTS = 6;
-
-/** Pure: the footballers somebody saw play, how many of them the games know, and the bare names. An older copy does not tell them apart. */
-export function headline({ people = 0, known = 0, proven = people, provenKnown = known }: HarnessFootball['totals']): { proven: number; known: number; names: number } {
-  return { proven, known: provenKnown, names: Math.max(0, people - proven) };
-}
-
-export function FootballView({ data, onOpen, onPrograms }: { data: HarnessFootball; onOpen: (id: string) => void; onPrograms?: () => void }) {
+export function FootballView({ data, onOpen, onPrograms, onTransfers, transfers, comes = [], late: facts = [], broken, behind: late }: { /** What of the football is missing, and since when. */ late?: ReadonlyArray<{ name: string; since: string }>;  /** What still comes in every day. */ comes?: readonly string[]; data: HarnessFootball; /** "6 of our 43 sources are out of date" */ behind?: string; onOpen: (id: string) => void; onPrograms?: () => void; onTransfers?: () => void; /** New ones confirmed today. */ transfers?: number; /** The jobs that need a person. Missing: every one that is not fine. */ broken?: ReadonlyArray<{ title: string }> }) {
   const [filter, setFilter] = useState<ClubFilter>({ text: '', country: '', show: '', sort: 'players' });
   const [shown, setShown] = useState(PAGE);
   const set = (part: Partial<ClubFilter>) => { setFilter({ ...filter, ...part }); setShown(PAGE); };
   const clubs = useMemo(() => filterClubs(data.clubs, filter), [data.clubs, filter]);
   const countries = useMemo(() => tally(data.clubs, (c) => c.country).map(([c]) => c).sort(), [data.clubs]);
   const withGap = useMemo(() => new Map(tally(data.clubs.flatMap((c) => c.issues), (i) => i.code)), [data.clubs]);
-  const sure = headline(data.totals);
-  const open = data.faults.filter((f) => f.status !== 'fixed');
-  const [allFaults, setAllFaults] = useState(false);
-  const empty = (data.check?.watch ?? []).filter((w) => !w.ok);
+  const { person, program, repaired, stale } = sortFaults(data.faults, data.takenAt);
+  const news = newsOf(lastNight(data.faults, data.takenAt), transfers);
+  const missing = missingAnswers(data);
+  const [allClubs, setAllClubs] = useState(false);
+  const [behind, setBehind] = useState(false);
+  const empty = broken ?? (data.check?.watch ?? []).filter((w) => !w.ok);
   const showGap = (f: HarnessFootballFault) => Object.keys(ISSUE).find((code) => ISSUE[code].fault === f.id && withGap.has(code)) ?? null;
+  const fault = (f: HarnessFootballFault) => {
+    const code = showGap(f);
+    return <FaultRow key={f.id} f={f} counted={lookedAt(f, data.takenAt)} clubs={code ? (withGap.get(code) ?? 0) : 0} next={data.check?.counts?.[f.id]} onClubs={code ? () => goTo(code) : null} />;
+  };
   const goTo = (code: string) => {
     set({ show: code, text: '', country: '' });
-    document.getElementById('football-clubs')?.scrollIntoView({ behavior: 'smooth' });
+    setBehind(true);
+    setAllClubs(true);
+    requestAnimationFrame(() => document.getElementById('football-clubs')?.scrollIntoView({ behavior: 'smooth' }));
   };
   return (
     <div className="space-y-8">
-      <Panel className="grid grid-cols-2 divide-x divide-slate-100 sm:grid-cols-4">
-        {data.totals.proven === undefined ? <Stat label="Footballers" value={n(sure.proven)} hint={`${n(data.totals.links ?? 0)} times at a club`} /> : <Stat label="Footballers with proof" value={n(sure.proven)} hint="In a match or in two sources" />}
-        <Stat label="The games know" value={n(sure.known)} hint={sure.known >= sure.proven ? 'All of them' : `All but ${n(sure.proven - sure.known)}`} tone={sure.known >= 0.99 * sure.proven ? 'good' : 'attention'} />
-        <Stat label="Clubs our games use" value={n(data.clubs.length)} hint={`${n(data.clubs.filter((c) => c.health === 'green').length)} are complete`} />
-        <Stat label="Clubs with big gaps" value={n(data.clubs.filter((c) => c.health === 'red').length)} hint={`${n(data.clubs.filter((c) => c.health === 'yellow').length)} more with small ones`} tone="attention" />
-      </Panel>
-      {sure.names > 0 && <p className="-mt-5 max-w-3xl text-[13px] text-slate-600">Another {n(sure.names)} names stand in one source only. Tic Tac Toe takes them when that source shows games at the club. Questions and exact numbers wait for a second one. Some of these names will never get one, so not every name can have proof.</p>}
-
       {empty.length > 0 && (
         <button type="button" onClick={onPrograms} className="flex w-full items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-left text-sm text-red-900 hover:border-red-400 focus-visible:outline-2 focus-visible:outline-brand">
-          <span className="min-w-0 flex-1"><b className="font-semibold">{empty.length} of {data.check!.watch.length} jobs brought nothing new:</b> {empty.map((w) => w.title).join(', ')}.</span>
+          <span className="min-w-0 flex-1"><b className="font-semibold">{empty.length} of our {data.check!.watch.length} sources brought nothing:</b> {empty.map((w) => w.title).join(', ')}.</span>
           <ChevronRight className="h-4 w-4 shrink-0" aria-hidden />
         </button>
       )}
+      <Section title="Do our games know this footballer?">
+        <FindFootballer onOpen={onOpen} />
+      </Section>
 
-      {data.faults.length > 0 && (
-        <Section title="Missing or wrong" count={open.length} countTone="attention" description="Counted again every night, so a fix shows as a falling number.">
-          <Panel className="overflow-hidden">
-            {(allFaults ? data.faults : data.faults.slice(0, FAULTS)).map((f) => {
-              const code = showGap(f);
-              return <FaultRow key={f.id} f={f} counted={!data.takenAt || f.checkedAt >= data.takenAt} clubs={code ? (withGap.get(code) ?? 0) : 0} next={data.check?.counts?.[f.id]} onClubs={code ? () => goTo(code) : null} />;
-            })}
-            {data.faults.length > FAULTS && <button type="button" aria-expanded={allFaults} onClick={() => setAllFaults(!allFaults)} className="w-full px-4 py-2.5 text-left text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">{allFaults ? 'Show fewer' : `Show all ${data.faults.length}`}</button>}
-          </Panel>
+      {(facts.length > 0 || Boolean(missing)) && (
+        <Section title="What is missing" description={BEHIND}>
+          <Panel><dl className="divide-y divide-slate-100">{[...facts, ...(missing ? [{ name: 'Right answers in Tic Tac Toe', since: n(missing) }] : [])].map((x) => <div key={x.name} className="flex items-baseline justify-between gap-4 px-4 py-3 text-sm"><dt className="font-semibold text-slate-950">{x.name}</dt><dd className="shrink-0 tabular-nums text-slate-700">{x.since}</dd></div>)}</dl></Panel>
         </Section>
       )}
 
-      <FindFootballer onOpen={onOpen} />
+      <Section title="New since yesterday" description={comes.length > 0 ? `New ${listed(comes)} come in every day.` : undefined}>
+        <Panel>
+          {news.length === 0 ? <p className="px-4 py-3 text-sm text-slate-700">Nothing new that a player would notice.</p>
+            : <ul className="divide-y divide-slate-100">{news.map((x) => <li key={x.text} className="flex items-center gap-3 px-4 py-3 text-sm text-slate-950"><ToneMark tone={x.good ? 'good' : 'bad'} />{x.text}</li>)}</ul>}
+        </Panel>
+      </Section>
 
-      <div id="football-clubs" className="scroll-mt-20">
-        <Section title="Clubs" description={`${n(clubs.length)} of ${n(data.clubs.length)}. Click a club to see its footballers.`}>
+      <Panel className="overflow-hidden">
+        <Fold flat title="For the programmer" says={late ?? 'What is old, what is missing, and every club'} open={behind} onOpen={setBehind}>
+        {person.length > 0 && <Fold flat title="To compare by hand" says={`${toCompare(person)} that may be stored twice`}>{person.map(fault)}</Fold>}
+        {(onPrograms || onTransfers) && (
+          <div className="flex flex-wrap gap-2 border-b border-slate-200 px-4 py-3">
+            {onPrograms && <Button size="sm" variant="outline" className="h-10" onClick={onPrograms}>Sources and programs</Button>}
+            {onTransfers && <Button size="sm" variant="outline" className="h-10" onClick={onTransfers}>Transfers of this season</Button>}
+          </div>
+        )}
+        {program.length + repaired.length > 0 && <Fold flat title="Gaps that programs fill" says={`${some(program.length, 'kind', 'kinds')}, counted again every night`}>{[...program, ...repaired].map(fault)}</Fold>}
+        {stale.length > 0 && <Fold flat title="Not looked at again" says={`${some(stale.length, 'older line', 'older lines')}, perhaps not true any more`}>{stale.map(fault)}</Fold>}
+        <div id="football-clubs" className="scroll-mt-20">
+        <Fold title="Clubs one by one" says={`The ${n(data.clubs.length)} biggest, footballer by footballer`} open={allClubs} onOpen={setAllClubs}>
+          <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             <label className="relative max-sm:w-full">
               <span className="sr-only">Find a club</span>
@@ -467,8 +485,11 @@ export function FootballView({ data, onOpen, onPrograms }: { data: HarnessFootba
               {clubs.length > shown && <button type="button" onClick={() => setShown(shown + 60)} className="w-full px-4 py-2.5 text-left text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">Show more, {n(clubs.length - shown)} left</button>}
             </Panel>
           )}
-        </Section>
-      </div>
+          </div>
+        </Fold>
+        </div>
+        </Fold>
+      </Panel>
     </div>
   );
 }
@@ -616,7 +637,8 @@ function Club({ id, onBack }: { id: string; onBack: () => void }) {
   );
 }
 
-export function Football({ club, onClub, onPrograms }: { club: string | null; onClub: (id: string | null) => void; onPrograms?: () => void }) {
+type ViewMore = Omit<Parameters<typeof FootballView>[0], 'data' | 'onOpen'>;
+export function Football({ club, onClub, ...more }: { club: string | null; onClub: (id: string | null) => void } & ViewMore) {
   const { data, error, refetch } = useHarnessFootball();
   const clock = useHqClock(60_000).getTime();
   const last = useRef(club);
@@ -629,14 +651,14 @@ export function Football({ club, onClub, onPrograms }: { club: string | null; on
     <>
       {club && <Club key={club} id={club} onBack={() => onClub(null)} />}
       <div hidden={Boolean(club)}>
-        <ClubList data={data} error={error} now={clock} onRetry={() => void refetch()} onClub={onClub} onPrograms={onPrograms} />
+        <ClubList data={data} error={error} now={clock} onRetry={() => void refetch()} onClub={onClub} {...more} />
       </div>
     </>
   );
 }
 
 const OLD_MS = 2 * 86_400_000;
-export function ClubList({ data, error, now, onRetry, onClub, onPrograms }: { data: HarnessFootball | undefined; error: Error | null; now: number; onRetry: () => void; onClub: (id: string) => void; onPrograms?: () => void }) {
+export function ClubList({ data, error, now, onRetry, onClub, ...more }: { data: HarnessFootball | undefined; error: Error | null; now: number; onRetry: () => void; onClub: (id: string) => void } & ViewMore) {
   if (!data) return error ? <LoadErrorState error={error} fallback="Could not load the football database" onRetry={onRetry} /> : <Loading />;
   if (!data.takenAt) return <EmptyState>The football database has not sent its copy yet. It comes every night.</EmptyState>;
   return (
@@ -644,10 +666,9 @@ export function ClubList({ data, error, now, onRetry, onClub, onPrograms }: { da
       {error && <RefreshErrorBanner />}
       {now - Date.parse(data.takenAt) > OLD_MS ? (
         <p role="alert" className="text-[13px] font-medium text-red-700">This copy is old: {formatTbilisi(data.takenAt)}. A new one should come every night.</p>
-      ) : (
-        <p className="text-[13px] text-slate-600">Counted {formatTbilisi(data.takenAt)}, after the night’s rebuild.</p>
-      )}
-      <FootballView data={data} onOpen={onClub} onPrograms={onPrograms} />
+      ) : null}
+      <FootballView data={data} onOpen={onClub} {...more} />
+      <p className="text-[13px] text-slate-600">Counted {formatTbilisi(data.takenAt)}, and again every night.</p>
     </div>
   );
 }
