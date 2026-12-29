@@ -65,7 +65,7 @@ describe('what a country plays', () => {
   it('opens on the biggest country and its biggest game that can be steered', async () => {
     show();
     expect(await screen.findByRole('heading', { name: 'Moonland' })).toBeTruthy();
-    expect(await screen.findByText(/people in 28 days, 30 of every 100 players/)).toBeTruthy();
+    expect(await screen.findByText(/people in 28 days, 30 of every 100 players\. This number includes guests\./)).toBeTruthy();
     expect(screen.getByRole('button', { name: /^Kick Off/ }).getAttribute('aria-pressed')).toBe('true');
     expect(await screen.findByText('About Moonland')).toBeTruthy();
     expect(h.countryGame).toHaveBeenCalledWith('aa', 'zone-match', 28);

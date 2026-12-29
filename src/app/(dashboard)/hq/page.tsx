@@ -134,7 +134,7 @@ export default function HqHomePage() {
   const a = analytics.data;
   const today = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Tbilisi' }).format(new Date(clock));
   // Whole days only for the trend lines: today is not over.
-  const series = a?.series.slice(0, -1) ?? [];
+  const series = a?.series?.slice(0, -1) ?? [];
   const work = o ? atWork(o.agents, o.settings.paused) : { on: 0, paused: 0 };
 
   return (

@@ -132,6 +132,7 @@ it('shows the main numbers: visitors, players, registered, who played lately, an
   expect(sec.textContent).toMatch(/Played today640/);
   const rows = within(within(sec).getByRole('table')).getAllByRole('row').slice(1);
   expect(rows.map((r) => r.textContent)).toEqual([expect.stringMatching(/^1🇬🇪Georgia1,5001,400600$/), expect.stringMatching(/^2🇦🇷Argentina700500200$/)]);
+  expect(sec.textContent).toMatch(/Counts accounts only\. Guests are not in this table/);
   expect(sec.textContent).toMatch(/out of 31 countries/);
   expect(sec.textContent).toMatch(/120 registered players have no country set\./);
 });

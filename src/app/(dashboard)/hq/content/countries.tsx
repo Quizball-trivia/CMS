@@ -60,7 +60,7 @@ function CountryRail({ list, code, onPick }: { list: CountryList; code: string; 
   return (
     <Panel className="flex min-h-0 flex-col overflow-hidden">
       <nav aria-label="Countries" className="flex min-h-0 flex-col">
-        <p className="border-b border-slate-100 px-3 pb-1.5 pt-2.5 text-[12px] text-slate-600">{list.counted > 0 ? 'Most players first' : 'Country'}</p>
+        <p className="border-b border-slate-100 px-3 pb-1.5 pt-2.5 text-[12px] text-slate-600">{list.counted > 0 ? 'Most players first, including guests' : 'Country'}</p>
         <ul ref={box} className="relative min-h-0 overflow-y-auto overscroll-contain">
           {list.countries.map((c) => {
             const on = c.code === code;
@@ -358,7 +358,7 @@ function Country({ askAbove, list, code, days, onDays, game, onGame, onCountry }
             <Part id={WHERE.play} here={here}>
               {back(null)}
               <Section
-                title={`What people in ${place} play`} description={<>{v.counted === 0 ? 'Nobody is counted yet. The first numbers come tonight; what is shown can be set already.' : <><b className="font-semibold text-slate-950">{n(v.people)}</b> people in {v.counted < v.days ? `the ${v.counted} ${v.counted === 1 ? 'day' : 'days'} counted so far` : `${v.days} days`}, {ofHundred(v.share)} of every 100 players.</>} The black line is the average of all countries. Press a game to read more about it.</>}
+                title={`What people in ${place} play`} description={<>{v.counted === 0 ? 'Nobody is counted yet. The first numbers come tonight; what is shown can be set already.' : <><b className="font-semibold text-slate-950">{n(v.people)}</b> people in {v.counted < v.days ? `the ${v.counted} ${v.counted === 1 ? 'day' : 'days'} counted so far` : `${v.days} days`}, {ofHundred(v.share)} of every 100 players. This number includes guests.</>} The black line is the average of all countries. Press a game to read more about it.</>}
                 actions={(
                   <div role="group" aria-label="Days" className="flex rounded-lg bg-slate-200/70 p-0.5">
                     {SPANS.map((d) => <button key={d} type="button" aria-pressed={days === d} onClick={() => onDays(d)} className={cn('h-10 rounded-md px-3 text-[13px] font-medium sm:h-8 focus-visible:outline-2 focus-visible:outline-brand', days === d ? 'bg-white text-slate-950 shadow-sm' : 'text-slate-600 hover:text-slate-950')}>{d} days</button>)}
