@@ -8,7 +8,6 @@ import type { HarnessFlow, HarnessOverview } from '@/types';
 import { EmptyState, HQ_LABEL, Panel, RefreshErrorBanner, Stat } from '../hq-ui';
 import { AgentPanel, AiBadge, cardId, doingText, StateWord } from './agent-panel';
 import { everybody, forGame, IDLE, type Group, type Worker } from './agents-team';
-import { FactsChecks } from './football';
 import { noSwitch, switchDead, Toggle, useAgentSwitch, useMakerActions } from './makers';
 import type { Switches } from './now-board';
 import { useTeam } from './use-team';
@@ -207,23 +206,6 @@ export function AgentsView({ data, open, onOpen, game, onGame }: { data: Harness
       </section>
 
       <AgentPanel worker={[...allAgents, ...allPrograms].find((w) => w.id === open) ?? null} games={games} now={now} onClose={() => onOpen(null)} />
-      {dialog}
-    </div>
-  );
-}
-
-/** Football data → What keeps it fresh: the programs that fill it, with the lists of right answers made from it. */
-export function FactsPrograms({ data, agent, onAgent }: { data: HarnessOverview; agent: string | null; onAgent: (id: string | null) => void }) {
-  const { team, now, games, pending } = useTeam(data);
-  const { switches, dialog } = useSwitches();
-  if (pending) return <div className="flex items-center gap-2 text-sm text-slate-600"><Loader2 className="h-4 w-4 motion-safe:animate-spin" /> Loading…</div>;
-  const groups = team.programs.filter((g) => g.key === 'facts' || g.key === 'answers');
-  return (
-    <div className="space-y-8">
-      {groups.length === 0 && <EmptyState>The programs could not be loaded.</EmptyState>}
-      {groups.map((g) => <Stage key={g.key} group={g}><Programs group={g} now={now} switches={switches} onOpen={onAgent} /></Stage>)}
-      <FactsChecks />
-      <AgentPanel worker={everybody(groups).find((w) => w.id === agent) ?? null} games={games} now={now} onClose={() => onAgent(null)} />
       {dialog}
     </div>
   );

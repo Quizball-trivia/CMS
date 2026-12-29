@@ -5,7 +5,7 @@ import type { HarnessGameLine, HarnessGameLineDetail, HarnessLineMaker, HarnessL
 const items = vi.fn((..._args: unknown[]) => ({ data: { pages: [{ total: 1, items: [thing()] }] }, isPending: false, isError: false, hasNextPage: false }));
 vi.mock('@/hooks', () => ({ useHarnessGameItems: (...a: unknown[]) => items(...a), useHarnessGameLine: vi.fn(), useHarnessGameLines: vi.fn(), useHqClock: () => Date.now(), useWarmHarnessGames: () => vi.fn(), useHarnessMarks: () => ({}), useSetHarnessMark: () => ({}), useSettleHarnessMark: () => ({}) }));
 
-const { GameLineView, HowMade, ItemCard, modelVersion, stepState } = await import('../content/each-game');
+const { GameLineView, HowMade, ItemCard, aiWord, stepState } = await import('../content/each-game');
 const { shareText } = await import('../content/quality');
 
 // Invented games.
@@ -37,7 +37,7 @@ describe('one game', () => {
   });
 
   it('names a model as people do', () => {
-    expect(['claude-opus-5-6', 'claude-haiku-5-5-20260101', 'claude-fable-6', 'gpt-6.1-sol', 'other'].map(modelVersion)).toEqual(['Opus 5.6', 'Haiku 5.5', 'Fable 6', 'GPT 6.1', 'other']);
+    expect(['claude-opus-5-6', 'claude-haiku-5-5-20260101', 'claude-fable-6', 'gpt-6.1-sol', 'other'].map(aiWord)).toEqual(['Claude', 'Claude', 'Claude', 'GPT', 'other']);
   });
 
   it('shows why it is stuck and what failed', () => {
@@ -97,7 +97,7 @@ describe('how good the questions are', () => {
 
   it('says at a question what the editor said of it', () => {
     render(<ul><ItemCard item={thing({ quality: { verdict: 'bad', reasons: ['too obvious'], right: 95, doubt: 'Moon Rovers wear blue', why: 'Everybody knows it.', at: AT } })} /></ul>);
-    expect(screen.getByText('AI editor: weak, too obvious.')).toBeTruthy();
+    expect(screen.getByText('The Quality Reader: weak, too obvious.')).toBeTruthy();
     expect(screen.getByText(/About 95 of 100 fans/)).toBeTruthy();
     expect(screen.getByText(/Moon Rovers wear blue/)).toBeTruthy();
   });

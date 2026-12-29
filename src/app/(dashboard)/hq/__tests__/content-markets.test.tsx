@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { HarnessIdea, HarnessOverview } from '@/types';
@@ -15,7 +16,10 @@ const idle = (mutate: unknown = vi.fn()) => ({ mutate, isPending: false });
 vi.mock('next/navigation', () => import('./address'));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('../content/ranked-runway', () => ({ RankedRunway: () => null }));
+vi.mock('../content/days-ready', () => ({ DaysReady: ({ children }: { children?: ReactNode }) => children }));
 vi.mock('@/hooks', () => ({
+  useHarnessOutput: () => ({ data: undefined, error: null }),
+  useHarnessReads: () => ({ data: undefined, error: null }),
   useHarnessDays: () => ({ data: { games: [] }, error: null }),
   useHarnessContentMap: () => ({ data: h.map, error: null }),
   useHarnessContentDay: () => ({ data: undefined, error: null, isLoading: false }),
@@ -48,6 +52,7 @@ vi.mock('@/hooks', () => ({
   useRefuseHarnessIdea: () => idle(),
   useHqClock: () => new Date('2026-11-27T10:00:00Z'),
   useSetSeatEmail: () => ({ mutate: vi.fn(), isPending: false }),
+  useRefreshAccounts: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
 const { default: HqContentPage } = await import('../content/page');
@@ -142,6 +147,7 @@ it('keeps a request written for a game while another tab is open, and opens the 
     games: [{ key: 'lists', name: 'Top Lists', group: 'daily', state: 'on', ranked: false, what: '', content: 'A list a day', madeIn: 'hand', how: 'By hand', shares: [], calendar: null, pool: 'A pool', questionBank: false, canBuildDays: false }],
   };
   render(<HqContentPage />);
+  fireEvent.click(screen.getByRole('button', { name: /^Every date, game by game/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Top Lists' }));
   fireEvent.change(screen.getByRole('textbox', { name: /What should be made for Top Lists/ }), { target: { value: 'Lists about African football' } });
   // The request is for everyone, so Ideas opens with no market: it is not hidden behind the one picked earlier.

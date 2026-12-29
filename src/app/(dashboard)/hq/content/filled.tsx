@@ -7,6 +7,7 @@ import type { HarnessGameLine, HarnessGameLineDetail, HarnessMade } from '@/type
 import { LoadErrorState } from '../hq-ui';
 import { ItemCard } from './each-game';
 import { MarkItem } from './marks';
+import { playName } from './play';
 
 // HQ → Content → Now and Questions: the games no agent began a question for on a day. Programs draw most of them from the
 // football database, some are loaded by a person; they are read here too, so every game can be chosen in the list.
@@ -23,9 +24,9 @@ const HIDDEN: ReadonlySet<string> = new Set(['ranked']);
 /** Pure: every other game, those that got something that day apart. */
 export function otherGames(wrote: HarnessMade['games'], games: readonly HarnessGameLine[], day: string): OtherGames {
   const has = new Set(wrote.filter((g) => g.n > 0).map((g) => g.key));
-  const rest = games.filter((g) => !g.sameAs && !HIDDEN.has(g.key) && !has.has(g.key)).map((g): FilledGame => ({ key: g.key, name: g.name, n: g.made.find((d) => d.day === day)?.n ?? null, unit: g.unit }));
+  const rest = games.filter((g) => !g.sameAs && !HIDDEN.has(g.key) && !has.has(g.key)).map((g): FilledGame => ({ key: g.key, name: playName(g), n: g.made.find((d) => d.day === day)?.n ?? null, unit: g.unit }));
   rest.sort((a, b) => a.name.localeCompare(b.name));
-  const same = games.flatMap((g) => (g.sameAs && !HIDDEN.has(g.key) ? [{ key: g.key, name: g.name, as: g.sameAs, asName: games.find((x) => x.key === g.sameAs)?.name ?? g.sameAs }] : []));
+  const same = games.flatMap((g) => (g.sameAs && !HIDDEN.has(g.key) ? [{ key: g.key, name: playName(g), as: g.sameAs, asName: playName({ key: g.sameAs, name: games.find((x) => x.key === g.sameAs)?.name ?? g.sameAs }) }] : []));
   return { filled: rest.filter((g) => g.n), quiet: rest.filter((g) => !g.n), same };
 }
 /** `known`: false while the other games are not read; `error` when they could not be. */

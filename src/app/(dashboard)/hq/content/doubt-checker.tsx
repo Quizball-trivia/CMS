@@ -9,8 +9,11 @@ import { formatTbilisi } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
 import type { HarnessDoubtCheck, HarnessDoubtChecker, HarnessDoubtRow } from '@/types';
 import { modelName } from '../agents-ui';
-import { EmptyState, errorMessage, LoadErrorState, Panel, RefreshErrorBanner, Section, Stat } from '../hq-ui';
+import { EmptyState, errorMessage, LoadErrorState, Panel, RefreshErrorBanner, Section } from '../hq-ui';
+import { Fold } from './fold';
+import { some } from './numbers';
 import { AskDialog, type Ask } from './question-checker';
+import { PageTop } from './top';
 
 // HQ → Content → Doubt Checker: what the Quality Reader found untrue is looked up on the web by two AIs of different makers.
 // Both "fine" closes it, one mistake both name and prove repairs it or takes it out, and what they cannot settle waits here for a person.
@@ -91,39 +94,45 @@ export function DoubtCheckerView({ data, busy, onPolicy }: { data: HarnessDoubtC
   const asleep = data.on && data.agents < 2;
   const open = c.waiting + c.checking;
   return (
-    <div className="space-y-8">
-      <Panel className="flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-4">
-        <div className="min-w-64 flex-1">
-          <p className="text-base font-semibold text-slate-950">{!data.on ? 'Off' : asleep ? 'On, but nothing starts' : 'On'}</p>
-          {asleep && <p role="alert" className="mt-0.5 text-sm text-red-700">One of its two agents is paused. Switch it on under Agents.</p>}
-          <p className="mt-0.5 max-w-2xl text-sm text-slate-600">
-            When the Quality Reader finds something that looks untrue, two AIs of different makers look it up on the web, and neither is told what the other said. When both say it is fine, the doubt is closed. (If one maker cannot answer, two AIs of the other may close a doubt, but they never change anything.) When both makers name the same mistake, and our program finds the right name or year on their pages, it is put right or leaves the game. A small number or a score always goes to a person. Otherwise both look once more, and what is still open after that goes to a person.
-          </p>
-          <p className="mt-2 max-w-2xl text-sm text-slate-600">You can undo here what it changed, unless somebody has changed the question since. A day that was made again can be undone until two days before it is played. It never changes a day that was played, today or tomorrow, it deletes nothing, and it takes nothing out of a game that would have too few left. Sky Shot questions, goals and the Monday show are only corrected by a person.{data.leftOut?.length ? ` Not checked, because the Play page does not show them: ${data.leftOut.join(', ')}. The partner’s games are checked.` : ''}</p>
-        </div>
-        <div className="flex items-center gap-3">
-          <label className="flex items-center gap-2 text-sm text-slate-700">
-            A day
-            <select className="h-9 rounded-lg border border-slate-200 bg-white px-2 text-sm" value={data.perDay} disabled={busy} onChange={(e) => onPolicy('per_day', Number(e.target.value))}>
-              {[...new Set([...PER_DAY, data.perDay])].sort((a, b) => a - b).map((v) => <option key={v} value={v}>{v}</option>)}
-            </select>
-          </label>
-          <Button variant={data.on ? 'outline' : 'default'} disabled={busy} onClick={() => onPolicy('on', !data.on)}>
-            {busy && <Loader2 className="h-4 w-4 animate-spin" />}{data.on ? 'Switch off' : 'Switch on'}
-          </Button>
-        </div>
-      </Panel>
-
-      <Panel className="grid grid-cols-2 divide-x divide-slate-100 sm:grid-cols-4">
-        <Stat label={data.on ? 'To look up' : 'Nobody checks'} value={n(open)} hint={data.on ? `${n(c.checking)} now, up to ${n(data.perDay)} a day` : 'It is switched off'} />
-        <Stat label="For a person" value={n(c.person)} hint={c.maker ? `${n(c.maker)} more ${c.maker === 1 ? 'is' : 'are'} with the Darts maker` : 'The AIs could not settle them'} tone={c.person ? 'attention' : 'neutral'} />
-        <Stat label="Nothing wrong" value={n(c.fine)} hint="Doubts that were closed" />
-        <Stat label="Put right" value={n(c.fixed)} hint={c.late ? `${n(c.late)} came too late, their day had begun` : 'Repaired or taken out'} />
-      </Panel>
-
-      <Section title="A person has to decide" description="The two AIs do not agree, or no program can change it."><Rows rows={data.person} all={c.person} /></Section>
+    <div className="space-y-7">
+      <PageTop
+        tone={asleep ? 'bad' : data.on ? 'good' : 'off'}
+        title={asleep ? 'Nothing is looked up: one of its two agents is off.' : !data.on ? 'The Doubt Checker is switched off.' : open > 0 ? `${some(open, 'question is', 'questions are')} being looked up.` : 'Every doubt was looked up.'}
+        about="When a question looks untrue, two AIs look it up on the web. What they cannot settle comes to you."
+        todo={c.person > 0 && `decide about ${some(c.person, 'question')}.`}
+      />
+      {asleep && <p role="alert" className="text-sm text-red-700">One of its two agents is paused. Switch it on under Agents.</p>}
+      {(data.person.length > 0 || c.person > 0) && <Section title="You decide" description="The two AIs do not agree, or no program can change it."><Rows rows={data.person} all={c.person} /></Section>}
       {data.maker.length > 0 && <Section title="With the Darts maker" description="Both AIs call the board wrong. The Darts maker corrects the numbers and makes it again. When fewer than three days are left, a person decides."><Rows rows={data.maker} all={c.maker} /></Section>}
-      <Section title="What it did" description="The newest first. The last 500 changes stay here to be undone."><Rows rows={data.done} all={c.fine + c.fixed + c.late} /></Section>
+      <Section title="What it did" description={`${n(c.fine)} had nothing wrong. ${n(c.fixed)} ${c.fixed === 1 ? 'was' : 'were'} repaired or taken out.${c.late ? ` ${n(c.late)} came too late, their day had begun.` : ''}`}><Rows rows={data.done} all={c.fine + c.fixed + c.late} /></Section>
+      <Panel className="overflow-hidden">
+        <Fold title="How it works" says={data.on ? `It is on, and looks up at most ${n(data.perDay)} a day. The switch is here` : 'It is off. The switch is here'}>
+          <div className="space-y-3 text-sm text-slate-700">
+            <div className="flex flex-wrap items-center gap-3">
+              <Button variant={data.on ? 'outline' : 'default'} disabled={busy} onClick={() => onPolicy('on', !data.on)}>
+                {busy && <Loader2 className="h-4 w-4 animate-spin" />}{data.on ? 'Switch off' : 'Switch on'}
+              </Button>
+              <label className="flex items-center gap-2">
+                At most
+                <select className="h-9 rounded-lg border border-slate-200 bg-white px-2 text-sm" value={data.perDay} disabled={busy} onChange={(e) => onPolicy('per_day', Number(e.target.value))}>
+                  {[...new Set([...PER_DAY, data.perDay])].sort((a, b) => a - b).map((v) => <option key={v} value={v}>{v}</option>)}
+                </select>
+                a day
+              </label>
+            </div>
+            <ul className="max-w-2xl list-disc space-y-1.5 pl-5">
+              <li>The two AIs are of different makers, and neither is told what the other said.</li>
+              <li>Both say it is fine: the doubt is closed. If one maker cannot answer, two AIs of the other may close a doubt, but they never change anything.</li>
+              <li>Both name the same mistake, and our program finds the right name or year on their pages: it is put right or leaves the game.</li>
+              <li>A small number or a score always goes to a person. Otherwise both look once more, and what is still open then goes to a person.</li>
+              <li>You can undo what it changed, unless somebody has changed the question since. A day that was made again can be undone until two days before it is played. The last 500 changes stay here.</li>
+              <li>It never changes a day that was played, today or tomorrow, deletes nothing, and takes nothing out of a game that would have too few left.</li>
+              <li>Sky Shot questions, goals and the Monday show are only corrected by a person.</li>
+              {Boolean(data.leftOut?.length) && <li>Not checked, because the Play page does not show them: {data.leftOut!.join(', ')}. The partner’s games are checked.</li>}
+            </ul>
+          </div>
+        </Fold>
+      </Panel>
     </div>
   );
 }

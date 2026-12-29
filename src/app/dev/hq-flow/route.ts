@@ -36,6 +36,11 @@ export async function GET(request: Request) {
   // The backend's own reader, on this computer: ops script try-server.mts of the private content store.
   if (name === 'try') return fetch('http://127.0.0.1:3118', { method: 'POST', body: params.get('body') ?? '{}' }).catch(() => new Response(null, { status: 503 }));
   // The games as they are now, from a small server on this computer (ops script games-server.mts of the private content store).
+  if (name === 'games') {
+    // A saved answer first: the same numbers in every picture, and no read of the live game.
+    const asked = (params.get('path') ?? '').replace(/^\/+/, '');
+    if (/^[\w-]*$/.test(asked)) try { return Response.json(await local(asked ? `hq-game-${asked}.json` : 'hq-games.json')); } catch { /* not saved */ }
+  }
   if (name === 'games') return fetch(`http://127.0.0.1:3119/${(params.get('path') ?? '').replace(/^\/+/, '')}`, { cache: 'no-store' }).catch(() => new Response(null, { status: 503 }));
   if (name === 'football-people') return Response.json(await people(params.get('q') ?? ''));
   if (!NAMES.has(name) || (club && !/^\w{1,40}$/.test(club))) return new Response(null, { status: 404 });

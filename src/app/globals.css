@@ -210,6 +210,19 @@
     100% { transform: translateX(28px); opacity: 0; }
   }
   .hq-node-live { background-color: #12220f; animation: hq-node-live 1.6s ease-in-out infinite; }
+  /* The new Content page has three colours with a meaning: green runs, red needs a person, grey is off or known. */
+  .hq-content {
+    --color-amber-50: var(--color-slate-100);
+    --color-amber-100: var(--color-slate-200);
+    --color-amber-200: var(--color-slate-300);
+    --color-amber-400: var(--color-slate-400);
+    --color-amber-500: var(--color-slate-500);
+    --color-amber-600: var(--color-slate-600);
+    --color-amber-700: var(--color-slate-700);
+    --color-amber-800: var(--color-slate-700);
+    --color-amber-900: var(--color-slate-900);
+    --color-amber-950: var(--color-slate-950);
+  }
   /* One look for every native select: the browser's own arrow differs from system to system. */
   .hq-content select {
     appearance: none;

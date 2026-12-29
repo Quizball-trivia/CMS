@@ -1,16 +1,24 @@
 // The pages of HQ → Content: one row of seven, the rest under "More". The page is in the address, so a link opens it.
 
 export const MAIN_PAGES = [
-  { key: 'now', label: 'Now' },
-  { key: 'questions', label: 'Questions' },
+  { key: 'now', label: 'Today' },
   { key: 'games', label: 'Games' },
+  { key: 'questions', label: 'Questions' },
   { key: 'countries', label: 'Countries' },
   { key: 'agents', label: 'Agents' },
   { key: 'football', label: 'Football data' },
-  { key: 'days', label: 'Runway' },
+  { key: 'days', label: 'Days ready' },
 ] as const;
 
 export const MORE_PAGES = [
+  {
+    title: 'You say yes or no',
+    pages: [
+      { key: 'show', label: 'Monday show', note: 'The questions of the next show' },
+      { key: 'goals', label: 'Goals for Guess the Goal', note: 'Drawn from clips, not in the game yet' },
+      { key: 'ideas', label: 'Ideas', note: 'What the agents and the team suggest' },
+    ],
+  },
   {
     title: 'Checks on answers',
     pages: [
@@ -18,24 +26,21 @@ export const MORE_PAGES = [
       { key: 'checker', label: 'Question Checker', note: 'Old questions, answered again every night' },
       { key: 'doubts', label: 'Doubt Checker', note: 'What looks untrue, looked up by two AIs' },
       { key: 'tester', label: 'Answer Tester', note: 'Looks for right answers our games refuse' },
-      { key: 'goals', label: 'Guess the Goal', note: 'Goals drawn from clips wait for your yes' },
       { key: 'judging', label: 'How games judge answers', note: 'The rule of every game, and try one' },
     ],
   },
   {
     title: 'Plan and order',
     pages: [
-      { key: 'orders', label: 'Ask for questions', note: 'Write what you want, and see your orders' },
-      { key: 'ideas', label: 'Ideas', note: 'What the agents and the team suggest' },
+      { key: 'orders', label: 'All orders', note: 'What was asked for, and how far it is' },
       { key: 'library', label: 'Categories', note: 'How full each one is, and what goes first' },
-      { key: 'show', label: 'Monday show', note: 'The questions of the next show' },
     ],
   },
-  { title: 'Behind it', pages: [{ key: 'engine', label: 'AI accounts', note: 'Limits, logins and the engine room' }] },
+  { title: 'Behind it', pages: [{ key: 'engine', label: 'AI limits', note: 'How much of this week is used, and our accounts' }] },
 ] as const;
 
-/** Agents has two pages: what each does, and everything with a switch in one list. */
-export const AGENT_PAGES = [{ key: 'agents', label: 'What each does' }, { key: 'makers', label: 'All switches' }] as const;
+/** `makers` was a page of switches of its own; its address opens the list of agents, where every switch is. */
+const AGENT_PAGES = [{ key: 'agents', label: 'Agents' }, { key: 'makers', label: 'Agents' }] as const;
 
 export type PageKey = (typeof MAIN_PAGES)[number]['key'] | (typeof AGENT_PAGES)[number]['key'] | (typeof MORE_PAGES)[number]['pages'][number]['key'];
 const ALL: ReadonlyArray<{ key: PageKey; label: string }> = [...MAIN_PAGES, ...AGENT_PAGES, ...MORE_PAGES.flatMap((g) => g.pages as ReadonlyArray<{ key: PageKey; label: string }>)];
@@ -44,8 +49,8 @@ export const pageLabel = (key: PageKey): string => ALL.find((p) => p.key === key
 export const HAS_MARKET: ReadonlySet<PageKey> = new Set(['orders', 'ideas', 'library']);
 
 /** How the picture on Now is drawn, and what Football data shows. */
-export const PICTURES = [{ key: 'steps', label: 'Simple' }, { key: 'paths', label: 'Every path' }, { key: 'loop', label: 'The loop' }] as const;
-export const FOOTBALL_VIEWS = [{ key: 'clubs', label: 'Clubs and gaps' }, { key: 'transfers', label: 'Transfers' }, { key: 'programs', label: 'What keeps it fresh' }] as const;
+export const PICTURES = [{ key: 'steps', label: 'Six steps' }, { key: 'paths', label: 'Game by game' }, { key: 'loop', label: 'Fixing mistakes' }] as const;
+export const FOOTBALL_VIEWS = [{ key: 'clubs', label: 'Football data' }, { key: 'transfers', label: 'Transfers' }, { key: 'programs', label: 'Sources and programs' }] as const;
 export type Picture = (typeof PICTURES)[number]['key'];
 export type FootballPart = (typeof FOOTBALL_VIEWS)[number]['key'];
 

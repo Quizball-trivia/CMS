@@ -65,7 +65,7 @@ function Move({ m, now }: { m: HarnessTransfer; now: number }) {
   const s = STATE.get(m.state)!;
   return (
     <li className="grid gap-x-5 gap-y-1 border-b border-slate-100 px-4 py-3 text-[13px] last:border-b-0 md:grid-cols-[4.5rem_minmax(0,3fr)_minmax(0,2fr)]">
-      <span className="tabular-nums text-slate-600">{m.day ? dayLabel(m.day) : 'No date'}</span>
+      <span className="tabular-nums text-slate-600">{m.day ? dayLabel(m.day) : 'No date'}{m.day && m.dayKind === 'news' && <>{' '}<span className="block text-xs text-slate-500" title="The day of the news story, not of the move itself">day of news</span></>}</span>
       <div className="min-w-0">
         <p className="text-sm font-semibold text-slate-950 [overflow-wrap:anywhere]">{m.name}</p>
         <p className="text-slate-600 [overflow-wrap:anywhere]">{m.from ? `${m.from} to ` : 'To '}<span className="text-slate-900">{m.to}</span>{m.kind === 'loan' && ', on loan'}{m.league && `, ${leagueName(m.league)}`}</p>

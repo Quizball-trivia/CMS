@@ -52,7 +52,7 @@ export function fillsWith(g: Pick<HarnessGameLine, 'makers' | 'daysLeft'>, keeps
   if (g.daysLeft !== null) return keeps ? { alone: true, says: `Keeps ${keeps} days ready` } : { alone: false, says: 'A person loads it' };
   if (makers.some((m) => !ASKS_FIRST.has(m.key))) return { alone: true, says: 'New ones by itself' };
   if (makers.length) return { alone: true, says: 'Made by itself, you approve' };
-  return { alone: false, says: g.makers.some((m) => m.onlyAnswers && m.state !== 'off') ? 'Only new answers by itself' : 'A person loads it' };
+  return { alone: false, says: g.makers.some((m) => m.onlyAnswers && m.state !== 'off') ? 'Only new right answers are added' : 'A person loads it' };
 }
 
 /** Pure: the games by kind, what needs a look first, then the ones that run out first; a game that only plays another one's questions stands under it. */
@@ -179,7 +179,7 @@ export function GamesDesk({ data, now, onOpen, onPoint }: { data: HarnessGameLin
   return (
     <div className="space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-        <p className="max-w-2xl text-sm text-slate-700">Every game, how long its content lasts and who fills it. Click a game to read its questions. The black mark is how many days HQ keeps ready by itself.</p>
+        <p className="max-w-2xl text-sm text-slate-700">Every game, how long its content lasts and who fills it. Press a game to read its questions. The black mark is how many days HQ keeps ready by itself.</p>
         {desk && <Button onClick={() => setAsking({})}><Plus className="h-4 w-4" aria-hidden />Ask for content</Button>}
       </div>
       {!desk && error && <LoadErrorState error={error} fallback="Who fills each game and what was asked for could not be loaded." onRetry={() => void refetch()} />}

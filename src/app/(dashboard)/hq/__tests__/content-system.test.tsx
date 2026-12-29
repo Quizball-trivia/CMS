@@ -4,7 +4,7 @@ import type { HarnessRefused, HarnessAgent, HarnessAnswerCheck, HarnessFootball,
 import { AnswerChecksView, changeOf, foundOf, totalsOf } from '../content/answer-checks';
 import { TrialResult, TryInGame, trialWords } from '../content/try-in-game';
 import { TryAnswerResult, whyOf } from '../content/try-answer';
-import { ClubList, ClubView, filterClubs, Fixer, FootballView, headline, PeopleList, SafetyCheck, Watch, yearsOf } from '../content/football';
+import { ClubList, ClubView, filterClubs, Fixer, FootballView, PeopleList, SafetyCheck, Watch, yearsOf } from '../content/football';
 import { byDay, byGame, notCollected, range, RefusedView, loadLine, sumOf, unread, weeksOf } from '../content/refused';
 import { MakersView, needLook, OffDialog, stateOf } from '../content/makers';
 
@@ -36,7 +36,7 @@ describe('makers', () => {
     expect(stateOf(maker({ state: 'off' }), NOW)).toEqual({ text: 'Switched off', tone: 'quiet' });
     expect(stateOf(maker({ state: 'failed', startedAt: ago(500), finishedAt: ago(1_900) }), NOW).text).toMatch(/never finished/);
     expect(stateOf(maker({ state: 'off', startedAt: ago(500), finishedAt: ago(1_900) }), NOW).text).toMatch(/may still be running/);
-    expect([maker({ state: 'silent' }), maker({ state: 'silent', connected: false }), maker({ state: 'silent', connected: false, host: 'game' })].map((m) => stateOf(m, NOW).text)).toEqual(['Has not run yet', 'Not connected to HQ yet', 'Off in the server settings']);
+    expect([maker({ state: 'silent' }), maker({ state: 'silent', connected: false }), maker({ state: 'silent', connected: false, host: 'game' })].map((m) => stateOf(m, NOW).text)).toEqual(['Has not run yet', 'Not connected to HQ yet', 'Switched off by a programmer']);
   });
 
   it('shows a built job that nobody has started without a switch', () => {
@@ -95,16 +95,14 @@ describe('football database', () => {
 
   it('opens a club, and a fault leads to its clubs', () => {
     const onOpen = vi.fn();
-    const data: HarnessFootball = { takenAt: ago(60), totals: { people: 90, known: 50, clubs: 3, links: 100, proven: 60, provenKnown: 48 }, clubs, faults: [{ id: 'clubs_stored_twice', title: 'Clubs stored twice', priority: 1, count: 2, countBefore: 6, cause: 'Two lists', hurts: 'Men hide', fix: 'Join them', examples: [], status: 'open', checkedAt: ago(60) }] };
+    const data: HarnessFootball = { takenAt: ago(60), totals: { people: 90, known: 50, clubs: 3, links: 100, proven: 60, provenKnown: 48 }, clubs, faults: [{ id: 'clubs_stored_twice', title: 'Clubs stored twice', priority: 1, count: 2, countBefore: 6, cause: 'Two lists', hurts: 'Men hide', fix: 'Join them', examples: [], status: 'open', checkedAt: ago(60) }, { id: 'moss', title: 'An old line', priority: 1, count: 1, countBefore: null, cause: '', hurts: '', fix: '', examples: [], status: 'open', checkedAt: ago(9000) }] };
     render(<FootballView data={data} onOpen={onOpen} />);
-    expect(screen.getByText('Footballers with proof')).toBeTruthy();
-    expect(screen.getByText('All but 12')).toBeTruthy();
-    expect(screen.getByText(/^Another 30 names stand in one source only/)).toBeTruthy();
-    // An older copy does not tell the proven ones apart.
-    expect(headline({ people: 90, known: 45 })).toEqual({ proven: 90, known: 45, names: 0 });
-    const old = render(<FootballView data={{ ...data, totals: { people: 90, known: 45, clubs: 3, links: 100 } }} onOpen={onOpen} />);
-    expect(old.container.textContent).not.toContain('Footballers with proof');
-    old.unmount();
+    // What was not counted again since the newest copy came is never told as a fact.
+    expect(screen.queryByText('An old line')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^For the programmer/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Not looked at again/ }));
+    expect(screen.getByText('An old line')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^To compare by hand/ }));
     fireEvent.click(screen.getByRole('button', { name: /Clubs stored twice/ }));
     expect(screen.getByText(/was 6/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Show the 2 clubs' }));
@@ -117,14 +115,17 @@ describe('football database', () => {
     const test = (id: string, ok: boolean) => ({ id, title: `Test ${id}`, ok, detail: `Detail ${id}` });
     const check = { at: ago(60), passed: false, tests: [test('one', true), test('two', false)], watch: [], counts: { clubs_stored_twice: 2 } };
     const { container } = render(<SafetyCheck check={check} days={[{ at: ago(60), passed: false }, { at: ago(1500), passed: true }]} />);
-    expect(screen.getByText(/1 of 2 tests failed/)).toBeTruthy();
+    expect(screen.getByText(/1 of 2 checks failed/)).toBeTruthy();
     expect([...container.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Test twoDetail two', 'Show the 1 that passed']);
     fireEvent.click(screen.getByRole('button', { name: 'Show the 1 that passed' }));
     expect(screen.getByText('Detail one')).toBeTruthy();
     cleanup();
     const fault = { id: 'clubs_stored_twice', title: 'Clubs stored twice', priority: 1, count: 9, countBefore: null, cause: '', hurts: '', fix: '', examples: [], status: 'fixing' as const, checkedAt: ago(60) };
     render(<FootballView data={{ takenAt: ago(60), totals: {}, clubs, faults: [fault], check }} onOpen={vi.fn()} />);
-    expect(screen.getByText('2 in the new copy')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^For the programmer/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^To compare by hand/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Clubs stored twice/ }));
+    expect(screen.getByText('9 now, 2 in the new copy of the data, which is tested before the games use it')).toBeTruthy();
   });
 
   it('says what the gap fixer proved, what it left alone and what it spent', () => {

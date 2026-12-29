@@ -11,7 +11,7 @@ import { Panel, Section } from '../hq-ui';
 const NEEDS: ReadonlyArray<{ key: HarnessGameNeed['key']; name: string; miss: string }> = [
   { key: 'made', name: 'New content by itself', miss: 'content by itself' },
   { key: 'checked', name: 'Checked before players see it', miss: 'a checker' },
-  { key: 'answers', name: 'Refused answers read again', miss: 'a second look at refused answers' },
+  { key: 'answers', name: 'Refused answers read again', miss: 'a second check of refused answers' },
   { key: 'reports', name: 'Report button in the game', miss: 'a report button' },
 ];
 const lacks = (g: HarnessGameLine) => (g.needs ?? []).filter((x) => x.state === 'missing');

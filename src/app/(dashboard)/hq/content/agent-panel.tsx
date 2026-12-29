@@ -8,9 +8,14 @@ import { formatRelative, formatTbilisi } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
 import type { HarnessAgentOutput, HarnessFlow, HarnessMaker } from '@/types';
 import { EmptyState, LoadErrorState } from '../hq-ui';
-import { gameName, STATE_WORD, type Worker, type WorkerState } from './agents-team';
+import { agentName, gameName, STATE_WORD, type Worker, type WorkerState } from './agents-team';
 import { Fact, noSwitch, RunNow, switchDead, Toggle, useAgentSwitch, useMakerActions } from './makers';
+import { verdictWord } from './mark-does';
 import { MarkItem } from './marks';
+import { comesBack } from './trouble';
+import { sayMatch } from './say-match';
+import { ToneMark, type Tone } from './top';
+import { StopList, stopsWhat, type Switches } from './switches';
 
 // One agent or program of HQ → Content → Who does what up close: what it does now, how it works, and the latest it made.
 
@@ -19,7 +24,7 @@ const LOOK: Record<WorkerState, { dot: string; ink: string }> = {
   waiting: { dot: 'bg-slate-400', ink: 'text-slate-600' },
   off: { dot: 'border border-slate-500 bg-white', ink: 'text-slate-600' },
   failed: { dot: 'bg-red-600', ink: 'text-red-700' },
-  look: { dot: 'bg-amber-500', ink: 'text-amber-800' },
+  look: { dot: 'bg-slate-500', ink: 'text-slate-700' },
   unknown: { dot: 'border border-dashed border-slate-500 bg-white', ink: 'text-slate-600' },
   hand: { dot: 'border border-slate-500 bg-white', ink: 'text-slate-600' },
 };
@@ -54,7 +59,7 @@ const Part = ({ title, note, children }: { title: string; note?: string; childre
   </section>
 );
 
-const TONE: Record<HarnessAgentOutput['tone'], string> = { good: 'bg-emerald-50 text-emerald-800', warn: 'bg-amber-50 text-amber-900', bad: 'bg-red-50 text-red-700', plain: 'bg-slate-100 text-slate-700' };
+const TONE: Record<HarnessAgentOutput['tone'], string> = { good: 'bg-emerald-50 text-emerald-800', warn: 'bg-slate-100 text-slate-800', bad: 'bg-slate-200/80 text-slate-900', plain: 'bg-slate-100 text-slate-700' };
 const LINES = 4;
 function Output({ o, w, now, games }: { o: HarnessAgentOutput; /** Whose work it is: only a writer made the thing itself. */ w: Worker; now: number; games: HarnessFlow['games'] }) {
   const right = o.item.lines.filter((l) => l.mark === 'right');
@@ -62,14 +67,14 @@ function Output({ o, w, now, games }: { o: HarnessAgentOutput; /** Whose work it
   return (
     <li className="py-3.5 first:pt-0 last:pb-0">
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px] text-slate-600">
-        <span className={cn('rounded px-1.5 py-0.5 font-semibold', TONE[o.tone])}>{o.verdict}</span>
+        <span className={cn('rounded px-1.5 py-0.5 font-semibold', TONE[o.tone])}>{verdictWord(o.verdict)}</span>
         <time dateTime={o.at} title={formatTbilisi(o.at)} className="tabular-nums">{formatRelative(o.at, now)}</time>
         <span className="min-w-0">{[gameName(o.game, games), ...o.item.tags.slice(0, 2)].filter(Boolean).join(' · ')}</span>
       </div>
-      <p className="mt-1.5 text-sm font-medium leading-snug text-slate-950 [overflow-wrap:anywhere]">{o.item.title}</p>
+      <p className="mt-1.5 text-sm font-medium leading-snug text-slate-950 [overflow-wrap:anywhere]">{sayMatch(o.item.title)}</p>
       {lines.length > 0 && (
         <ul className={cn('mt-1 text-[13px] leading-snug [overflow-wrap:anywhere]', right.length ? 'text-emerald-800' : 'text-slate-700')}>
-          {lines.slice(0, LINES).map((l, i) => <li key={i}>{right.length > 0 && <span className="text-slate-500">{i === 0 ? 'Answer: ' : ''}</span>}{l.text}</li>)}
+          {lines.slice(0, LINES).map((l, i) => <li key={i}>{right.length > 0 && <span className="text-slate-500">{i === 0 ? 'Answer: ' : ''}</span>}{sayMatch(l.text)}</li>)}
           {lines.length > LINES && <li className="text-slate-500">and {lines.length - LINES} more</li>}
         </ul>
       )}
@@ -86,7 +91,7 @@ function Outputs({ w, now, games }: { w: Worker; now: number; games: HarnessFlow
   return <ul className="divide-y divide-slate-100">{data.outputs.map((o) => <Output key={o.id} o={o} w={w} now={now} games={games} />)}</ul>;
 }
 
-const RESULT = { ok: ['Worked', TONE.good], nothing: ['Brought nothing', TONE.warn], failed: ['Failed', TONE.bad] } as const;
+const RESULT = { ok: ['Worked', TONE.good], nothing: ['Found nothing new', TONE.warn], failed: ['Failed', TONE.bad] } as const;
 function Runs({ m, now }: { m: HarnessMaker; now: number }) {
   if (m.runs.length === 0) return <EmptyState>{m.host === 'hand' ? 'HQ does not see what a person starts.' : 'It has not told HQ about a run yet.'}</EmptyState>;
   return (
@@ -102,9 +107,20 @@ function Runs({ m, now }: { m: HarnessMaker; now: number }) {
   );
 }
 
-function Body({ w, games, now, actions, agentSwitch }: { w: Worker; games: HarnessFlow['games']; now: number; actions: ReturnType<typeof useMakerActions>; agentSwitch: ReturnType<typeof useAgentSwitch> }) {
+/** Pure: is one agent or program all right, in one sentence. */
+export function workerStand(w: Pick<Worker, 'state' | 'detail' | 'agent' | 'program' | 'failing'>): { tone: Tone; text: string } {
+  const why = w.detail ? `${w.detail.replace(/\.$/, '')}.` : '';
+  if (w.state === 'failed') return comesBack(w) ? { tone: 'off', text: 'Its AI account is used up for now. It goes on by itself.' } : { tone: 'bad', text: `No. Its last try failed: ${why}` };
+  if (w.state === 'off') return { tone: 'off', text: `It does nothing now. ${why}` };
+  if (w.state === 'hand') return { tone: 'off', text: 'It works only when a person starts it.' };
+  if (w.state === 'unknown') return { tone: 'off', text: `HQ cannot see. ${why}` };
+  return { tone: 'good', text: w.state === 'working' ? 'Yes. It is at work now:' : w.state === 'look' ? `Yes, but the last time it found nothing new. ${why}` : `Yes. ${why}` };
+}
+
+function Body({ w, games, now, actions, agentSwitch, switches }: { w: Worker; games: HarnessFlow['games']; now: number; switches?: Switches; actions: ReturnType<typeof useMakerActions>; agentSwitch: ReturnType<typeof useAgentSwitch> }) {
   const { agent: a, program: m } = w;
-  const names = games.filter((g) => w.games.has(g.key)).map((g) => g.name);
+  const stops = stopsWhat(w, games);
+  const stand = workerStand(w);
   const on = a ? a.status === 'active' : Boolean(m?.isOn);
   return (
     <>
@@ -112,32 +128,33 @@ function Body({ w, games, now, actions, agentSwitch }: { w: Worker; games: Harne
         <SheetTitle className="pr-8 font-display text-xl font-semibold text-slate-950">{w.name}</SheetTitle>
         <SheetDescription className="mt-1 text-sm leading-snug text-slate-700">{w.does}</SheetDescription>
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-          <AiBadge w={w} />
-          <StateWord state={w.state} />
+          {!w.instead && <AiBadge w={w} />}
           {(a || (m && !noSwitch(m))) && (
             <span className="ml-auto flex items-center gap-2 text-[13px] text-slate-700">
               {on ? 'On' : 'Off'}
-              {a ? <Toggle on={on} busy={agentSwitch.busy.has(a.slug)} label={`${w.name}: ${on ? 'on' : 'off'}`} onChange={(v) => agentSwitch.onAgent(a, v)} />
+              {switches ? <Toggle on={on} busy={switches.busy(w)} disabled={m ? switchDead(m) : false} label={`${w.name}: ${on ? 'on' : 'off'}`} onChange={(v) => switches.onSwitch(w, v)} />
+                : a ? <Toggle on={on} busy={agentSwitch.busy.has(a.slug)} label={`${w.name}: ${on ? 'on' : 'off'}`} onChange={(v) => agentSwitch.onAgent(a, v)} />
                 : m && <Toggle on={on} busy={actions.busy.has(m.id)} disabled={switchDead(m)} label={`${w.name}: ${on ? 'on' : 'off'}`} onChange={(v) => actions.onSwitch(m, v)} />}
             </span>
           )}
         </div>
-        {w.instead && <p className="mt-2 text-[13px] text-amber-800">It is set to {w.instead}. Its latest run was on {w.ai}, which stands in for it.</p>}
+        {w.instead && <p className="mt-2 text-[13px] text-slate-700">It works with {w.instead}. When {w.instead} is busy or used up, it goes on with {w.ai}, as it did the last time.</p>}
       </header>
 
-      <Part title="Right now">
-        {w.now.length > 0 ? (
+      <Part title="Is it all right?">
+        <p className="mb-2 flex items-start gap-2 text-sm text-slate-900"><ToneMark tone={stand.tone} /><span className={cn('min-w-0 [overflow-wrap:anywhere]', stand.tone === 'bad' && 'font-medium text-red-700')}>{stand.text}</span></p>
+        {w.now.length > 0 && (
           <ul className="space-y-1.5 text-sm text-slate-900">
             {w.now.map((j) => <li key={j.id} className="border-l-2 border-emerald-500 pl-2.5">{doingText(j, games)}{j.since && <span className="text-slate-600"> · started {formatRelative(j.since, now)}</span>}</li>)}
             {w.detail && <li className="text-[13px] text-slate-600">{w.detail}</li>}
           </ul>
-        ) : <p className={cn('text-sm', w.state === 'failed' ? 'text-red-700' : 'text-slate-700')}>{a && w.state === 'failed' ? `Its last job failed: ${w.detail}` : w.detail}.</p>}
+        )}
         {a && !w.told && <p className="mt-2 text-[13px] text-slate-600">What it made in 24 hours is not known now.</p>}
-        {a && w.told && <p className="mt-2 text-[13px] text-slate-600">In 24 hours: {[...w.made.map((x) => `${x.n.toLocaleString()} ${x.word}`), ...(w.failed ? [`${w.failed} ${w.failed === 1 ? 'job' : 'jobs'} failed`] : [])].join(', ') || 'nothing'}.</p>}
+        {a && w.told && <p className="mt-2 text-[13px] text-slate-600">In 24 hours: {[...w.made.map((x) => `${x.n.toLocaleString()} ${x.word}`), ...(w.failed ? [`${w.failed} failed and tried again`] : [])].join(', ') || 'nothing'}.</p>}
       </Part>
 
       {w.steps.length > 0 && (
-        <Part title="How it works">
+        <Part title="What it does, step by step">
           <ol className="space-y-2.5">
             {w.steps.map((s, i) => (
               <li key={s} className="flex gap-3 text-sm leading-snug text-slate-800">
@@ -152,24 +169,26 @@ function Body({ w, games, now, actions, agentSwitch }: { w: Worker; games: Harne
       <Part title="Good to know">
         <dl className="space-y-1.5 text-[13px] leading-snug">
           {w.reads && <Fact label="It reads">{w.reads}</Fact>}
-          <Fact label="Works for">{names.length === games.length && names.length > 0 ? 'Every game' : names.join(', ') || m?.games || 'No game by itself'}</Fact>
+          <Fact label="Works for">{stops.where}</Fact>
           {w.checkedBy && <Fact label="Checked by">{w.checkedBy}</Fact>}
+          {a && agentName(a.name) !== a.name && <Fact label="Also called">{a.name}, on other pages of HQ</Fact>}
           {m && <Fact label="Why">{m.why}</Fact>}
-          {m && <Fact label={m.host === 'hand' ? 'If nobody runs it' : 'If it is off'}>{m.offFor}</Fact>}
+          {m && m.host === 'hand' && <Fact label="If nobody runs it">{m.offFor}</Fact>}
           {m && <Fact label="AI cost">{m.ai ?? 'None. No AI is involved.'}</Fact>}
           {m && m.live && <Fact label="Careful">It changes what players meet.</Fact>}
-          {a && <Fact label="If it is off">It takes no new job, and finishes the one it is on.</Fact>}
         </dl>
         {m && <div className="mt-3 space-y-2 text-[13px]"><RunNow m={m} busy={actions.busy} onRun={actions.onRun} /></div>}
       </Part>
 
+      {(a || (m && m.host !== 'hand')) && <Part title="If it is switched off"><StopList stops={{ ...stops, where: '' }} /></Part>}
+
       {a && <Part title="Its latest work"><Outputs w={w} now={now} games={games} /></Part>}
-      {m && <Part title="Its last runs"><Runs m={m} now={now} /></Part>}
+      {m && <Part title="The last times it worked" note="In the program’s own words. It can count in another way than these pages do."><Runs m={m} now={now} /></Part>}
     </>
   );
 }
 
-export function AgentPanel({ worker, games, now, onClose }: { worker: Worker | null; games: HarnessFlow['games']; now: number; onClose: () => void }) {
+export function AgentPanel({ worker, games, now, onClose, switches }: { worker: Worker | null; games: HarnessFlow['games']; now: number; onClose: () => void; /** The page's own switches, which ask before one stops. */ switches?: Switches }) {
   const actions = useMakerActions();
   const agentSwitch = useAgentSwitch();
   // The last one stays drawn while the panel slides out.
@@ -186,7 +205,7 @@ export function AgentPanel({ worker, games, now, onClose }: { worker: Worker | n
             if (last) document.getElementById(cardId(last.id))?.focus({ preventScroll: true });
           }}
         >
-          {w && <Body key={w.id} w={w} games={games} now={now} actions={actions} agentSwitch={agentSwitch} />}
+          {w && <Body key={w.id} w={w} games={games} now={now} actions={actions} agentSwitch={agentSwitch} switches={switches} />}
         </SheetContent>
       </Sheet>
       {actions.dialog}

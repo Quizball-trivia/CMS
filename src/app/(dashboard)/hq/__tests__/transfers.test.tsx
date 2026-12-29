@@ -35,6 +35,13 @@ describe('Transfers', () => {
     expect([leagueName('la-liga'), leagueName('moon-league'), leagueName(null)]).toEqual(['La Liga', 'Moon league', 'Other leagues']);
   });
 
+  it('says when a day is only the day of the news', async () => {
+    h.transfers.mockResolvedValue(report({ moves: [move('a', { dayKind: 'moved' }), move('b', { name: 'Tam Orrin', dayKind: 'news' }), move('c', { name: 'Pell Ashdown', day: null, dayKind: null })] }));
+    show();
+    expect((await screen.findByText('Tam Orrin')).closest('li')!.textContent).toContain('2 Jul day of news');
+    expect(screen.getAllByText('day of news')).toHaveLength(1);
+  });
+
   it('says for each move whether the games count him, and for what they do not', async () => {
     show();
     const refused = (await screen.findByText('Ollo Brindle')).closest('li')!;

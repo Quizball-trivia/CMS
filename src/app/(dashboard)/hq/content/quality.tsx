@@ -50,7 +50,7 @@ export function QualityPanel({ quality, unit, now, onOpen }: { quality: HarnessG
   if (!quality) return <Section title="How good they are"><Panel><p className="px-4 py-4 text-sm text-slate-600">The Quality Reader has not read any of these yet.</p></Panel></Section>;
   const top = Math.max(1, ...quality.why.map((w) => w.n));
   return (
-    <Section title="How good they are" description={`An AI editor read ${n(quality.read)} of them, the last ${formatRelative(quality.lastAt, now)}. It takes nothing out of the game.`}>
+    <Section title="How good they are" description={`The Quality Reader, an AI agent, read ${n(quality.read)} of them, the last ${formatRelative(quality.lastAt, now)}. It takes nothing out of the game.`}>
       <Panel className="grid gap-x-10 gap-y-5 p-4 lg:grid-cols-[1.3fr_1fr]">
         <div className="min-w-0">
           <QualityBar quality={quality} className="h-3" />
@@ -95,7 +95,7 @@ export function ItemQuality({ quality: q }: { quality: NonNullable<HarnessShelfI
   return (
     <div className="mt-1.5 space-y-0.5 text-[13px] leading-snug">
       <p className="text-slate-700">
-        <span className={cn('font-semibold', word.ink)}>AI editor: {[word.name.toLowerCase(), ...q.reasons].join(', ')}.</span> {q.why}
+        <span className={cn('font-semibold', word.ink)}>The Quality Reader: {[word.name.toLowerCase(), ...q.reasons].join(', ')}.</span> {q.why}
         {q.right !== null && <span className="text-slate-500"> About {q.right} of 100 fans would get it right.</span>}
       </p>
       {q.doubt && <p className="flex items-start gap-1.5 text-red-700"><CircleAlert className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden /><span><b className="font-semibold">Looks untrue:</b> {q.doubt}</span></p>}

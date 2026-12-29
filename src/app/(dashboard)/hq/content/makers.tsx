@@ -44,7 +44,7 @@ export function stateOf(m: HarnessMaker, now: number): { text: string; tone: 'go
     failed: [neverEnded(m) ? `Started ${ago(m.startedAt)}, never finished` : `Failed ${ago(m.finishedAt)}`, 'bad'],
     late: [`Silent since ${ago(m.seenAt)}`, 'bad'],
     off: [neverEnded(m) ? 'Switched off, may still be running' : 'Switched off', neverEnded(m) ? 'warn' : 'quiet'],
-    silent: [isWaiting(m) ? 'Built, not started yet' : m.connected ? 'Has not run yet' : m.host === 'game' ? 'Off in the server settings' : 'Not connected to HQ yet', 'quiet'],
+    silent: [isWaiting(m) ? 'Built, not started yet' : m.connected ? 'Has not run yet' : m.host === 'game' ? 'Switched off by a programmer' : 'Not connected to HQ yet', 'quiet'],
     hand: ['By hand', 'quiet'],
   };
   const [text, tone] = words[m.state] ?? [m.state, 'quiet'];
@@ -71,7 +71,7 @@ export function Toggle({ on, busy, disabled, label, onChange, dark }: { on: bool
       disabled={disabled || busy}
       onClick={() => onChange(!on)}
       className={cn(
-        'relative h-5 w-9 shrink-0 rounded-full transition-colors before:absolute before:-inset-x-1 before:-inset-y-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed',
+        'relative h-5 w-9 shrink-0 rounded-full transition-colors before:absolute before:-inset-x-1 before:-inset-y-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed',
         dark ? (on ? 'bg-emerald-500' : 'bg-transparent ring-1 ring-inset ring-white/40') : on ? 'bg-emerald-600' : 'bg-slate-300',
         disabled && 'opacity-35',
         busy && 'opacity-60'
@@ -103,7 +103,7 @@ export function RunNow({ m, busy, onRun }: { m: HarnessMaker } & Pick<MakerActio
   const canStart = m.canRun && m.isOn && m.connected && !['running', 'asked'].includes(m.state);
   return (
     <>
-      {isWaiting(m) && <p className="text-slate-600">Built and tested. It starts only after your yes.</p>}
+      {isWaiting(m) && <p className="text-slate-600">It is ready, and starts only after your yes.</p>}
       {m.control === 'switch' && !m.connected && !isWaiting(m) && <p className="text-slate-600">{m.host === 'game' ? 'A setting of the game server keeps it off, so the switch does nothing.' : 'Its machine does not ask HQ yet, so the switch cannot stop it.'}</p>}
       {m.control === 'own' && <p className="text-slate-600">It has a switch of its own, outside this page.</p>}
       {m.canRun && !isWaiting(m) && (
@@ -261,7 +261,7 @@ export function MakersView({ makers, agents, allPaused, now, actions, agentBusy,
         </Section>
       )}
       {waiting.length > 0 && (
-        <Section title="Waits for your yes" count={waiting.length} description="Built and tested. None of them runs by itself yet.">
+        <Section title="Waits for your yes" count={waiting.length} description="They are ready. None of them runs by itself yet.">
           <Panel className="overflow-hidden">{waiting.map(row)}</Panel>
         </Section>
       )}
