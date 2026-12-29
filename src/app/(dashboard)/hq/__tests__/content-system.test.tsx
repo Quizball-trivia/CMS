@@ -391,7 +391,7 @@ describe('refused answers', () => {
     render(<RefusedView game="" onGame={vi.fn()} data={rich} nameOf={(g) => g} busy={null} onDecide={onDecide} />);
     expect(screen.getByText('200 right answers are still refused.')).toBeTruthy();
     expect(screen.getByText(/7 right answers were refused in the last day/)).toBeTruthy();
-    expect(screen.getByText(/Of the 200 right answers still refused, 196 are being fixed automatically and 4 need your yes; 1 more waits where nobody is sure\./)).toBeTruthy();
+    expect(screen.getByText(/Of these 200, 196 are being fixed automatically and 4 need your yes; 1 more waits where nobody is sure\./)).toBeTruthy();
     expect(screen.getByText(/approves the answer so it goes in with the next nightly run/)).toBeTruthy();
     expect(screen.queryByText(/probably wrong/i)).toBeNull();
     // Only 3 verdict==='right' items visible initially, with Show more (1); full explanation kept intact.
@@ -416,7 +416,7 @@ describe('refused answers', () => {
     expect(splitPersonAnswers(rich.answers).looksRight.map((a) => a.id)).toEqual(['p'.repeat(16), 'r'.repeat(16), 's'.repeat(16), 't'.repeat(16)]);
     expect(splitPersonAnswers(rich.answers).unsure.map((a) => a.id)).toEqual(['u'.repeat(16)]);
     expect(whyItWaits(unsureSeemsRight)).toBe('Pim Dovarel seems right, but one source is all we have.');
-    expect(refusedBreakdown(rich)).toBe('Of the 200 right answers still refused, 196 are being fixed automatically and 4 need your yes; 1 more waits where nobody is sure.');
+    expect(refusedBreakdown(rich)).toBe('Of these 200, 196 are being fixed automatically and 4 need your yes; 1 more waits where nobody is sure.');
     // Truth tone is never green when open refusals remain, older fixes wait/fail, nothing was read, or live checker is down.
     expect(refusedTruth({ days: [day('2030-01-08', 'pebble-toss', 100, 0, 0)], answers: [], totals: { refused: 100, judged: 0, right: 0, unsure: 0, spentCents: 0, open: 0, states: {} } }, (g) => g).tone).toBe('off');
     expect(refusedTruth(rich, (g) => g).tone).toBe('soon');
@@ -437,10 +437,10 @@ describe('refused answers', () => {
     expect(checkFaults(fine)).toEqual([]);
     expect(refusedTruth(clean, (g) => g, false, null, checkFaults({ ...fine, wrongMenIn: 2 }))).toMatchObject({ tone: 'bad', title: [{ text: 'Games accepted 2 wrong footballers in the last test.', bad: true }, {}] });
     expect(refusedTruth(clean, (g) => g, false, null, checkFaults({ ...fine, testsBroken: 1 })).tone).toBe('bad');
-    expect(refusedTruth(clean, (g) => g, false, null, checkFaults({ ...fine, late: 3 }))).toMatchObject({ tone: 'soon', about: expect.stringMatching(/^3 answers have waited more than two days to be read\./) });
+    expect(refusedTruth(clean, (g) => g, false, null, checkFaults({ ...fine, late: 3 }))).toMatchObject({ tone: 'soon', notes: expect.arrayContaining(['3 answers have waited more than two days to be read.']) });
     // An answer a person put on hold is not "being fixed".
     const hold = { ...answer, id: 'h'.repeat(16), verdict: 'right' as const, state: 'held' as const, stateBy: 'Pim' };
-    expect(refusedBreakdown({ answers: [hold], totals: { refused: 0, judged: 0, right: 0, unsure: 0, spentCents: 0, open: 3, states: {} } })).toBe('Of the 3 right answers still refused, 2 are being fixed automatically and 0 need your yes. 1 is on hold because a person said so.');
+    expect(refusedBreakdown({ answers: [hold], totals: { refused: 0, judged: 0, right: 0, unsure: 0, spentCents: 0, open: 3, states: {} } })).toBe('Of these 3, 2 are being fixed automatically and 0 need your yes. 1 is on hold because a person said so.');
     // Never claims Getting better when either compared period has incomplete coverage.
     const partialDays = [
       ...Array.from({ length: 7 }, (_, i) => ({ ...day(`2030-02-${String(8 + i).padStart(2, '0')}`, 'pebble-toss', 100, 100, 2), fixed: 2, open: 0 })),
@@ -448,7 +448,7 @@ describe('refused answers', () => {
     ];
     const partialTruth = refusedTruth({ days: partialDays, answers: [], totals: { refused: 0, judged: 0, right: 0, unsure: 0, spentCents: 0, open: 0, states: {} } }, (g) => g);
     expect(partialTruth.title.map((p) => p.text).join(' ')).not.toMatch(/Getting better/);
-    expect(partialTruth.about).toMatch(/Earlier days did not read every game/);
+    expect(partialTruth.notes.join(' ')).toMatch(/Earlier days did not read every game/);
     // Truncated 400-item held list shows + on unsure count.
     const held400 = Array.from({ length: 400 }, (_, i) => ({ ...answer, id: String(i).padStart(16, '0'), verdict: 'unsure' as const, state: 'held' as const, owner: i < 5 ? '' : 'auto' }));
     expect(refusedBreakdown({ answers: held400, totals: { refused: 0, judged: 0, right: 0, unsure: 0, spentCents: 0, open: 10, states: {} } })).toContain('5+ more wait where nobody is sure');

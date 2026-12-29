@@ -27,11 +27,11 @@ export const STALE_DAYS = 7;
 export const PRESENT_TRUTH: readonly FixEntry[] = [
   { id: 'repeats', match: /repeat|16\.2\s*%|same question/i, owner: 'fixing', note: 'Repaired, goes live tonight', dated: '2026-12-29' },
   { id: 'short-rooms', match: /(connections|darts)\b.*(runs out|nothing after|days? (?:left|ready))/i, owner: 'fixing', note: 'More boards are being made and checked', dated: '2026-12-29' },
-  { id: 'wikidata', match: /wikidata/i, owner: 'fixing', note: 'New way switched on 29 Dec, first data 30 Dec', dated: '2026-12-29' },
-  { id: 'squad-list', match: /tm-crawl|squad list/i, owner: 'fixing', note: 'Wikipedia pages took its place on 29 Dec', dated: '2026-12-29' },
-  { id: 'season-numbers', match: /transfermarkt_seasons|season numbers|seasons_missing|games and goals per season/i, owner: 'fixing', note: 'Wikipedia pages since 29 Dec, first data 30 Dec', dated: '2026-12-29' },
-  { id: 'lineups-and-records', match: /source-last_match|source-match_records|line-ups|match records|\bresults\b|football facts|sources? (?:is|are) out of date/i, owner: 'fixing', note: 'A new source is being read and tested', dated: '2026-12-29' },
-  { id: 'word-list', match: /source-word_list|word games|clue_players_missing_from_tic_tac_toe|right answers in tic tac toe/i, owner: 'fixing', note: 'In test, in on 30 Dec if clean', dated: '2026-12-29' },
+  { id: 'wikidata', match: /wikidata/i, owner: 'fixing', note: 'Comes back on 30 Dec', dated: '2026-12-29' },
+  { id: 'squad-list', match: /tm-crawl|squad list/i, owner: 'fixing', note: 'Another source took its place', dated: '2026-12-29' },
+  { id: 'season-numbers', match: /transfermarkt_seasons|season numbers|seasons_missing|games and goals per season/i, owner: 'fixing', note: 'New numbers come from 30 Dec', dated: '2026-12-29' },
+  { id: 'lineups-and-records', match: /source-last_match|source-match_records|line-ups|match records|\bresults\b|football facts|sources? (?:is|are) out of date/i, owner: 'fixing', note: 'We are testing a new source', dated: '2026-12-29' },
+  { id: 'word-list', match: /source-word_list|word games|clue_players_missing_from_tic_tac_toe|right answers in tic tac toe/i, owner: 'fixing', note: 'Missing names come in on 30 Dec if the test passes', dated: '2026-12-29' },
   { id: 'double-footballers', match: /same_man_twice|stars_split_in_two|clubs_stored_twice|stored twice|double footballer/i, owner: 'nobody', note: '', dated: '2026-12-29' },
 ];
 

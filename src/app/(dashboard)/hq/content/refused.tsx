@@ -291,7 +291,7 @@ export function refusedBreakdown(data: Pick<HarnessRefused, 'answers' | 'totals'
     const heldFull = data.answers.filter((a) => a.state === 'held').length >= LIST_FULL;
     const autoText = capped.right ? `at least ${n(autoInList)} are being fixed automatically` : `${n(Math.max(0, open - looksRight.length - onHold))} are being fixed automatically`;
     const yesText = looksRight.length === 0 && capped.right ? 'none among the newest need your yes' : `${plus(looksRight.length, capped.right)} ${looksRight.length === 1 && !capped.right ? 'needs' : 'need'} your yes`;
-    parts.push(`Of the ${n(open)} right ${open === 1 ? 'answer' : 'answers'} still refused, ${autoText} and ${yesText}${onHold > 0 ? `. ${plus(onHold, heldFull)} ${onHold === 1 && !heldFull ? 'is' : 'are'} on hold because a person said so` : ''}`);
+    parts.push(`Of ${open === 1 ? 'this one' : `these ${n(open)}`}, ${autoText} and ${yesText}${onHold > 0 ? `. ${plus(onHold, heldFull)} ${onHold === 1 && !heldFull ? 'is' : 'are'} on hold because a person said so` : ''}`);
   }
   if (unsure.length > 0) {
     const more = open > 0 ? ' more' : '';
@@ -327,7 +327,7 @@ export function topRefusedGames(data: Pick<HarnessRefused, 'days' | 'totals'>, n
 }
 
 /** Pure: one short headline with today's truth; only claims "Getting better/worse" when both periods have complete coverage, and surfaces a down live answer checker in the headline. */
-export function refusedTruth(data: Pick<HarnessRefused, 'days' | 'answers' | 'totals'>, nameOf: (game: string) => string, extraAttention = false, liveCheckDown: string | null = null, faults: ReadonlyArray<{ text: string; bad: boolean }> = []): { tone: Tone; title: TitlePart[]; about: string } {
+export function refusedTruth(data: Pick<HarnessRefused, 'days' | 'answers' | 'totals'>, nameOf: (game: string) => string, extraAttention = false, liveCheckDown: string | null = null, faults: ReadonlyArray<{ text: string; bad: boolean }> = []): { tone: Tone; title: TitlePart[]; about: string; notes: string[] } {
   const weeks = weeksOf(data.days);
   const now = sumOf(weeks.now);
   const allDays = [...new Set(data.days.map((d) => d.day))].sort().reverse();
@@ -342,15 +342,15 @@ export function refusedTruth(data: Pick<HarnessRefused, 'days' | 'answers' | 'to
   const open = data.totals.open ?? data.answers.filter(SHOWS[0].fits).length;
   const span = weeks.days === 1 ? 'day' : `${weeks.days} days`;
   const coverageNote = unreadNow.length > 0
-    ? ` Not every game was fully read in the last ${span} (${unreadNow.length} ${unreadNow.length === 1 ? 'game' : 'games'} incomplete), so more right answers may be missing and we cannot compare with earlier days yet.`
+    ? `${unreadNow.length} ${unreadNow.length === 1 ? 'game was' : 'games were'} not fully read in the last ${span}: there may be more right answers, and we cannot say yet if it gets better.`
     : unreadPrev.length > 0 && prev
       ? ' Earlier days did not read every game, so we cannot compare with them yet.'
       : '';
-  const breakdown = open > 0 || looksRight.length > 0 || unsure.length > 0 ? ` ${refusedBreakdown(data)}` : '';
+  const breakdown = open > 0 || looksRight.length > 0 || unsure.length > 0 ? refusedBreakdown(data) : '';
   // The worst one is the headline, the others are the first thing under it.
   const worst = faults.find((f) => f.bad);
   const faultTitle: TitlePart[] = worst ? [{ text: worst.text, bad: true }] : [];
-  const otherFaults = faults.filter((f) => f !== worst).map((f) => `${f.text} `).join('');
+  const otherFaults = faults.filter((f) => f !== worst).map((f) => f.text);
   const badFault = Boolean(worst);
   if (now.judged === 0) {
     const title: TitlePart[] = [
@@ -358,7 +358,7 @@ export function refusedTruth(data: Pick<HarnessRefused, 'days' | 'answers' | 'to
       ...faultTitle,
       { text: `No refused answers were read in the last ${span}.` },
     ];
-    return { tone: liveCheckDown || badFault ? 'bad' : faults.length ? 'soon' : 'off', title, about: `${otherFaults}Every day we re-read answers that players typed and a game refused.${coverageNote}` };
+    return { tone: liveCheckDown || badFault ? 'bad' : faults.length ? 'soon' : 'off', title, about: 'Every day we re-read answers that players typed and a game refused.', notes: [...otherFaults, coverageNote.trim()].filter(Boolean) };
   }
   let trendKind: 'better' | 'worse' | 'same' | 'unknown' = 'unknown';
   let trendShort = '';
@@ -388,13 +388,14 @@ export function refusedTruth(data: Pick<HarnessRefused, 'days' | 'answers' | 'to
     ...faultTitle,
     { text: `${head}${trendShort}` },
   ];
-  const about = `${otherFaults}${n(now.right)} right ${now.right === 1 ? 'answer was' : 'answers were'} refused in the last ${span}${trendDetail}.${breakdown}${coverageNote}`;
+  const about = breakdown || 'Every day we re-read answers that players typed and a game refused.';
+  const notes = [...otherFaults, `${n(now.right)} right ${now.right === 1 ? 'answer was' : 'answers were'} refused in the last ${span}${trendDetail}.`, coverageNote.trim()].filter(Boolean);
   const tone: Tone = liveCheckDown || badFault || trendKind === 'worse'
     ? 'bad'
     : open > 0 || looksRight.length > 0 || unsure.length > 0 || unreadNow.length > 0 || faults.length > 0 || extraAttention || (data.totals.open === undefined && capped.right)
       ? 'soon'
       : 'good';
-  return { tone, title, about };
+  return { tone, title, about, notes };
 }
 
 interface ViewProps {
@@ -491,6 +492,11 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
   return (
     <div className="space-y-6">
       <PageTop tone={truth.tone} title={truth.title} about={truth.about} />
+      {truth.notes.length > 0 && (
+        <Panel as="section" aria-label="Good to know"><ul className="divide-y divide-slate-100">
+          {truth.notes.map((note) => <li key={note} className="px-4 py-2 text-[13px] leading-snug text-slate-700">{note}</li>)}
+        </ul></Panel>
+      )}
 
       {beforeTasks}
 
