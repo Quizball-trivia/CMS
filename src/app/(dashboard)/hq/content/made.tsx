@@ -263,7 +263,7 @@ export function wentSays(out: number | null | undefined, moving: number | null |
 const LINE = 'group flex min-h-13 w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand';
 function OverLine({ name, many, says, warning, action, onOpen }: { name: string; many: string; says: string; warning?: string; action?: { label: string; onClick: () => void }; onOpen: () => void }) {
   return (
-    <li className={cn('relative flex items-center', warning && 'bg-amber-50/40')}>
+    <li className={cn('relative flex items-center max-sm:flex-wrap', warning && 'bg-amber-50/40')}>
       <button type="button" onClick={onOpen} className={cn(LINE, 'min-w-0 flex-1')}>
         <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 sm:grid-cols-[13rem_10rem_minmax(0,1fr)]">
           <span className="text-sm font-semibold text-slate-950">{name}</span>
@@ -278,7 +278,7 @@ function OverLine({ name, many, says, warning, action, onOpen }: { name: string;
         {!action && <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden />}
       </button>
       {action && (
-        <div className="shrink-0 pr-4">
+        <div className="shrink-0 pr-4 max-sm:w-full max-sm:pb-2.5 max-sm:pl-4 max-sm:pt-0">
           <Button size="sm" variant="outline" className="h-9" onClick={action.onClick}>{action.label}</Button>
         </div>
       )}
