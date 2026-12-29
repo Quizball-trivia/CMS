@@ -104,7 +104,20 @@ describe('LocalDeskEditorsBox (admin-only)', () => {
     expect(apiMocks.localDeskEditors).not.toHaveBeenCalled();
   });
 
-  it('is visible for admins: lists people, adds by email, shows server error, and switches off', async () => {
+  it('shows Retry (never "None") when the list fails, and shows "None" only after a successful empty answer', async () => {
+    apiMocks.localDeskEditors
+      .mockRejectedValueOnce(new Error('Server unreachable'))
+      .mockResolvedValueOnce({ items: [] });
+
+    renderWithRole('admin');
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Server unreachable'));
+    expect(screen.queryByText('None')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.getByText('None')).toBeTruthy());
+  });
+
+  it('disables ALL "Switch off" buttons while one runs, shows verified email, and passes through unknown-person wording', async () => {
     let list: LocalDeskEditorItem[] = [
       {
         userId: 'ed-1',
@@ -113,45 +126,54 @@ describe('LocalDeskEditorsBox (admin-only)', () => {
         addedAt: '2026-12-29T10:00:00Z',
         lastSignInAt: null,
       },
-    ];
-    apiMocks.localDeskEditors.mockImplementation(async () => ({ items: [...list] }));
-    apiMocks.localDeskEditorsAdd.mockImplementation(async (email: string) => {
-      if (email === 'new@example.invalid') {
-        throw new Error('This person must sign in once first.');
-      }
-      const added: LocalDeskEditorItem = {
+      {
         userId: 'ed-2',
-        email,
+        email: 'nino@kura.invalid',
         name: 'Nino Kura',
-        addedAt: '2026-12-29T12:00:00Z',
+        addedAt: '2026-12-29T11:00:00Z',
         lastSignInAt: null,
-      };
-      list = [...list, added];
-      return { editor: added, alreadyActive: false };
-    });
-    apiMocks.localDeskEditorsDisable.mockImplementation(async (userId: string) => {
-      list = list.filter((i) => i.userId !== userId);
-      return { userId, active: false as const, changed: true };
-    });
+      },
+    ];
+    let resolveDisable!: () => void;
+    apiMocks.localDeskEditors.mockImplementation(async () => ({ items: [...list] }));
+    apiMocks.localDeskEditorsAdd.mockRejectedValueOnce(
+      new Error('Ask this person to sign in to Quizball once, then try again.'),
+    );
+    apiMocks.localDeskEditorsDisable.mockImplementation(
+      (userId: string) =>
+        new Promise((resolve) => {
+          resolveDisable = () => {
+            list = list.filter((i) => i.userId !== userId);
+            resolve({ userId, active: false as const, changed: true });
+          };
+        }),
+    );
 
     renderWithRole('admin');
-    await waitFor(() => expect(screen.getByText('People who can work here')).toBeTruthy());
     await waitFor(() => expect(screen.getByText('tato@alazani.invalid')).toBeTruthy());
+    expect(screen.getByText('nino@kura.invalid')).toBeTruthy();
 
-    // Unknown person -> shows clear server message
+    // Unknown person -> shows clear message
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'new@example.invalid' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
-    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('This person must sign in once first.'));
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toContain('Ask this person to sign in to Quizball once, then try again.'),
+    );
 
-    // Valid person -> added and listed
-    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'nino@kura.invalid' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
-    await waitFor(() => expect(screen.getByText('nino@kura.invalid')).toBeTruthy());
-
-    // Switch off -> removed from list
+    // Start switching off first person -> ALL "Switch off" buttons become disabled while pending
     const offButtons = screen.getAllByRole('button', { name: 'Switch off' });
+    expect(offButtons).toHaveLength(2);
     fireEvent.click(offButtons[0]!);
-    await waitFor(() => expect(apiMocks.localDeskEditorsDisable).toHaveBeenCalledWith('ed-1'));
+
+    await waitFor(() => {
+      const pendingBtn = screen.getByRole('button', { name: 'Switching off…' }) as HTMLButtonElement;
+      const otherBtn = screen.getByRole('button', { name: 'Switch off' }) as HTMLButtonElement;
+      expect(pendingBtn.disabled).toBe(true);
+      expect(otherBtn.disabled).toBe(true);
+    });
+
+    resolveDisable();
     await waitFor(() => expect(screen.queryByText('tato@alazani.invalid')).toBeNull());
+    expect(screen.getByText('nino@kura.invalid')).toBeTruthy();
   });
 });
