@@ -203,6 +203,8 @@ export interface HarnessAccount {
   state: 'ok' | 'limit' | 'auth';
   blockedUntil: string | null;
   windows: Record<string, { status: string; utilization: number | null; resets_at: string | null; seen_at?: string; /** Kinds of work whose own share of the week is used, so they wait. */ waits?: string[] }>;
+  /** On the GPT account, the last 7 days: questions a second Claude read in its place, how many of a sample GPT read again, and to how many it objected. */
+  gap?: { instead: number; again: number; objected: number; /** Checks of the last 24 hours, and those where a Claude checked a Claude. */ checks: number; oneMaker: number } | null;
   lastError: string | null;
   /** The login of the seat (who it is on claude.ai / ChatGPT), set by the team on its card; null = not set. Absent from an older backend. */
   email?: string | null;
@@ -1442,6 +1444,31 @@ export interface HarnessReadRow {
 }
 /** `old`: the last count failed, and this is the one before. */
 export interface HarnessReadsBoard { at: string; on: boolean; old?: boolean; rows: HarnessReadRow[] }
+/** Stored days still to come that today's facts say are wrong. */
+export interface HarnessHurtDay {
+  game: string;
+  label: string;
+  day: string;
+  version: string;
+  /** The remake that stands now: what Undo takes back. */
+  plan: string | null;
+  what: string[];
+  state: 'found' | 'asked' | 'done' | 'person' | 'gone';
+  note: string;
+  foundAt: string;
+  canRemake: boolean;
+  canUndo: boolean;
+}
+export interface HarnessHurtBoard {
+  auto: boolean;
+  /** Games nothing can be held against. */
+  without: string[];
+  /** `unseen`: puzzles of those days that could not be compared in full. An older server does not say. */
+  games: Array<{ game: string; label: string; remake: boolean; lookedAt: string | null; days: number; unseen?: number; failed: boolean }>;
+  /** With a mistake too, but not in the list. */
+  more: number;
+  days: HarnessHurtDay[];
+}
 export interface HarnessOutputBoard {
   at: string;
   /** When the slow numbers were counted: what is still wanted, and the lists of names. */
@@ -1553,6 +1580,8 @@ export interface HarnessReportedItem {
   lastAt: string;
   /** The latest few. */
   comments: string[];
+  /** Only where players' answers themselves look wrong (`strange`): how many chose our answer, the commonest other one, and any. */
+  picked?: { right: number; wrong: number; all: number } | null;
   /** It is an item of ours that a Bad mark does something to. */
   canMark: boolean;
 }

@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { harnessApi } from '@/lib/harness-api';
 import { ApiClientError } from '@/services';
 import { categoryKeys } from './use-categories';
-import type { HarnessCreateEvent, HarnessCreateRequest, HarnessEngTaskStatus, HarnessIdeaKind, HarnessItemAction, HarnessMarket, HarnessPriority, HarnessUpdateSettingsRequest, HarnessOutreachUpdate, HarnessReplyDecision, HarnessGameLineDetail, HarnessGameLines, HarnessMade, HarnessMadeQuery, HarnessShelfPage, HarnessTransfersQuery, GoalDecision } from '@/types';
+import type { HarnessHurtDay, HarnessCreateEvent, HarnessCreateRequest, HarnessEngTaskStatus, HarnessIdeaKind, HarnessItemAction, HarnessMarket, HarnessPriority, HarnessUpdateSettingsRequest, HarnessOutreachUpdate, HarnessReplyDecision, HarnessGameLineDetail, HarnessGameLines, HarnessMade, HarnessMadeQuery, HarnessShelfPage, HarnessTransfersQuery, GoalDecision } from '@/types';
 
 // The Content tab polls: agents work in the background.
 export const HARNESS_REFETCH_MS = 10_000;
@@ -501,6 +501,12 @@ export function useHarnessOutput() {
 /** How much was read. Counted every half hour; an older server has no such page. */
 export function useHarnessReads() {
   return useQuery({ queryKey: [...harnessKeys.all, 'reads'] as const, queryFn: () => harnessApi.reads(), refetchInterval: 30 * 60_000, retry: false });
+}
+export function useHarnessHurtDays() {
+  return useQuery({ queryKey: [...harnessKeys.all, 'hurt-days'] as const, queryFn: () => harnessApi.hurtDays(), refetchInterval: 5 * 60_000, retry: false });
+}
+export function useChangeHurtDay() {
+  return useHarnessMutation((v: { day: HarnessHurtDay; what: 'remake' | 'undo' }) => harnessApi.changeHurtDay(v.day, v.what));
 }
 export function useSwitchMaker() {
   return useHarnessMutation((v: { id: string; on: boolean }) => harnessApi.switchMaker(v.id, v.on));

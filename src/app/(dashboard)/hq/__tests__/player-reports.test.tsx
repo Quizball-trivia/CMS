@@ -42,6 +42,14 @@ describe('what players reported', () => {
     expect(row.getByText(/^3 players, last /)).toBeTruthy();
   });
 
+  it('says when nobody reported it but the answers look wrong', () => {
+    show([item({ kinds: ['strange'], players: 0, comments: [], picked: { right: 2, wrong: 25, all: 40 } })]);
+    const row = within(screen.getByRole('listitem'));
+    expect(row.getByText('Players answer it as if it were wrong: 2 of 40 chose our answer, 25 the same other one.')).toBeTruthy();
+    expect(row.queryByText(/Players said/)).toBeNull();
+    expect(row.getByText(/^last /)).toBeTruthy();
+  });
+
   it('marks it bad on the right list, or closes it, and reads the page again', () => {
     show();
     fireEvent.click(screen.getByRole('button', { name: 'It is wrong' }));
