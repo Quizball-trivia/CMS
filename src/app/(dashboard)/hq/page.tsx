@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { ArrowRight, Loader2 } from 'lucide-react';
 import { useContentFixes, useHarnessDays, useHarnessFeedback, useHarnessGames, useHarnessOverview, useHarnessReports, useHqAnalytics, useHqClock } from '@/hooks';
 import { formatRelative } from '@/lib/hq-time';
-import { agentsOf, atWork, readyToStart } from '@/lib/hq-agents';
+import { agentsOf, atWork } from '@/lib/hq-agents';
 import { DEPARTMENT_LOOK, HQ_DEPARTMENTS, type HqDepartmentInfo } from '@/lib/hq-departments';
 import { cn } from '@/lib/utils';
 import type { HarnessGames, HarnessOverview } from '@/types';
@@ -54,8 +54,7 @@ function Department({ d, o, g, failed }: { d: HqDepartmentInfo; o: HarnessOvervi
   const look = DEPARTMENT_LOOK[d.key];
   const Icon = look.icon;
   const team = agentsOf(d.key, o?.agents);
-  const ready = readyToStart(team.suggested).length;
-  const work = atWork(team.running, o?.settings.paused);
+  const work = atWork(team, o?.settings.paused);
   return (
     <Link href={d.home} className="hq-card group relative flex flex-col gap-3 overflow-hidden p-5" aria-label={`Open ${d.name}`}>
       <span className="absolute inset-x-0 top-0 h-1" style={{ background: look.hex }} aria-hidden />
@@ -80,7 +79,6 @@ function Department({ d, o, g, failed }: { d: HqDepartmentInfo; o: HarnessOvervi
             ) : (
               ' '
             )}
-            {o && team.suggested.length > 0 && <span> · {team.suggested.length} suggested</span>}
           </p>
         </div>
         <ArrowRight className="size-4 shrink-0 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-slate-900" aria-hidden />
@@ -102,20 +100,7 @@ function Department({ d, o, g, failed }: { d: HqDepartmentInfo; o: HarnessOvervi
             </div>
           ))}
         </dl>
-      ) : (
-        o &&
-        team.suggested.length > 0 && (
-          <p className="mt-auto rounded-xl bg-slate-50 px-3 py-2.5 text-[13px] text-slate-700">
-            {ready > 0 ? (
-              <>
-                <b className="font-semibold text-slate-950">{ready}</b> of its suggested agents can start with what HQ already has.
-              </>
-            ) : (
-              'Its suggested agents each need one thing from us first.'
-            )}
-          </p>
-        )
-      )}
+      ) : null}
     </Link>
   );
 }

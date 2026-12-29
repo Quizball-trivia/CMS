@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { Sidebar } from '@/components/layout/sidebar';
 
 const h = vi.hoisted(() => ({ role: undefined as string | undefined }));
-vi.mock('next/navigation', () => ({ usePathname: () => '/stats' }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/users' }));
 vi.mock('@/providers', () => ({ useAuth: () => ({ user: { role: h.role } }) }));
 
 afterEach(cleanup);
