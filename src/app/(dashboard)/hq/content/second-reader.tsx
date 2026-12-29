@@ -18,7 +18,8 @@ const questions = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'ques
 export function SecondReader({ reader }: { reader: HarnessSecondReader | undefined }) {
   const [open, setOpen] = useState(false);
   const { run, pending } = useItemDecision();
-  if (!reader || (reader.waiting === 0 && reader.setAsideTotal === 0)) return null;
+  const timedOut = reader?.timedOut ?? 0;
+  if (!reader || (reader.waiting === 0 && reader.setAsideTotal === 0 && timedOut === 0)) return null;
   const alarm = readerAlarm(reader);
   return (
     <Section title="Second reader of translations" description="When the language check rewrites a translation, an AI of the other maker reads it before it goes into the game.">
@@ -30,6 +31,11 @@ export function SecondReader({ reader }: { reader: HarnessSecondReader | undefin
             {reader.since && ` The oldest came ${formatRelative(reader.since)}.`} They are read first when a subscription of the other maker is free.
           </p>
         </Panel>
+      )}
+      {timedOut > 0 && (
+        <p className="mt-2 text-sm text-amber-900">
+          {timedOut.toLocaleString('en-US')} {timedOut === 1 ? 'item was' : 'items were'} set aside after waiting past the deadline in the last 30 days (never published unread).
+        </p>
       )}
       {reader.setAsideTotal > 0 && (
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="mt-3 text-sm font-medium text-slate-700 underline decoration-slate-300 underline-offset-4 hover:text-slate-950">
