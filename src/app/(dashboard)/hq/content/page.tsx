@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { ArrowLeft, ArrowRight, ChevronDown, Loader2, Pause, Play, Plus } from 'lucide-react';
 import { toast } from 'sonner';
@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { useCreateHarnessIdea, useHarnessGameLines, useHarnessMade, useHarnessOverview, useHqClock, useSetHarnessPolicy, useUpdateHarnessSettings } from '@/hooks';
+import { useCreateHarnessIdea, useGoalBoards, useHarnessGameLines, useHarnessMade, useHarnessOverview, useHqClock, useSetHarnessPolicy, useUpdateHarnessSettings } from '@/hooks';
 import { cn } from '@/lib/utils';
 import type { HarnessMarket, HarnessOverview, HarnessReleaseStatus } from '@/types';
 import { errorMessage, LoadErrorState, Panel, RefreshErrorBanner } from '../hq-ui';
@@ -22,16 +22,17 @@ import { Countries } from './countries';
 import { AllGames } from './all-games';
 import { DayBuilder } from './day-builder';
 import { DaysReady } from './days-ready';
+import { useOtherGames } from './filled';
 import { Fold } from './fold';
 import { FactsPrograms, FootballClubs, FootballTop } from './football-page';
 import { GameMap } from './game-map';
 import { GoalsPage } from './goals';
 import { EMPTY_IDEA, Ideas, waitingByMarket, waitingIdeas, type IdeaComposer, type IdeaDraft } from './ideas';
-import { dayName, FILTERS, MadeFilters, MadeList, MadeOverview, todayInGeorgia, type MadeFilter } from './made';
+import { dayName, FILTERS, MadeFilters, MadeList, MadeOverview, stuckByAge, todayInGeorgia, type MadeFilter } from './made';
 import { inScope, isMarket, MarketNote, MarketSwitcher, type MarketScope } from './markets';
 import { Now } from './now';
 import { GamePage } from './one-game';
-import { newToday, some, takenIn, writtenRest, writtenTitle } from './numbers';
+import { n as num, newToday, overviewTotal, some, takenIn, writtenTitle } from './numbers';
 import { playName } from './play';
 import { twoNumbers } from './way-plan';
 import { addressOf, FOOTBALL_VIEWS, HAS_MARKET, MAIN_PAGES, isDay, MORE_PAGES, pageLabel, pageOf, PICTURES, type PageKey } from './pages';
@@ -41,7 +42,6 @@ import { DoubtCheckerPage } from './doubt-checker';
 import { QuestionCheckerPage } from './question-checker';
 import { NeedsYou } from './questions';
 import { RankedRunway } from './ranked-runway';
-import { PlayerReports } from './player-reports';
 import { Refused } from './refused';
 import { StandsStill } from './stands-still';
 import { LiveCheck } from './live-check';
@@ -123,7 +123,7 @@ function WhereNewGo({ data }: { data: HarnessOverview }) {
   );
 }
 
-const LINK = 'rounded-lg px-2 py-2.5 text-[13px] min-[24rem]:px-2.5 sm:px-2 sm:py-2 sm:text-sm min-[88rem]:px-3 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand';
+const LINK = 'rounded-lg px-2.5 py-2 text-[13px] sm:px-2 sm:text-sm min-[88rem]:px-3 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand';
 
 /** The one window to order new content in, from any page. */
 function AskWindow({ start, onClose }: { start: AskStart; onClose: () => void }) {
@@ -152,35 +152,24 @@ function AskButton({ start }: { start: AskStart }) {
 /** The page of switches is the list of agents now. */
 const mainOf = (page: PageKey): PageKey => (page === 'makers' ? 'agents' : page);
 function PageRow({ page, onPage, badges }: { page: PageKey; onPage: (page: PageKey) => void; badges: Partial<Record<PageKey, number>> }) {
-  const inMore = MORE_PAGES.some((g) => g.pages.some((p) => p.key === page));
-  // On a phone the row is wider than the screen: the open page is moved into sight, "More" never leaves it.
-  const row = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const [box, at] = [row.current, row.current?.querySelector<HTMLElement>('[aria-current]')];
-    if (!box || !at) return;
-    // It starts at a whole name: a name cut on the left cannot be read, one cut on the right says there is more.
-    const from = at.offsetLeft + at.offsetWidth - box.offsetLeft - box.clientWidth + 28;
-    const first = [...box.children].map((x) => (x as HTMLElement).offsetLeft - box.offsetLeft).find((x) => x - 16 >= from) ?? 0;
-    box.scrollLeft = from <= 0 ? 0 : first - 16;
-  }, [page]);
+  const active = mainOf(page);
+  const inMore = MORE_PAGES.some((g) => g.pages.some((p) => p.key === active));
   const item = (p: { key: PageKey; label: string; note?: string }, className?: string) => (
-    <DropdownMenuItem key={p.key} onSelect={() => onPage(p.key)} className={cn('flex-col items-start gap-0 rounded-md', page === p.key && 'bg-slate-100', className)}>
+    <DropdownMenuItem key={p.key} onSelect={() => onPage(p.key)} className={cn('flex-col items-start gap-0 rounded-md', active === p.key && 'bg-slate-100', className)}>
       <span className="flex items-center gap-1.5 text-sm font-medium text-slate-950">{p.label}{(badges[p.key] ?? 0) > 0 && <span className="rounded-full bg-slate-950 px-1.5 text-[11px] font-semibold leading-4 text-white">{badges[p.key]}</span>}</span>
       {p.note && <span className="text-[12px] leading-snug text-slate-600">{p.note}</span>}
     </DropdownMenuItem>
   );
   return (
-    <nav aria-label="Content pages" className="flex min-w-0 items-center gap-0.5 max-sm:-ml-4 max-sm:w-[calc(100%+1rem)] sm:flex-wrap">
-      <div ref={row} className="flex min-w-0 items-center gap-0.5 max-sm:flex-1 max-sm:overflow-x-auto max-sm:pl-4 max-sm:pr-6 max-sm:[mask-image:linear-gradient(to_right,transparent,black_1rem,black_calc(100%-1.75rem),transparent)] max-sm:[scrollbar-width:none] sm:contents">
+    <nav aria-label="Content pages" className="flex min-w-0 flex-wrap items-center gap-1">
       {MAIN_PAGES.map((p) => (
-        <button key={p.key} type="button" aria-current={mainOf(page) === p.key ? 'page' : undefined} onClick={() => onPage(p.key)} className={cn(LINK, 'shrink-0', mainOf(page) === p.key ? 'bg-slate-950 text-white' : 'text-slate-700 hover:bg-slate-200/70 hover:text-slate-950')}>
+        <button key={p.key} type="button" aria-current={active === p.key ? 'page' : undefined} onClick={() => onPage(p.key)} className={cn(LINK, 'shrink-0 whitespace-nowrap', /* On a phone it stands in More, so that the pages take two rows. */ p.key === 'how' && active !== 'how' && 'max-sm:hidden', active === p.key ? 'bg-slate-950 text-white' : 'text-slate-700 hover:bg-slate-200/70 hover:text-slate-950')}>
           {p.label}
         </button>
       ))}
-      </div>
       <DropdownMenu>
-        <DropdownMenuTrigger aria-current={inMore ? 'page' : undefined} className={cn(LINK, 'inline-flex shrink-0 items-center justify-center gap-1', inMore ? 'bg-slate-950 text-white' : 'text-slate-700 hover:bg-slate-200/70 hover:text-slate-950')}>
-          <span className="max-sm:max-w-36 max-sm:truncate">{inMore ? pageLabel(page) : 'More'}</span><ChevronDown className="h-4 w-4" aria-hidden />
+        <DropdownMenuTrigger aria-current={inMore ? 'page' : undefined} className={cn(LINK, 'inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap', inMore ? 'bg-slate-950 text-white' : 'text-slate-700 hover:bg-slate-200/70 hover:text-slate-950')}>
+          <span>{inMore ? pageLabel(active) : 'More'}</span><ChevronDown className="h-4 w-4" aria-hidden />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="center" collisionPadding={16} className="max-h-[min(40rem,82dvh)] w-[min(60rem,calc(100vw-2rem))] overflow-y-auto p-2">
           <div className="grid gap-x-2 max-sm:divide-y max-sm:divide-slate-100 max-sm:[&_[role=menuitem]]:py-[3px] sm:grid-cols-2 sm:gap-y-2 lg:grid-cols-4">
@@ -188,6 +177,9 @@ function PageRow({ page, onPage, badges }: { page: PageKey; onPage: (page: PageK
               <div key={g.title}>
                 <DropdownMenuLabel className="text-[12px] font-medium text-slate-500 max-sm:hidden">{g.title}</DropdownMenuLabel>
                 {g.pages.map((p) => item(p))}
+                {g.title === 'Behind it' && active !== 'how' && (
+                  <DropdownMenuItem onSelect={() => onPage('how')} className="flex-col items-start gap-0 rounded-md sm:hidden"><span className="text-sm font-medium text-slate-950">How it works</span><span className="text-[12px] leading-snug text-slate-600">The drawings: how a question gets to a player</span></DropdownMenuItem>
+                )}
                 {g.title === 'Behind it' && (
                   <DropdownMenuItem asChild className="flex-col items-start gap-0 rounded-md">
                     <Link href="/hq/content/old"><span className="text-sm font-medium text-slate-950">Old view</span><span className="text-[12px] leading-snug text-slate-600">The Content page as it was before</span></Link>
@@ -203,7 +195,7 @@ function PageRow({ page, onPage, badges }: { page: PageKey; onPage: (page: PageK
 }
 
 const STATES = FILTERS.flatMap((f) => f.key ?? []);
-function Questions({ data, filter: asked, every, onFilter, onOver, onGameDay, onGame }: { /** A day, game by game. */ onOver: (day?: string) => void; /** The questions of one game of that day. */ onGameDay: (f: MadeFilter) => void; data: HarnessOverview; filter: MadeFilter; /** "All" was pressed. */ every: boolean; onFilter: (next: MadeFilter) => void; onGame: (game: string) => void }) {
+function Questions({ data, filter: asked, every, onFilter, onOver, onGameDay, onGame, onGoals }: { /** A day, game by game. */ onOver: (day?: string) => void; /** The questions of one game of that day. */ onGameDay: (f: MadeFilter) => void; data: HarnessOverview; filter: MadeFilter; /** "All" was pressed. */ every: boolean; onFilter: (next: MadeFilter) => void; onGame: (game: string) => void; onGoals: () => void }) {
   const now = useHqClock(10_000).getTime();
   const today = todayInGeorgia(now);
   const day = asked.day ?? today;
@@ -217,17 +209,48 @@ function Questions({ data, filter: asked, every, onFilter, onOver, onGameDay, on
   const made = list.data?.pages[0];
   if (made && !list.isPlaceholderData && made.counts.live === 0 && none !== place && !asked.state && !every && !over) setNone(place);
   const stuck = stuckCount(data);
+  const linesQuery = useHarnessGameLines();
+  const lines = linesQuery.data?.games;
+  const others = useOtherGames(made);
+  const goalsQuery = useGoalBoards();
+  const goals = goalsQuery.data ? goalsQuery.data.cards.filter((c) => c.state === 'waiting').length : goalsQuery.error ? null : undefined;
   // The game's own page counts what came in today, this one what was started: beside each other they need a word.
-  const line = useHarnessGameLines().data?.games.find((g) => g.key === asked.game);
+  const line = lines?.find((g) => g.key === asked.game);
   const mine = made?.games.find((g) => g.key === asked.game);
   const why = line && mine && day === today ? twoNumbers(line, mine.live, takenIn(mine)) : undefined;
-  const kickOffOne = asked.game === 'zone-match' && day === today && line ? newToday(line).n : null;
+  const kickOffLine = lines?.find((g) => g.key === 'zone-match');
+  const kickOffToday = day === today && kickOffLine ? newToday(kickOffLine).n : null;
+  const kickOffOne = asked.game === 'zone-match' && kickOffToday !== null ? kickOffToday : null;
+  const visibleSum = made ? overviewTotal(made.games, kickOffToday) : null;
+  const stuckAges = made ? stuckByAge(made.days, today) : [];
+  const whenLower = dayName(day, today).toLowerCase();
+  const whenPhrase = /^\w{3} \d/.test(whenLower) ? `on ${whenLower}` : whenLower;
+  const verb = day === today ? 'are' : 'were';
+  const overTitle = made
+    ? made.counts.all === 0 && others.filled.length === 0
+      ? writtenTitle(made.counts, whenLower, false)
+      : visibleSum === 0
+        ? `No new questions ${verb} ready ${whenPhrase}.`
+        : `${num(visibleSum!)} new ${visibleSum === 1 ? 'question' : 'questions'} ${visibleSum === 1 ? (day === today ? 'is' : 'was') : verb} ready ${whenPhrase}.`
+    : 'What the agents made';
+  const needsOwnerNotes = [
+    goals && goals > 0 ? `${num(goals)} ${goals === 1 ? 'goal waits' : 'goals wait'} for your yes` : '',
+    stuckAges.length > 0 ? `Stuck: ${stuckAges.map((s) => s.label).join(', ')}` : '',
+  ].filter(Boolean);
+  const overAbout = [
+    needsOwnerNotes.length > 0 ? `${needsOwnerNotes.join('. ')}.` : '',
+    others.filled.length > 0 ? `Plus ${some(others.filled.length, 'other game')} filled automatically below.` : '',
+    'Press a game to read what is new in it.',
+  ].filter(Boolean).join(' ');
+  const topTone = stuck > 0 ? 'bad' : !made || list.error || linesQuery.error || goalsQuery.error ? 'off' : stuckAges.length > 0 || (goals ?? 0) > 0 ? 'soon' : 'good';
   return (
     <div className="space-y-6">
+      {linesQuery.error && <RefreshErrorBanner>Could not load every game’s live counts just now.</RefreshErrorBanner>}
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <PageTop
-          tone={stuck > 0 ? 'bad' : 'good'} title={kickOffOne !== null ? `Kick Off: ${some(kickOffOne, 'new question')} in the game today.` : made ? `${filter.game ? `${playName({ key: filter.game, name: made.games.find((g) => g.key === filter.game)?.name ?? filter.game.replaceAll('-', ' ') })}: ` : ''}${writtenTitle(made.counts, dayName(day, today).toLowerCase(), Boolean(filter.game))}` : 'What the agents made'}
-          about={`${made ? writtenRest(made.counts) : ''}${filter.game ? '' : ' Press a game to read what is new in it.'}`.trim()}
+          tone={topTone}
+          title={kickOffOne !== null ? `Kick Off: ${some(kickOffOne, 'new question')} in the game today.` : over ? overTitle : made ? `${filter.game ? `${playName({ key: filter.game, name: made.games.find((g) => g.key === filter.game)?.name ?? filter.game.replaceAll('-', ' ') })}: ` : ''}${writtenTitle(made.counts, whenLower, Boolean(filter.game))}` : 'What the agents made'}
+          about={over ? overAbout : filter.game ? '' : 'Press a question to read its checks and answer.'}
           note={why}
           todo={stuck > 0 && `decide on ${some(stuck, 'question', 'questions')} that could not be checked.`}
         />
@@ -244,7 +267,7 @@ function Questions({ data, filter: asked, every, onFilter, onOver, onGameDay, on
           <h3 id="made-day" className="font-display text-lg font-semibold text-slate-950">{dayName(day, today)}</h3>
           <MadeFilters data={made} filter={filter} over={over} onFilter={onFilter} />
         </div>
-        {over && made ? <MadeOverview data={made} today={today} onFilter={(f) => (f.game ? onGameDay(f) : onOver(f.day))} /> : <MadeList filter={filter} onFilter={onFilter} now={now} onGame={onGame} />}
+        {over && made ? <MadeOverview data={made} today={today} goals={goals} onGoals={onGoals} onRetryGoals={() => void goalsQuery.refetch()} onFilter={(f) => (f.game ? onGameDay(f) : onOver(f.day))} /> : <MadeList filter={filter} onFilter={onFilter} now={now} onGame={onGame} />}
       </section>
       <Panel className="overflow-hidden"><Fold title="Where a new question goes" says={releaseStatus(data) === 'published' ? 'Into the games once every check passed. Kick Off gives each one a last test first, and new goals wait for your yes' : 'To a waiting list, where a person reads it first'}><WhereNewGo data={data} /></Fold></Panel>
     </div>
@@ -336,8 +359,8 @@ export default function HqContentPage() {
           {HAS_MARKET.has(page) && <MarketSwitcher scope={scope} onChange={setScope} counts={waitingByMarket(data.ideas)} />}
 
           {page === 'days' && <StandsStill only={/^(today|hole|list):/} />}
-          {page === 'now' && <Now data={data} picture={picture} onPicture={(p) => go('now', { view: p === 'steps' ? null : p }, { over: true, replace: true })} agent={params.get('agent')} onAgent={openOver('agent')} onPage={goPage} />}
-          {page === 'questions' && <Questions data={data} filter={{ day, state, game: params.get('game') ?? undefined }} every={every} onFilter={(f) => go('questions', { day: f.day, state: f.state ?? 'all', game: f.game }, { over: true, replace: true })} onOver={(d) => go('questions', { day: d })} onGameDay={(f) => go('questions', { day: f.day, game: f.game, state: 'all' })} onGame={(game) => go('games', { game })} />}
+          {(page === 'now' || page === 'how') && <Now key={page} data={data} diagram={page === 'how'} picture={picture} onPicture={(p) => go('how', { view: p === 'steps' ? null : p }, { over: true, replace: true })} agent={params.get('agent')} onAgent={openOver('agent')} onPage={goPage} />}
+          {page === 'questions' && <Questions data={data} filter={{ day, state, game: params.get('game') ?? undefined }} every={every} onFilter={(f) => go('questions', { day: f.day, state: f.state ?? 'all', game: f.game }, { over: true, replace: true })} onOver={(d) => go('questions', { day: d })} onGameDay={(f) => go('questions', { day: f.day, game: f.game, state: 'all' })} onGame={(game) => go('games', { game })} onGoals={() => go('goals')} />}
           {page === 'games' && (params.get('game')
             ? <GamePage key={params.get('game')} data={data} game={params.get('game')!} agent={params.get('agent')} onAgent={openOver('agent')} onBack={() => go('games')} onQuestions={(game) => go('questions', { game, state: 'live' })} />
             : <AllGames now={clock} onOpen={(game) => go('games', { game })} onGoals={() => go('goals')} />)}
@@ -350,9 +373,8 @@ export default function HqContentPage() {
               {part === 'programs' && <FactsPrograms data={data} />}
             </>
           )}
-          {(page === 'refused' || page === 'judging') && <LiveCheck data={data} />}
-          {page === 'refused' && <PlayerReports />}
-          {page === 'refused' && <Refused />}
+          {page === 'judging' && <LiveCheck data={data} />}
+          {page === 'refused' && <Refused overview={data} />}
           {page === 'checker' && <QuestionCheckerPage />}
           {page === 'doubts' && <DoubtCheckerPage />}
           {page === 'tester' && <AnswerTesterPage />}

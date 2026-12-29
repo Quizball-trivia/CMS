@@ -72,10 +72,12 @@ const FELT: Readonly<Record<string, readonly [(v: string) => string, (v: string)
   nationality_missing: [(v) => `The country of ${v} more footballers is known`, (v) => `The country of ${v} more footballers is missing`],
 };
 const LINES = 3;
-/** Pure: the last night in at most three plain lines; what got better comes first. */
+/** Pure: the last night in plain lines; what got better comes first (at most three), and a worse number is never dropped behind them. */
 export function newsOf({ better, worse }: ReturnType<typeof lastNight>, transfers = 0): Array<{ text: string; good: boolean }> {
   const say = (good: boolean) => (c: Change) => (FELT[c.id] ? [{ text: FELT[c.id]![good ? 0 : 1](Math.abs(c.before - c.now).toLocaleString('en-US')), good }] : []);
-  return [...(transfers > 0 ? [{ text: `${transfers} new ${transfers === 1 ? 'transfer' : 'transfers'} confirmed`, good: true }] : []), ...better.flatMap(say(true)), ...worse.flatMap(say(false))].slice(0, LINES);
+  const good = [...(transfers > 0 ? [{ text: `${transfers} new ${transfers === 1 ? 'transfer' : 'transfers'} confirmed`, good: true }] : []), ...better.flatMap(say(true))];
+  const bad = worse.flatMap(say(false));
+  return [...good.slice(0, LINES), ...bad];
 }
 
 const COMPARE: Readonly<Record<string, readonly [string, string]>> = { clubs_stored_twice: ['club', 'clubs'], same_man_twice: ['footballer', 'footballers'], stars_split_in_two: ['famous footballer', 'famous footballers'], two_men_merged: ['mix-up', 'mix-ups'] };

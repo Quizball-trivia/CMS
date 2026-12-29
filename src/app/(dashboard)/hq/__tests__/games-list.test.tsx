@@ -69,7 +69,7 @@ describe('the table of games', () => {
     expect(fillsWith(game('a', { daysLeft: 3, makers: [maker({ state: 'off' })] }), null)).toEqual({ alone: false, says: 'Its maker is paused' });
     expect(fillsWith(game('a', { daysLeft: 3, makers: [maker({ run: 'person' })] }), 30)).toEqual({ alone: true, says: 'Keeps 30 days ready' });
     expect(fillsWith(game('a', { makers: [maker({ onlyAnswers: true })] }), null)).toEqual({ alone: false, says: 'Only new right answers are added' });
-    expect(fillsWith(game('a', { makers: [maker({ key: 'show' })] }), null)).toEqual({ alone: true, says: 'Made by itself, you approve' });
+    expect(fillsWith(game('a', { makers: [maker({ key: 'show' })] }), null)).toEqual({ alone: true, says: 'Made automatically, you approve' });
   });
 
   it('opens a game, and one named under another, and warms it up when it is pointed at', () => {
