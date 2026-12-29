@@ -10,7 +10,7 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 const { AgentsList, groupsOf, isWho } = await import('../content/agents-list');
 const { gamesToday, noneSays } = await import('../content/now');
 const { hiddenGames, isShown, listed, shownGames } = await import('../content/play');
-const { faultText, stepStands } = await import('../content/way');
+const { faultText, lineOf, stepStands } = await import('../content/way');
 const { firstStep, forPlayers, inOrder, lightOf, refusedLately, stepOf, wayOf, whoSay } = await import('../content/way-plan');
 const { jobImpact, lateFacts, needHand, oldSources, jobsOf, settled } = await import('../content/trouble');
 const { stopsWhat } = await import('../content/switches');
@@ -406,6 +406,16 @@ it('sorts the faults of the football data by who settles them, and tells an unch
   expect(previousCount({ count: 3, history: [{ day: '2031-01-01', count: 5 }, { day: '2031-01-03', count: 3 }] })).toEqual({ count: 5, day: '2031-01-01', isDayBefore: false });
   const lines = newsOf({ better: [{ id: 'seasons_missing', title: '', before: 100, now: 80 }], worse: [{ id: 'current_season_thin', title: '', before: 10, now: 12 }] }, 2);
   expect(lines.map((l) => [l.good, l.text])).toEqual([[true, '2 new transfers confirmed'], [true, 'Footballers added for 20 more league seasons'], [false, '2 more clubs have too few footballers this season']]);
+  const withManyBetter = newsOf({
+    better: [
+      { id: 'seasons_missing', title: '', before: 100, now: 80 },
+      { id: 'nationality_missing', title: '', before: 50, now: 40 },
+      { id: 'current_season_thin', title: '', before: 20, now: 10 },
+    ],
+    worse: [{ id: 'clue_players_missing_from_tic_tac_toe', title: '', before: 10, now: 15 }],
+  }, 5);
+  expect(withManyBetter.some((l) => !l.good && l.text.includes('5 more right answers'))).toBe(true);
+  expect(lineOf(worker('question-maker', 'writes', { made: [{ sort: 'write', n: 12, word: 'questions' }], failed: 2, lastAt: '2031-01-03T01:00:00Z' }), [], () => '1h ago')).toBe('Last worked 1h ago. 2 failed and are tried again');
   expect(jobImpact({ id: 'source-word_list', title: 'Word list', state: 'known', detail: '' })).toMatchObject({ forPlayers: expect.stringMatching(/refuse a right answer/), action: expect.stringMatching(/rebuild the list/), needsAction: true });
   expect(jobImpact({ id: 'wikidata', title: 'Wikidata', state: 'known', detail: 'Wikidata refuses us' })).toMatchObject({ action: expect.stringMatching(/Nothing to do/), needsAction: false });
 });
