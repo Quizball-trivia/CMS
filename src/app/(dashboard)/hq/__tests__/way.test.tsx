@@ -142,6 +142,21 @@ describe('what is broken', () => {
     const watch = [job('pebbles', { detail: 'A person looked and mended it' })];
     expect(lightOf(settled(now, { at: ago(120), watch } as never).programs[0]!.workers[0]!)).toBe('needs');
   });
+  it('ignores watch results older than the program latest completed run', () => {
+    const recovered = team(
+      program('sand', { state: 'waiting', lastAt: ago(10), detail: 'Ran cleanly' }),
+      program('pebbles', { state: 'failed', lastAt: ago(10), failing: 'Timed out', detail: 'Timed out' }),
+    );
+    const oldWatch = [
+      job('sand', { state: 'new', detail: 'Earlier failure' }),
+      job('pebbles', { state: 'known', detail: 'Old known source' }),
+    ];
+    const [sand, pebbles] = settled(recovered, { at: ago(60), watch: oldWatch } as never).programs[0]!.workers;
+    expect(sand!.state).toBe('waiting');
+    expect(sand!.detail).toBe('Ran cleanly');
+    expect(pebbles!.state).toBe('failed');
+    expect(pebbles!.detail).toBe('Timed out');
+  });
 });
 
 it('says what stops, what goes on and in which games', () => {
@@ -171,6 +186,7 @@ describe('the headline', () => {
     expect([standOf(empty).tone, said(empty), standOf(empty).rows[0]!.tone]).toEqual(['bad', 'Krill Days has nothing for players today. Nothing waits for you.', 'bad']);
     expect([standOf({ ...input, broken: 1, decide: 2 }).tone, said({ ...input, broken: 1, decide: 2 })]).toEqual(['bad', '1 thing is broken.']);
     expect([standOf({ ...input, paused: true }).tone, said({ ...input, paused: true }), standOf({ ...input, known: false }).tone, said({ ...input, known: false }), said({ ...input, silent: 'No news since noon' })]).toEqual(['off', 'All agents are paused. Nothing waits for you.', 'off', '', 'No news since noon.']);
+    expect(standOf({ ...input, lines: null, known: false }).rows[0]).toMatchObject({ key: 'players', tone: 'off', text: 'The games could not be loaded.' });
   });
   it('says what is not all right, also when nobody has to do anything', () => {
     const { tone, rows } = standOf({ ...input, jobs: [{ state: 'known', id: 'source-last_match', detail: 'Played on 4 Mar, 90 days ago; the matches since then are missing.' }, { state: 'known' }, { state: 'fine' }], failed: 1, failedNames: ['Fact Checker'] });

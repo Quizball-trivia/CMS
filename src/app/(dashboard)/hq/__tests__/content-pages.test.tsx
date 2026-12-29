@@ -10,7 +10,7 @@ import { goTo } from './address';
 
 // The pages of HQ → Content: their addresses, the board on Now, and the questions of a day. Invented questions and games.
 
-const h = vi.hoisted(() => ({ texts: {} as Record<string, unknown>, textsOf: [] as unknown[], made: undefined as unknown, asked: [] as unknown[], more: vi.fn(), overview: undefined as unknown }));
+const h = vi.hoisted(() => ({ texts: {} as Record<string, unknown>, textsOf: [] as unknown[], made: undefined as unknown, asked: [] as unknown[], more: vi.fn(), overview: undefined as unknown, linesError: null as unknown, linesRefetch: vi.fn() }));
 vi.mock('next/navigation', () => import('./address'));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('../content/questions', async (load) => ({ ...(await load<object>()), NeedsYou: () => <p>Stuck questions</p> }));
@@ -23,6 +23,7 @@ vi.mock('@/hooks', async (importOriginal) => {
   return {
     ...Object.fromEntries(Object.keys(await importOriginal<object>()).map((k) => [k, reads.test(k) ? none : idle])),
     useHarnessOverview: () => ({ ...none(), data: h.overview }),
+    useHarnessGameLines: () => ({ ...none(), data: undefined, error: h.linesError, refetch: h.linesRefetch }),
     useHqClock: () => new Date('2026-12-25T08:00:00Z'),
     useHarnessMadeTexts: (id: unknown) => { h.textsOf.push(id); return { ...none(), data: h.texts[String(id)] }; },
     useHarnessMade: (q: unknown) => { h.asked.push(q); return { ...none(), data: h.made, hasNextPage: true, fetchNextPage: h.more }; },
@@ -311,6 +312,22 @@ describe('the old Content page beside the new one', () => {
     for (const tab of ['Games', 'Live map', 'Today', 'Runway', 'Monday show', 'Library', 'Countries', 'Ideas', 'In progress', 'Agents', 'Engine room']) expect(screen.getByRole('tab', { name: new RegExp(`^${tab}`) })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'New view' }).getAttribute('href')).toBe('/hq/content');
     expect(screen.getByText('new questions in Kickoff today')).toBeTruthy();
+  });
+  it('renders Today with a retryable error instead of hanging when game lines fail to load', async () => {
+    h.linesError = new Error('503 Service Unavailable');
+    h.linesRefetch.mockClear();
+    goTo('');
+    try {
+      const { default: Page } = await import('../content/page');
+      render(<Page />);
+      expect(screen.getByRole('heading', { name: 'What you have to do' })).toBeTruthy();
+      expect(screen.getByRole('heading', { name: 'The games today' })).toBeTruthy();
+      expect(screen.getByText('503 Service Unavailable')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+      expect(h.linesRefetch).toHaveBeenCalledTimes(1);
+    } finally {
+      h.linesError = null;
+    }
   });
 });
 

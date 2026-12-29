@@ -6,7 +6,7 @@ import { useDoubtChecker, useGoalBoards, useHarnessAnswerChecks, useHarnessGameL
 import { formatTbilisi } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
 import type { ContentDesk, HarnessGameLine, HarnessMade, HarnessOverview } from '@/types';
-import { Panel } from '../hq-ui';
+import { LoadErrorState, Panel, RefreshErrorBanner } from '../hq-ui';
 import { AgentPanel } from './agent-panel';
 import { alarmRows } from './alarm';
 import { AllRight } from './all-right';
@@ -97,16 +97,17 @@ export function Now({ data, picture, onPicture, agent, onAgent, onPage }: NowPro
   const { made, football, refused, checker, desk, steps } = useWay(all, null);
   const checks = useHarnessAnswerChecks().data ?? null;
   const drawn = useGoalBoards().data;
-  const lines = useHarnessGameLines().data;
+  const linesQuery = useHarnessGameLines();
+  const lines = linesQuery.data;
   const output = useHarnessOutput();
   const doubts = useDoubtChecker();
   const { switches, dialog } = useSwitches(games);
   const [step, setStep] = useState<WayKey | null>(null);
-  if (pending || !lines) return <p className="flex min-h-[60vh] items-start gap-2 text-sm text-slate-600"><Loader2 className="h-4 w-4 motion-safe:animate-spin" /> Loading…</p>;
+  if (pending || (!lines && !linesQuery.error)) return <p className="flex min-h-[60vh] items-start gap-2 text-sm text-slate-600"><Loader2 className="h-4 w-4 motion-safe:animate-spin" /> Loading…</p>;
   const paused = data.settings.paused;
   // "Nothing" may only be said when everybody was asked.
-  const lost = [output, doubts].some((q) => q.error && !tooOld(q.error));
-  const known = fresh && !lost && Boolean(makers.data && flow.data && football && checker && drawn);
+  const lost = [output, doubts].some((q) => q.error && !tooOld(q.error)) || Boolean(linesQuery.error);
+  const known = fresh && !lost && Boolean(lines && makers.data && flow.data && football && checker && drawn);
   const alarms = output.data?.alarms ?? [];
   const goals = drawn?.cards.filter((c) => c.state === 'waiting').length;
   const needs = needsList({ data, team, games, checker, check: football?.check, makers: makers.data?.makers, goals, doubts: doubts.data?.counts.person, alarms, now });
@@ -117,7 +118,7 @@ export function Now({ data, picture, onPicture, agent, onAgent, onPage }: NowPro
   const failing = shown.filter((x) => x.failed > 0 && x.state !== 'failed');
   const weeks = (['codex', 'claude'] as const).flatMap((ai) => weekOf(data.accounts, ai, now) ?? []);
   const stand = standOf({
-    lines: lines.games, broken, decide, known, paused, jobs, failed: failing.reduce((t, x) => t + x.failed, 0), failedNames: failing.map((x) => x.name), staff: everyone.filter(forPlayers).length,
+    lines: lines?.games ?? null, broken, decide, known, paused, jobs, failed: failing.reduce((t, x) => t + x.failed, 0), failedNames: failing.map((x) => x.name), staff: everyone.filter(forPlayers).length,
     brokenNames: needs.filter((x) => x.kind === 'broken').map((x) => x.text), limits: weeks.map((x) => limitSays(x, data.agents, now)),
     limited: shown.filter((x) => x.state === 'failed' && comesBack(x)).length,
     silent: fresh ? null : work.data ? `No news from the agents since ${formatTbilisi(work.data.at)}` : 'HQ cannot tell what the agents do now',
@@ -134,11 +135,18 @@ export function Now({ data, picture, onPicture, agent, onAgent, onPage }: NowPro
         <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
           <div>
             <h2 id="by-game" className="font-display text-lg font-semibold text-slate-950">The games today</h2>
-            <p className="text-sm text-slate-600">What came in today, and how much each game has.{desk && runningOut(lines.games, desk).some((g) => g.days.short) && <> <span className="whitespace-nowrap"><TriangleAlert className="mr-1 inline h-3.5 w-3.5 align-[-2px]" aria-hidden />fewer than the 30 days we want.</span></>}</p>
+            <p className="text-sm text-slate-600">What came in today, and how much each game has.{lines && desk && runningOut(lines.games, desk).some((g) => g.days.short) && <> <span className="whitespace-nowrap"><TriangleAlert className="mr-1 inline h-3.5 w-3.5 align-[-2px]" aria-hidden />fewer than the 30 days we want.</span></>}</p>
           </div>
           <button type="button" onClick={() => onPage('questions')} className="flex min-h-9 items-center gap-1 rounded text-sm font-medium text-slate-950 underline decoration-slate-300 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">Read the new questions<ChevronRight className="h-4 w-4" aria-hidden /></button>
         </div>
-        <ByGame goals={goals} rows={gamesToday(lines.games, made, desk)} onGame={(game) => onPage('games', { game })} />
+        {lines ? (
+          <>
+            {linesQuery.error && <RefreshErrorBanner />}
+            <ByGame goals={goals} rows={gamesToday(lines.games, made, desk)} onGame={(game) => onPage('games', { game })} />
+          </>
+        ) : (
+          <LoadErrorState error={linesQuery.error} fallback="The games could not be loaded" onRetry={() => void linesQuery.refetch()} />
+        )}
       </section>
 
       <section aria-labelledby="the-way" className="space-y-3">

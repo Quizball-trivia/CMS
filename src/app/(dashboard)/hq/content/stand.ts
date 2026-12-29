@@ -10,7 +10,7 @@ import { BEHIND, missingSince, sourcesBehind, type Job } from './trouble';
 // bad, each with the number it rests on. Pure.
 
 export interface StandInput {
-  lines: readonly HarnessGameLine[];
+  lines: readonly HarnessGameLine[] | null;
   broken: number;
   /** Their names, for one line. */
   brokenNames?: readonly string[];
@@ -38,20 +38,22 @@ export interface Stand { tone: Tone; title: TitlePart[]; rows: StandRow[] }
 export const emptyGames = (lines: readonly HarnessGameLine[]): string[] => shownGames(lines).filter((g) => (g.daysLeft !== null && g.daysLeft < 0) || inGame(g).live === 0).map((g) => g.name);
 
 export function standOf({ lines, broken, brokenNames = [], decide, known, paused, silent, jobs, failed, failedNames = [], limited, staff, limits = [] }: StandInput): Stand {
-  const empty = emptyGames(lines);
-  const all = ownGames(shownGames(lines)).length;
+  const empty = lines ? emptyGames(lines) : [];
+  const all = lines ? ownGames(shownGames(lines)).length : 0;
   const old = jobs.filter((j) => j.state === 'known').length;
   const hollow = `${listed(empty)} ${empty.length === 1 ? 'has' : 'have'} nothing for players today.`;
   const title: TitlePart[] = [
     ...(empty.length > 0 ? [{ text: hollow, bad: true }] : []),
     ...(silent !== null ? [{ text: `${silent}.`, bad: true }] : []),
-    ...(broken > 0 ? [{ text: `${some(broken, 'thing is', 'things are')} broken.`, bad: true }] : paused ? [{ text: 'All agents are paused.' }] : empty.length === 0 && silent === null && known ? [{ text: all === 1 ? 'The game runs.' : `All ${all} games run.` }] : []),
+    ...(broken > 0 ? [{ text: `${some(broken, 'thing is', 'things are')} broken.`, bad: true }] : paused ? [{ text: 'All agents are paused.' }] : lines && empty.length === 0 && silent === null && known ? [{ text: all === 1 ? 'The game runs.' : `All ${all} games run.` }] : []),
     ...(decide === 0 && known && silent === null ? [{ text: 'Nothing waits for you.' }] : []),
   ];
   // What waits is counted in the card below, never beside a green tick. Alone it is better than no title.
   if (title.length === 0 && decide > 0) title.push({ text: `${some(decide, 'thing waits', 'things wait')} for you.` });
   const rows: StandRow[] = [
-    { key: 'players', tone: empty.length > 0 ? 'bad' : 'good', name: 'Players', text: empty.length > 0 ? hollow : `All ${all} games have questions for today.`, to: 'games', act: 'See the games' },
+    lines === null
+      ? { key: 'players', tone: 'off', name: 'Players', text: 'The games could not be loaded.', to: 'games', act: 'See the games' }
+      : { key: 'players', tone: empty.length > 0 ? 'bad' : 'good', name: 'Players', text: empty.length > 0 ? hollow : `All ${all} games have questions for today.`, to: 'games', act: 'See the games' },
     silent !== null ? { key: 'work', tone: 'bad', name: 'Agents', text: `${silent}. The games go on with what is in them.` }
       : { key: 'work', tone: broken > 0 ? 'bad' : paused || !known ? 'off' : 'good', name: 'Broken now', to: 'agents', act: 'See the agents', ...(broken > 0 && { more: { state: 'needs' } }),
           text: broken > 0 ? `${brokenNames.length > 0 ? listed(brokenNames) : some(broken, 'thing')}.` : paused ? 'Nothing. All agents are paused and start nothing new.' : !known ? 'Nothing that we know of: not everything could be loaded.' : staff ? `None of our ${staff} agents and programs.` : 'Nothing.' },

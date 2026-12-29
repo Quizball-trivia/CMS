@@ -20,7 +20,7 @@ import { forPlayers } from './way-plan';
 // What only a person can settle: the first thing on Today, one line and one button each. What is broken now stands
 // first and is red; what waits for a decision is not red, because nothing is wrong with it.
 
-export interface Need { key: string; kind: 'broken' | 'decide'; /** How many things this line stands for. */ n: number; text: string; detail: string; to: PageKey; more?: Record<string, string>; /** What the button does. */ act: string; /** Said in "decide on …". */ what?: string }
+export interface Need { key: string; kind: 'broken' | 'decide'; /** How many things this line stands for. */ n: number; text: string; detail: string; to: PageKey; more?: Record<string, string>; /** What the button does. */ act: string; /** Said in "decide on …". */ what?: string; /** Worker IDs represented by an aggregate broken row. */ ids?: readonly string[] }
 
 const names = (list: ReadonlyArray<{ name: string }>) => listed([...list.slice(0, 3).map((x) => x.name), ...(list.length > 3 ? [`${list.length - 3} more`] : [])]);
 
@@ -57,7 +57,7 @@ export function needsList({ data, team, games, checker, check, makers = [], goal
   const own: Need[] = [
     ...low.map((g): Need => ({ key: `low-${g.key}`, kind: 'broken', n: 1, text: g.daysLeft === 0 ? `${g.name} has nothing after today` : `${g.name} runs out in ${some(g.daysLeft!, 'day')}`, detail: 'After that players find an empty game', to: 'games', more: { game: g.key }, act: 'Open the game' })),
     ...(logins.length ? [{ key: 'login', kind: 'broken' as const, n: logins.length, text: `${some(logins.length, 'AI account needs', 'AI accounts need')} a new login`, detail: names(logins.map((a) => ({ name: a.label }))), to: 'engine' as const, act: 'Open the accounts' }] : []),
-    ...(broken.length > 2 ? [{ key: 'broken', kind: 'broken' as const, n: broken.length, text: `${broken.length} agents and programs failed`, detail: names(broken), to: 'agents' as const, more: { state: 'needs' }, act: `See the ${broken.length}` }]
+    ...(broken.length > 2 ? [{ key: 'broken', kind: 'broken' as const, n: broken.length, ids: broken.map((w) => w.id), text: `${broken.length} agents and programs failed`, detail: names(broken), to: 'agents' as const, more: { state: 'needs' }, act: `See the ${broken.length}` }]
       : broken.map((w): Need => ({ key: `broken-${w.id}`, kind: 'broken', n: 1, text: `${w.name} is broken: its last try failed`, detail: w.group === 'facts' ? 'The games go on with the last good copy' : w.does.replace(/\.$/, ''), to: 'agents', more: { state: 'needs', agent: w.id }, act: 'See why' }))),
     ...(refused ? [{ key: 'gate', kind: 'broken' as const, n: 1, text: 'The safety check stopped the new football database', detail: `${refused.length ? `${names(refused.map((t) => ({ name: t.title })))}. ` : ''}The games keep the old copy`, to: 'football' as const, more: { view: 'programs' }, act: 'See why' }] : []),
     ...(stuck ? [{ key: 'stuck', kind: 'broken' as const, n: 1, text: `${some(stuck, 'question was', 'questions were')} not checked`, detail: data.settings.paused ? 'The checking program broke off. HQ is paused' : 'HQ tried three times and gave up', to: 'questions' as const, more: { state: 'person' }, act: them(stuck, 'Open it', `Open the ${num(stuck)}`) }] : []),

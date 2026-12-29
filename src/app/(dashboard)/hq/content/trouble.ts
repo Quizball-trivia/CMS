@@ -82,6 +82,11 @@ const NAMES: Readonly<Record<string, string>> = {
 export const nameOf = (m: { id: string; name: string }): string => NAMES[m.id] ?? m.name.replace(/, live$/, '');
 
 const change = (groups: readonly Group[], to: (w: Worker) => Worker): Group[] => groups.map((g) => ({ ...g, workers: g.workers.map(to) }));
+const isNewer = (a: string | null | undefined, b: string): boolean => {
+  if (!a) return false;
+  const [ta, tb] = [Date.parse(a), Date.parse(b)];
+  return Number.isFinite(ta) && Number.isFinite(tb) ? ta > tb : a > b;
+};
 
 /** Pure: the team with what the watchman knows. A fault a person has solved is none any more; a new one of a job HQ has no program for stands as one of its own. */
 export function settled(team: Team, check: HarnessFootball['check'] | undefined): Team {
@@ -91,8 +96,9 @@ export function settled(team: Team, check: HarnessFootball['check'] | undefined)
     const named = { ...w, name: nameOf(w) };
     const job = of.get(w.id);
     if (!job || w.state === 'off' || w.state === 'working') return named;
-    // Only the fault he saw: one that came after his look is new.
-    if ((job.state === 'solved' || job.state === 'known') && w.state === 'failed' && (w.lastAt ?? '') <= check!.at) return { ...named, state: 'waiting', failing: null, detail: job.state === 'solved' ? 'The last run failed and a person solved it' : 'Nothing new comes in now. The saved copy is used, nothing to do now' };
+    // Ignore watch results older than the program's latest completed run.
+    if (isNewer(w.lastAt, check!.at)) return named;
+    if ((job.state === 'solved' || job.state === 'known') && w.state === 'failed') return { ...named, state: 'waiting', failing: null, detail: job.state === 'solved' ? 'The last run failed and a person solved it' : 'Nothing new comes in now. The saved copy is used, nothing to do now' };
     if (job.state === 'known') return { ...named, detail: 'Nothing new comes in now. The saved copy is used, nothing to do now' };
     return job.state === 'new' && w.state !== 'failed' ? { ...named, state: 'failed', failing: job.detail, detail: job.detail } : named;
   });

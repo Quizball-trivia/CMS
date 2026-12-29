@@ -33,10 +33,12 @@ describe('what stands still, on Today', () => {
       .toEqual([['games', 'moon'], ['games', 'zone-match'], ['games', undefined], ['engine', undefined], ['agents', 'mm'], ['days', undefined], ['refused', undefined]]);
   });
   it('is red once: not when a line of HQ says it already', () => {
-    const need = (key: string) => ({ key, kind: 'broken' as const, n: 1, text: '', detail: '', to: 'games' as const, act: '' });
+    const need = (key: string, ids?: string[]) => ({ key, kind: 'broken' as const, n: 1, text: '', detail: '', to: 'games' as const, act: '', ...(ids ? { ids } : {}) });
     const list = [alarm('today:moon'), alarm('maker:mm'), alarm('queue:x', 'orange')];
     expect(alarmNeeds(list, [], games).map((x) => x.key)).toEqual(['alarm-today:moon', 'alarm-maker:mm']);
     expect(alarmNeeds(list, [need('low-moon'), need('broken-mm')], games)).toEqual([]);
+    // An aggregate broken row suppresses only the workers it represents, never an unrelated maker alarm.
+    expect(alarmNeeds([alarm('maker:mm'), alarm('maker:other')], [need('broken', ['mm', 'a', 'b'])], games).map((x) => x.key)).toEqual(['alarm-maker:other']);
   });
   it('warns of the others, and puts more than two behind one line', () => {
     const slow = ['a', 'b', 'c'].map((k) => alarm(`queue:${k}`, 'orange'));

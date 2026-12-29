@@ -31,7 +31,7 @@ export function alarmSays({ text }: Pick<Alarm, 'text'>): { head: string; rest: 
 const told = (a: Alarm, needs: readonly Need[], games: ReadonlySet<string>): boolean => {
   const { more } = alarmPlace(a.key, games);
   if (/^(today|hole|output):/.test(a.key)) return needs.some((x) => x.key === `low-${more?.game}`);
-  if (a.key.startsWith('maker:')) return needs.some((x) => x.key === 'broken' || x.key === `broken-${more?.agent}`);
+  if (a.key.startsWith('maker:')) return Boolean(more?.agent) && needs.some((x) => x.key === `broken-${more!.agent}` || (x.key === 'broken' && Boolean(x.ids?.includes(more!.agent))));
   return /log in again/.test(a.text) && needs.some((x) => x.key === 'login');
 };
 /** Pure: the red ones a person has to look at. */
