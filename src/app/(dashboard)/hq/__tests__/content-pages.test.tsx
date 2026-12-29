@@ -5,7 +5,7 @@ import { elsewhere, hereNow, isResting, lowest, perSquare, placeOf, ranToday, re
 import { agentName, type Team, type Worker } from '../content/agents-team';
 import { needsList, todoSays } from '../content/needs';
 import { byDay, MadeOverview, rowSays, stepWord } from '../content/made';
-import { addressOf, isDay, MAIN_PAGES, pageOf } from '../content/pages';
+import { addressOf, isDay, MAIN_PAGES, MORE_PAGES, pageOf } from '../content/pages';
 import { goTo } from './address';
 
 // The pages of HQ → Content: their addresses, the board on Now, and the questions of a day. Invented questions and games.
@@ -296,14 +296,19 @@ describe('the questions of a day', () => {
 describe('the old Content page beside the new one', () => {
   beforeEach(() => { h.overview = overview({ classic: { categories: [], totalShortage: 0, shortCategories: 0 }, allCategories: [], contentEvents: [], proposals: [], events: [], jobs: [], runway: [], requests: [], recentLive: [], today: { runs: 0, costCents: 0, failed: 0, live: 7 } } as never); });
   afterEach(cleanup);
-  it('is one click away, with the days that are ready in the first row of the new one', async () => {
+  it('is one click away, with six main tabs in sight and Agents and Days ready under More', async () => {
     goTo('');
     const { default: Page } = await import('../content/page');
     render(<Page />);
     const nav = within(screen.getByRole('navigation', { name: 'Content pages' }));
     expect(screen.getByRole('link', { name: 'Old view' }).getAttribute('href')).toBe('/hq/content/old');
-    expect(MAIN_PAGES.map((p) => p.key)).toContain('days');
-    expect(nav.getByRole('button', { name: 'Days ready' })).toBeTruthy();
+    expect(MAIN_PAGES.map((p) => p.key)).toEqual(['now', 'questions', 'games', 'countries', 'football', 'refused']);
+    expect(nav.getByRole('button', { name: 'Refused answers' })).toBeTruthy();
+    expect(nav.queryByRole('button', { name: 'Days ready' })).toBeNull();
+    expect(nav.queryByRole('button', { name: 'Agents' })).toBeNull();
+    const moreKeys = MORE_PAGES.flatMap((g) => g.pages.map((p) => p.key));
+    expect(moreKeys).toContain('days');
+    expect(moreKeys).toContain('agents');
   });
   it('still has every tab it had', async () => {
     goTo('?tab=today');

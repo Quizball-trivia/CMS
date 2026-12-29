@@ -1,13 +1,12 @@
-// The pages of HQ → Content: one row of seven, the rest under "More". The page is in the address, so a link opens it.
+// The pages of HQ → Content: one row of six, the rest under "More". The page is in the address, so a link opens it.
 
 export const MAIN_PAGES = [
   { key: 'now', label: 'Today' },
-  { key: 'games', label: 'Games' },
   { key: 'questions', label: 'Questions' },
+  { key: 'games', label: 'Games' },
   { key: 'countries', label: 'Countries' },
-  { key: 'agents', label: 'Agents' },
   { key: 'football', label: 'Football data' },
-  { key: 'days', label: 'Days ready' },
+  { key: 'refused', label: 'Refused answers' },
 ] as const;
 
 export const MORE_PAGES = [
@@ -22,7 +21,6 @@ export const MORE_PAGES = [
   {
     title: 'Checks on answers',
     pages: [
-      { key: 'refused', label: 'Refused answers', note: 'What players typed and a game did not take' },
       { key: 'checker', label: 'Question Checker', note: 'Old questions, answered again every night' },
       { key: 'doubts', label: 'Doubt Checker', note: 'What looks untrue, looked up by two AIs' },
       { key: 'tester', label: 'Answer Tester', note: 'Looks for right answers our games refuse' },
@@ -32,11 +30,18 @@ export const MORE_PAGES = [
   {
     title: 'Plan and order',
     pages: [
+      { key: 'days', label: 'Days ready', note: 'How many days ahead each daily game has' },
       { key: 'orders', label: 'All orders', note: 'What was asked for, and how far it is' },
       { key: 'library', label: 'Categories', note: 'How full each one is, and what goes first' },
     ],
   },
-  { title: 'Behind it', pages: [{ key: 'engine', label: 'AI limits', note: 'How much of this week is used, and our accounts' }] },
+  {
+    title: 'Behind it',
+    pages: [
+      { key: 'agents', label: 'Agents', note: 'Every agent and program, and its switch' },
+      { key: 'engine', label: 'AI limits', note: 'How much of this week is used, and our accounts' },
+    ],
+  },
 ] as const;
 
 /** `makers` was a page of switches of its own; its address opens the list of agents, where every switch is. */
