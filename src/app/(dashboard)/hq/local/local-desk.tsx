@@ -42,6 +42,7 @@ import type {
   CountryGateMode,
   DeskLang,
   LocalDeskData,
+  LocalDeskReviewPayload,
   LocalGameKey,
   LocalNeed,
   MadeBatch,
@@ -79,16 +80,27 @@ function batchTone(status: MadeBatch['status']): Tone {
   return 'off';
 }
 
-export function LocalDesk({ initial, isPreview = false }: { initial: LocalDeskData; isPreview?: boolean }) {
+export function LocalDesk({
+  initial,
+  isPreview = false,
+  onReview,
+  onUndoReview,
+}: {
+  initial: LocalDeskData;
+  isPreview?: boolean;
+  onReview?: (itemId: string, body: LocalDeskReviewPayload) => Promise<unknown>;
+  onUndoReview?: (itemId: string, query: { game: string; market: string }) => Promise<unknown>;
+}) {
   const [lang, setLang] = useState<DeskLang>('en');
   const [scenario, setScenario] = useState<PreviewScenario>('normal');
   const [countryFilter, setCountryFilter] = useState<string>('all');
   const [view, setView] = useState<'desk' | 'review'>('desk');
 
   // Agent controls (one-line top bar + collapsible limit settings)
-  const [agentOn, setAgentOn] = useState<boolean>(initial.agent.isOn);
-  const [weeklyUsed, setWeeklyUsed] = useState<number>(initial.agent.weeklyUsed);
-  const [weeklyLimit, setWeeklyLimit] = useState<number>(initial.agent.weeklyLimit);
+  const seatConnected = initial.agent.seatConnected ?? true;
+  const [agentOn, setAgentOn] = useState<boolean>(seatConnected && initial.agent.isOn);
+  const [weeklyUsed, setWeeklyUsed] = useState<number>(initial.agent.weeklyUsed ?? 0);
+  const [weeklyLimit, setWeeklyLimit] = useState<number>(initial.agent.weeklyLimit ?? 60);
   const [agentOpen, setAgentOpen] = useState<boolean>(false);
 
   // Per-country review gate setting (built in: starts wait_for_good for first 2 weeks, then spot_check)
@@ -128,8 +140,8 @@ export function LocalDesk({ initial, isPreview = false }: { initial: LocalDeskDa
   // Scenario-adjusted state
   const isOffline = scenario === 'offline';
   const effectiveUsed = scenario === 'quota' ? Math.max(weeklyUsed, weeklyLimit) : weeklyUsed;
-  const accountFull = effectiveUsed >= weeklyLimit;
-  const canOrder = !isOffline && agentOn && !accountFull;
+  const accountFull = seatConnected && effectiveUsed >= weeklyLimit;
+  const canOrder = isPreview && !isOffline && seatConnected && agentOn && !accountFull;
 
   // Needs list (at most 5)
   const visibleNeeds = useMemo<LocalNeed[]>(() => {
@@ -144,7 +156,7 @@ export function LocalDesk({ initial, isPreview = false }: { initial: LocalDeskDa
   const decidedIds = useMemo(() => new Set(decisions.map((d) => d.item.id)), [decisions]);
   const fullReviewQueue = useMemo<ReviewItem[]>(() => {
     if (scenario === 'empty') return [];
-    const base = scenario === 'check_failed'
+    const base = scenario === 'check_failed' && initial.failedCheckItem
       ? [initial.failedCheckItem, ...initial.reviewQueue]
       : initial.reviewQueue;
     const filtered = countryFilter === 'all' ? base : base.filter((i) => i.country === countryFilter);
@@ -161,7 +173,7 @@ export function LocalDesk({ initial, isPreview = false }: { initial: LocalDeskDa
   // What you made batches (truthful: 0 live, 78 built & switched off, 1,173 waiting for checks)
   const allBatches = useMemo<MadeBatch[]>(() => {
     const list: MadeBatch[] = [...customBatches];
-    if (scenario === 'stuck' && !cancelledStuck) {
+    if (scenario === 'stuck' && initial.stuckOrder && !cancelledStuck) {
       list.unshift(
         retriedStuck
           ? {
@@ -261,7 +273,7 @@ export function LocalDesk({ initial, isPreview = false }: { initial: LocalDeskDa
       return next;
     });
     setCustomBatches((prev) => prev.filter((b) => b.id !== batchId));
-    setWeeklyUsed((u) => Math.max(initial.agent.weeklyUsed, u - need.estPct));
+    setWeeklyUsed((u) => Math.max(initial.agent.weeklyUsed ?? 0, u - need.estPct));
     toast(lang === 'ka' ? 'შეკვეთა გაუქმდა.' : 'Order cancelled.');
   };
 
@@ -310,11 +322,25 @@ export function LocalDesk({ initial, isPreview = false }: { initial: LocalDeskDa
   };
 
   const recordDecision = useCallback(
-    (action: ReviewDecision['action'], note?: string, hardStop?: boolean) => {
+    (action: ReviewDecision['action'], note?: string, hardStop?: boolean, reasonId?: LocalDeskReviewPayload['reason']) => {
       if (!currentItem || isOffline) return;
-      setDecisions((prev) => [{ item: currentItem, action, note, hardStop }, ...prev]);
+      const item = currentItem;
+      setDecisions((prev) => [{ item, action, note, hardStop }, ...prev]);
       setReviewAction('none');
       setChangeNote('');
+
+      if (onReview && item.game !== 'ticTacToe' && (action === 'good' || action === 'change' || action === 'not_good')) {
+        void onReview(item.id, {
+          game: item.game,
+          market: item.country,
+          action,
+          ...(reasonId && { reason: reasonId }),
+          ...(note && { note }),
+        }).catch(() => {
+          setDecisions((prev) => prev.filter((d) => d.item.id !== item.id));
+          toast.error(lang === 'ka' ? 'ვერ შეინახა — სცადე თავიდან.' : 'Could not save decision — try again.');
+        });
+      }
 
       if (action === 'good') {
         toast.success(
@@ -340,14 +366,20 @@ export function LocalDesk({ initial, isPreview = false }: { initial: LocalDeskDa
         toast(lang === 'ka' ? 'ელემენტი წაიშალა.' : 'Item dropped.');
       }
     },
-    [currentItem, isOffline, lang]
+    [currentItem, isOffline, lang, onReview]
   );
 
   const handleUndoDecision = useCallback(() => {
+    const last = decisions[0];
     setDecisions((prev) => prev.slice(1));
     setReviewAction('none');
     setChangeNote('');
-  }, []);
+    if (last && onUndoReview && last.item.game !== 'ticTacToe') {
+      void onUndoReview(last.item.id, { game: last.item.game, market: last.item.country }).catch(() => {
+        toast.error(lang === 'ka' ? 'დაბრუნება ვერ მოხერხდა.' : 'Could not undo decision.');
+      });
+    }
+  }, [decisions, onUndoReview, lang]);
 
   // Keyboard shortcuts active inside the full Look at these view
   useEffect(() => {
@@ -369,7 +401,7 @@ export function LocalDesk({ initial, isPreview = false }: { initial: LocalDeskDa
         const reason = REJECTION_REASONS[Number(key) - 1];
         if (reason) {
           e.preventDefault();
-          recordDecision('not_good', lang === 'ka' ? reason.labelKa : reason.label, reason.hardStop);
+          recordDecision('not_good', lang === 'ka' ? reason.labelKa : reason.label, reason.hardStop, reason.id as LocalDeskReviewPayload['reason']);
         }
         return;
       }
@@ -391,7 +423,7 @@ export function LocalDesk({ initial, isPreview = false }: { initial: LocalDeskDa
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [view, currentItem, currentBlocked, isOffline, reviewAction, decisions.length, handleUndoDecision, recordDecision, lang]);
 
-  const agentDotClass = !agentOn
+  const agentDotClass = !seatConnected || !agentOn
     ? 'bg-slate-400'
     : accountFull
       ? 'bg-red-500'
@@ -399,13 +431,17 @@ export function LocalDesk({ initial, isPreview = false }: { initial: LocalDeskDa
         ? 'bg-amber-500'
         : 'bg-emerald-500';
 
-  const agentStatusText = !agentOn
-    ? t.agentPaused
-    : accountFull
-      ? t.agentEmpty
-      : activeOrder
-        ? t.agentWorking(lang === 'ka' ? activeOrder.titleKa : activeOrder.title)
-        : t.agentIdle;
+  const agentStatusText = !seatConnected
+    ? lang === 'ka'
+      ? initial.agent.seatLabelKa ?? initial.agent.seatLabel
+      : initial.agent.seatLabel
+    : !agentOn
+      ? t.agentPaused
+      : accountFull
+        ? t.agentEmpty
+        : activeOrder
+          ? t.agentWorking(lang === 'ka' ? activeOrder.titleKa : activeOrder.title)
+          : t.agentIdle;
 
   const selectedCountryObj = countryFilter === 'all' ? null : countryByCode.get(countryFilter) ?? null;
 
@@ -670,7 +706,12 @@ export function LocalDesk({ initial, isPreview = false }: { initial: LocalDeskDa
                           key={reason.id}
                           type="button"
                           onClick={() =>
-                            recordDecision('not_good', lang === 'ka' ? reason.labelKa : reason.label, reason.hardStop)
+                            recordDecision(
+                              'not_good',
+                              lang === 'ka' ? reason.labelKa : reason.label,
+                              reason.hardStop,
+                              reason.id as LocalDeskReviewPayload['reason']
+                            )
                           }
                           className={cn(
                             'min-h-10 rounded-lg border px-3 py-1.5 text-left text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand',
@@ -713,42 +754,54 @@ export function LocalDesk({ initial, isPreview = false }: { initial: LocalDeskDa
           </p>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* One-line agent bar: 1-click On/Off + usage + Limit drawer toggle */}
+            {/* One-line agent bar: 1-click On/Off + usage + Limit drawer toggle (or honest unconnected seat state) */}
             <div className="inline-flex min-h-10 flex-wrap items-center gap-x-2 gap-y-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[13px]">
-              <button
-                type="button"
-                role="switch"
-                aria-checked={agentOn}
-                aria-label={agentOn ? `Stop ${initial.agent.name}` : `Start ${initial.agent.name}`}
-                disabled={isOffline}
-                onClick={() => {
-                  const next = !agentOn;
-                  setAgentOn(next);
-                  toast(next ? t.agentIdle : t.agentPaused);
-                }}
-                className={cn(
-                  'inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-40',
-                  agentOn
-                    ? 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                )}
-              >
-                <span className={cn('h-2 w-2 rounded-full', agentDotClass)} aria-hidden />
-                {agentOn ? t.agentOn : t.agentOff}
-              </button>
+              {seatConnected ? (
+                <>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={agentOn}
+                    aria-label={agentOn ? `Stop ${initial.agent.name}` : `Start ${initial.agent.name}`}
+                    disabled={isOffline}
+                    onClick={() => {
+                      const next = !agentOn;
+                      setAgentOn(next);
+                      toast(next ? t.agentIdle : t.agentPaused);
+                    }}
+                    className={cn(
+                      'inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-40',
+                      agentOn
+                        ? 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    )}
+                  >
+                    <span className={cn('h-2 w-2 rounded-full', agentDotClass)} aria-hidden />
+                    {agentOn ? t.agentOn : t.agentOff}
+                  </button>
 
-              <span className="font-medium text-slate-900">{initial.agent.name}</span>
-              <span className="text-slate-600 tabular-nums">· {t.agentUsedShort(effectiveUsed)}</span>
+                  <span className="font-medium text-slate-900">{initial.agent.name}</span>
+                  <span className="text-slate-600 tabular-nums">· {t.agentUsedShort(effectiveUsed)}</span>
 
-              <button
-                type="button"
-                aria-expanded={agentOpen}
-                onClick={() => setAgentOpen((v) => !v)}
-                className="inline-flex h-7 items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 text-xs font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-brand"
-              >
-                <SlidersHorizontal className="h-3 w-3" aria-hidden />
-                <span>{t.agentLimitBtn(weeklyLimit)}</span>
-              </button>
+                  <button
+                    type="button"
+                    aria-expanded={agentOpen}
+                    onClick={() => setAgentOpen((v) => !v)}
+                    className="inline-flex h-7 items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 text-xs font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-brand"
+                  >
+                    <SlidersHorizontal className="h-3 w-3" aria-hidden />
+                    <span>{t.agentLimitBtn(weeklyLimit)}</span>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span className="h-2 w-2 rounded-full bg-slate-400" aria-hidden />
+                  <span className="font-medium text-slate-900">{initial.agent.name}</span>
+                  <span className="text-slate-600">
+                    · {lang === 'ka' ? (initial.agent.seatLabelKa ?? initial.agent.seatLabel) : initial.agent.seatLabel}
+                  </span>
+                </>
+              )}
             </div>
 
             {/* Small EN / ქარ switch */}
@@ -1040,6 +1093,12 @@ export function LocalDesk({ initial, isPreview = false }: { initial: LocalDeskDa
                             {t.cancel}
                           </button>
                         </>
+                      ) : need.makerAvailable === false ? (
+                        <span className="inline-flex h-10 items-center rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-medium text-slate-600">
+                          {lang === 'ka'
+                            ? need.makerNoteKa ?? 'HQ-დან ჯერ ვერ იწყება'
+                            : need.makerNote ?? 'Cannot start from HQ yet'}
+                        </span>
                       ) : (
                         <Button
                           onClick={() => handleMakeNeed(need)}

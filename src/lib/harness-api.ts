@@ -1,4 +1,5 @@
 // Data layer for the HQ Content tab (`/admin/harness`), through the shared apiClient like hq-api.ts.
+import type { LocalDeskData, LocalDeskReviewPayload } from '@/app/(dashboard)/hq/local/local-desk.types';
 import { apiClient } from '@/services';
 import type { HarnessOutputBoard, HarnessReadsBoard, HarnessAgentLatest, HarnessAgentsWork, HarnessMade, HarnessMadeQuery, HarnessMadeText, HarnessGameLines, HarnessGameLineDetail, HarnessShelfPage, HarnessAnswerChecks, HarnessTransfers, HarnessTransferScout, HarnessTransfersQuery, HarnessTriedAnswer, HarnessFlow, HarnessFootball, HarnessFootballClubDetail, HarnessFootballPeople, HarnessMakers, HarnessRefused, HarnessRefusedAnswer, HarnessReportedPage, HarnessShowEmail, HarnessContentDay, HarnessContentMap, HarnessEngTask, HarnessEngTaskStatus, HarnessEngTasks, HarnessDayRound, HarnessDays, HarnessFeedback, HarnessFeedbackPastEmails, HarnessFeedbackRead, HarnessIdeaKind, HarnessMarket, HarnessGameChange, HarnessGameChanges, HarnessGames, HarnessReport, HarnessReports, HarnessCreateEvent, HarnessCreateRequest, HarnessItemAction, HarnessOverview, HarnessPriority, HarnessSettings, HarnessUpdateSettingsRequest, HarnessOutreach, HarnessOutreachMessage, HarnessOutreachSettings, HarnessOutreachUpdate, HarnessInvestorStatus, HarnessReplyDecision, HarnessItemMark, HarnessMarks, HarnessShelfItem, QuestionChecker, QuestionPutBack, HarnessAnswerFind, HarnessAnswerTester, HarnessTrial, HarnessTrialGame, HarnessTrialTitle, CountryGame, CountryLevel, CountryList, CountryView, AskCategory, AskContentBody, AskedContent, ContentDesk, CountryAsked, GoalBoards, GoalDecision, GoalState, HarnessDoubtChecker } from '@/types';
 
@@ -157,6 +158,17 @@ export const harnessApi = {
   /** What the players of each country play, and what they are shown more or less of. */
   countries(days: number): Promise<CountryList> {
     return apiClient.get<CountryList>(`${BASE}/countries?days=${days}`);
+  },
+  /** HQ -> Local content (Tato's desk): Step 1 read & Step 2 review marks. */
+  localDesk(): Promise<LocalDeskData> {
+    return apiClient.get<LocalDeskData>(`${BASE}/local-desk`);
+  },
+  localDeskReview(itemId: string, body: LocalDeskReviewPayload): Promise<{ itemId: string; mark: 'good' | 'bad'; hardStop: boolean }> {
+    return apiClient.post(`${BASE}/local-desk/review/${encodeURIComponent(itemId)}`, body);
+  },
+  localDeskUndoReview(itemId: string, query: { game: string; market: string }): Promise<{ itemId: string; undone: boolean; restored: boolean }> {
+    const params = new URLSearchParams({ game: query.game, market: query.market });
+    return apiClient.delete(`${BASE}/local-desk/review/${encodeURIComponent(itemId)}?${params}`);
   },
   country(market: string, days: number): Promise<CountryView> {
     return apiClient.get<CountryView>(`${BASE}/countries/${market}?days=${days}`);

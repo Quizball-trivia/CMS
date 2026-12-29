@@ -322,8 +322,8 @@ export function parseIdeaPrompt(raw: string, data: LocalDeskData, activeCountry:
   const readyTime = isScript ? 'Ready in about 15 min (script)' : 'Ready tomorrow morning';
   const readyTimeKa = isScript ? 'მზად იქნება ~15 წუთში (სკრიპტი)' : 'მზად იქნება ხვალ დილით';
 
-  const byCountry = data.planExamples[matchedCountry] ?? data.planExamples.default ?? {};
-  const examples = byCountry[matchedGame] ?? byCountry.moneyDrop ?? data.planExamples.default?.moneyDrop ?? [];
+  const byCountry = data.planExamples?.[matchedCountry] ?? data.planExamples?.default ?? {};
+  const examples = byCountry[matchedGame] ?? byCountry.moneyDrop ?? data.planExamples?.default?.moneyDrop ?? [];
 
   const needsGameClarification = !GAME_HINTS.some((h) => h.pattern.test(prompt)) || /question|კითხვ/i.test(prompt);
   const question = needsGameClarification

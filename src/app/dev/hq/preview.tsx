@@ -152,6 +152,12 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
     footballClub: (id: unknown) => saved(`football&club=${encodeURIComponent(String(id))}`),
     // Levels of the countries live here until a reload.
     countries: async () => ((await saved('countries')) as SavedCountries).list,
+    localDesk: () => saved('local-desk'),
+    localDeskReview: async (itemId: unknown, body: unknown) => {
+      const b = body as { action: string; reason?: string };
+      return { itemId: String(itemId), mark: b.action === 'good' ? 'good' : 'bad', hardStop: b.reason === 'fact_wrong' };
+    },
+    localDeskUndoReview: async (itemId: unknown) => ({ itemId: String(itemId), undone: true, restored: true }),
     country: async (market: unknown) => ((await saved('countries')) as SavedCountries).views[String(market)],
     countryGame: async (market: unknown, game: unknown) => withLevels(((await saved('countries')) as SavedCountries).games[`${String(market)}/${String(game)}`]),
     setCountryLevels: async (market: unknown, game: unknown, body: unknown) => {

@@ -42,6 +42,9 @@ export interface LocalNeed {
   readyTimeKa: string;
   afterNext: string;
   afterNextKa: string;
+  makerAvailable?: boolean;
+  makerNote?: string | null;
+  makerNoteKa?: string | null;
   ownerLive: boolean;
   priority: number;
   estPct: number;
@@ -114,16 +117,17 @@ export interface MadeBatch {
 
 export interface AgentInfo {
   name: string;
+  seatConnected?: boolean;
   seatLabel: string;
   seatLabelKa?: string;
   secondReader: string;
   isOn: boolean;
-  status: 'idle' | 'working' | 'paused' | 'empty';
+  status: 'unconnected' | 'idle' | 'working' | 'paused' | 'empty';
   currentTask: string | null;
-  weeklyUsed: number;
-  weeklyLimit: number;
-  resetsAt: string;
-  resetsAtKa?: string;
+  weeklyUsed: number | null;
+  weeklyLimit: number | null;
+  resetsAt: string | null;
+  resetsAtKa?: string | null;
   scope: string;
 }
 
@@ -135,7 +139,7 @@ export interface LocalDeskData {
   countries: DeskCountry[];
   needs: LocalNeed[];
   reviewQueue: ReviewItem[];
-  failedCheckItem: ReviewItem;
+  failedCheckItem?: ReviewItem;
   madeSummary: {
     liveDays: number;
     builtSwitchedOffDays: number;
@@ -143,8 +147,16 @@ export interface LocalDeskData {
     failedChecks: number;
   };
   madeBatches: MadeBatch[];
-  stuckOrder: MadeBatch;
-  planExamples: Record<string, Partial<Record<LocalGameKey, Array<{ en: string; ka: string }>>>>;
+  stuckOrder?: MadeBatch;
+  planExamples?: Record<string, Partial<Record<LocalGameKey, Array<{ en: string; ka: string }>>>>;
+}
+
+export interface LocalDeskReviewPayload {
+  game: 'moneyDrop' | 'careerPath' | 'missingXi' | 'countdown';
+  market: string;
+  action: 'good' | 'change' | 'not_good';
+  reason?: 'fact_wrong' | 'too_hard' | 'too_obvious' | 'weak_options' | 'bad_wording' | 'not_local';
+  note?: string;
 }
 
 export interface PlannedOrder {
