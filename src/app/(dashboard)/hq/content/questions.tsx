@@ -65,9 +65,9 @@ export function LanguagePicker({ value, onChange }: { value: string; onChange: (
 
 const NOTE_ACTIONS: Record<'flag' | 'send_back', { title: string; description: string; button: string; placeholder: string }> = {
   flag: {
-    title: 'Take this question out of Kickoff',
+    title: 'Remove this question from Kick Off',
     description: 'It leaves the game right away. Say what is wrong: the Question Maker learns from it for this category.',
-    button: 'Take it out',
+    button: 'Remove',
     placeholder: 'e.g. two answers are correct / the year is wrong / too easy to guess',
   },
   send_back: {
@@ -112,7 +112,7 @@ const DONE: Record<HarnessItemAction, string> = {
   again: 'It goes through the check again',
   reject: 'Rejected',
   send_back: 'Sent back to the writer',
-  flag: 'Taken out of Kickoff',
+  flag: 'Removed from Kick Off',
 };
 
 export function useItemDecision() {

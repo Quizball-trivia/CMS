@@ -144,7 +144,7 @@ function Row({ g, desk, onOpen, onPoint, onAsk }: { g: ListedGame; desk?: Conten
       </div>
       <div className="relative z-10 flex gap-2 max-lg:col-span-2 lg:justify-end">
         {daysState(g, keeps)?.low && fills?.alone && <FillNow game={g} />}
-        {canAsk && <Button size="sm" variant="outline" onClick={() => onAsk(canAsk.key)} aria-label={`Ask for content in ${canAsk.name}`}>Ask</Button>}
+        {canAsk && <Button size="sm" variant="outline" onClick={() => onAsk(canAsk.key)} aria-label={`Ask for content in ${canAsk.name}`}>Ask for content</Button>}
       </div>
     </li>
   );

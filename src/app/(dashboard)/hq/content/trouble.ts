@@ -1,50 +1,30 @@
 import type { HarnessFootball, HarnessFootballTest } from '@/types';
-import { BEHIND } from './faults';
+import { asksForPerson, BEHIND, jobImpact, oldSources, plainTitle, SQUADS, type Job, type JobState } from './faults';
 import { everybody, type Group, type Team, type Worker } from './agents-team';
 
 // What is broken now and needs a hand, told apart from what a person has solved, what is switched off, and old sources
 // that are known and that nobody can mend today. Today, the picture and the list of agents all count with `needHand`. Pure.
 
-/** new: somebody has to look. solved: a person did. known: an old source, or one that brings nothing new. off: switched off. */
-export type JobState = 'fine' | 'new' | 'solved' | 'known' | 'off';
-export interface Job extends Omit<HarnessFootballTest, 'state'> { state: JobState; /** The program that does it, when HQ knows it. */ worker: string | null }
+export { jobImpact, oldSources, type Job, type JobState };
 
 /** The watchman's names for programs HQ has under another name. */
 const WORKER: Readonly<Record<string, string>> = {
   'quizball-career-refresh': 'career-store', 'quizball-squad-spin-lists-prod': 'squad-spin-lists-prod', 'quizball-squad-spin-price-prod': 'squad-spin-price-prod', 'world-refresh': 'world-careers', 'kickoff-facts-nightly': 'kickoff-numbers',
 };
-/** The job that reads squad lists, by its title. */
-const SQUADS = /squad list/i;
-const plainTitle = (title: string): string => title.replace(/ \((production|prod|live)\)$/, '').replace(/^The (.)/, (_, c: string) => c.toUpperCase());
 
 /** Pure: each job the watchman looked at, and whether it still asks for a person. Until the server says it, his own words do. */
 export function jobsOf(watch: readonly HarnessFootballTest[], team: Team): Job[] {
   const programs = new Map(everybody(team.programs).map((w) => [w.id, w]));
   return watch.map((t): Job => {
     const worker = [SQUADS.test(t.title) ? 'squad-reader' : WORKER[t.id], t.id].find((id) => id !== undefined && programs.has(id)) ?? null;
-    const state: JobState = t.ok ? 'fine' : t.state
+    const baseState: JobState = t.ok ? 'fine' : t.state
       ?? (worker && programs.get(worker)!.state === 'off' ? 'off'
         : /a person looked|new copy went in/i.test(t.detail) ? 'solved'
           : /^source-/.test(t.id) || /\brefuses\b/i.test(t.detail) ? 'known' : 'new');
+    // A known failure that asks for a person (or fails in a new way) counts as broken work, never "nothing to do".
+    const state: JobState = baseState === 'known' && asksForPerson(t) ? 'new' : baseState;
     return { ...t, title: plainTitle(t.title), state, worker };
   });
-}
-
-/** The old sources in plain words: what each one is, and what it does to a game. `log`: what the program wrote helps only a programmer. */
-const SOURCES: Readonly<Record<string, { name: string; means: string; log?: true }>> = {
-  'source-word_list': { name: 'The list for games where players type a name', means: 'Some footballers are not in it yet, so a game can refuse a right answer.', log: true },
-  'source-last_match': { name: 'The newest matches', means: 'Who played and who scored since then is missing.' },
-  'source-match_records': { name: 'Match records', means: 'The newest results can be missing.' },
-  seasons: { name: 'Games and goals per season', means: 'The numbers of this season can be too low.' },
-  squads: { name: 'Squad lists', means: 'Nothing new comes in now. We go on with the lists we have.', log: true },
-  wikidata: { name: 'Careers from a public fact list', means: 'Nothing new comes in now. We go on with the careers we have.', log: true },
-};
-const sourceKey = (j: Pick<Job, 'id' | 'title'>): string => (SQUADS.test(j.title) ? 'squads' : /^source-.*_seasons$/.test(j.id) ? 'seasons' : j.id);
-/** Pure: an old source as a person reads it. Those that can refuse a right answer first. */
-export function oldSources(jobs: readonly Job[]): Array<{ id: string; name: string; means: string; detail: string; log: boolean }> {
-  const at = Object.keys(SOURCES);
-  const place = (j: Job) => (at.includes(sourceKey(j)) ? at.indexOf(sourceKey(j)) : at.length);
-  return jobs.filter((j) => j.state === 'known').sort((a, b) => place(a) - place(b)).map((j) => { const s = SOURCES[sourceKey(j)]; return { id: j.id, name: s?.name ?? j.title, means: s?.means ?? '', detail: j.detail.replace(/,? and no game can accept them/i, ''), log: s?.log ?? false }; });
 }
 
 /** Pure: "6 of our 43 sources are out of date": too old, or nothing new comes from it. The one place that says it. */
@@ -98,8 +78,12 @@ export function settled(team: Team, check: HarnessFootball['check'] | undefined)
     if (!job || w.state === 'off' || w.state === 'working') return named;
     // Ignore watch results older than the program's latest completed run.
     if (isNewer(w.lastAt, check!.at)) return named;
-    if ((job.state === 'solved' || job.state === 'known') && w.state === 'failed') return { ...named, state: 'waiting', failing: null, detail: job.state === 'solved' ? 'The last run failed and a person solved it' : 'Nothing new comes in now. The saved copy is used, nothing to do now' };
-    if (job.state === 'known') return { ...named, detail: 'Nothing new comes in now. The saved copy is used, nothing to do now' };
+    if (job.state === 'solved' && w.state === 'failed') return { ...named, state: 'waiting', failing: null, detail: 'The last run failed and a person solved it' };
+    if (job.state === 'known') {
+      const impact = jobImpact(job);
+      if (impact.needsAction) return { ...named, state: 'failed', failing: job.detail, detail: job.detail };
+      return { ...named, ...(w.state === 'failed' && { state: 'waiting' as const, failing: null }), detail: `${impact.forPlayers} ${impact.action}` };
+    }
     return job.state === 'new' && w.state !== 'failed' ? { ...named, state: 'failed', failing: job.detail, detail: job.detail } : named;
   });
   const lost = jobs.filter((j) => j.state === 'new' && !j.worker).map((j): Worker => ({

@@ -77,7 +77,7 @@ function Items({ game, shelf, start }: { game: HarnessGameLineDetail; shelf: Har
   const counted = !onlyLive || !q;
   const show = (i: number) => { setOpen(i); if (i >= list.length - 2 && items.hasNextPage && !items.isFetchingNextPage) void items.fetchNextPage(); };
   const at = open === null ? undefined : list[open];
-  const work: Work | null = at ? { id: at.id, at: at.madeAt ?? '', title: at.title, verdict: at.live ? `${playName(game)}: in the game` : `${playName(game)}: taken out of the game`, tone: 'plain', why: '', item: at, game: game.key, shelf: at.shelf ?? shelf.key, by: at.madeBy || game.makers.map((m) => m.name).join(', '), word: boardOf(at) ? 'board' : shelf.item[0] === 'part' ? 'puzzle' : shelf.item[0] } : null;
+  const work: Work | null = at ? { id: at.id, at: at.madeAt ?? '', title: at.title, verdict: at.live ? `${playName(game)}: in the game` : `${playName(game)}: removed from the game`, tone: 'plain', why: '', item: at, game: game.key, shelf: at.shelf ?? shelf.key, by: at.madeBy || game.makers.map((m) => m.name).join(', '), word: boardOf(at) ? 'board' : shelf.item[0] === 'part' ? 'puzzle' : shelf.item[0] } : null;
   const more = () => { if (most >= list.length && items.hasNextPage) void items.fetchNextPage(); setMost((m) => m + 20); };
   return (
     <>
@@ -97,7 +97,7 @@ function Items({ game, shelf, start }: { game: HarnessGameLineDetail; shelf: Har
         {items.data && counted && (q || group || shelf.groups.length < 2) && <span role="status" className="text-[13px] tabular-nums text-slate-600">{n(total)} {shelf.item[total === 1 ? 0 : 1]}{onlyLive ? ' in the game' : ''}</span>}
         {mixed && (
           <label className="flex min-h-9 items-center gap-2 text-[13px] text-slate-700 sm:ml-3">
-            <input type="checkbox" checked={removed} onChange={(e) => { setRemoved(e.target.checked); setOpen(null); }} className="h-4 w-4 accent-slate-950" />Show the {n(off)} taken out too
+            <input type="checkbox" checked={removed} onChange={(e) => { setRemoved(e.target.checked); setOpen(null); }} className="h-4 w-4 accent-slate-950" />Show the {n(off)} removed too
           </label>
         )}
         {shelf.href && <Link href={shelf.href} className="ml-auto text-[13px] font-medium text-slate-950 underline decoration-slate-300 underline-offset-4 hover:decoration-slate-950">Edit the {shelf.item[1]}</Link>}
@@ -117,7 +117,7 @@ function Items({ game, shelf, start }: { game: HarnessGameLineDetail; shelf: Har
                   <li key={`${i.shelf ?? ''}:${i.id}`} className="relative flex items-center gap-3 px-4 py-2.5 hover:bg-slate-50">
                     <div className="min-w-0 flex-1">
                       <button type="button" onClick={() => show(k)} className="line-clamp-2 rounded text-left text-sm font-medium leading-snug text-slate-950 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-brand">{board ? <><span className="font-normal text-slate-500">Rows: </span>{board.down.map((d) => d.name).join(', ')}</> : i.title}</button>
-                      {!i.live && <p className="text-[13px] font-medium text-slate-600">Taken out of the game</p>}
+                      {!i.live && <p className="text-[13px] font-medium text-slate-600">Removed from the game</p>}
                       {says && <p className={cn('text-[13px]', !board && 'truncate', answer && !board ? 'text-emerald-800' : 'text-slate-600')}>{says}</p>}
                     </div>
                     <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden />

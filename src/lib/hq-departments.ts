@@ -67,7 +67,7 @@ export const HQ_DEPARTMENTS: HqDepartmentInfo[] = [
     home: '/hq/content',
     lead: 'Tato',
     tools: [
-      { title: 'Content gaps', href: '/hq/content-gaps', icon: FileSearch, description: 'Answers players typed that the game could not judge.' },
+      { title: 'Refused answers', href: '/hq/content?tab=refused', icon: FileSearch, description: 'What players typed and a game did not take.' },
       { title: 'Questions', href: '/questions', icon: FileQuestion, description: 'The question bank: write, edit, review.' },
       { title: 'Categories', href: '/categories', icon: FolderKanban, description: 'Topics, and what is featured on the home screen.' },
       { title: 'Quiz pages', href: '/quiz-pages', icon: PanelsTopLeft, description: 'Landing pages for themed quizzes.' },

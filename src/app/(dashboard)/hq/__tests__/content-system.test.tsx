@@ -4,8 +4,10 @@ import type { HarnessRefused, HarnessAgent, HarnessAnswerCheck, HarnessFootball,
 import { AnswerChecksView, changeOf, foundOf, totalsOf } from '../content/answer-checks';
 import { TrialResult, TryInGame, trialWords } from '../content/try-in-game';
 import { TryAnswerResult, whyOf } from '../content/try-answer';
-import { ClubList, ClubView, filterClubs, Fixer, FootballView, PeopleList, SafetyCheck, Watch, yearsOf } from '../content/football';
-import { byDay, byGame, notCollected, range, RefusedView, loadLine, sumOf, unread, weeksOf } from '../content/refused';
+import { ClubList, ClubView, filterClubs, FaultRow, Fixer, FootballView, PeopleList, SafetyCheck, Watch, yearsOf } from '../content/football';
+import { Jobs } from '../content/jobs';
+import { kickOffWaiting } from '../content/numbers';
+import { byDay, byGame, notCollected, OlderFixes, range, RefusedView, loadLine, sumOf, unread, weeksOf } from '../content/refused';
 import { MakersView, needLook, OffDialog, stateOf } from '../content/makers';
 
 // The search asks through react-query; these tests render without a client.
@@ -95,7 +97,7 @@ describe('football database', () => {
 
   it('opens a club, and a fault leads to its clubs', () => {
     const onOpen = vi.fn();
-    const data: HarnessFootball = { takenAt: ago(60), totals: { people: 90, known: 50, clubs: 3, links: 100, proven: 60, provenKnown: 48 }, clubs, faults: [{ id: 'clubs_stored_twice', title: 'Clubs stored twice', priority: 1, count: 2, countBefore: 6, cause: 'Two lists', hurts: 'Men hide', fix: 'Join them', examples: [], status: 'open', checkedAt: ago(60) }, { id: 'moss', title: 'An old line', priority: 1, count: 1, countBefore: null, cause: '', hurts: '', fix: '', examples: [], status: 'open', checkedAt: ago(9000) }] };
+    const data: HarnessFootball = { takenAt: ago(60), totals: { people: 90, known: 50, clubs: 3, links: 100, proven: 60, provenKnown: 48 }, clubs, faults: [{ id: 'clubs_stored_twice', title: 'Clubs stored twice', priority: 1, count: 2, countBefore: 6, history: [{ day: '2031-01-01', count: 6 }, { day: '2031-01-02', count: 2 }], cause: 'Two lists', hurts: 'Men hide', fix: 'Join them', examples: [], status: 'open', checkedAt: ago(60) }, { id: 'moss', title: 'An old line', priority: 1, count: 1, countBefore: null, cause: '', hurts: '', fix: '', examples: [], status: 'open', checkedAt: ago(9000) }] };
     render(<FootballView data={data} onOpen={onOpen} />);
     // What was not counted again since the newest copy came is never told as a fact.
     expect(screen.queryByText('An old line')).toBeNull();
@@ -103,15 +105,68 @@ describe('football database', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Not looked at again/ }));
     expect(screen.getByText('An old line')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /^To compare by hand/ }));
+    // Shows one number (the newest copy) with "was X" from the day before right on the row.
+    expect(screen.getByText('was 6')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Clubs stored twice/ }));
-    expect(screen.getByText(/was 6/)).toBeTruthy();
+    expect(screen.getByText('2 now, was 6')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Show the 2 clubs' }));
     expect(screen.queryByText('FC Brindle')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Tarn United/ }));
     expect(onOpen).toHaveBeenCalledWith('3');
   });
 
-  it('says which test stopped a new copy, and what each fault would be in it', () => {
+  it('shows was X only for consecutive days, otherwise shows the date or nothing', () => {
+    const faults = [
+      { id: 'clubs_stored_twice', title: 'Clubs stored twice', priority: 1, count: 9, countBefore: 12, history: [{ day: '2026-12-26', count: 12 }, { day: '2026-12-27', count: 9 }], cause: '', hurts: '', fix: '', examples: [], status: 'open' as const, checkedAt: ago(60) },
+      { id: 'same_man_twice', title: 'Same man twice', priority: 1, count: 10, countBefore: 15, history: [{ day: '2026-12-25', count: 15 }, { day: '2026-12-27', count: 10 }], cause: '', hurts: '', fix: '', examples: [], status: 'open' as const, checkedAt: ago(60) },
+      { id: 'stars_split_in_two', title: 'Stars split in two', priority: 1, count: 4, countBefore: 8, cause: '', hurts: '', fix: '', examples: [], status: 'open' as const, checkedAt: ago(60) },
+    ];
+    render(<FootballView data={{ takenAt: ago(60), totals: {}, clubs, faults }} onOpen={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /^For the programmer/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^To compare by hand/ }));
+    expect(screen.getByText('was 12')).toBeTruthy();
+    expect(screen.getByText('was 15 on 25 Dec')).toBeTruthy();
+    expect(screen.queryByText(/was 8/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Footballers who may be stored twice/ }));
+    expect(screen.getByText('Earlier')).toBeTruthy();
+    expect(screen.getByText('10 now, was 15 on 25 Dec')).toBeTruthy();
+    expect(screen.queryByText('Day before')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Famous footballers who may be stored twice/ }));
+    expect(screen.queryByText('Day before')).toBeNull();
+  });
+
+  it('says when the next copy of the football data is worse, and only then', () => {
+    const f = { id: 'clubs_stored_twice', title: 'Clubs stored twice', priority: 1, count: 9, countBefore: null, cause: '', hurts: '', fix: '', examples: [], status: 'open' as const, checkedAt: ago(60) } as unknown as Parameters<typeof FaultRow>[0]['f'];
+    const { rerender } = render(<FaultRow f={f} counted clubs={0} next={90} onClubs={null} />);
+    expect(screen.getByText('90 in the next copy')).toBeTruthy();
+    rerender(<FaultRow f={f} counted clubs={0} next={5} onClubs={null} />);
+    expect(screen.queryByText(/in the next copy/)).toBeNull();
+  });
+
+  it('never works out how many Kick Off questions wait when the server does not say', () => {
+    expect(kickOffWaiting(10, null)).toEqual({ waits: null, says: '10 passed today, HQ does not know how many of them wait' });
+    expect(kickOffWaiting(0, null)).toEqual({ waits: 0, says: '' });
+    expect(kickOffWaiting(10, { waits: 4 } as unknown as Parameters<typeof kickOffWaiting>[1])).toEqual({ waits: 4, says: '4 more passed and wait' });
+  });
+
+  it('shows the reported failure reason for every broken job, behind Details when it is long', () => {
+    const longReason = 'The nightly importer stopped after 42 minutes because the upstream mirror returned HTTP 503 on three consecutive batches and exhausted every retry window for this run.';
+    render(
+      <Jobs
+        at={ago(5)}
+        jobs={[
+          { id: 'short-job', title: 'Short pebble job', ok: false, state: 'new', worker: null, detail: 'Exit code 137: ran out of memory' },
+          { id: 'long-job', title: 'Long moss job', ok: false, state: 'new', worker: null, detail: longReason },
+        ]}
+      />
+    );
+    expect(screen.getByText('Exit code 137: ran out of memory')).toBeTruthy();
+    const details = screen.getByText('Details').closest('details')!;
+    expect(details).toBeTruthy();
+    expect(within(details).getByText(longReason)).toBeTruthy();
+  });
+
+  it('says which test stopped a new copy, and shows one number per fault line without a second copy count', () => {
     const test = (id: string, ok: boolean) => ({ id, title: `Test ${id}`, ok, detail: `Detail ${id}` });
     const check = { at: ago(60), passed: false, tests: [test('one', true), test('two', false)], watch: [], counts: { clubs_stored_twice: 2 } };
     const { container } = render(<SafetyCheck check={check} days={[{ at: ago(60), passed: false }, { at: ago(1500), passed: true }]} />);
@@ -120,12 +175,14 @@ describe('football database', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show the 1 that passed' }));
     expect(screen.getByText('Detail one')).toBeTruthy();
     cleanup();
-    const fault = { id: 'clubs_stored_twice', title: 'Clubs stored twice', priority: 1, count: 9, countBefore: null, cause: '', hurts: '', fix: '', examples: [], status: 'fixing' as const, checkedAt: ago(60) };
+    const fault = { id: 'clubs_stored_twice', title: 'Clubs stored twice', priority: 1, count: 9, countBefore: 12, history: [{ day: '2031-01-01', count: 12 }, { day: '2031-01-02', count: 9 }], cause: '', hurts: '', fix: '', examples: [], status: 'fixing' as const, checkedAt: ago(60) };
     render(<FootballView data={{ takenAt: ago(60), totals: {}, clubs, faults: [fault], check }} onOpen={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: /^For the programmer/ }));
     fireEvent.click(screen.getByRole('button', { name: /^To compare by hand/ }));
+    expect(screen.getByText('was 12')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Clubs stored twice/ }));
-    expect(screen.getByText('9 now, 2 in the new copy of the data, which is tested before the games use it')).toBeTruthy();
+    expect(screen.getByText('9 now, was 12')).toBeTruthy();
+    expect(screen.queryByText(/in the new copy of the data/)).toBeNull();
   });
 
   it('says what the gap fixer proved, what it left alone and what it spent', () => {
@@ -144,9 +201,11 @@ describe('football database', () => {
     expect(screen.queryByText('They are one club')).toBeNull();
     expect(screen.getByText('Only one source says so')).toBeTruthy();
   });
-  it('shows the jobs that brought nothing first, the rest on request', () => {
+  it('shows per job what it means for players and whether somebody has to do something', () => {
     render(<Watch at={ago(5)} jobs={[{ id: 'a', title: 'Pebble reader', ok: true, detail: '' }, { id: 'b', title: 'Moss reader', ok: false, detail: 'It ended, but brought nothing' }]} />);
-    expect(screen.getByText('1 of 2 jobs did not do their work')).toBeTruthy();
+    expect(screen.getByText('1 of 2 jobs need attention')).toBeTruthy();
+    expect(screen.getByText(/Games keep using the last saved copy/)).toBeTruthy();
+    expect(screen.getByText(/Somebody needs to check why it stopped/)).toBeTruthy();
     expect(screen.queryByText('Pebble reader')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Show the 1 that work' }));
     expect(screen.getByText('Pebble reader')).toBeTruthy();
@@ -395,5 +454,24 @@ describe('refused answers', () => {
     fireEvent.click(screen.getByRole('button', { name: /Not in the list/ }));
     expect(screen.getByText('Zorb Pellin')).toBeTruthy();
     expect(screen.getByText('Ollo Brindle')).toBeTruthy();
+  });
+
+  it('shows a quiet line for older held fixes on Refused answers with a link to Content gaps', () => {
+    render(<OlderFixes count={0} />);
+    expect(screen.getByRole('link', { name: 'The older list of refused answers' }).getAttribute('href')).toBe('/hq/content-gaps');
+    cleanup();
+    render(<OlderFixes count={54} />);
+    expect(screen.getByText('54 older fixes wait for a person.')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Open them' }).getAttribute('href')).toBe('/hq/content-gaps?tab=fixes');
+  });
+
+  it('shows an error with retry instead of zero when held fixes fail to load', () => {
+    const retry = vi.fn();
+    render(<OlderFixes count={undefined} error={new Error('down')} onRetry={retry} />);
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toContain('Could not check whether older fixes wait for a person.');
+    expect(within(alert).getByRole('link', { name: 'Open them' }).getAttribute('href')).toBe('/hq/content-gaps?tab=fixes');
+    fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
+    expect(retry).toHaveBeenCalledTimes(1);
   });
 });

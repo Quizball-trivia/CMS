@@ -2,8 +2,8 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 // Invented footballers only: the repository is public.
-const h = vi.hoisted(() => ({ gaps: [] as unknown[], fixes: [] as unknown[], summary: [] as unknown[], mutate: vi.fn(), gapMutate: vi.fn() }));
-vi.mock('next/navigation', () => ({ usePathname: () => '/hq/content-gaps', useRouter: () => ({ replace: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
+const h = vi.hoisted(() => ({ gaps: [] as unknown[], fixes: [] as unknown[], summary: [] as unknown[], mutate: vi.fn(), gapMutate: vi.fn(), query: '' }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/hq/content-gaps', useRouter: () => ({ replace: vi.fn() }), useSearchParams: () => new URLSearchParams(h.query) }));
 vi.mock('@/hooks', () => ({
   // One state at a time, like the real endpoint.
   useContentGaps: (p?: { status?: string; game?: string }) => {
@@ -19,6 +19,7 @@ vi.mock('@/hooks', () => ({
 const { default: ContentGapsPage } = await import('../content-gaps/page');
 
 beforeEach(() => {
+  h.query = '';
   h.mutate.mockReset();
   h.gapMutate.mockReset();
   h.summary = [{ game: 'darts501', verdict: 'uncovered', status: 'open', gaps: 3, typed: 9, lastSeen: '2026-11-10T08:00:00Z' }];
@@ -81,4 +82,11 @@ it('a malformed or non-web source stays plain text and the fix stays actionable'
   expect(screen.getByText('not a url')).toBeTruthy();
   expect(screen.getByText('javascript:alert(1)').closest('a')).toBeNull();
   expect(screen.getByRole('button', { name: 'Reject' })).toBeTruthy();
+});
+
+it('opens straight on the held Fixes tab when the address asks for ?tab=fixes', () => {
+  h.query = 'tab=fixes';
+  render(<ContentGapsPage />);
+  expect(screen.getByRole('tab', { name: 'Fixes' }).getAttribute('aria-selected')).toBe('true');
+  expect(screen.getByText(/Invented League apps for Club X/)).toBeTruthy();
 });

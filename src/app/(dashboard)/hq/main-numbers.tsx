@@ -86,7 +86,7 @@ export function MainNumbers() {
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 pt-3">
               <h3 className="font-display text-[15px] font-semibold text-slate-950">Top 10 countries</h3>
               <p className="text-[12px] text-slate-500">
-                Registered players by the country on their account{m.countriesCount > m.countries.length ? `, out of ${m.countriesCount} countries` : ''}.
+                Counts accounts only. Guests are not in this table{m.countriesCount > m.countries.length ? ` (out of ${m.countriesCount} countries)` : ''}.
               </p>
             </div>
             {m.countries.length === 0 ? (

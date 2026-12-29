@@ -4,13 +4,13 @@ import type { HarnessFlow, HarnessMade, HarnessMadeItem, HarnessMadeStep, Harnes
 import { elsewhere, hereNow, isResting, lowest, perSquare, placeOf, ranToday, restLine, stagesOf } from '../content/board-plan';
 import { agentName, type Team, type Worker } from '../content/agents-team';
 import { needsList, todoSays } from '../content/needs';
-import { byDay, rowSays, stepWord } from '../content/made';
+import { byDay, MadeOverview, rowSays, stepWord } from '../content/made';
 import { addressOf, isDay, MAIN_PAGES, pageOf } from '../content/pages';
 import { goTo } from './address';
 
 // The pages of HQ → Content: their addresses, the board on Now, and the questions of a day. Invented questions and games.
 
-const h = vi.hoisted(() => ({ texts: {} as Record<string, unknown>, textsOf: [] as unknown[], made: undefined as unknown, asked: [] as unknown[], more: vi.fn(), overview: undefined as unknown, linesError: null as unknown, linesRefetch: vi.fn() }));
+const h = vi.hoisted(() => ({ texts: {} as Record<string, unknown>, textsOf: [] as unknown[], made: undefined as unknown, asked: [] as unknown[], more: vi.fn(), overview: undefined as unknown, lines: undefined as unknown, linesError: null as unknown, linesRefetch: vi.fn() }));
 vi.mock('next/navigation', () => import('./address'));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('../content/questions', async (load) => ({ ...(await load<object>()), NeedsYou: () => <p>Stuck questions</p> }));
@@ -23,7 +23,7 @@ vi.mock('@/hooks', async (importOriginal) => {
   return {
     ...Object.fromEntries(Object.keys(await importOriginal<object>()).map((k) => [k, reads.test(k) ? none : idle])),
     useHarnessOverview: () => ({ ...none(), data: h.overview }),
-    useHarnessGameLines: () => ({ ...none(), data: undefined, error: h.linesError, refetch: h.linesRefetch }),
+    useHarnessGameLines: () => ({ ...none(), data: h.lines, error: h.linesError, refetch: h.linesRefetch }),
     useHqClock: () => new Date('2026-12-25T08:00:00Z'),
     useHarnessMadeTexts: (id: unknown) => { h.textsOf.push(id); return { ...none(), data: h.texts[String(id)] }; },
     useHarnessMade: (q: unknown) => { h.asked.push(q); return { ...none(), data: h.made, hasNextPage: true, fetchNextPage: h.more }; },
@@ -146,7 +146,7 @@ it('says in one line how far a question is', () => {
   expect([
     at('moving', step('write', 'waits')), at('moving', step('write', 'done'), step('facts', 'now')), at('moving', step('facts', 'done'), step('game', 'waits')),
     at('out', step('write', 'done'), step('facts', 'out')), at('live', step('game', 'done')), at('live', step('game', 'waits')), at('person', step('facts', 'waits')),
-  ]).toEqual(['Not written yet', 'Its facts are being checked now', 'Every check passed, not in the game yet', 'Thrown out: its facts did not pass', 'In the game', 'Every check passed, not in the game yet', 'Waits for a person']);
+  ]).toEqual(['Not written yet', 'Its facts are being checked now', 'Every check passed, not in the game yet', 'Removed: its facts did not pass', 'In the game', 'Every check passed, not in the game yet', 'Waits for a person']);
 });
 
 describe('the questions of a day', () => {
@@ -154,7 +154,7 @@ describe('the questions of a day', () => {
   afterEach(cleanup);
   const page = async () => { const { default: Page } = await import('../content/page'); return render(<Page />); };
 
-  it('opens a question with who did what and why it was thrown out', async () => {
+  it('opens a question with who did what and why it was removed', async () => {
     goTo('?tab=questions&state=live');
     await page();
     // The same question on two pages of the list is one line.
@@ -163,7 +163,7 @@ describe('the questions of a day', () => {
     fireEvent.click(rows[0]!);
     const sheet = within(screen.getByRole('dialog'));
     expect(sheet.getByText('Blip Rovers')).toBeTruthy();
-    expect(sheet.getByText('Facts checked: thrown out')).toBeTruthy();
+    expect(sheet.getByText('Facts checked: removed')).toBeTruthy();
     expect(sheet.getByText('The page names another club')).toBeTruthy();
   });
 
@@ -241,8 +241,8 @@ describe('the questions of a day', () => {
     expect(within(box).getByRole('heading', { name: 'Moon three?' })).toBeTruthy();
   });
 
-  it('says of one that waits for a person where it stopped, not that it was thrown out', () => {
-    expect([stepWord({ state: 'out' }, 'person'), stepWord({ state: 'out' }, 'out'), stepWord({ state: 'waits' }, 'person'), stepWord({ state: 'done' }, 'live')]).toEqual([': did not pass', ': thrown out', ': never finished', '']);
+  it('says of one that waits for a person where it stopped, not that it was removed', () => {
+    expect([stepWord({ state: 'out' }, 'person'), stepWord({ state: 'out' }, 'out'), stepWord({ state: 'waits' }, 'person'), stepWord({ state: 'done' }, 'live')]).toEqual([': did not pass', ': removed', ': never finished', '']);
   });
 
   it('filters by game at the head of the column, also when that day has none of it', async () => {
@@ -267,7 +267,7 @@ describe('the questions of a day', () => {
     expect(screen.getByRole('button', { name: 'Who won the Moon Cup?' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Today, game by game' }));
     expect(window.location.search).toBe('?tab=questions');
-    fireEvent.click(screen.getByRole('button', { name: /^Yesterday, 24 Dec ?9 questions ?3 thrown out/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Yesterday, 24 Dec ?9 questions ?3 removed/ }));
     expect(window.location.search).toBe('?tab=questions&day=2026-12-24');
     expect(h.asked.at(-1)).toMatchObject({ day: '2026-12-24' });
   });
@@ -275,7 +275,7 @@ describe('the questions of a day', () => {
   it('puts the filter into the address, and keeps the day', async () => {
     goTo('?tab=questions&day=2026-12-24&state=live');
     await page();
-    fireEvent.click(screen.getByRole('button', { name: /^Thrown out/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Removed/ }));
     expect(new URLSearchParams(window.location.search).get('state')).toBe('out');
     expect(h.asked.at(-1)).toMatchObject({ day: '2026-12-24', state: 'out' });
     fireEvent.click(screen.getByRole('button', { name: 'Show more, 59 left' }));
@@ -336,4 +336,22 @@ it('puts the questions of one day of one game in one line, from three on', () =>
   const three = ['a', 'b', 'c'].map((id) => made(id, 'krill', 'Mon 3 Mar'));
   const list = [made('x', 'moon', null), ...three, made('d', 'krill', 'Tue 4 Mar'), made('e', 'krill', 'Tue 4 Mar'), made('f', 'krill', 'Mon 3 Mar', 'out')];
   expect(byDay(list).map((r) => [r.from, r.items.length, r.day])).toEqual([[0, 1, undefined], [1, 3, 'Mon 3 Mar'], [4, 1, undefined], [5, 1, undefined], [6, 1, undefined]]);
+});
+
+it('shows passed Kick Off questions that still wait in MadeOverview even when none entered the game yet', () => {
+  h.lines = { at: '2026-12-25T08:00:00Z', ageMs: 0, games: [{ key: 'zone-match', name: 'Kick Off', unit: ['question', 'questions'], stock: 500, daysLeft: null, sameAs: null, made: [{ day: '2026-12-25', n: 0 }], makers: [] }] };
+  try {
+    const made: HarnessMade = {
+      at: '2026-12-25T08:00:00Z', day: '2026-12-25', page: 0, total: 10, items: [], line: { write: 0, facts: 0, quality: 0, languages: 0, game: 0 }, out: [], days: [],
+      counts: { all: 10, live: 10, moving: 0, out: 0, person: 0 },
+      games: [{ key: 'zone-match', name: 'Kick Off', n: 10, live: 10, moving: 0, out: 0, taken: { in: 0, waits: 10, not: 0 } }],
+    };
+    render(<MadeOverview data={made} today="2026-12-25" onFilter={vi.fn()} />);
+    const row = screen.getByRole('button', { name: /^Kick Off/ });
+    expect(row.textContent).toContain('0 in the game');
+    expect(row.textContent).toContain('10 more passed and wait');
+    expect(row.textContent).not.toContain('none yet');
+  } finally {
+    h.lines = undefined;
+  }
 });

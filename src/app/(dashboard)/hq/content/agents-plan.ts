@@ -198,7 +198,7 @@ export const AGENT_PLAN: Readonly<Record<string, AgentPlan>> = {
     group: 'repairs', does: 'Fixes questions that the checkers took out of the game.',
     steps: ['Both Answer Checkers object to a question, so it goes out.', 'It reads what they said, looks it up and writes the question right.', 'Both Answer Checkers answer the new text without seeing our answer.', 'It comes back only when both agree.'],
     reads: 'The question, what the checkers said, and web pages.', checkedBy: 'Both Answer Checkers.', serves: { lines: ['questions'] },
-    off: { stops: 'Nobody repairs the wrong questions, so they stay out of the games.', goesOn: 'Wrong questions are still found and taken out.' },
+    off: { stops: 'Nobody repairs the wrong questions, so they stay out of the games.', goesOn: 'Wrong questions are still found and removed.' },
   },
 };
 

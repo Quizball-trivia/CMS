@@ -64,7 +64,7 @@ export function needsYou(
     }
   }
   if (heldFixes && heldFixes > 0) {
-    out.push({ key: 'fixes', area: 'Content', text: `${plural(heldFixes, 'content fix is', 'content fixes are')} held for a decision${heldFixes >= 50 ? ' (or more)' : ''}.`, href: '/hq/content-gaps', action: 'Decide' });
+    out.push({ key: 'fixes', area: 'Content', text: `${plural(heldFixes, 'older fix waits', 'older fixes wait')} for a person${heldFixes >= 100 ? ' (or more)' : ''}.`, href: '/hq/content?tab=refused#older-fixes', action: 'See them' });
   }
   if (games) {
     const flags = worthALook(games.games);

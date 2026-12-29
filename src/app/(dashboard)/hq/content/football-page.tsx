@@ -34,11 +34,11 @@ export function FootballTop({ data, onSources, onYes, onBack }: { data: HarnessO
     <>
     {onBack && <button type="button" onClick={onBack} className="-mt-2 mb-2 inline-flex min-h-9 items-center gap-1.5 rounded text-[13px] font-medium text-slate-700 hover:text-slate-950 focus-visible:outline-2 focus-visible:outline-brand"><ArrowLeft className="h-4 w-4" aria-hidden />Football data</button>}
     <PageTop
-      tone={broken ? 'bad' : old ? 'soon' : 'good'}
+      tone={broken ? 'bad' : old ? 'soon' : jobs.length === 0 ? 'off' : 'good'}
       title={[
         ...(!onBack && totals.people ? [{ text: `We know ${some(totals.people, 'footballer')}.` }] : []),
         ...(broken ? [{ text: `${some(broken, 'thing is', 'things are')} broken.`, bad: true }] : []),
-        ...(old ? [{ text: onBack ? `${sourcesBehind(jobs)}.` : missingSince(jobs) }] : broken ? [] : [{ text: 'Nothing is broken.' }]),
+        ...(old ? [{ text: onBack ? `${sourcesBehind(jobs)}.` : missingSince(jobs) }] : broken ? [] : [{ text: jobs.length === 0 ? 'Sources were not checked.' : 'Nothing is broken.' }]),
       ]}
       about="Where our games take their right answers from: who played where, who won and who scored."
       todo={broken ? 'look at what is broken.' : yes ? `say yes or no to ${some(yes, 'new program')}.` : null}

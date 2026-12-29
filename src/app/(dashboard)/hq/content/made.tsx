@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react';
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Loader2, X } from 'lucide-react';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { useHarnessMade, useHarnessMadeTexts } from '@/hooks';
+import { useHarnessGameLines, useHarnessMade, useHarnessMadeTexts } from '@/hooks';
 import { formatRelative, formatTbilisi, HQ_TIMEZONE } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
 import type { HarnessMade, HarnessMadeItem, HarnessMadeState, HarnessMadeStep, HarnessMadeStepKey } from '@/types';
@@ -15,7 +15,7 @@ import { MarkItem } from './marks';
 import { LANGUAGES } from './plain';
 import { playName } from './play';
 import { LanguagePicker } from './questions';
-import { shortDay, some, takenIn, writtenIn, writtenWord } from './numbers';
+import { kickOffWaiting, newToday, shortDay, some, takenIn, writtenIn, writtenWord } from './numbers';
 import { sayMatch } from './say-match';
 
 // HQ → Content: the questions and puzzles the agents wrote on a day, one line each with every step it went through. A
@@ -32,7 +32,7 @@ const STEPS: ReadonlyArray<{ key: HarnessMadeStepKey; label: string; long: strin
 export const FILTERS: ReadonlyArray<{ key: HarnessMadeState | null; label: string }> = [
   { key: 'live', label: 'Passed' },
   { key: 'moving', label: 'On the way' },
-  { key: 'out', label: 'Thrown out' },
+  { key: 'out', label: 'Removed' },
   { key: 'person', label: 'Waits for a person' },
   { key: null, label: 'All' },
 ];
@@ -61,9 +61,9 @@ function DayRow({ items, day, open: goesOn, children }: { items: HarnessMadeItem
   );
 }
 
-/** Pure: how a step went, after its name. A question that waits for a person was stopped there, not thrown out. */
+/** Pure: how a step went, after its name. A question that waits for a person was stopped there, not removed. */
 export const stepWord = (s: Pick<HarnessMadeStep, 'state'>, of: HarnessMadeState): string =>
-  ({ done: '', none: '', now: ', an agent is on it now', waits: of === 'person' ? ': never finished' : ': waits for its turn', out: of === 'person' ? ': did not pass' : ': thrown out', next: ': not yet' })[s.state];
+  ({ done: '', none: '', now: ', an agent is on it now', waits: of === 'person' ? ': never finished' : ': waits for its turn', out: of === 'person' ? ': did not pass' : ': removed', next: ': not yet' })[s.state];
 
 function StepMark({ step, passed }: { step: HarnessMadeStep; /** Through every check: it only waits for its day. */ passed?: boolean }) {
   switch (step.state) {
@@ -78,7 +78,7 @@ function StepMark({ step, passed }: { step: HarnessMadeStep; /** Through every c
 const NOW: Record<HarnessMadeStepKey, string> = { write: 'Being written now', quality: 'Its quality is being judged now', facts: 'Its facts are being checked now', languages: 'Being translated now', game: 'Going into the game now' };
 const WAITS: Record<HarnessMadeStepKey, string> = { write: 'Not written yet', quality: 'Waits for the check of its quality', facts: 'Waits for the check of its facts', languages: 'Waits for its translation', game: 'Every check passed, not in the game yet' };
 const FAILED: Record<HarnessMadeStepKey, string> = { write: 'Not written', quality: 'Not good enough', facts: 'Its facts did not pass', languages: 'A translation did not pass', game: 'The game did not take it' };
-const OUT: Record<HarnessMadeStepKey, string> = { write: 'Thrown out', quality: 'Thrown out: not good enough', facts: 'Thrown out: its facts did not pass', languages: 'Thrown out: a translation did not pass', game: 'Thrown out by the game' };
+const OUT: Record<HarnessMadeStepKey, string> = { write: 'Removed', quality: 'Removed: not good enough', facts: 'Removed: its facts did not pass', languages: 'Removed: a translation did not pass', game: 'Removed by the game' };
 /** Pure: the day players get it, when it is made for one: "Tue 19 Jan". */
 const madeFor = (item?: Pick<HarnessMadeItem['item'], 'tags'>): string | undefined => item?.tags.map((t) => /^in the game of (.+)$/.exec(t)?.[1]).find(Boolean);
 /** Pure: did it pass its checks, in one line: all of them, or the one that stopped it. */
@@ -126,14 +126,14 @@ function Row({ i, alone, onOpen }: { i: HarnessMadeItem; /** Only one game is in
       <span className={cn('flex items-center gap-2 text-[13px] max-xl:hidden', i.state === 'out' ? 'text-red-700' : 'text-slate-800')}>
         {i.state === 'out' ? <X className="h-4 w-4 shrink-0" strokeWidth={2.75} aria-hidden /> : checksSay(i) === 'All passed' ? <Check className="h-4 w-4 shrink-0 text-emerald-600" strokeWidth={2.75} aria-hidden /> : <span className="mx-[5px] h-1.5 w-1.5 shrink-0 rounded-full bg-slate-400" aria-hidden />}{checksSay(i)}
       </span>
-      <span className="text-[13px] text-slate-700 max-xl:hidden">{i.state === 'live' ? rowSays(i).replace(/^Ready for /, 'On ') : i.state === 'out' ? 'Thrown out' : i.state === 'person' ? 'Waits for a person' : 'Not yet'}</span>
+      <span className="text-[13px] text-slate-700 max-xl:hidden">{i.state === 'live' ? rowSays(i).replace(/^Ready for /, 'On ') : i.state === 'out' ? 'Removed' : i.state === 'person' ? 'Waits for a person' : 'Not yet'}</span>
       <ChevronRight className="h-4 w-4 text-slate-400 max-xl:absolute max-xl:right-3.5 max-xl:top-1/2 max-xl:-translate-y-1/2" aria-hidden />
     </li>
   );
 }
 
 const ROW_STATE: Record<HarnessMadeState, [string, string]> = {
-  moving: ['On its way', 'bg-slate-100 text-slate-800'], live: ['In a game', 'bg-emerald-50 text-emerald-800'], out: ['Thrown out', 'bg-red-50 text-red-700'], person: ['Waits for a person', 'bg-amber-50 text-amber-900'],
+  moving: ['On its way', 'bg-slate-100 text-slate-800'], live: ['In a game', 'bg-emerald-50 text-emerald-800'], out: ['Removed', 'bg-red-50 text-red-700'], person: ['Waits for a person', 'bg-amber-50 text-amber-900'],
 };
 const NAV = 'inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-brand aria-disabled:text-slate-300 aria-disabled:hover:bg-transparent';
 
@@ -244,9 +244,9 @@ export function dayName(day: string, today: string): string {
 }
 export const todayInGeorgia = (now: number): string => new Date(now + 4 * 3_600_000).toISOString().slice(0, 10);
 
-/** Pure: how a day of one game, or of all, went: "117 passed, 3 thrown out, 2 on the way". */
+/** Pure: how a day of one game, or of all, went: "117 passed, 3 removed, 2 on the way". */
 export function wentSays(out: number | null | undefined, moving: number | null | undefined): string {
-  return [out ? `${n(out)} thrown out` : '', moving ? `${n(moving)} on the way` : ''].filter(Boolean).join(', ');
+  return [out ? `${n(out)} removed` : '', moving ? `${n(moving)} on the way` : ''].filter(Boolean).join(', ');
 }
 const LINE = 'group flex min-h-13 w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand';
 function OverLine({ name, many, says, onOpen }: { name: string; many: string; says: string; onOpen: () => void }) {
@@ -266,6 +266,8 @@ function OverLine({ name, many, says, onOpen }: { name: string; many: string; sa
 /** A day, one line for each game, and under it the days before. A press opens the questions. */
 export function MadeOverview({ data, today, onFilter }: { data: HarnessMade; today: string; onFilter: (next: MadeFilter) => void }) {
   const others = useOtherGames(data);
+  const kickOffLine = useHarnessGameLines().data?.games.find((g) => g.key === 'zone-match');
+  const kickOffToday = data.day === today && kickOffLine ? newToday(kickOffLine).n : null;
   const day = data.day === today ? undefined : data.day;
   const days = data.days.filter((d) => d.day !== data.day);
   const [older, setOlder] = useState(false);
@@ -276,7 +278,17 @@ export function MadeOverview({ data, today, onFilter }: { data: HarnessMade; tod
         {data.games.length === 0 ? <EmptyState className="px-4 py-5">The agents wrote nothing on that day.</EmptyState> : null}
         {data.games.length + others.filled.length > 0 && (
           <ul className="divide-y divide-slate-100">
-            {data.games.map((g) => { const [w, waits] = [writtenIn(g), takenIn(g)?.waits]; return <OverLine key={g.key} name={playName(g)} many={g.live > 0 ? `${n(g.live)} ${ITEMS[g.key]?.[g.live === 1 ? 0 : 1] ?? writtenWord(g.key, g.live)}` : 'none yet'} says={[wentSays(w?.out, w?.moving), waits ? `${n(waits)} not in the game yet` : ''].filter(Boolean).join(', ')} onOpen={() => onFilter({ day, game: g.key })} />; })}
+            {data.games.map((g) => {
+              const w = writtenIn(g);
+              const useKickOff = g.key === 'zone-match' && kickOffToday !== null;
+              const kickOff = useKickOff ? kickOffWaiting(g.live, takenIn(g)) : null;
+              const waits = takenIn(g)?.waits ?? 0;
+              const waitsText = kickOff ? kickOff.says : waits ? `${n(waits)} not in the game yet` : '';
+              const many = useKickOff
+                ? (kickOffToday > 0 ? `${n(kickOffToday)} ${writtenWord(g.key, kickOffToday)}` : kickOff?.says ? '0 in the game' : 'none yet')
+                : (g.live > 0 ? `${n(g.live)} ${ITEMS[g.key]?.[g.live === 1 ? 0 : 1] ?? writtenWord(g.key, g.live)}` : 'none yet');
+              return <OverLine key={g.key} name={playName(g)} many={many} says={[wentSays(w?.out, w?.moving), waitsText].filter(Boolean).join(', ')} onOpen={() => onFilter({ day, game: g.key })} />;
+            })}
             {others.filled.map((g) => <OverLine key={g.key} name={playName(g)} many={some(g.n ?? 0, g.unit[0], g.unit[1])} says="" onOpen={() => onFilter({ day, game: g.key })} />)}
           </ul>
         )}

@@ -1,10 +1,11 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import Link from 'next/link';
 import { Loader2 } from 'lucide-react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Button } from '@/components/ui/button';
-import { useDecideRefused, useHarnessAnswerChecks, useHarnessRefused, useHarnessRefusedOf } from '@/hooks';
+import { useContentFixes, useDecideRefused, useHarnessAnswerChecks, useHarnessRefused, useHarnessRefusedOf } from '@/hooks';
 import { formatTbilisi } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
 import type { HarnessRefused, HarnessRefusedAnswer, HarnessRefusedChecks, HarnessRefusedDay, HarnessRefusedLoads } from '@/types';
@@ -378,19 +379,68 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
   );
 }
 
+/** One quiet line when older held fixes from Content gaps wait for a person, or an error with retry when they could not be checked. */
+export function OlderFixes({ count, capped = false, error, onRetry }: { count?: number; capped?: boolean; error?: unknown; onRetry?: () => void }) {
+  if (error && (count === undefined || count === 0)) {
+    return (
+      <div id="older-fixes" role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-950">
+        <span>Could not check whether older fixes wait for a person.</span>
+        <div className="flex items-center gap-3">
+          {onRetry && <Button size="sm" variant="outline" onClick={onRetry}>Try again</Button>}
+          <Link href="/hq/content-gaps?tab=fixes" className="font-medium text-slate-950 underline decoration-slate-400 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
+            Open them
+          </Link>
+        </div>
+      </div>
+    );
+  }
+  // The list itself never loses its way in: open ones can wait there too.
+  if (!count || count <= 0) {
+    return (
+      <p id="older-fixes" className="text-[13px] text-slate-600">
+        <Link href="/hq/content-gaps" className="rounded underline decoration-slate-300 underline-offset-4 hover:text-slate-950 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">The older list of refused answers</Link>
+      </p>
+    );
+  }
+  return (
+    <div id="older-fixes" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-700">
+      <span>
+        {n(count)}{capped ? '+' : ''} older {count === 1 ? 'fix waits' : 'fixes wait'} for a person.
+        {Boolean(error) && ' Could not refresh this count.'}
+      </span>
+      <div className="flex items-center gap-3">
+        {Boolean(error) && onRetry && <Button size="sm" variant="outline" onClick={onRetry}>Try again</Button>}
+        <Link href="/hq/content-gaps?tab=fixes" className="font-medium text-slate-950 underline decoration-slate-300 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
+          Open them
+        </Link>
+      </div>
+    </div>
+  );
+}
+
 export function Refused() {
   const { data, error, refetch } = useHarnessRefused();
+  const heldFixes = useContentFixes({ status: 'held', limit: 100 });
   const [game, setGame] = useState('');
   const ofGame = useHarnessRefusedOf(game);
   const checks = useHarnessAnswerChecks();
   const decide = useDecideRefused();
-  if (!data) return error ? <LoadErrorState error={error} fallback="Could not load the refused answers" onRetry={() => void refetch()} /> : <div className="flex items-center gap-2 text-sm text-slate-600"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div>;
-  if (data.days.length === 0) return <EmptyState>The daily check of refused answers has not run yet.</EmptyState>;
+  const olderLine = (
+    <OlderFixes
+      count={heldFixes.data?.length}
+      capped={(heldFixes.data?.length ?? 0) >= 100}
+      error={heldFixes.error}
+      onRetry={() => void heldFixes.refetch()}
+    />
+  );
+  if (!data) return error ? <div className="space-y-4">{olderLine}<LoadErrorState error={error} fallback="Could not load the refused answers" onRetry={() => void refetch()} /></div> : <div className="flex items-center gap-2 text-sm text-slate-600"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div>;
+  if (data.days.length === 0) return <div className="space-y-4">{olderLine}<EmptyState>The daily check of refused answers has not run yet.</EmptyState></div>;
   const names = new Map(checks.data?.games.map((g) => [g.id, g.name]));
   const nameOf = (game: string) => names.get(game) ?? game.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase());
   return (
     <div className="space-y-4">
       {(error || (ofGame.isError && ofGame.data)) && <RefreshErrorBanner />}
+      {olderLine}
       <RefusedView data={data} game={game} onGame={setGame} ofGame={game ? ofGame.data : null} failed={ofGame.isError} nameOf={nameOf} busy={decide.isPending ? decide.variables.id : null} onDecide={(id, state) => decide.mutate({ id, state })} />
     </div>
   );

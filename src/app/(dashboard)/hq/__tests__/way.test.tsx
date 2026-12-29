@@ -12,7 +12,7 @@ const { gamesToday, noneSays } = await import('../content/now');
 const { hiddenGames, isShown, listed, shownGames } = await import('../content/play');
 const { faultText, stepStands } = await import('../content/way');
 const { firstStep, forPlayers, inOrder, lightOf, refusedLately, stepOf, wayOf, whoSay } = await import('../content/way-plan');
-const { lateFacts, oldSources, jobsOf, settled } = await import('../content/trouble');
+const { jobImpact, lateFacts, needHand, oldSources, jobsOf, settled } = await import('../content/trouble');
 const { stopsWhat } = await import('../content/switches');
 const { shortLine } = await import('../content/all-games');
 const { boardOf } = await import('../content/each-game');
@@ -23,7 +23,7 @@ const { badDoes, marksDo, markTeaches, whoMade, whoOf } = await import('../conte
 const { limitSays, limitTime, weekOf, whenSays, without } = await import('../content/limit');
 const { gameTop } = await import('../content/one-game');
 const { sayMatch } = await import('../content/say-match');
-const { lastNight, plainWords, sortFaults, titleOf } = await import('../content/faults');
+const { dayBefore, lastNight, newsOf, plainWords, previousCount, sortFaults, titleOf } = await import('../content/faults');
 type Worker = import('../content/agents-team').Worker;
 type Input = Parameters<typeof wayOf>[0];
 
@@ -50,7 +50,7 @@ describe('the six steps', () => {
   it('counts the day', () => {
     const { at } = way([worker('w', 'writes')], { made: counts() });
     expect([at('make'), at('check'), at('game')].map((s) => [s.number, s.says])).toEqual([['12', 'Worked 30m ago'], ['9', 'Runs with each new one'], [null, 'Open to players']]);
-    expect(at('check').more).toBe('7 passed, 2 thrown out. 3 still on the way');
+    expect(at('check').more).toBe('7 passed, 2 removed. 3 still on the way');
     const lines = [game(), game({ key: 'krill', made: [{ day: 'b', n: 2 }] }), game({ key: 'copy', sameAs: 'krill', made: [{ day: 'b', n: 2 }] })];
     expect(way([], { made: counts(), lines }).at('game')).toMatchObject({ number: '1', words: 'game got something new today', more: 'Of our 2 games' });
   });
@@ -110,15 +110,37 @@ it('reads a 3×3 board out of its text, and nothing else', () => {
   expect([boardOf({ title: 'Who won the Pebble Cup?', lines: rows }), boardOf({ title: 'Moss, Sand × Krill, Zorb', lines: rows }), boardOf({ title: 'Moon Rovers, Moss, Sand × Krill, Zorb, Cup', lines: rows })]).toEqual([null, null, null]);
 });
 
-it('says what every game got today, and of the rest which one is short', () => {
-  const lines = [game(), game({ key: 'krill', name: 'Krill Days', daysLeft: 20, made: [{ day: 'b', n: 1 }], unit: ['day', 'days'] }), game({ key: 'zorb', name: 'Zorb', daysLeft: 4 }), game({ key: 'full', name: 'Full One' }), game({ key: 'ultimo', name: 'Hidden' }), game({ key: 'copy', sameAs: 'moon' })];
-  const { got, none } = gamesToday(lines, { games: [{ key: 'moon', name: '', n: 12, live: 7, moving: 3, out: 2 }] } as never, { games: { krill: { keeps: 30 }, zorb: { keeps: 30 } } } as never);
-  expect(got.map((r) => [r.name, r.written, r.fresh.says, r.days?.left ?? r.live])).toEqual([['Zorb', null, 'nothing new', 4], ['Krill Days', null, '1 new day', 20]]);
-  // Written today, but not in the game yet: the drawing does not count it as new either.
-  expect(none.map((r) => [r.name, r.written])).toEqual([['Full One', null], ['Moon Quiz', { all: 12, passed: 7, moving: 3, out: 2 }]]);
-  expect([noneSays(none.slice(1)), noneSays(none)]).toEqual(['It has enough.', 'They all have enough.']);
+it('shows only games that need something, and puts the rest behind Show all games', () => {
+  const lines = [game(), game({ key: 'krill', name: 'Krill Days', daysLeft: 20, made: [{ day: 'b', n: 1 }], unit: ['day', 'days'] }), game({ key: 'zorb', name: 'Zorb', daysLeft: 4 }), game({ key: 'full', name: 'Full One', made: [{ day: 'b', n: 3 }] }), game({ key: 'guess-the-goal', name: 'Goal Game' }), game({ key: 'ultimo', name: 'Hidden' }), game({ key: 'copy', sameAs: 'moon' })];
+  const { needs, rest } = gamesToday(lines, { games: [{ key: 'moon', name: '', n: 12, live: 7, moving: 3, out: 2 }] } as never, { games: { krill: { keeps: 30 }, zorb: { keeps: 30 } } } as never, 2);
+  expect(needs.map((r) => [r.name, r.fresh.says, r.days?.left ?? r.live])).toEqual([['Zorb', 'nothing new', 4], ['Krill Days', '1 new day', 20], ['Goal Game', 'nothing new', 900]]);
+  // Games that do not need anything sit in rest, with new today first.
+  expect(rest.map((r) => [r.name, r.written])).toEqual([['Full One', null], ['Moon Quiz', { all: 12, passed: 7, moving: 3, out: 2 }]]);
+  expect([noneSays(rest.slice(1)), noneSays(rest)]).toEqual(['1 other game has enough.', '2 other games have enough.']);
   // An older server does not say what is on its way.
-  expect(gamesToday(lines, { games: [{ key: 'moon', name: '', n: 12, live: 7 }] } as never, undefined).none.find((r) => r.key === 'moon')!.written).toEqual({ all: 12, passed: 7, moving: null, out: null });
+  expect(gamesToday(lines, { games: [{ key: 'moon', name: '', n: 12, live: 7 }] } as never, undefined).rest.find((r) => r.key === 'moon')!.written).toEqual({ all: 12, passed: 7, moving: null, out: null });
+});
+
+it('keeps games with unknown stock in the open list with a plain notice instead of counting them as having enough', () => {
+  const lines = [game({ key: 'football-grid', name: 'Grid', stock: 5000, playable: undefined }), game({ key: 'moon', name: 'Moon Quiz', stock: 900 })];
+  const { needs, rest } = gamesToday(lines, null, undefined);
+  expect(needs.map((r) => [r.key, r.live])).toEqual([['football-grid', null]]);
+  expect(rest.map((r) => r.key)).toEqual(['moon']);
+  expect(noneSays(rest)).toBe('1 other game has enough.');
+});
+
+it('never says Nothing to do when a squad list or Wikidata failure is new or asks for a person', () => {
+  const newWiki = jobImpact({ id: 'wikidata', title: 'The nightly read of Wikidata', state: 'new', detail: 'Disk full while writing file' });
+  const newSquads = jobImpact({ id: 'quizball-tm-crawl', title: 'The nightly squad list crawl', state: 'new', detail: 'Parser crashed after layout change' });
+  const asksPerson = jobImpact({ id: 'wikidata', title: 'The nightly read of Wikidata', state: 'known', detail: 'Wikidata refuses us and a person needs to look at the login' });
+  const knownBlock = jobImpact({ id: 'wikidata', title: 'The nightly read of Wikidata', state: 'known', detail: 'Wikidata refuses us: 10 nights in a row nothing new came' });
+  const knownSquads = jobImpact({ id: 'quizball-tm-crawl', title: 'The nightly squad list crawl', state: 'known', detail: 'The site refuses us, and the crawl waits until 28 Dec 12:58.' });
+  for (const impact of [newWiki, newSquads, asksPerson]) {
+    expect(impact.needsAction).toBe(true);
+    expect(impact.action).not.toMatch(/nothing to do/i);
+  }
+  expect(knownBlock).toMatchObject({ needsAction: false, action: expect.stringMatching(/Nothing to do/) });
+  expect(knownSquads).toMatchObject({ needsAction: false, action: expect.stringMatching(/Nothing to do/) });
 });
 
 describe('what is broken', () => {
@@ -157,6 +179,18 @@ describe('what is broken', () => {
     expect(pebbles!.state).toBe('failed');
     expect(pebbles!.detail).toBe('Timed out');
   });
+  it('treats a known failure that asks for a person as broken work and never says nothing to do now', () => {
+    const watch = [
+      job('sand', { state: 'known', detail: 'The site refuses us and a person needs to look at the login' }),
+      job('wikidata', { state: 'known', detail: 'Schema changed; a person must fix the parser' }),
+    ];
+    expect(jobsOf(watch, now).map((j) => [j.id, j.state])).toEqual([['sand', 'new'], ['wikidata', 'new']]);
+    const workers = settled(now, { at: ago(5), watch } as never).programs[0]!.workers;
+    expect(needHand(workers).map((w) => w.id).sort()).toEqual(['job:wikidata', 'pebbles', 'sand']);
+    const sandAfter = workers.find((w) => w.id === 'sand')!;
+    expect(sandAfter.state).toBe('failed');
+    expect(sandAfter.detail).not.toMatch(/nothing to do/i);
+  });
 });
 
 it('says what stops, what goes on and in which games', () => {
@@ -187,6 +221,16 @@ describe('the headline', () => {
     expect([standOf({ ...input, broken: 1, decide: 2 }).tone, said({ ...input, broken: 1, decide: 2 })]).toEqual(['bad', '1 thing is broken.']);
     expect([standOf({ ...input, paused: true }).tone, said({ ...input, paused: true }), standOf({ ...input, known: false }).tone, said({ ...input, known: false }), said({ ...input, silent: 'No news since noon' })]).toEqual(['off', 'All agents are paused. Nothing waits for you.', 'off', '', 'No news since noon.']);
     expect(standOf({ ...input, lines: null, known: false }).rows[0]).toMatchObject({ key: 'players', tone: 'off', text: 'The games could not be loaded.' });
+  });
+  it('does not say all games run when a game has unknown stock or no games were returned', () => {
+    const withUnknown = standOf({ ...input, lines: [game(), game({ key: 'football-grid', name: 'Tic Tac Toe', stock: 5000, playable: undefined })] });
+    expect(withUnknown.tone).toBe('soon');
+    expect(said({ ...input, lines: [game(), game({ key: 'football-grid', name: 'Tic Tac Toe', stock: 5000, playable: undefined })] })).toBe('1 of 2 games run. We do not know about Tic Tac Toe.');
+    expect(withUnknown.rows[0]).toMatchObject({ key: 'players', tone: 'soon', text: '1 of 2 games have questions for today. We do not know about Tic Tac Toe.' });
+    const none = standOf({ ...input, lines: [] });
+    expect(none.tone).toBe('off');
+    expect(none.rows[0]).toMatchObject({ key: 'players', tone: 'off', text: 'No games were returned.' });
+    expect(said({ ...input, lines: [] })).not.toMatch(/All 0 games/);
   });
   it('says what is not all right, also when nobody has to do anything', () => {
     const { tone, rows } = standOf({ ...input, jobs: [{ state: 'known', id: 'source-last_match', detail: 'Played on 4 Mar, 90 days ago; the matches since then are missing.' }, { state: 'known' }, { state: 'fine' }], failed: 1, failedNames: ['Fact Checker'] });
@@ -252,8 +296,13 @@ it('says where the questions are that passed, when the server tells it', () => {
   const made = { ...counts({ all: 12, moving: 0, live: 10, out: 2 }), games: [{ key: 'moon', name: 'Moon Quiz', n: 12, live: 10, moving: 0, out: 2, taken: { in: 4, waits: 5, not: 1 } }] } as unknown as Input['made'];
   const { at } = way([], { game: game({ made: [{ day: 'b', n: 9 }] }), made });
   const step = at('game');
-  expect([at('make').number, at('make').words, at('check').more, step.more]).toEqual(['9', 'new questions today', '2 thrown out today', undefined]);
+  expect([at('make').number, at('make').words, at('check').more, step.more]).toEqual(['9', 'new questions today', '2 removed today', undefined]);
   expect(step.note).toBe('10 questions passed today. 4 of them came into the game today, 5 wait until two AIs have answered them without seeing our answer, and 1 does not go into this game. 9 came in today: these 4, and 5 written on earlier days.');
+  // Kick Off keeps one number (in the game), while showing passed questions that still wait.
+  const kickOffWaiting = { ...counts({ all: 10, moving: 0, live: 10, out: 0 }), games: [{ key: 'zone-match', name: 'Kick Off', n: 10, live: 10, moving: 0, out: 0, taken: { in: 0, waits: 10, not: 0 } }] } as unknown as Input['made'];
+  expect(way([], { game: game({ key: 'zone-match', made: [{ day: 'b', n: 0 }] }), made: kickOffWaiting }).at('game').note).toBe('10 more passed and wait.');
+  const kickOffDone = { ...counts({ all: 9, moving: 0, live: 9, out: 0 }), games: [{ key: 'zone-match', name: 'Kick Off', n: 9, live: 9, moving: 0, out: 0, taken: { in: 9, waits: 0, not: 0 } }] } as unknown as Input['made'];
+  expect(way([], { game: game({ key: 'zone-match', made: [{ day: 'b', n: 9 }] }), made: kickOffDone }).at('game').note).toBeUndefined();
 });
 it('says what a bad mark does, game by game', () => {
   const does = (over: Partial<Parameters<typeof badDoes>[0]>) => badDoes({ game: 'moon', shelf: 'all', word: 'question', madeBy: 'Day Builder', ...over });
@@ -325,8 +374,8 @@ describe('the list of agents', () => {
   });
 });
 it('puts the old source that can refuse a right answer first, and says what each one means', () => {
-  const job = (id: string, state: string) => ({ id, title: `Raw ${id}`, detail: `Log of ${id}`, ok: false, state, worker: null }) as never;
-  const list = oldSources([job('wikidata', 'known'), job('krill', 'known'), job('source-word_list', 'known'), job('source-last_match', 'fine')]);
+  const job = (id: string, state: string, detail = `Log of ${id}`) => ({ id, title: `Raw ${id}`, detail, ok: false, state, worker: null }) as never;
+  const list = oldSources([job('wikidata', 'known', 'Wikidata refuses us: 10 nights in a row'), job('krill', 'known'), job('source-word_list', 'known'), job('source-last_match', 'fine')]);
   expect(list.map((s) => [s.id, s.log])).toEqual([['source-word_list', true], ['wikidata', true], ['krill', false]]);
   expect([list[0]!.means, list[2]!.name, list[2]!.means]).toEqual(['Some footballers are not in it yet, so a game can refuse a right answer.', 'Raw krill', '']);
 });
@@ -344,4 +393,12 @@ it('sorts the faults of the football data by who settles them, and tells an unch
   const night = lastNight(all, at);
   expect([night.better.map((c) => c.id), night.worse.map((c) => c.id)]).toEqual([['same_man_twice', 'moss', 'sand'], ['up']]);
   expect([titleOf({ id: 'moss', title: 'Links only Wikidata knows' }), plainWords('Wikidata mixes years')]).toEqual(['Links only one site knows', 'The public fact list mixes years']);
+  expect(dayBefore({ count: 3, history: [{ day: '2031-01-02', count: 5 }, { day: '2031-01-03', count: 3 }] })).toBe(5);
+  expect(dayBefore({ count: 3, history: [{ day: '2031-01-02', count: 3 }, { day: '2031-01-03', count: 3 }] })).toBeNull();
+  expect(dayBefore({ count: 3, history: [{ day: '2031-01-01', count: 5 }, { day: '2031-01-03', count: 3 }] })).toBeNull();
+  expect(previousCount({ count: 3, history: [{ day: '2031-01-01', count: 5 }, { day: '2031-01-03', count: 3 }] })).toEqual({ count: 5, day: '2031-01-01', isDayBefore: false });
+  const lines = newsOf({ better: [{ id: 'seasons_missing', title: '', before: 100, now: 80 }], worse: [{ id: 'current_season_thin', title: '', before: 10, now: 12 }] }, 2);
+  expect(lines.map((l) => [l.good, l.text])).toEqual([[true, '2 new transfers confirmed'], [true, 'Footballers added for 20 more league seasons'], [false, '2 more clubs have too few footballers this season']]);
+  expect(jobImpact({ id: 'source-word_list', title: 'Word list', state: 'known', detail: '' })).toMatchObject({ forPlayers: expect.stringMatching(/refuse a right answer/), action: expect.stringMatching(/rebuild the list/), needsAction: true });
+  expect(jobImpact({ id: 'wikidata', title: 'Wikidata', state: 'known', detail: 'Wikidata refuses us' })).toMatchObject({ action: expect.stringMatching(/Nothing to do/), needsAction: false });
 });

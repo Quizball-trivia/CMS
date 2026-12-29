@@ -2,17 +2,17 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { HarnessGame, HarnessGames, HarnessOverview, HqAnalytics, HqMainNumbers } from '@/types';
 
-const h = vi.hoisted(() => ({ overview: undefined as unknown, games: undefined as unknown, analytics: undefined as unknown, fixesError: null as unknown, main: undefined as unknown, mainError: null as unknown }));
+const h = vi.hoisted(() => ({ overview: undefined as unknown, games: undefined as unknown, gamesError: null as unknown, analytics: undefined as unknown, fixes: [] as unknown[], fixesError: null as unknown, main: undefined as unknown, mainError: null as unknown }));
 vi.mock('@/providers', () => ({ useAuth: () => ({ user: { role: 'admin', email: 'a@quizball.io' } }) }));
 vi.mock('@/hooks', () => ({
   useHarnessOverview: () => ({ data: h.overview, error: null }),
-  useHarnessGames: () => ({ data: h.games, error: null }),
+  useHarnessGames: () => ({ data: h.games, error: h.gamesError }),
   useHqAnalytics: () => ({ data: h.analytics, error: null }),
   useHqMainNumbers: () => ({ data: h.main, error: h.mainError }),
   useHqClock: () => new Date('2026-11-27T10:00:00Z'),
   useSetSeatEmail: () => ({ mutate: vi.fn(), isPending: false }),
   useRefreshAccounts: () => ({ mutate: vi.fn(), isPending: false }),
-  useContentFixes: () => ({ data: [], error: h.fixesError }),
+  useContentFixes: () => ({ data: h.fixes, error: h.fixesError }),
   useHarnessReports: () => ({ data: undefined, error: null }),
   useHarnessDays: () => ({ data: undefined, error: null }),
   useHarnessFeedback: () => ({ data: undefined, error: null }),
@@ -49,6 +49,8 @@ const analytics = { series: series(30), actives: { dau: 1200, wau: 6400, mau: 21
 
 afterEach(() => {
   cleanup();
+  h.gamesError = null;
+  h.fixes = [];
   h.fixesError = null;
   h.main = undefined;
   h.mainError = null;
@@ -76,13 +78,13 @@ it('compares two whole weeks for the pulse and gives nothing when there are too 
   expect(pulse(undefined)).toBeNull();
 });
 
-it('counts Ask HQ answers and held content fixes as things that need a person, and never gives the all-clear on stale data', () => {
+it('counts held content fixes in Needs you linking to Refused answers, and never gives the all-clear when they fail', () => {
   const o = overview({ runway: [], asks: [{ id: 'a', message: 'm', askedBy: null, status: 'answered', reply: '', actions: [], createdAt: '' }] as never });
-  expect(needsYou(o, undefined, Date.parse('2026-11-27T10:00:00Z'), 3).map((i) => [i.key, i.text])).toEqual([
-    ['asks', '1 answer from Ask HQ is waiting for you to apply or dismiss.'],
-    ['fixes', '3 content fixes are held for a decision.'],
+  expect(needsYou(o, undefined, Date.parse('2026-11-27T10:00:00Z'), 54).map((i) => [i.key, i.text, i.href])).toEqual([
+    ['asks', '1 answer from Ask HQ is waiting for you to apply or dismiss.', '/hq/content?tab=orders'],
+    ['fixes', '54 older fixes wait for a person.', '/hq/content?tab=refused#older-fixes'],
   ]);
-  // Everything loaded and empty, but the last refresh of one source failed: no all-clear.
+  // Everything loaded and empty, but the last refresh of held content fixes failed: no all-clear.
   h.overview = overview({ runway: [] });
   h.games = games([game('Fine', [1000, 1000], [800, 800])]);
   h.analytics = analytics;
@@ -132,6 +134,7 @@ it('shows the main numbers: visitors, players, registered, who played lately, an
   expect(sec.textContent).toMatch(/Played today640/);
   const rows = within(within(sec).getByRole('table')).getAllByRole('row').slice(1);
   expect(rows.map((r) => r.textContent)).toEqual([expect.stringMatching(/^1🇬🇪Georgia1,5001,400600$/), expect.stringMatching(/^2🇦🇷Argentina700500200$/)]);
+  expect(sec.textContent).toMatch(/Counts accounts only\. Guests are not in this table/);
   expect(sec.textContent).toMatch(/out of 31 countries/);
   expect(sec.textContent).toMatch(/120 registered players have no country set\./);
 });

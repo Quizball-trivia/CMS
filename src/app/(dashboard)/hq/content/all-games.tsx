@@ -14,7 +14,7 @@ import { needRows } from './game-needs';
 import { fillsWith } from './games-list';
 import { daysOf, daysStand, daysWords, inGame, n, newToday, runningOut, some, stopsEarly, type Days, type DayGame } from './numbers';
 import { hiddenGames, listed, ownGames, shownGames } from './play';
-import { emptyGames } from './stand';
+import { emptyGames, unknownGames } from './stand';
 import { PageTop } from './top';
 import { isRunning, useDesk, useFillNow } from './use-desk';
 import { WasRead } from './was-read';
@@ -180,7 +180,7 @@ export function AllGames({ now, onOpen, onGoals }: { now: number; onOpen: (game:
       {error && <RefreshErrorBanner />}
       {deskError && !desk && <LoadErrorState error={deskError} fallback="Who fills each game and what was asked for could not be loaded." onRetry={() => void again()} />}
       <section aria-labelledby="runs-out" className="space-y-3">
-        <DaysTop id="runs-out" list={runningOut(games, desk)} known={Boolean(desk)} goals={goals} onGoals={onGoals} all={emptyGames(games).length === 0 ? ownGames(shownGames(games)).length : undefined} about="Every game players can open, and how long its questions last. A daily game needs a new puzzle every day, and should have 30 days ready." />
+        <DaysTop id="runs-out" list={runningOut(games, desk)} known={Boolean(desk)} goals={goals} onGoals={onGoals} all={emptyGames(games).length === 0 && unknownGames(games).length === 0 && ownGames(shownGames(games)).length > 0 ? ownGames(shownGames(games)).length : undefined} about="Every game players can open, and how long its questions last. A daily game needs a new puzzle every day, and should have 30 days ready." />
         <Calendars few games={games} desk={desk} onOpen={onOpen} onPoint={point} />
       </section>
       <section aria-labelledby="libraries" className="space-y-3">

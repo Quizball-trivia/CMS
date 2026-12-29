@@ -114,7 +114,7 @@ export default function HqHomePage() {
   const now = o ? agentsNow(o, clock) : null;
   const seats = o ? o.accounts.filter((a) => !a.reservedForPeople && a.status === 'active') : [];
   const usable = seats.filter((a) => ['working', 'free'].includes(seatState(a, clock).kind)).length;
-  const fixes = useContentFixes({ status: 'held', limit: 50 });
+  const fixes = useContentFixes({ status: 'held', limit: 100 });
   // The newest things the desk agents finished, whichever department they are for.
   const fresh = (useHarnessReports().data?.items ?? []).filter((r) => r.status === 'ready').slice(0, 4);
   // Two more places a person may be needed: days the builder has ready, and what players report as broken. They are
@@ -134,7 +134,7 @@ export default function HqHomePage() {
   const a = analytics.data;
   const today = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Tbilisi' }).format(new Date(clock));
   // Whole days only for the trend lines: today is not over.
-  const series = a?.series.slice(0, -1) ?? [];
+  const series = a?.series?.slice(0, -1) ?? [];
   const work = o ? atWork(o.agents, o.settings.paused) : { on: 0, paused: 0 };
 
   return (
