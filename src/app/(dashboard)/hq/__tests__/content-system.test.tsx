@@ -7,7 +7,7 @@ import { TryAnswerResult, whyOf } from '../content/try-answer';
 import { ClubList, ClubView, filterClubs, FaultRow, Fixer, FootballView, PeopleList, SafetyCheck, Watch, yearsOf } from '../content/football';
 import { Jobs } from '../content/jobs';
 import { kickOffWaiting } from '../content/numbers';
-import { byDay, byGame, needsPersonAnswers, notCollected, OlderFixes, range, RefusedView, refusedTruth, loadLine, sumOf, topRefusedGames, unread, weeksOf } from '../content/refused';
+import { byDay, byGame, needsPersonAnswers, notCollected, OlderFixes, range, RefusedView, refusedTruth, loadLine, splitPersonAnswers, sumOf, topRefusedGames, unread, weeksOf, whyItWaits } from '../content/refused';
 import { MakersView, needLook, OffDialog, stateOf } from '../content/makers';
 
 // The search asks through react-query; these tests render without a client.
@@ -176,10 +176,10 @@ describe('football database', () => {
     expect(screen.getByText('Detail one')).toBeTruthy();
     cleanup();
     const fault = { id: 'clubs_stored_twice', title: 'Clubs stored twice', priority: 1, count: 9, countBefore: 12, history: [{ day: '2031-01-01', count: 12 }, { day: '2031-01-02', count: 9 }], cause: '', hurts: '', fix: '', examples: [], status: 'fixing' as const, checkedAt: ago(60) };
-    render(<FootballView data={{ takenAt: ago(60), totals: {}, clubs, faults: [fault, { ...fault, id: 'clue_players_missing_from_tic_tac_toe', count: 3197 }], check }} late={[{ name: 'Results', since: 'Missing since 10 Nov' }]} missingWho="Tic Tac Toe answers program runs every morning" onOpen={vi.fn()} />);
+    render(<FootballView data={{ takenAt: ago(60), totals: {}, clubs, faults: [fault, { ...fault, id: 'clue_players_missing_from_tic_tac_toe', count: 3197 }], check }} late={[{ name: 'Results', since: 'Missing since 10 Nov' }]} missingWho="Updated every morning automatically" onOpen={vi.fn()} />);
     expect(screen.getByText('Missing since 10 Nov')).toBeTruthy();
     expect(screen.getByText('3,197 missing')).toBeTruthy();
-    expect(screen.getByText('Tic Tac Toe answers program runs every morning')).toBeTruthy();
+    expect(screen.getByText('Updated every morning automatically')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /^For the programmer/ }));
     fireEvent.click(screen.getByRole('button', { name: /^To compare by hand/ }));
     expect(screen.getByText('was 12')).toBeTruthy();
@@ -375,30 +375,47 @@ describe('refused answers', () => {
     expect(screen.getByText('Not known yet')).toBeTruthy();
   });
 
-  it('shows today truth, only person-judged answers, top 3 games, and keeps technical tables inside a closed For the programmer fold', () => {
+  it('shows a short headline, splits likely-right items from probably-wrong team items, shortens Why it waits, and folds technical tables', () => {
     const onDecide = vi.fn();
-    const personItem = { ...answer, id: 'p'.repeat(16), verdict: 'unsure' as const, state: 'held' as const, owner: '', question: 'Which river club?', answer: 'Zorb', reason: 'Close to Zorb Pellin.' };
+    const rightOne = { ...answer, id: 'p'.repeat(16), verdict: 'unsure' as const, state: 'held' as const, owner: '', question: 'Which river club?', answer: 'Zorb', reason: '1 letter away from Zorb Pellin, who is right. Two AI readers of different makers must agree before it counts.' };
+    const rightTwo = { ...answer, id: 'r'.repeat(16), verdict: 'unsure' as const, state: 'held' as const, owner: '', question: 'Which wing?', answer: 'Brind', reason: 'Ollo Brindle seems right, but one source is all we have (older check only).' };
+    const rightThree = { ...answer, id: 's'.repeat(16), verdict: 'unsure' as const, state: 'held' as const, owner: '', question: 'Which keeper?', answer: 'Kaim', reason: 'Kai Marsh is on the list of this question, and the name is his. But only one source gives him this short name.' };
+    const rightFour = { ...answer, id: 't'.repeat(16), verdict: 'unsure' as const, state: 'held' as const, owner: '', question: 'Fourth check?', answer: 'Vorn', reason: 'Vorn Kells seems right, but one source is all we have.' };
+    const takenBack = { ...answer, id: 'u'.repeat(16), verdict: 'unsure' as const, state: 'held' as const, owner: '', question: 'Old league?', answer: 'Pim', reason: 'A fact this answer needs was taken back earlier by a person or a check.' };
     const autoItem = { ...answer, id: 'q'.repeat(16), verdict: 'right' as const, state: 'found' as const, owner: 'reader rule', question: 'Auto question?', answer: 'Auto Ans', reason: 'Rule handles it.' };
     const rich = {
       ...data,
-      answers: [personItem, autoItem],
+      answers: [rightOne, rightTwo, rightThree, rightFour, takenBack, autoItem],
       totals: { ...data.totals, open: 200, openByGame: { 'pebble-toss': 115, 'gravel-run': 80, 'moss-run': 40, 'sand-cup': 5 } },
     } as HarnessRefused;
     render(<RefusedView game="" onGame={vi.fn()} data={rich} nameOf={(g) => g} busy={null} onDecide={onDecide} />);
-    expect(screen.getByText(/7 right answers were refused in the last day, 200 are still refused/)).toBeTruthy();
-    expect(screen.getByText('Which river club?')).toBeTruthy();
-    expect(screen.getByText('Zorb')).toBeTruthy();
-    expect(screen.getByText('Close to Zorb Pellin. Add him')).toBeTruthy();
+    expect(screen.getByText('200 right answers are still refused.')).toBeTruthy();
+    expect(screen.getByText(/7 right answers were refused in the last day/)).toBeTruthy();
+    expect(screen.getByText('You can say yes here. For no, just leave it.')).toBeTruthy();
+    expect(screen.queryByText(/not on the server yet/)).toBeNull();
+    // Only 3 likely-right items visible initially, with Show more (1); Why it waits drops AI-reader jargon.
+    expect(screen.getByText('1 letter away from Zorb Pellin, who is right.')).toBeTruthy();
+    expect(screen.queryByText(/Two AI readers/)).toBeNull();
+    expect(screen.getByText('Ollo Brindle seems right, but one source is all we have.')).toBeTruthy();
+    expect(screen.getByText('Kai Marsh is on the list, but only one source gives him this short name.')).toBeTruthy();
+    expect(screen.queryByText('Vorn')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Show more (1)' })).toBeTruthy();
+    // Taken-back item is under a closed team fold, not in the owner's list.
+    expect(screen.getByRole('button', { name: /^1 more wait for the team, probably wrong/ })).toBeTruthy();
+    expect(screen.queryByText('Pim')).toBeNull();
     expect(screen.queryByText('Auto Ans')).toBeNull();
     expect(screen.queryByText(/Works on it:/)).toBeNull();
     expect(screen.queryByText('Wrongly refused')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Wrong answer' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Right answer' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Right answer' })[0]!);
     expect(onDecide).toHaveBeenCalledWith('p'.repeat(16), 'ready');
     expect(topRefusedGames(rich, (g) => g).map((x) => [x.game, x.open])).toEqual([['pebble-toss', 115], ['gravel-run', 80], ['moss-run', 40]]);
     expect(screen.getByText('115 still refused')).toBeTruthy();
     expect(screen.queryByText('5 still refused')).toBeNull();
-    expect(needsPersonAnswers(rich.answers).map((a) => a.id)).toEqual(['p'.repeat(16)]);
+    expect(needsPersonAnswers(rich.answers)).toHaveLength(5);
+    expect(splitPersonAnswers(rich.answers).likelyRight).toHaveLength(4);
+    expect(splitPersonAnswers(rich.answers).teamRest.map((a) => a.id)).toEqual(['u'.repeat(16)]);
+    expect(whyItWaits(takenBack)).toBe('A fact this answer needs was taken back earlier.');
     // Truth tone is never green when open refusals remain, older fixes wait/fail, or nothing was read.
     expect(refusedTruth({ days: [day('2030-01-08', 'pebble-toss', 100, 0, 0)], answers: [], totals: { refused: 100, judged: 0, right: 0, unsure: 0, spentCents: 0, open: 0, states: {} } }, (g) => g).tone).toBe('off');
     expect(refusedTruth(rich, (g) => g).tone).toBe('soon');

@@ -32,7 +32,7 @@ import { dayName, FILTERS, MadeFilters, MadeList, MadeOverview, todayInGeorgia, 
 import { inScope, isMarket, MarketNote, MarketSwitcher, type MarketScope } from './markets';
 import { Now } from './now';
 import { GamePage } from './one-game';
-import { n as num, newToday, overviewTotal, some, takenIn, writtenTitle } from './numbers';
+import { n as num, newToday, overviewTotal, shortDay, some, takenIn, writtenTitle } from './numbers';
 import { playName } from './play';
 import { twoNumbers } from './way-plan';
 import { addressOf, FOOTBALL_VIEWS, HAS_MARKET, MAIN_PAGES, isDay, MORE_PAGES, pageLabel, pageOf, PICTURES, type PageKey } from './pages';
@@ -219,18 +219,29 @@ function Questions({ data, filter: asked, every, onFilter, onOver, onGameDay, on
   const kickOffToday = day === today && kickOffLine ? newToday(kickOffLine).n : null;
   const kickOffOne = asked.game === 'zone-match' && kickOffToday !== null ? kickOffToday : null;
   const visibleSum = made ? overviewTotal(made.games, kickOffToday) : null;
-  const hasHanging = Boolean(made?.days.some((d) => d.day < today && d.n - d.live - d.out > 0));
+  const hangingDaysList = (made?.days ?? []).filter((d) => d.day < today && d.n - d.live - d.out > 0);
+  const hangingTotal = hangingDaysList.reduce((t, d) => t + Math.max(0, d.n - d.live - d.out), 0);
+  const oldestHanging = hangingDaysList.length > 0 ? hangingDaysList.map((d) => d.day).sort()[0]! : null;
   const whenLower = dayName(day, today).toLowerCase();
   const whenPhrase = /^\w{3} \d/.test(whenLower) ? `on ${whenLower}` : whenLower;
+  const verb = day === today ? 'are' : 'were';
   const overTitle = made
     ? made.counts.all === 0 && others.filled.length === 0
       ? writtenTitle(made.counts, whenLower, false)
       : visibleSum === 0
-        ? `Nothing is ready in the agent games ${whenPhrase}.`
-        : `${num(visibleSum!)} ready in the agent games ${whenPhrase}.`
+        ? `No new questions ${verb} ready ${whenPhrase}.`
+        : `${num(visibleSum!)} new ${visibleSum === 1 ? 'question' : 'questions'} ${visibleSum === 1 ? (day === today ? 'is' : 'was') : verb} ready ${whenPhrase}.`
     : 'What the agents made';
-  const overAbout = `${others.filled.length > 0 ? `Plus ${some(others.filled.length, 'other game')} filled by programs below. ` : ''}Press a game to read what is new in it.`;
-  const topTone = stuck > 0 ? 'bad' : !made || list.error || linesQuery.error || goalsQuery.error ? 'off' : hasHanging || (goals ?? 0) > 0 ? 'soon' : 'good';
+  const needsOwnerNotes = [
+    goals && goals > 0 ? `${num(goals)} ${goals === 1 ? 'goal waits' : 'goals wait'} for your yes` : '',
+    hangingTotal > 0 && oldestHanging ? `${num(hangingTotal)} ${hangingTotal === 1 ? 'question hangs' : 'questions hang'} since ${shortDay(oldestHanging)}` : '',
+  ].filter(Boolean);
+  const overAbout = [
+    needsOwnerNotes.length > 0 ? `${needsOwnerNotes.join(', ')}.` : '',
+    others.filled.length > 0 ? `Plus ${some(others.filled.length, 'other game')} filled automatically below.` : '',
+    'Press a game to read what is new in it.',
+  ].filter(Boolean).join(' ');
+  const topTone = stuck > 0 ? 'bad' : !made || list.error || linesQuery.error || goalsQuery.error ? 'off' : hangingTotal > 0 || (goals ?? 0) > 0 ? 'soon' : 'good';
   return (
     <div className="space-y-6">
       {linesQuery.error && <RefreshErrorBanner>Could not load every game’s live counts just now.</RefreshErrorBanner>}

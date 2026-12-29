@@ -367,7 +367,14 @@ export function MadeOverview({ data, today, goals, onGoals, onRetryGoals, onFilt
                 />
               );
             })}
-            {shown.length < days.length && <li><button type="button" onClick={() => setOlder(true)} className={cn(LINE, 'text-sm font-medium text-slate-950')}>{some(days.length - shown.length, 'older day')}</button></li>}
+            {shown.length < days.length && (
+              <li>
+                <button type="button" onClick={() => setOlder(true)} className={cn(LINE, 'text-sm font-medium text-slate-950')}>
+                  <span>{some(days.length - shown.length, 'older day')}</span>
+                  <ChevronDown className="ml-auto h-4 w-4 shrink-0 text-slate-400" aria-hidden />
+                </button>
+              </li>
+            )}
           </ul></Panel>
         </section>
       )}
@@ -406,14 +413,12 @@ export function MadeFilters({ data, filter, over = false, onFilter }: { data: Ha
         {FILTERS.map((f) => {
           const count = data?.counts[f.key ?? 'all'];
           const on = (over ? null : filter.state ?? null) === f.key;
-          // The overview counts what passed, and holds more than the agents' own.
-          if (over && !f.key) return null;
+          // The overview already shows the ready games below, so hide All and an un-numbered Passed pill there.
+          if (over && (!f.key || f.key === 'live')) return null;
           if (f.key && !on && (f.key === 'person' ? !count : count === 0)) return null;
-          // The overview headline already gives the visible total, so Passed omits a duplicate count there.
-          const showCount = count !== undefined && !(over && f.key === 'live');
           return (
             <button key={f.label} type="button" aria-pressed={on} onClick={() => onFilter({ ...filter, state: f.key ?? undefined })} className={cn('h-9 rounded-lg border px-1.5 text-[12px] font-medium sm:px-3 sm:text-[13px] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand', on ? 'border-slate-950 bg-slate-950 text-white' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-400')}>
-              {f.label}{showCount && <span className={cn('ml-1 tabular-nums', on ? 'text-white/75' : 'text-slate-500')}>{n(count)}</span>}
+              {f.label}{count !== undefined && <span className={cn('ml-1 tabular-nums', on ? 'text-white/75' : 'text-slate-500')}>{n(count)}</span>}
             </button>
           );
         })}

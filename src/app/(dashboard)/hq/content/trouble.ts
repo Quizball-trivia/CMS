@@ -58,7 +58,7 @@ export { BEHIND };
 
 /** What a few programs are called on these pages: by what they do, not by how they run. */
 const NAMES: Readonly<Record<string, string>> = {
-  'career-store': 'Football database builder', 'facts-fixer': 'Fills gaps in the football database', 'facts-gaps': 'Counts gaps in the football database', 'facts-gate': 'Safety check of the football database', 'facts-watch': 'Daily look at every program',
+  'career-store': 'Football database builder', 'facts-fixer': 'Fills gaps in the football data', 'facts-gaps': 'Counts gaps in the football data', 'facts-gate': 'Safety check of the football data', 'facts-watch': 'Daily look at every program',
   'football-copy': 'Football numbers for HQ', 'squad-spin-lists-prod': 'Squad Spin answers', 'ttt-morning-live': 'Tic Tac Toe answers, every morning', 'ttt-refusals': 'Tic Tac Toe wrong answers, at once', 'ttt-pages': 'Career pages for Tic Tac Toe',
   'sky-shot-learner': 'Adds right answers to Sky Shot', 'sky-shot-live': 'Brings Sky Shot questions into the game', 'sky-shot-days': 'Keeps Sky Shot days ready', 'typed-answer-check': 'Daily check of typed answers (old)', 'stock-alarm': 'Alarm when a game runs low', draw: 'Makes the next days', share: 'Shares questions between games',
 };

@@ -241,11 +241,41 @@ export function needsPersonAnswers(answers: readonly HarnessRefusedAnswer[]): Ha
   );
 }
 
-/** Pure: what our answer or checker note says for a refused answer (the server does not send a separate expected-answer field yet). */
-export function ourAnswerOf(a: Pick<HarnessRefusedAnswer, 'reason' | 'action'>): string {
-  const parts = [a.reason.trim(), a.action.trim()].filter(Boolean);
-  if (parts.length === 2 && parts[0]!.includes(parts[1]!)) return parts[0]!;
-  return parts.join(' ') || 'Not sent by the server.';
+const POSITIVE_EVIDENCE = /\b(seems right|who is right|who does fit|is on the list of this question|fits:)/i;
+const LIKELY_WRONG = /taken back earlier|better known under this name and does not fit|not clear who is meant|must ask which one is meant/i;
+
+/** Pure: split person-held answers honestly by what the API reason says — likely right for the owner, rest for the team. */
+export function splitPersonAnswers(answers: readonly HarnessRefusedAnswer[]): { likelyRight: HarnessRefusedAnswer[]; teamRest: HarnessRefusedAnswer[] } {
+  const mine = needsPersonAnswers(answers);
+  const likelyRight: HarnessRefusedAnswer[] = [];
+  const teamRest: HarnessRefusedAnswer[] = [];
+  for (const a of mine) {
+    if (POSITIVE_EVIDENCE.test(a.reason) && !LIKELY_WRONG.test(a.reason)) likelyRight.push(a);
+    else teamRest.push(a);
+  }
+  return { likelyRight, teamRest };
+}
+
+/** Pure: one short plain sentence explaining why an answer waits, without technical or AI-reader jargon. */
+export function whyItWaits(a: Pick<HarnessRefusedAnswer, 'reason' | 'action'>): string {
+  const raw = a.reason
+    .replace(/\s*Two AI readers of different makers must agree before it counts\.?/gi, '')
+    .replace(/\s*\([^)]*\)/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!raw) return a.action.trim() || 'Needs a quick check.';
+  const betterKnown = raw.match(/But ([^.]*better known under this name and does not fit\.?)/i);
+  if (betterKnown) return `${betterKnown[1]!.replace(/\.$/, '')}.`;
+  const onListCaveat = raw.match(/^(.+?)\s+is on the list of this question,\s+and the name is his\.\s*But\s+(.+)$/i);
+  if (onListCaveat) {
+    const caveat = onListCaveat[2]!.replace(/^this spelling was written by a program and nobody checked it\.?$/i, 'this spelling has not been checked yet').replace(/\.$/, '');
+    return `${onListCaveat[1]!.trim()} is on the list, but ${caveat}.`;
+  }
+  const fitsCaveat = raw.match(/^(.+?)\s+fits:[^.]*\.\s*But\s+(.+)$/i);
+  if (fitsCaveat) return `${fitsCaveat[1]!.trim()} fits, but ${fitsCaveat[2]!.replace(/\.$/, '')}.`;
+  if (/taken back earlier/i.test(raw)) return 'A fact this answer needs was taken back earlier.';
+  const first = raw.split(/(?<=\.)\s+/)[0]!.trim();
+  return first.endsWith('.') ? first : `${first}.`;
 }
 
 /** Pure: the three games with the most right answers still refused. */
@@ -265,7 +295,7 @@ export function topRefusedGames(data: Pick<HarnessRefused, 'days' | 'totals'>, n
     .slice(0, 3);
 }
 
-/** Pure: one plain sentence with today's truth for the top of Refused answers. */
+/** Pure: one short headline with today's truth, and the rest of the numbers in the line below. */
 export function refusedTruth(data: Pick<HarnessRefused, 'days' | 'answers' | 'totals'>, nameOf: (game: string) => string, extraAttention = false): { tone: Tone; title: string; about: string } {
   const weeks = weeksOf(data.days);
   const now = sumOf(weeks.now);
@@ -275,16 +305,17 @@ export function refusedTruth(data: Pick<HarnessRefused, 'days' | 'answers' | 'to
   const prev = prevDays === 7 ? sumOf(weeks.before) : prevDays >= 3 ? sumOf(data.days.filter((d) => earlierDays.includes(d.day))) : null;
   const last = data.days.filter((d) => d.day === data.days[0]?.day && !nothing(d));
   const notRead = unread(last);
-  const toJudge = needsPersonAnswers(data.answers);
+  const { likelyRight } = splitPersonAnswers(data.answers);
   const open = data.totals.open ?? data.answers.filter(SHOWS[0].fits).length;
   const listCapped = data.answers.filter((a) => a.state === 'held').length >= LIST_FULL || data.answers.filter((a) => a.state === 'found').length >= LIST_FULL;
-  const about = `Every day we re-read answers that players typed and a game refused.${notRead.length > 0 && last[0] ? ` ${notRead.length === 1 ? `${nameOf(notRead[0]!)} was` : `${notRead.length} games were`} not fully read on ${dayLabel(last[0].day)}, so more right answers may be missing.` : ''}`;
   const span = weeks.days === 1 ? 'day' : `${weeks.days} days`;
+  const unreadNote = notRead.length > 0 && last[0] ? ` ${notRead.length === 1 ? `${nameOf(notRead[0]!)} was` : `${notRead.length} games were`} not fully read on ${dayLabel(last[0].day)}, so more right answers may be missing.` : '';
   if (now.judged === 0) {
-    return { tone: 'off', title: `No refused answers were read in the last ${span}.`, about };
+    return { tone: 'off', title: `No refused answers were read in the last ${span}.`, about: `Every day we re-read answers that players typed and a game refused.${unreadNote}` };
   }
   let trendKind: 'better' | 'worse' | 'same' | 'unknown' = 'unknown';
-  let trendText = 'not enough earlier days yet to see if it is getting better';
+  let trendShort = '';
+  let trendDetail = '';
   if (prev && prev.judged > 0) {
     const nowP = pct(now.right, now.judged);
     const prevP = pct(prev.right, prev.judged);
@@ -292,17 +323,22 @@ export function refusedTruth(data: Pick<HarnessRefused, 'days' | 'answers' | 'to
     const prevSpan = prevDays === 7 ? 'the week before' : `the ${prevDays} days before`;
     if (diff <= -0.1) {
       trendKind = 'better';
-      trendText = `and it is getting better (${share(now.right, now.judged)}, down from ${share(prev.right, prev.judged)} in ${prevSpan})`;
+      trendShort = ' Getting better.';
+      trendDetail = ` (${share(now.right, now.judged)}, down from ${share(prev.right, prev.judged)} in ${prevSpan})`;
     } else if (diff >= 0.1) {
       trendKind = 'worse';
-      trendText = `and it is getting worse (${share(now.right, now.judged)}, up from ${share(prev.right, prev.judged)} in ${prevSpan})`;
+      trendShort = ' Getting worse.';
+      trendDetail = ` (${share(now.right, now.judged)}, up from ${share(prev.right, prev.judged)} in ${prevSpan})`;
     } else {
       trendKind = 'same';
-      trendText = `about the same as ${prevSpan} (${share(now.right, now.judged)})`;
+      trendShort = ' About the same.';
+      trendDetail = ` (${share(now.right, now.judged)}, about the same as ${prevSpan})`;
     }
   }
-  const title = `${n(now.right)} right ${now.right === 1 ? 'answer was' : 'answers were'} refused in the last ${span}, ${open === 0 ? 'none' : n(open)} ${open === 1 ? 'is' : 'are'} still refused, ${trendText}.`;
-  const tone: Tone = trendKind === 'worse' ? 'bad' : open > 0 || toJudge.length > 0 || notRead.length > 0 || extraAttention || (data.totals.open === undefined && listCapped) ? 'soon' : 'good';
+  const head = open === 0 ? 'No right answers are still refused.' : `${n(open)} right ${open === 1 ? 'answer is' : 'answers are'} still refused.`;
+  const title = `${head}${trendShort}`;
+  const about = `${n(now.right)} right ${now.right === 1 ? 'answer was' : 'answers were'} refused in the last ${span}${trendDetail}.${unreadNote}`;
+  const tone: Tone = trendKind === 'worse' ? 'bad' : open > 0 || likelyRight.length > 0 || notRead.length > 0 || extraAttention || (data.totals.open === undefined && listCapped) ? 'soon' : 'good';
   return { tone, title, about };
 }
 
@@ -324,7 +360,8 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
   const [show, setShow] = useState(() => SHOWS.find((s) => s.key && data.answers.some(s.fits))?.key ?? '');
   const [cause, setCause] = useState('');
   const [shown, setShown] = useState(40);
-  const [judgeShown, setJudgeShown] = useState(10);
+  const [judgeShown, setJudgeShown] = useState(3);
+  const [teamShown, setTeamShown] = useState(10);
   const [allDays, setAllDays] = useState(false);
   const [progOpen, setProgOpen] = useState(false);
   const weeks = useMemo(() => weeksOf(data.days), [data.days]);
@@ -358,9 +395,38 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
   const why = new Map(last.map((d) => [d.game, d.notRead ?? '']));
   const open = data.totals.open ?? data.answers.filter(SHOWS[0].fits).length;
   const truth = useMemo(() => refusedTruth(data, nameOf, extraAttention), [data, nameOf, extraAttention]);
-  const toJudge = useMemo(() => needsPersonAnswers(data.answers), [data.answers]);
+  const { likelyRight, teamRest } = useMemo(() => splitPersonAnswers(data.answers), [data.answers]);
   const topThree = useMemo(() => topRefusedGames(data, nameOf), [data, nameOf]);
   const allGamesOpenCount = byGameOpen ? Object.values(byGameOpen).filter((c) => c > 0).length : games.filter((g) => (g.open ?? g.likely) > 0).length;
+  const answerRow = (a: HarnessRefusedAnswer) => (
+    <li key={a.id} className="flex items-start gap-4 px-4 py-3 max-md:flex-col max-md:gap-3">
+      <div className="min-w-0 flex-1 space-y-1.5 text-sm">
+        <p className="text-[12px] text-slate-600">
+          {nameOf(a.game)} · typed {a.players === 1 ? 'once' : `${n(a.players)} times`} · {dayLabel(a.day)}
+        </p>
+        <dl className="space-y-1 text-[13px] [&>div]:grid [&>div]:grid-cols-[6.5rem_minmax(0,1fr)] [&>div]:gap-2">
+          <div>
+            <dt className="text-slate-600">Asked</dt>
+            <dd className="break-words text-slate-900">{a.question}</dd>
+          </div>
+          <div>
+            <dt className="text-slate-600">Player typed</dt>
+            <dd className="break-words font-semibold text-slate-950">{a.answer}</dd>
+          </div>
+          <div>
+            <dt className="text-slate-600">Why it waits</dt>
+            <dd className="break-words text-slate-700">{whyItWaits(a)}</dd>
+          </div>
+        </dl>
+      </div>
+      <div className="flex shrink-0 items-center gap-2">
+        <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => onDecide(a.id, 'ready')}>
+          {busy === a.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+          Right answer
+        </Button>
+      </div>
+    </li>
+  );
   return (
     <div className="space-y-6">
       <PageTop tone={truth.tone} title={truth.title} about={truth.about} />
@@ -368,59 +434,49 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
       {beforeTasks}
 
       <Section
-        title="What you have to do"
-        count={toJudge.length}
-        countTone={toJudge.length > 0 ? 'attention' : 'neutral'}
-        description="Only answers a person needs to judge. “Right answer” queues an answer to be accepted. Marking an answer wrong is not on the server yet."
+        title="Looks right, one yes from you"
+        count={likelyRight.length}
+        countTone={likelyRight.length > 0 ? 'attention' : 'neutral'}
+        description="You can say yes here. For no, just leave it."
       >
-        {toJudge.length === 0 ? (
+        {likelyRight.length === 0 ? (
           <EmptyState>
             {data.answers.filter((a) => a.state === 'held').length >= LIST_FULL || data.answers.filter((a) => a.state === 'found').length >= LIST_FULL
               ? 'None among the newest answers. Older ones could not all be checked here.'
-              : 'Nothing waits for you to judge right now.'}
+              : 'Nothing waits for your yes right now.'}
           </EmptyState>
         ) : (
           <Panel className="overflow-hidden">
             <ul className="divide-y divide-slate-100">
-              {toJudge.slice(0, judgeShown).map((a) => (
-                <li key={a.id} className="flex items-start gap-4 px-4 py-3 max-md:flex-col max-md:gap-3">
-                  <div className="min-w-0 flex-1 space-y-1.5 text-sm">
-                    <p className="text-[12px] text-slate-600">
-                      {nameOf(a.game)} · typed {a.players === 1 ? 'once' : `${n(a.players)} times`} · {dayLabel(a.day)}
-                    </p>
-                    <dl className="space-y-1 text-[13px] [&>div]:grid [&>div]:grid-cols-[6.5rem_minmax(0,1fr)] [&>div]:gap-2">
-                      <div>
-                        <dt className="text-slate-600">Asked</dt>
-                        <dd className="break-words text-slate-900">{a.question}</dd>
-                      </div>
-                      <div>
-                        <dt className="text-slate-600">Player typed</dt>
-                        <dd className="break-words font-semibold text-slate-950">{a.answer}</dd>
-                      </div>
-                      <div>
-                        <dt className="text-slate-600">Our answer</dt>
-                        <dd className="break-words text-slate-700">{ourAnswerOf(a)}</dd>
-                      </div>
-                    </dl>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <Button size="sm" disabled={busy !== null} onClick={() => onDecide(a.id, 'ready')}>
-                      {busy === a.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                      Right answer
-                    </Button>
-                  </div>
-                </li>
-              ))}
+              {likelyRight.slice(0, judgeShown).map(answerRow)}
             </ul>
-            {toJudge.length > judgeShown && (
+            {likelyRight.length > judgeShown && (
               <button
                 type="button"
-                onClick={() => setJudgeShown(judgeShown + 20)}
+                onClick={() => setJudgeShown(judgeShown + 15)}
                 className="w-full border-t border-slate-100 px-4 py-2.5 text-left text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
               >
-                Show more ({n(toJudge.length - judgeShown)} left)
+                Show more ({n(likelyRight.length - judgeShown)})
               </button>
             )}
+          </Panel>
+        )}
+        {teamRest.length > 0 && (
+          <Panel className="overflow-hidden">
+            <Fold flat title={`${n(teamRest.length)} more wait for the team, probably wrong`} says="Taken back earlier, unclear, or shared names">
+              <ul className="divide-y divide-slate-100">
+                {teamRest.slice(0, teamShown).map(answerRow)}
+              </ul>
+              {teamRest.length > teamShown && (
+                <button
+                  type="button"
+                  onClick={() => setTeamShown(teamShown + 20)}
+                  className="w-full border-t border-slate-100 px-4 py-2.5 text-left text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
+                >
+                  Show more ({n(teamRest.length - teamShown)})
+                </button>
+              )}
+            </Fold>
           </Panel>
         )}
       </Section>

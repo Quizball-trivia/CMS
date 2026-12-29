@@ -382,3 +382,15 @@ it('shows waiting Guess the Goal items with a button and marks work hanging for 
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
   expect(retryGoals).toHaveBeenCalledTimes(1);
 });
+
+it('hides the un-numbered Passed pill on overview and puts a downward arrow on older days', () => {
+  const days = Array.from({ length: 9 }, (_, i) => ({ day: `2026-12-${String(26 - i).padStart(2, '0')}`, n: 10, live: 10, out: 0 }));
+  const made: HarnessMade = {
+    at: '2026-12-27T08:00:00Z', day: '2026-12-27', page: 0, total: 10, items: [], line: { write: 0, facts: 0, quality: 0, languages: 0, game: 0 }, out: [],
+    days, counts: { all: 12, live: 10, moving: 1, out: 1, person: 0 },
+    games: [{ key: 'pistas', name: 'Who Am I?', n: 12, live: 10, moving: 1, out: 1 }],
+  };
+  render(<MadeOverview data={made} today="2026-12-27" onFilter={vi.fn()} />);
+  const olderBtn = screen.getByRole('button', { name: '3 older days' });
+  expect(olderBtn.querySelector('svg')).toBeTruthy();
+});

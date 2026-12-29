@@ -23,10 +23,10 @@ export function FootballClubs({ data, ...more }: { data: HarnessOverview; club: 
   const missingWho = !ttt
     ? undefined
     : ttt.state === 'off'
-      ? 'Tic Tac Toe answers program is switched off'
+      ? 'Automatic morning update is switched off'
       : ttt.state === 'failed'
-        ? 'Tic Tac Toe answers program failed'
-        : 'Tic Tac Toe answers program runs every morning';
+        ? 'Automatic morning update failed'
+        : 'Updated every morning automatically';
   return <Football {...more} transfers={transfers} late={lateFacts(jobs)} missingWho={missingWho} comes={stillIn(jobs)} broken={jobs.filter((j) => j.state === 'new')} behind={jobs.some((j) => j.state === 'known') ? sourcesBehind(jobs) : undefined} />;
 }
 
