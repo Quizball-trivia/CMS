@@ -32,9 +32,12 @@ export function lookedWords(b: Pick<HarnessHurtBoard, 'games' | 'without'>): str
   ].filter(Boolean).join(' ');
 }
 
-function HurtDay({ d }: { d: HarnessHurtDay }) {
+const REMAKES_OFF_REASON = 'Remakes are switched off (hurt.auto is off).';
+
+function HurtDay({ d, auto }: { d: HarnessHurtDay; auto: boolean }) {
   const change = useChangeHurtDay();
   const what = d.canUndo ? 'undo' : 'remake';
+  const remakeOff = !d.canUndo && d.canRemake && !auto;
   return (
     <li className="flex flex-wrap items-start gap-x-4 gap-y-2 px-4 py-3" aria-label={`${d.label}, ${d.day}`}>
       <div className="min-w-[16rem] flex-1 text-[13px]">
@@ -46,14 +49,18 @@ function HurtDay({ d }: { d: HarnessHurtDay }) {
         {d.note && d.state !== 'done' && <p className="mt-0.5 text-slate-500">{d.note}</p>}
       </div>
       {(d.canRemake || d.canUndo) && (
-        <button
-          type="button"
-          disabled={change.isPending}
-          onClick={() => change.mutate({ day: d, what }, { onSuccess: () => toast.success(d.canUndo ? 'The old day is back.' : 'Asked. It changes only once a new day is made and read.'), onError: (e) => toast.error(errorMessage(e, d.canUndo ? 'It could not be put back.' : 'It could not be asked for.')) })}
-          className="inline-flex h-8 items-center rounded-lg border border-slate-300 bg-white px-3 text-[13px] font-medium text-slate-900 transition hover:bg-slate-50 disabled:opacity-50"
-        >
-          {d.canUndo ? 'Undo' : 'Make again'}
-        </button>
+        <div className="flex flex-col items-end gap-1">
+          <button
+            type="button"
+            disabled={change.isPending || remakeOff}
+            title={remakeOff ? REMAKES_OFF_REASON : undefined}
+            onClick={() => change.mutate({ day: d, what }, { onSuccess: () => toast.success(d.canUndo ? 'The old day is back.' : 'Asked. It changes only once a new day is made and read.'), onError: (e) => toast.error(errorMessage(e, d.canUndo ? 'It could not be put back.' : 'It could not be asked for.')) })}
+            className="inline-flex h-8 items-center rounded-lg border border-slate-300 bg-white px-3 text-[13px] font-medium text-slate-900 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {d.canUndo ? 'Undo' : 'Make again'}
+          </button>
+          {remakeOff && <span className="text-[11px] text-slate-500">{REMAKES_OFF_REASON}</span>}
+        </div>
       )}
     </li>
   );
@@ -71,7 +78,7 @@ export function OldMistakes() {
       ) : (
         <>
           {error && <p role="alert" className="mb-2 text-sm text-red-700">These days could not be loaded again. This is the list from before.</p>}
-          {data.days.length > 0 && <Panel className="overflow-hidden"><ul className="divide-y divide-slate-100">{data.days.map((d) => <HurtDay key={`${d.game}-${d.day}-${d.version}`} d={d} />)}</ul></Panel>}
+          {data.days.length > 0 && <Panel className="overflow-hidden"><ul className="divide-y divide-slate-100">{data.days.map((d) => <HurtDay key={`${d.game}-${d.day}-${d.version}`} d={d} auto={data.auto} />)}</ul></Panel>}
           <p className="mt-2 px-1 text-xs text-slate-500">{data.more > 0 ? `${data.more} more are not shown. ` : ''}{data.days.length === 0 && !error && allLooked(data, now) ? 'Nothing wrong found. ' : ''}{lookedWords(data)}</p>
         </>
       )}

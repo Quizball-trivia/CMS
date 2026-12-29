@@ -28,8 +28,20 @@ describe('old mistakes in stored days', () => {
     expect([looked([{}, {}]), looked([{}, { failed: true }]), looked([{}, { lookedAt: null }]), looked([{}, { lookedAt: '2027-02-26T01:00:00Z' }]), looked([{}, { unseen: 3 }]), looked([])]).toEqual([true, false, false, false, false, false]);
   });
 
-  it('shows the days with why, and sends the one that is clicked with the version that was seen', async () => {
-    h.hurtDays.mockResolvedValue(board({ days: [day(), day({ day: '2027-03-06', version: '12', plan: 'p1', state: 'done', canRemake: false, canUndo: true }), day({ game: 'tenable', label: 'Top 10', day: '2027-03-07', what: ['Its list was taken out'], canRemake: false }), day({ day: '2027-03-09', state: 'person', note: 'Left alone: somebody played it' })] }));
+  it('shows the days with why, disables Make again when hurt.auto is OFF, and sends the one that is clicked when ON', async () => {
+    // train-5b blocker 2: when auto is OFF, Make again is disabled and explains why; clicking it sends nothing.
+    h.hurtDays.mockResolvedValue(board({ auto: false, days: [day(), day({ day: '2027-03-06', version: '12', plan: 'p1', state: 'done', canRemake: false, canUndo: true })] }));
+    const offView = show();
+    const offFirst = within(await screen.findByRole('listitem', { name: 'Connections, 2027-03-04' }));
+    const offBtn = offFirst.getByRole('button', { name: 'Make again' }) as HTMLButtonElement;
+    expect(offBtn.disabled).toBe(true);
+    expect(offFirst.getByText(/Remakes are switched off/)).toBeTruthy();
+    fireEvent.click(offBtn);
+    expect(h.changeHurtDay).not.toHaveBeenCalled();
+    offView.unmount();
+
+    // When auto is ON, Make again and Undo work as expected.
+    h.hurtDays.mockResolvedValue(board({ auto: true, days: [day(), day({ day: '2027-03-06', version: '12', plan: 'p1', state: 'done', canRemake: false, canUndo: true }), day({ game: 'tenable', label: 'Top 10', day: '2027-03-07', what: ['Its list was taken out'], canRemake: false }), day({ day: '2027-03-09', state: 'person', note: 'Left alone: somebody played it' })] }));
     h.changeHurtDay.mockResolvedValue({ asked: true });
     show();
     const first = within(await screen.findByRole('listitem', { name: 'Connections, 2027-03-04' }));
