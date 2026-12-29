@@ -17,9 +17,17 @@ const ofFacts = (g: { key: string }) => g.key === 'facts' || g.key === 'answers'
 // HQ → Content → Football data, with the same word on what is broken as Today.
 
 export function FootballClubs({ data, ...more }: { data: HarnessOverview; club: string | null; onClub: (id: string | null) => void; onPrograms: () => void; onTransfers: () => void }) {
-  const { jobs } = useHq(data);
+  const { jobs, team } = useHq(data);
   const transfers = useHarnessTransferScout().data?.today.confirmed;
-  return <Football {...more} transfers={transfers} late={lateFacts(jobs)} comes={stillIn(jobs)} broken={jobs.filter((j) => j.state === 'new')} behind={jobs.some((j) => j.state === 'known') ? sourcesBehind(jobs) : undefined} />;
+  const ttt = everybody(team.programs).find((w) => w.id === 'ttt-morning-live');
+  const missingWho = !ttt
+    ? undefined
+    : ttt.state === 'off'
+      ? 'Tic Tac Toe answers program is switched off'
+      : ttt.state === 'failed'
+        ? 'Tic Tac Toe answers program failed'
+        : 'Tic Tac Toe answers program runs every morning';
+  return <Football {...more} transfers={transfers} late={lateFacts(jobs)} missingWho={missingWho} comes={stillIn(jobs)} broken={jobs.filter((j) => j.state === 'new')} behind={jobs.some((j) => j.state === 'known') ? sourcesBehind(jobs) : undefined} />;
 }
 
 /** Over all three parts of Football data. */

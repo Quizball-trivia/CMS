@@ -380,7 +380,7 @@ function TestRow({ t, impact }: { t: HarnessFootballTest; impact?: ReturnType<ty
 }
 
 const PAGE = 15;
-export function FootballView({ data, onOpen, onPrograms, onTransfers, transfers, comes = [], late: facts = [], broken, behind: late }: { /** What of the football is missing, and since when. */ late?: ReadonlyArray<{ name: string; since: string }>;  /** What still comes in every day. */ comes?: readonly string[]; data: HarnessFootball; /** "6 of our 43 sources are out of date" */ behind?: string; onOpen: (id: string) => void; onPrograms?: () => void; onTransfers?: () => void; /** New ones confirmed today. */ transfers?: number; /** The jobs that need a person. Missing: every one that is not fine. */ broken?: ReadonlyArray<Pick<Job, 'id' | 'title' | 'state' | 'detail'>> }) {
+export function FootballView({ data, onOpen, onPrograms, onTransfers, transfers, comes = [], late: facts = [], missingWho, broken, behind: late }: { /** What of the football is missing, and since when. */ late?: ReadonlyArray<{ name: string; since: string; who?: string }>; /** Who acts on Tic Tac Toe missing answers, only when really known. */ missingWho?: string; /** What still comes in every day. */ comes?: readonly string[]; data: HarnessFootball; /** "6 of our 43 sources are out of date" */ behind?: string; onOpen: (id: string) => void; onPrograms?: () => void; onTransfers?: () => void; /** New ones confirmed today. */ transfers?: number; /** The jobs that need a person. Missing: every one that is not fine. */ broken?: ReadonlyArray<Pick<Job, 'id' | 'title' | 'state' | 'detail'>> }) {
   const [filter, setFilter] = useState<ClubFilter>({ text: '', country: '', show: '', sort: 'players' });
   const [shown, setShown] = useState(PAGE);
   const set = (part: Partial<ClubFilter>) => { setFilter({ ...filter, ...part }); setShown(PAGE); };
@@ -427,7 +427,19 @@ export function FootballView({ data, onOpen, onPrograms, onTransfers, transfers,
 
       {(facts.length > 0 || Boolean(missing)) && (
         <Section title="What is missing" description={BEHIND}>
-          <Panel><dl className="divide-y divide-slate-100">{[...facts, ...(missing ? [{ name: 'Right answers in Tic Tac Toe', since: n(missing) }] : [])].map((x) => <div key={x.name} className="flex items-baseline justify-between gap-4 px-4 py-3 text-sm"><dt className="font-semibold text-slate-950">{x.name}</dt><dd className="shrink-0 tabular-nums text-slate-700">{x.since}</dd></div>)}</dl></Panel>
+          <Panel>
+            <dl className="divide-y divide-slate-100">
+              {[...facts, ...(missing ? [{ name: 'Right answers in Tic Tac Toe', since: `${n(missing)} missing`, who: missingWho }] : [])].map((x) => (
+                <div key={x.name} className="flex items-baseline justify-between gap-4 px-4 py-3 text-sm">
+                  <dt className="min-w-0">
+                    <span className="font-semibold text-slate-950">{x.name}</span>
+                    {x.who && <span className="block text-[13px] font-normal text-slate-600">{x.who}</span>}
+                  </dt>
+                  <dd className="shrink-0 tabular-nums text-slate-700">{x.since}</dd>
+                </div>
+              ))}
+            </dl>
+          </Panel>
         </Section>
       )}
 

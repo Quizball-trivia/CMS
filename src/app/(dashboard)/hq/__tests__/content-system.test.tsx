@@ -176,7 +176,10 @@ describe('football database', () => {
     expect(screen.getByText('Detail one')).toBeTruthy();
     cleanup();
     const fault = { id: 'clubs_stored_twice', title: 'Clubs stored twice', priority: 1, count: 9, countBefore: 12, history: [{ day: '2031-01-01', count: 12 }, { day: '2031-01-02', count: 9 }], cause: '', hurts: '', fix: '', examples: [], status: 'fixing' as const, checkedAt: ago(60) };
-    render(<FootballView data={{ takenAt: ago(60), totals: {}, clubs, faults: [fault], check }} onOpen={vi.fn()} />);
+    render(<FootballView data={{ takenAt: ago(60), totals: {}, clubs, faults: [fault, { ...fault, id: 'clue_players_missing_from_tic_tac_toe', count: 3197 }], check }} late={[{ name: 'Results', since: 'Missing since 10 Nov' }]} missingWho="Tic Tac Toe answers program runs every morning" onOpen={vi.fn()} />);
+    expect(screen.getByText('Missing since 10 Nov')).toBeTruthy();
+    expect(screen.getByText('3,197 missing')).toBeTruthy();
+    expect(screen.getByText('Tic Tac Toe answers program runs every morning')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /^For the programmer/ }));
     fireEvent.click(screen.getByRole('button', { name: /^To compare by hand/ }));
     expect(screen.getByText('was 12')).toBeTruthy();

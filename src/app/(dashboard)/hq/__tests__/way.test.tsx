@@ -157,7 +157,7 @@ describe('what is broken', () => {
   it('says what of the football is late, and since when, and nothing it has no day for', () => {
     const old = (id: string, detail: string, state = 'known') => ({ id, detail, state }) as never;
     expect(lateFacts([old('source-last_match', 'Played on 4 Mar, 90 days ago'), old('source-match_records', 'The newest was read on 1 Mar, 93 days ago'), old('source-krill_seasons', 'No day here'), old('source-moss', 'The newest was read on 2 Mar')]))
-      .toEqual([{ name: 'Line-ups and goals', since: 'Most since 4 Mar' }, { name: 'Results', since: 'Last read 1 Mar' }]);
+      .toEqual([{ name: 'Line-ups and goals', since: 'Missing since 4 Mar' }, { name: 'Results', since: 'Missing since 1 Mar' }]);
     expect(lateFacts([old('source-last_match', 'Played on 4 Mar', 'fine')])).toEqual([]);
   });
   it('is red again when it breaks after the watchman looked', () => {
