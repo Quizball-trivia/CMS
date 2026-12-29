@@ -13,7 +13,7 @@ import { EmptyState, HQ_LABEL, LoadErrorState, Panel, RefreshErrorBanner, Sectio
 import { Fold } from './fold';
 import { LiveCheck } from './live-check';
 import { PlayerReports } from './player-reports';
-import { PageTop, type Tone } from './top';
+import { PageTop, type TitlePart, type Tone } from './top';
 
 // HQ → Content → Refused answers: every answer a player typed and a game refused is read again. How many were right
 // after all, how many of those still wait, and who works on them. The number to bring to zero is on top.
@@ -241,41 +241,58 @@ export function needsPersonAnswers(answers: readonly HarnessRefusedAnswer[]): Ha
   );
 }
 
-const POSITIVE_EVIDENCE = /\b(seems right|who is right|who does fit|is on the list of this question|fits:)/i;
-const LIKELY_WRONG = /taken back earlier|better known under this name and does not fit|not clear who is meant|must ask which one is meant/i;
-
-/** Pure: split person-held answers honestly by what the API reason says — likely right for the owner, rest for the team. */
-export function splitPersonAnswers(answers: readonly HarnessRefusedAnswer[]): { likelyRight: HarnessRefusedAnswer[]; teamRest: HarnessRefusedAnswer[] } {
+/** Pure: sort person-held answers strictly by the server verdict, never by English phrases in the explanation. */
+export function splitPersonAnswers(answers: readonly HarnessRefusedAnswer[]): { looksRight: HarnessRefusedAnswer[]; unsure: HarnessRefusedAnswer[]; capped: { right: boolean; unsure: boolean } } {
   const mine = needsPersonAnswers(answers);
-  const likelyRight: HarnessRefusedAnswer[] = [];
-  const teamRest: HarnessRefusedAnswer[] = [];
-  for (const a of mine) {
-    if (POSITIVE_EVIDENCE.test(a.reason) && !LIKELY_WRONG.test(a.reason)) likelyRight.push(a);
-    else teamRest.push(a);
-  }
-  return { likelyRight, teamRest };
+  const foundCapped = answers.filter((a) => a.state === 'found').length >= LIST_FULL;
+  const heldCapped = answers.filter((a) => a.state === 'held').length >= LIST_FULL;
+  return {
+    looksRight: mine.filter((a) => a.verdict === 'right'),
+    unsure: mine.filter((a) => a.verdict === 'unsure'),
+    capped: { right: foundCapped || heldCapped, unsure: heldCapped || foundCapped },
+  };
 }
 
-/** Pure: one short plain sentence explaining why an answer waits, without technical or AI-reader jargon. */
+/** Pure: counts of refused answers waiting for a person (for Today and Refused answers), with truncation honesty. */
+export function refusedWaitCounts(data: Pick<HarnessRefused, 'answers'>): { looksRight: number; unsure: number; total: number; capped: boolean } {
+  const { looksRight, unsure, capped } = splitPersonAnswers(data.answers);
+  return { looksRight: looksRight.length, unsure: unsure.length, total: looksRight.length + unsure.length, capped: capped.right || capped.unsure };
+}
+
+/** Pure: full explanation for why an answer waits, never stripping caveats or two-reader requirements. */
 export function whyItWaits(a: Pick<HarnessRefusedAnswer, 'reason' | 'action'>): string {
-  const raw = a.reason
-    .replace(/\s*Two AI readers of different makers must agree before it counts\.?/gi, '')
-    .replace(/\s*\([^)]*\)/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-  if (!raw) return a.action.trim() || 'Needs a quick check.';
-  const betterKnown = raw.match(/But ([^.]*better known under this name and does not fit\.?)/i);
-  if (betterKnown) return `${betterKnown[1]!.replace(/\.$/, '')}.`;
-  const onListCaveat = raw.match(/^(.+?)\s+is on the list of this question,\s+and the name is his\.\s*But\s+(.+)$/i);
-  if (onListCaveat) {
-    const caveat = onListCaveat[2]!.replace(/^this spelling was written by a program and nobody checked it\.?$/i, 'this spelling has not been checked yet').replace(/\.$/, '');
-    return `${onListCaveat[1]!.trim()} is on the list, but ${caveat}.`;
+  const reason = a.reason.trim();
+  const action = a.action.trim();
+  if (reason && action && !reason.includes(action)) return `${reason} ${action}`;
+  return reason || action || 'No explanation sent by the server.';
+}
+
+/** Pure: plain line explaining what makes up the open refused answers (automatic fixes, needs your yes, and separately unsure answers). */
+export function refusedBreakdown(data: Pick<HarnessRefused, 'answers' | 'totals'>): string {
+  const open = data.totals.open ?? data.answers.filter(SHOWS[0].fits).length;
+  const { looksRight, unsure, capped } = splitPersonAnswers(data.answers);
+  const autoInList = data.answers.filter((a) => a.verdict === 'right' && (a.state === 'ready' || ((a.state === 'found' || a.state === 'held') && Boolean(a.owner)))).length;
+  const plus = (v: number, isCapped: boolean) => (v > 0 && isCapped ? `${n(v)}+` : n(v));
+  const parts: string[] = [];
+  if (open > 0) {
+    const autoText = capped.right ? `at least ${n(autoInList)} are being fixed automatically` : `${n(Math.max(0, open - looksRight.length))} are being fixed automatically`;
+    const yesText = looksRight.length === 0 && capped.right ? 'none among the newest need your yes' : `${plus(looksRight.length, capped.right)} ${looksRight.length === 1 && !capped.right ? 'needs' : 'need'} your yes`;
+    parts.push(`Of the ${n(open)} right ${open === 1 ? 'answer' : 'answers'} still refused, ${autoText} and ${yesText}`);
   }
-  const fitsCaveat = raw.match(/^(.+?)\s+fits:[^.]*\.\s*But\s+(.+)$/i);
-  if (fitsCaveat) return `${fitsCaveat[1]!.trim()} fits, but ${fitsCaveat[2]!.replace(/\.$/, '')}.`;
-  if (/taken back earlier/i.test(raw)) return 'A fact this answer needs was taken back earlier.';
-  const first = raw.split(/(?<=\.)\s+/)[0]!.trim();
-  return first.endsWith('.') ? first : `${first}.`;
+  if (unsure.length > 0) {
+    const more = open > 0 ? ' more' : '';
+    parts.push(`${plus(unsure.length, capped.unsure)}${more} ${unsure.length === 1 && !capped.unsure ? 'waits' : 'wait'} where nobody is sure`);
+  }
+  return parts.length ? `${parts.join('; ')}.` : '';
+}
+
+/** Pure: whether the live answer checker is down (login, limit, or unresponsive). Null when working or absent. */
+export function liveCheckProblem(overview?: Pick<HarnessOverview, 'accounts'>): string | null {
+  const c = overview?.accounts.find((a) => a.liveChecks)?.liveChecks;
+  if (!c || c.open) return null;
+  if (c.why === 'limit') return 'The live answer checker is stopped at its limit';
+  if (c.why === 'login') return 'The live answer checker needs a new login';
+  return 'The live answer checker is down';
 }
 
 /** Pure: the three games with the most right answers still refused. */
@@ -295,28 +312,38 @@ export function topRefusedGames(data: Pick<HarnessRefused, 'days' | 'totals'>, n
     .slice(0, 3);
 }
 
-/** Pure: one short headline with today's truth, and the rest of the numbers in the line below. */
-export function refusedTruth(data: Pick<HarnessRefused, 'days' | 'answers' | 'totals'>, nameOf: (game: string) => string, extraAttention = false): { tone: Tone; title: string; about: string } {
+/** Pure: one short headline with today's truth; only claims "Getting better/worse" when both periods have complete coverage, and surfaces a down live answer checker in the headline. */
+export function refusedTruth(data: Pick<HarnessRefused, 'days' | 'answers' | 'totals'>, nameOf: (game: string) => string, extraAttention = false, liveCheckDown: string | null = null): { tone: Tone; title: TitlePart[]; about: string } {
   const weeks = weeksOf(data.days);
   const now = sumOf(weeks.now);
   const allDays = [...new Set(data.days.map((d) => d.day))].sort().reverse();
   const earlierDays = allDays.slice(7, 14);
   const prevDays = weeks.before.length > 0 ? 7 : earlierDays.length >= 3 ? earlierDays.length : 0;
-  const prev = prevDays === 7 ? sumOf(weeks.before) : prevDays >= 3 ? sumOf(data.days.filter((d) => earlierDays.includes(d.day))) : null;
-  const last = data.days.filter((d) => d.day === data.days[0]?.day && !nothing(d));
-  const notRead = unread(last);
-  const { likelyRight } = splitPersonAnswers(data.answers);
+  const prevRows = prevDays === 7 ? weeks.before : prevDays >= 3 ? data.days.filter((d) => earlierDays.includes(d.day)) : [];
+  const prev = prevRows.length > 0 ? sumOf(prevRows) : null;
+  const unreadNow = unread(weeks.now);
+  const unreadPrev = unread(prevRows);
+  const fullCoverage = unreadNow.length === 0 && unreadPrev.length === 0;
+  const { looksRight, unsure, capped } = splitPersonAnswers(data.answers);
   const open = data.totals.open ?? data.answers.filter(SHOWS[0].fits).length;
-  const listCapped = data.answers.filter((a) => a.state === 'held').length >= LIST_FULL || data.answers.filter((a) => a.state === 'found').length >= LIST_FULL;
   const span = weeks.days === 1 ? 'day' : `${weeks.days} days`;
-  const unreadNote = notRead.length > 0 && last[0] ? ` ${notRead.length === 1 ? `${nameOf(notRead[0]!)} was` : `${notRead.length} games were`} not fully read on ${dayLabel(last[0].day)}, so more right answers may be missing.` : '';
+  const coverageNote = unreadNow.length > 0
+    ? ` Not every game was fully read in the last ${span} (${unreadNow.length} ${unreadNow.length === 1 ? 'game' : 'games'} incomplete), so more right answers may be missing and we cannot compare with earlier days yet.`
+    : unreadPrev.length > 0 && prev
+      ? ' Earlier days did not read every game, so we cannot compare with them yet.'
+      : '';
+  const breakdown = open > 0 || looksRight.length > 0 || unsure.length > 0 ? ` ${refusedBreakdown(data)}` : '';
   if (now.judged === 0) {
-    return { tone: 'off', title: `No refused answers were read in the last ${span}.`, about: `Every day we re-read answers that players typed and a game refused.${unreadNote}` };
+    const title: TitlePart[] = [
+      ...(liveCheckDown ? [{ text: `${liveCheckDown}.`, bad: true }] : []),
+      { text: `No refused answers were read in the last ${span}.` },
+    ];
+    return { tone: liveCheckDown ? 'bad' : 'off', title, about: `Every day we re-read answers that players typed and a game refused.${coverageNote}` };
   }
   let trendKind: 'better' | 'worse' | 'same' | 'unknown' = 'unknown';
   let trendShort = '';
   let trendDetail = '';
-  if (prev && prev.judged > 0) {
+  if (fullCoverage && prev && prev.judged > 0) {
     const nowP = pct(now.right, now.judged);
     const prevP = pct(prev.right, prev.judged);
     const diff = nowP - prevP;
@@ -336,9 +363,16 @@ export function refusedTruth(data: Pick<HarnessRefused, 'days' | 'answers' | 'to
     }
   }
   const head = open === 0 ? 'No right answers are still refused.' : `${n(open)} right ${open === 1 ? 'answer is' : 'answers are'} still refused.`;
-  const title = `${head}${trendShort}`;
-  const about = `${n(now.right)} right ${now.right === 1 ? 'answer was' : 'answers were'} refused in the last ${span}${trendDetail}.${unreadNote}`;
-  const tone: Tone = trendKind === 'worse' ? 'bad' : open > 0 || likelyRight.length > 0 || notRead.length > 0 || extraAttention || (data.totals.open === undefined && listCapped) ? 'soon' : 'good';
+  const title: TitlePart[] = [
+    ...(liveCheckDown ? [{ text: `${liveCheckDown}.`, bad: true }] : []),
+    { text: `${head}${trendShort}` },
+  ];
+  const about = `${n(now.right)} right ${now.right === 1 ? 'answer was' : 'answers were'} refused in the last ${span}${trendDetail}.${breakdown}${coverageNote}`;
+  const tone: Tone = liveCheckDown || trendKind === 'worse'
+    ? 'bad'
+    : open > 0 || looksRight.length > 0 || unsure.length > 0 || unreadNow.length > 0 || extraAttention || (data.totals.open === undefined && capped.right)
+      ? 'soon'
+      : 'good';
   return { tone, title, about };
 }
 
@@ -351,17 +385,19 @@ interface ViewProps {
   onRetryGame?: () => void;
   /** True when older fixes wait/failed or player reports wait, preventing a false green tick. */
   extraAttention?: boolean;
-  /** Shown between the top truth and What you have to do (e.g. older held fixes, failing/waiting player reports). */
+  /** Non-null when the live answer checker is down (limit, login, or unresponsive). */
+  liveCheckDown?: string | null;
+  /** Shown between the top truth and Looks right (e.g. older held fixes when > 0 or error, failing/waiting player reports). */
   beforeTasks?: ReactNode;
   /** Technical details placed inside the closed For the programmer fold. */
   programmerExtra?: ReactNode;
 }
-export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame = null, failed = false, onRetryGame, extraAttention = false, beforeTasks, programmerExtra }: ViewProps) {
+export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame = null, failed = false, onRetryGame, extraAttention = false, liveCheckDown = null, beforeTasks, programmerExtra }: ViewProps) {
   const [show, setShow] = useState(() => SHOWS.find((s) => s.key && data.answers.some(s.fits))?.key ?? '');
   const [cause, setCause] = useState('');
   const [shown, setShown] = useState(40);
-  const [judgeShown, setJudgeShown] = useState(3);
-  const [teamShown, setTeamShown] = useState(10);
+  const [rightShown, setRightShown] = useState(3);
+  const [unsureShown, setUnsureShown] = useState(3);
   const [allDays, setAllDays] = useState(false);
   const [progOpen, setProgOpen] = useState(false);
   const weeks = useMemo(() => weeksOf(data.days), [data.days]);
@@ -394,15 +430,19 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
   const notRead = unread(last);
   const why = new Map(last.map((d) => [d.game, d.notRead ?? '']));
   const open = data.totals.open ?? data.answers.filter(SHOWS[0].fits).length;
-  const truth = useMemo(() => refusedTruth(data, nameOf, extraAttention), [data, nameOf, extraAttention]);
-  const { likelyRight, teamRest } = useMemo(() => splitPersonAnswers(data.answers), [data.answers]);
+  const truth = useMemo(() => refusedTruth(data, nameOf, extraAttention, liveCheckDown), [data, nameOf, extraAttention, liveCheckDown]);
+  const { looksRight, unsure, capped } = useMemo(() => splitPersonAnswers(data.answers), [data.answers]);
   const topThree = useMemo(() => topRefusedGames(data, nameOf), [data, nameOf]);
   const allGamesOpenCount = byGameOpen ? Object.values(byGameOpen).filter((c) => c > 0).length : games.filter((g) => (g.open ?? g.likely) > 0).length;
+  const countBadge = (v: number, isCapped: boolean) => (v > 0 && isCapped ? `${n(v)}+` : n(v));
   const answerRow = (a: HarnessRefusedAnswer) => (
     <li key={a.id} className="flex items-start gap-4 px-4 py-3 max-md:flex-col max-md:gap-3">
       <div className="min-w-0 flex-1 space-y-1.5 text-sm">
-        <p className="text-[12px] text-slate-600">
-          {nameOf(a.game)} · typed {a.players === 1 ? 'once' : `${n(a.players)} times`} · {dayLabel(a.day)}
+        <p className="flex flex-wrap items-center gap-2 text-[12px] text-slate-600">
+          <span className={cn('rounded border px-1.5 py-0.5 text-[11px] font-semibold', a.verdict === 'right' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-amber-200 bg-amber-50 text-amber-900')}>
+            {a.verdict === 'right' ? 'Looks right' : 'Nobody is sure'}
+          </span>
+          <span>{nameOf(a.game)} · typed {a.players === 1 ? 'once' : `${n(a.players)} times`} · {dayLabel(a.day)}</span>
         </p>
         <dl className="space-y-1 text-[13px] [&>div]:grid [&>div]:grid-cols-[6.5rem_minmax(0,1fr)] [&>div]:gap-2">
           <div>
@@ -422,7 +462,7 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
       <div className="flex shrink-0 items-center gap-2">
         <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => onDecide(a.id, 'ready')}>
           {busy === a.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-          Right answer
+          Yes, accept it
         </Button>
       </div>
     </li>
@@ -433,53 +473,57 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
 
       {beforeTasks}
 
-      <Section
-        title="Looks right, one yes from you"
-        count={likelyRight.length}
-        countTone={likelyRight.length > 0 ? 'attention' : 'neutral'}
-        description="You can say yes here. For no, just leave it."
-      >
-        {likelyRight.length === 0 ? (
-          <EmptyState>
-            {data.answers.filter((a) => a.state === 'held').length >= LIST_FULL || data.answers.filter((a) => a.state === 'found').length >= LIST_FULL
-              ? 'None among the newest answers. Older ones could not all be checked here.'
-              : 'Nothing waits for your yes right now.'}
-          </EmptyState>
-        ) : (
+      {(looksRight.length > 0 || unsure.length === 0) && (
+        <Section
+          title={`Looks right, one yes from you (${countBadge(looksRight.length, capped.right)})`}
+          description="“Yes, accept it” approves the answer so it goes in with the next nightly run. For no, just leave it."
+        >
+          {looksRight.length === 0 ? (
+            <EmptyState>
+              {capped.right
+                ? 'None among the newest answers. Older ones could not all be checked here.'
+                : 'Nothing marked right waits for your yes right now.'}
+            </EmptyState>
+          ) : (
+            <Panel className="overflow-hidden">
+              <ul className="divide-y divide-slate-100">
+                {looksRight.slice(0, rightShown).map(answerRow)}
+              </ul>
+              {looksRight.length > rightShown && (
+                <button
+                  type="button"
+                  onClick={() => setRightShown(rightShown + 15)}
+                  className="w-full border-t border-slate-100 px-4 py-2.5 text-left text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
+                >
+                  Show more ({countBadge(looksRight.length - rightShown, capped.right)})
+                </button>
+              )}
+            </Panel>
+          )}
+        </Section>
+      )}
+
+      {unsure.length > 0 && (
+        <Section
+          title={`Nobody is sure (${countBadge(unsure.length, capped.unsure)})`}
+          description="The server did not mark these right or wrong. “Yes, accept it” approves one for the next nightly run. For no, just leave it."
+        >
           <Panel className="overflow-hidden">
             <ul className="divide-y divide-slate-100">
-              {likelyRight.slice(0, judgeShown).map(answerRow)}
+              {unsure.slice(0, unsureShown).map(answerRow)}
             </ul>
-            {likelyRight.length > judgeShown && (
+            {unsure.length > unsureShown && (
               <button
                 type="button"
-                onClick={() => setJudgeShown(judgeShown + 15)}
+                onClick={() => setUnsureShown(unsureShown + 15)}
                 className="w-full border-t border-slate-100 px-4 py-2.5 text-left text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
               >
-                Show more ({n(likelyRight.length - judgeShown)})
+                Show more ({countBadge(unsure.length - unsureShown, capped.unsure)})
               </button>
             )}
           </Panel>
-        )}
-        {teamRest.length > 0 && (
-          <Panel className="overflow-hidden">
-            <Fold flat title={`${n(teamRest.length)} more wait for the team, probably wrong`} says="Taken back earlier, unclear, or shared names">
-              <ul className="divide-y divide-slate-100">
-                {teamRest.slice(0, teamShown).map(answerRow)}
-              </ul>
-              {teamRest.length > teamShown && (
-                <button
-                  type="button"
-                  onClick={() => setTeamShown(teamShown + 20)}
-                  className="w-full border-t border-slate-100 px-4 py-2.5 text-left text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
-                >
-                  Show more ({n(teamRest.length - teamShown)})
-                </button>
-              )}
-            </Fold>
-          </Panel>
-        )}
-      </Section>
+        </Section>
+      )}
 
       <Section
         title="Three games with the most still refused"
@@ -679,6 +723,7 @@ export function Refused({ overview }: { overview?: Pick<HarnessOverview, 'accoun
   const ofGame = useHarnessRefusedOf(game);
   const checks = useHarnessAnswerChecks();
   const decide = useDecideRefused();
+  const heldUrgent = Boolean(heldFixes.error || (heldFixes.data?.length ?? 0) > 0);
   const olderLine = (
     <OlderFixes
       count={heldFixes.data?.length}
@@ -687,6 +732,7 @@ export function Refused({ overview }: { overview?: Pick<HarnessOverview, 'accoun
       onRetry={() => void heldFixes.refetch()}
     />
   );
+  const liveDown = liveCheckProblem(overview);
   if (!data) return error ? <div className="space-y-4">{olderLine}<LoadErrorState error={error} fallback="Could not load the refused answers" onRetry={() => void refetch()} /></div> : <div className="flex items-center gap-2 text-sm text-slate-600"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div>;
   if (data.days.length === 0) return <div className="space-y-4">{olderLine}<PlayerReports mode="urgent" /><EmptyState>The daily check of refused answers has not run yet.</EmptyState></div>;
   const names = new Map(checks.data?.games.map((g) => [g.id, g.name]));
@@ -701,18 +747,20 @@ export function Refused({ overview }: { overview?: Pick<HarnessOverview, 'accoun
         ofGame={game ? ofGame.data : null}
         failed={ofGame.isError}
         onRetryGame={() => void ofGame.refetch()}
-        extraAttention={Boolean(heldFixes.error || (heldFixes.data?.length ?? 0) > 0 || (data.reports?.states.person ?? 0) > 0)}
+        extraAttention={Boolean(heldUrgent || (data.reports?.states.person ?? 0) > 0)}
+        liveCheckDown={liveDown}
         nameOf={nameOf}
         busy={decide.isPending ? decide.variables.id : null}
         onDecide={(id, state) => decide.mutate({ id, state })}
         beforeTasks={(
           <>
-            {olderLine}
+            {heldUrgent && olderLine}
             <PlayerReports mode="urgent" />
           </>
         )}
         programmerExtra={(
           <>
+            {!heldUrgent && olderLine}
             {overview && <LiveCheck data={overview} />}
             <PlayerReports mode="quiet" />
           </>

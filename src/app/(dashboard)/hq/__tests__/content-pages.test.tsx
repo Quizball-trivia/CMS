@@ -4,7 +4,7 @@ import type { HarnessFlow, HarnessMade, HarnessMadeItem, HarnessMadeStep, Harnes
 import { elsewhere, hereNow, isResting, lowest, perSquare, placeOf, ranToday, restLine, stagesOf } from '../content/board-plan';
 import { agentName, type Team, type Worker } from '../content/agents-team';
 import { needsList, todoSays } from '../content/needs';
-import { byDay, MadeOverview, rowSays, stepWord } from '../content/made';
+import { byDay, MadeOverview, rowSays, stepWord, stuckByAge } from '../content/made';
 import { addressOf, isDay, MAIN_PAGES, MORE_PAGES, pageOf } from '../content/pages';
 import { goTo } from './address';
 
@@ -362,7 +362,7 @@ it('shows passed Kick Off questions that still wait in MadeOverview even when no
   }
 });
 
-it('shows waiting Guess the Goal items with a button and marks work hanging for days in MadeOverview', () => {
+it('shows waiting Guess the Goal items with a button and marks work stuck for days separately by age without counting person-waiting items', () => {
   const onGoals = vi.fn();
   const made: HarnessMade = {
     at: '2026-12-27T08:00:00Z', day: '2026-12-27', page: 0, total: 8, items: [], line: { write: 0, facts: 0, quality: 0, languages: 0, game: 0 }, out: [],
@@ -370,12 +370,23 @@ it('shows waiting Guess the Goal items with a button and marks work hanging for 
     counts: { all: 8, live: 0, moving: 8, out: 0, person: 0 },
     games: [{ key: 'guess-the-goal', name: 'Guess the Goal', n: 8, live: 0, moving: 8, out: 0 }],
   };
+  expect(stuckByAge([
+    { day: '2026-12-26', n: 19, live: 10, out: 0 },
+    { day: '2026-12-24', n: 12, live: 10, out: 1 },
+  ], '2026-12-27').map((s) => s.label)).toEqual(['1 since 24 Dec', '9 since yesterday']);
+  // Items waiting for a person are never counted as stuck.
+  expect(stuckByAge([
+    { day: '2026-12-26', n: 15, live: 10, out: 0, person: 5 },
+    { day: '2026-12-24', n: 12, live: 10, out: 1, person: 0 },
+  ], '2026-12-27').map((s) => s.label)).toEqual(['1 since 24 Dec']);
+  expect(stuckByAge([{ day: '2026-12-26', n: 15, live: 10, out: 0 }], '2026-12-27', 5)).toEqual([]);
   render(<MadeOverview data={made} today="2026-12-27" goals={14} onGoals={onGoals} onFilter={vi.fn()} />);
   expect(screen.getByText('14 wait for your yes')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Watch the 14' }));
   expect(onGoals).toHaveBeenCalledTimes(1);
-  expect(screen.getByText('4 hanging since yesterday')).toBeTruthy();
-  expect(screen.getByText('8 hanging for 2 days')).toBeTruthy();
+  expect(screen.getByText('4 stuck since yesterday · Nobody yet')).toBeTruthy();
+  expect(screen.getByText('8 stuck for 2 days · Nobody yet')).toBeTruthy();
+  expect(screen.queryByText(/hanging/i)).toBeNull();
   cleanup();
   const retryGoals = vi.fn();
   render(<MadeOverview data={made} today="2026-12-27" goals={null} onRetryGoals={retryGoals} onFilter={vi.fn()} />);

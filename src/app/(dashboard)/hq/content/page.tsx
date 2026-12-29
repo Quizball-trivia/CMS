@@ -28,11 +28,11 @@ import { FactsPrograms, FootballClubs, FootballTop } from './football-page';
 import { GameMap } from './game-map';
 import { GoalsPage } from './goals';
 import { EMPTY_IDEA, Ideas, waitingByMarket, waitingIdeas, type IdeaComposer, type IdeaDraft } from './ideas';
-import { dayName, FILTERS, MadeFilters, MadeList, MadeOverview, todayInGeorgia, type MadeFilter } from './made';
+import { dayName, FILTERS, MadeFilters, MadeList, MadeOverview, stuckByAge, todayInGeorgia, type MadeFilter } from './made';
 import { inScope, isMarket, MarketNote, MarketSwitcher, type MarketScope } from './markets';
 import { Now } from './now';
 import { GamePage } from './one-game';
-import { n as num, newToday, overviewTotal, shortDay, some, takenIn, writtenTitle } from './numbers';
+import { n as num, newToday, overviewTotal, some, takenIn, writtenTitle } from './numbers';
 import { playName } from './play';
 import { twoNumbers } from './way-plan';
 import { addressOf, FOOTBALL_VIEWS, HAS_MARKET, MAIN_PAGES, isDay, MORE_PAGES, pageLabel, pageOf, PICTURES, type PageKey } from './pages';
@@ -219,9 +219,7 @@ function Questions({ data, filter: asked, every, onFilter, onOver, onGameDay, on
   const kickOffToday = day === today && kickOffLine ? newToday(kickOffLine).n : null;
   const kickOffOne = asked.game === 'zone-match' && kickOffToday !== null ? kickOffToday : null;
   const visibleSum = made ? overviewTotal(made.games, kickOffToday) : null;
-  const hangingDaysList = (made?.days ?? []).filter((d) => d.day < today && d.n - d.live - d.out > 0);
-  const hangingTotal = hangingDaysList.reduce((t, d) => t + Math.max(0, d.n - d.live - d.out), 0);
-  const oldestHanging = hangingDaysList.length > 0 ? hangingDaysList.map((d) => d.day).sort()[0]! : null;
+  const stuckAges = made ? stuckByAge(made.days, today, stuck) : [];
   const whenLower = dayName(day, today).toLowerCase();
   const whenPhrase = /^\w{3} \d/.test(whenLower) ? `on ${whenLower}` : whenLower;
   const verb = day === today ? 'are' : 'were';
@@ -234,14 +232,14 @@ function Questions({ data, filter: asked, every, onFilter, onOver, onGameDay, on
     : 'What the agents made';
   const needsOwnerNotes = [
     goals && goals > 0 ? `${num(goals)} ${goals === 1 ? 'goal waits' : 'goals wait'} for your yes` : '',
-    hangingTotal > 0 && oldestHanging ? `${num(hangingTotal)} ${hangingTotal === 1 ? 'question hangs' : 'questions hang'} since ${shortDay(oldestHanging)}` : '',
+    stuckAges.length > 0 ? `Stuck: ${stuckAges.map((s) => s.label).join(', ')}` : '',
   ].filter(Boolean);
   const overAbout = [
-    needsOwnerNotes.length > 0 ? `${needsOwnerNotes.join(', ')}.` : '',
+    needsOwnerNotes.length > 0 ? `${needsOwnerNotes.join('. ')}.` : '',
     others.filled.length > 0 ? `Plus ${some(others.filled.length, 'other game')} filled automatically below.` : '',
     'Press a game to read what is new in it.',
   ].filter(Boolean).join(' ');
-  const topTone = stuck > 0 ? 'bad' : !made || list.error || linesQuery.error || goalsQuery.error ? 'off' : hangingTotal > 0 || (goals ?? 0) > 0 ? 'soon' : 'good';
+  const topTone = stuck > 0 ? 'bad' : !made || list.error || linesQuery.error || goalsQuery.error ? 'off' : stuckAges.length > 0 || (goals ?? 0) > 0 ? 'soon' : 'good';
   return (
     <div className="space-y-6">
       {linesQuery.error && <RefreshErrorBanner>Could not load every game’s live counts just now.</RefreshErrorBanner>}
@@ -266,7 +264,7 @@ function Questions({ data, filter: asked, every, onFilter, onOver, onGameDay, on
           <h3 id="made-day" className="font-display text-lg font-semibold text-slate-950">{dayName(day, today)}</h3>
           <MadeFilters data={made} filter={filter} over={over} onFilter={onFilter} />
         </div>
-        {over && made ? <MadeOverview data={made} today={today} goals={goals} onGoals={onGoals} onRetryGoals={() => void goalsQuery.refetch()} onFilter={(f) => (f.game ? onGameDay(f) : onOver(f.day))} /> : <MadeList filter={filter} onFilter={onFilter} now={now} onGame={onGame} />}
+        {over && made ? <MadeOverview data={made} today={today} goals={goals} personWaiting={stuck} onGoals={onGoals} onRetryGoals={() => void goalsQuery.refetch()} onFilter={(f) => (f.game ? onGameDay(f) : onOver(f.day))} /> : <MadeList filter={filter} onFilter={onFilter} now={now} onGame={onGame} />}
       </section>
       <Panel className="overflow-hidden"><Fold title="Where a new question goes" says={releaseStatus(data) === 'published' ? 'Into the games once every check passed. Kick Off gives each one a last test first, and new goals wait for your yes' : 'To a waiting list, where a person reads it first'}><WhereNewGo data={data} /></Fold></Panel>
     </div>

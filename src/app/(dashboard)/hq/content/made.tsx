@@ -13,6 +13,7 @@ import { agentName, aiName } from './agents-team';
 import { FilledGameList, FilledStrip, Loading, useOtherGames, type OtherGames } from './filled';
 import { MarkWords } from './mark-words';
 import { MarkItem } from './marks';
+import { Fold } from './fold';
 import { LANGUAGES } from './plain';
 import { playName } from './play';
 import { LanguagePicker } from './questions';
@@ -116,29 +117,61 @@ export function byDay(list: readonly HarnessMadeItem[], more = false): Array<{ f
 }
 
 /** Pure: whole days a calendar day is behind today (0 for today). */
-export const hangingDays = (day: string, today: string): number => Math.max(0, Math.round((Date.parse(today) - Date.parse(day)) / 86_400_000));
-/** Pure: whole days a moving item has been hanging without finishing. */
-export const itemHangingDays = (i: Pick<HarnessMadeItem, 'state' | 'at'>, now: number): number => {
+export const stuckDays = (day: string, today: string): number => Math.max(0, Math.round((Date.parse(today) - Date.parse(day)) / 86_400_000));
+/** Pure: whole days a moving item has been stuck without finishing (never counts items waiting for a person). */
+export const itemStuckDays = (i: Pick<HarnessMadeItem, 'state' | 'at'>, now: number): number => {
   if (i.state !== 'moving') return 0;
   const started = Date.parse(i.at);
   return Number.isFinite(started) ? Math.max(0, Math.floor((now - started) / 86_400_000)) : 0;
 };
+/** Pure: older days with unfinished work not waiting for a person, each with its own count and age, oldest first. */
+export function stuckByAge(
+  days: ReadonlyArray<{ day: string; n: number; live: number; out: number; person?: number }>,
+  today: string,
+  personWaiting = 0,
+): Array<{ day: string; count: number; age: number; label: string }> {
+  const older = days
+    .filter((d) => d.day < today)
+    .map((d) => ({
+      day: d.day,
+      age: stuckDays(d.day, today),
+      hasPersonField: d.person !== undefined,
+      count: Math.max(0, d.n - d.live - d.out - (d.person ?? 0)),
+    }))
+    .filter((d) => d.count > 0 && d.age >= 1)
+    .sort((a, b) => b.day.localeCompare(a.day));
+  let deduct = personWaiting;
+  const adjusted = older.map((d) => {
+    if (d.hasPersonField || deduct <= 0) return d;
+    const take = Math.min(d.count, deduct);
+    deduct -= take;
+    return { ...d, count: d.count - take };
+  }).filter((d) => d.count > 0);
+  return adjusted
+    .sort((a, b) => a.day.localeCompare(b.day))
+    .map((d) => ({
+      day: d.day,
+      count: d.count,
+      age: d.age,
+      label: d.age === 1 ? `${n(d.count)} since yesterday` : `${n(d.count)} since ${shortDay(d.day)}`,
+    }));
+}
 
 const COLUMNS = 'xl:grid-cols-[2.75rem_minmax(0,1fr)_9.5rem_13rem_11rem_1rem]';
 function Row({ i, alone, now, onOpen }: { i: HarnessMadeItem; /** Only one game is in the list: its name is said above. */ alone?: boolean; now: number; onOpen: () => void }) {
-  const hung = itemHangingDays(i, now);
-  const hungText = hung >= 1 ? `Hanging for ${some(hung, 'day')}` : null;
+  const stuck = itemStuckDays(i, now);
+  const stuckText = stuck >= 1 ? `Stuck for ${some(stuck, 'day')}` : null;
   return (
-    <li className={cn('relative grid items-center gap-x-3 gap-y-1.5 border-t border-slate-100 px-4 py-2.5 max-xl:pr-9 first:border-t-0 hover:bg-slate-50', COLUMNS, hungText && 'bg-amber-50/50')}>
+    <li className={cn('relative grid items-center gap-x-3 gap-y-1.5 border-t border-slate-100 px-4 py-2.5 max-xl:pr-9 first:border-t-0 hover:bg-slate-50', COLUMNS, stuckText && 'bg-amber-50/50')}>
       <time dateTime={i.at} title={formatTbilisi(i.at)} className="text-[13px] tabular-nums text-slate-500 max-xl:hidden">{clock(i.at)}</time>
       <button type="button" onClick={onOpen} className="min-w-0 rounded text-left text-sm font-medium leading-snug text-slate-950 [overflow-wrap:anywhere] after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-brand xl:line-clamp-2">
         {sayMatch(i.item.title)}
       </button>
-      <span className="truncate text-[13px] text-slate-600"><span className="tabular-nums xl:hidden">{clock(i.at)}, </span><span className={cn(alone && 'max-xl:hidden')}>{playName({ key: i.game, name: i.gameName })}</span><span className={cn('font-medium xl:hidden', i.state === 'out' ? 'text-red-700' : i.state === 'live' ? 'text-emerald-800' : hungText ? 'text-amber-800' : 'text-slate-800')}>{alone ? '' : /\?$/.test(i.gameName) ? ' ' : '. '}{hungText ?? rowSays(i)}</span></span>
-      <span className={cn('flex items-center gap-2 text-[13px] max-xl:hidden', i.state === 'out' ? 'text-red-700' : hungText ? 'font-medium text-amber-800' : 'text-slate-800')}>
-        {i.state === 'out' ? <X className="h-4 w-4 shrink-0" strokeWidth={2.75} aria-hidden /> : hungText ? <TriangleAlert className="h-4 w-4 shrink-0 text-amber-700" aria-hidden /> : checksSay(i) === 'All passed' ? <Check className="h-4 w-4 shrink-0 text-emerald-600" strokeWidth={2.75} aria-hidden /> : <span className="mx-[5px] h-1.5 w-1.5 shrink-0 rounded-full bg-slate-400" aria-hidden />}{hungText ?? checksSay(i)}
+      <span className="truncate text-[13px] text-slate-600"><span className="tabular-nums xl:hidden">{clock(i.at)}, </span><span className={cn(alone && 'max-xl:hidden')}>{playName({ key: i.game, name: i.gameName })}</span><span className={cn('font-medium xl:hidden', i.state === 'out' ? 'text-red-700' : i.state === 'live' ? 'text-emerald-800' : stuckText ? 'text-amber-800' : 'text-slate-800')}>{alone ? '' : /\?$/.test(i.gameName) ? ' ' : '. '}{stuckText ?? rowSays(i)}</span></span>
+      <span className={cn('flex items-center gap-2 text-[13px] max-xl:hidden', i.state === 'out' ? 'text-red-700' : stuckText ? 'font-medium text-amber-800' : 'text-slate-800')}>
+        {i.state === 'out' ? <X className="h-4 w-4 shrink-0" strokeWidth={2.75} aria-hidden /> : stuckText ? <TriangleAlert className="h-4 w-4 shrink-0 text-amber-700" aria-hidden /> : checksSay(i) === 'All passed' ? <Check className="h-4 w-4 shrink-0 text-emerald-600" strokeWidth={2.75} aria-hidden /> : <span className="mx-[5px] h-1.5 w-1.5 shrink-0 rounded-full bg-slate-400" aria-hidden />}{stuckText ?? checksSay(i)}
       </span>
-      <span className="text-[13px] text-slate-700 max-xl:hidden">{i.state === 'live' ? rowSays(i).replace(/^Ready for /, 'On ') : i.state === 'out' ? 'Removed' : i.state === 'person' ? 'Waits for a person' : 'Not yet'}</span>
+      <span className="text-[13px] text-slate-700 max-xl:hidden">{i.state === 'live' ? rowSays(i).replace(/^Ready for /, 'On ') : i.state === 'out' ? 'Removed' : i.state === 'person' ? 'Waits for a person' : stuckText ? 'Nobody yet' : 'Not yet'}</span>
       <ChevronRight className="h-4 w-4 text-slate-400 max-xl:absolute max-xl:right-3.5 max-xl:top-1/2 max-xl:-translate-y-1/2" aria-hidden />
     </li>
   );
@@ -286,12 +319,13 @@ function OverLine({ name, many, says, warning, action, onOpen }: { name: string;
   );
 }
 /** A day, one line for each game, and under it the days before. A press opens the questions. */
-export function MadeOverview({ data, today, goals, onGoals, onRetryGoals, onFilter }: { data: HarnessMade; today: string; /** Waiting goals for Guess the Goal; null when failed to load. */ goals?: number | null; onGoals?: () => void; onRetryGoals?: () => void; onFilter: (next: MadeFilter) => void }) {
+export function MadeOverview({ data, today, goals, personWaiting = 0, onGoals, onRetryGoals, onFilter }: { data: HarnessMade; today: string; /** Waiting goals for Guess the Goal; null when failed to load. */ goals?: number | null; /** Questions escalated to a person (not stuck in the pipeline). */ personWaiting?: number; onGoals?: () => void; onRetryGoals?: () => void; onFilter: (next: MadeFilter) => void }) {
   const others = useOtherGames(data);
   const kickOffLine = useHarnessGameLines().data?.games.find((g) => g.key === 'zone-match');
   const kickOffToday = data.day === today && kickOffLine ? newToday(kickOffLine).n : null;
   const day = data.day === today ? undefined : data.day;
   const days = data.days.filter((d) => d.day !== data.day);
+  const stuckMap = new Map(stuckByAge(data.days, today, personWaiting).map((s) => [s.day, s]));
   const [older, setOlder] = useState(false);
   const shown = older ? days : days.slice(0, 6);
   const hasGoalRow = data.games.some((g) => g.key === 'guess-the-goal');
@@ -301,11 +335,13 @@ export function MadeOverview({ data, today, goals, onGoals, onRetryGoals, onFilt
     : goals && goals > 0 && onGoals
       ? { label: goals === 1 ? 'Watch it' : `Watch the ${n(goals)}`, onClick: onGoals }
       : undefined;
+  const autoNames = others.filled.slice(0, 3).map((g) => playName(g));
+  const autoSays = others.filled.length > 3 ? `${autoNames.join(', ')} and ${others.filled.length - 3} more` : autoNames.join(', ');
   return (
     <div className="space-y-6">
       <Panel className="overflow-hidden">
-        {data.games.length === 0 && !extraGoalRow ? <EmptyState className="px-4 py-5">The agents wrote nothing on that day.</EmptyState> : null}
-        {data.games.length + others.filled.length + Number(extraGoalRow) > 0 && (
+        {data.games.length === 0 && !extraGoalRow && others.filled.length === 0 ? <EmptyState className="px-4 py-5">The agents wrote nothing on that day.</EmptyState> : null}
+        {data.games.length + Number(extraGoalRow) > 0 && (
           <ul className="divide-y divide-slate-100">
             {data.games.map((g) => {
               const w = writtenIn(g);
@@ -344,8 +380,16 @@ export function MadeOverview({ data, today, goals, onGoals, onRetryGoals, onFilt
                 onOpen={() => (onGoals ? onGoals() : onFilter({ day, game: 'guess-the-goal' }))}
               />
             )}
-            {others.filled.map((g) => <OverLine key={g.key} name={playName(g)} many={some(g.n ?? 0, g.unit[0], g.unit[1])} says="" onOpen={() => onFilter({ day, game: g.key })} />)}
           </ul>
+        )}
+        {others.filled.length > 0 && (
+          <div className={cn(data.games.length + Number(extraGoalRow) > 0 && 'border-t border-slate-100')}>
+            <Fold flat title={`${some(others.filled.length, 'other game')} filled automatically`} says={autoSays}>
+              <ul className="divide-y divide-slate-100">
+                {others.filled.map((g) => <OverLine key={g.key} name={playName(g)} many={some(g.n ?? 0, g.unit[0], g.unit[1])} says="" onOpen={() => onFilter({ day, game: g.key })} />)}
+              </ul>
+            </Fold>
+          </div>
         )}
       </Panel>
       {days.length > 0 && (
@@ -353,15 +397,21 @@ export function MadeOverview({ data, today, goals, onGoals, onRetryGoals, onFilt
           <h3 id="other-days" className="font-display text-lg font-semibold text-slate-950">Other days</h3>
           <Panel className="overflow-hidden"><ul className="divide-y divide-slate-100">
             {shown.map((d) => {
-              const hanging = Math.max(0, d.n - d.live - d.out);
-              const age = hangingDays(d.day, today);
-              const warning = age >= 1 && hanging > 0 ? (age === 1 ? `${n(hanging)} hanging since yesterday` : `${n(hanging)} hanging for ${age} days`) : undefined;
+              const stuckInfo = stuckMap.get(d.day);
+              const waitingPerson = d.person ?? 0;
+              const warning = stuckInfo
+                ? (stuckInfo.age === 1 ? `${n(stuckInfo.count)} stuck since yesterday · Nobody yet` : `${n(stuckInfo.count)} stuck for ${stuckInfo.age} days · Nobody yet`)
+                : undefined;
+              const saysParts = [
+                d.out ? `${n(d.out)} removed` : '',
+                waitingPerson > 0 ? `${n(waitingPerson)} ${waitingPerson === 1 ? 'waits' : 'wait'} for a person` : '',
+              ].filter(Boolean).join(', ');
               return (
                 <OverLine
                   key={d.day}
                   name={dayName(d.day, today).replace('Yesterday', `Yesterday, ${shortDay(d.day)}`)}
                   many={some(d.live, 'question')}
-                  says={warning ? (d.out ? `${n(d.out)} removed` : '') : wentSays(d.out, hanging)}
+                  says={warning ? saysParts : wentSays(d.out, Math.max(0, d.n - d.live - d.out - waitingPerson))}
                   warning={warning}
                   onOpen={() => onFilter({ day: d.day === today ? undefined : d.day })}
                 />

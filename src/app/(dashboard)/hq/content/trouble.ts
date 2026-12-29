@@ -41,8 +41,8 @@ export function missingSince(jobs: ReadonlyArray<Pick<Job, 'state'> & Partial<Pi
 /** What is late, for somebody who knows football and not our programs. Those that say nothing about a day are left out. */
 const LATE: ReadonlyArray<readonly [(j: Pick<Job, 'id'>) => boolean, string, (day: string) => string]> = [
   [(j) => j.id === 'source-last_match', 'Line-ups and goals', (day) => `Missing since ${day}`],
-  [(j) => j.id === 'source-match_records', 'Results', (day) => `Missing since ${day}`],
-  [(j) => /^source-.*_seasons$/.test(j.id), 'Games and goals per season', (day) => `Missing since ${day}`],
+  [(j) => j.id === 'source-match_records', 'Results', (day) => `Last read ${day}`],
+  [(j) => /^source-.*_seasons$/.test(j.id), 'Games and goals per season', (day) => `Last read ${day}`],
 ];
 /** Pure: what of the football is missing, and since when. Only includes `who` when a real worker is known for the job. */
 export const lateFacts = (jobs: ReadonlyArray<Pick<Job, 'id' | 'state' | 'detail'> & Partial<Pick<Job, 'worker'>>>): Array<{ name: string; since: string; who?: string }> => LATE.flatMap(([is, name, says]) => {

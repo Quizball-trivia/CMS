@@ -7,7 +7,7 @@ import { TryAnswerResult, whyOf } from '../content/try-answer';
 import { ClubList, ClubView, filterClubs, FaultRow, Fixer, FootballView, PeopleList, SafetyCheck, Watch, yearsOf } from '../content/football';
 import { Jobs } from '../content/jobs';
 import { kickOffWaiting } from '../content/numbers';
-import { byDay, byGame, needsPersonAnswers, notCollected, OlderFixes, range, RefusedView, refusedTruth, loadLine, splitPersonAnswers, sumOf, topRefusedGames, unread, weeksOf, whyItWaits } from '../content/refused';
+import { byDay, byGame, liveCheckProblem, needsPersonAnswers, notCollected, OlderFixes, range, refusedBreakdown, RefusedView, refusedTruth, loadLine, splitPersonAnswers, sumOf, topRefusedGames, unread, weeksOf, whyItWaits } from '../content/refused';
 import { MakersView, needLook, OffDialog, stateOf } from '../content/makers';
 
 // The search asks through react-query; these tests render without a client.
@@ -375,53 +375,73 @@ describe('refused answers', () => {
     expect(screen.getByText('Not known yet')).toBeTruthy();
   });
 
-  it('shows a short headline, splits likely-right items from probably-wrong team items, shortens Why it waits, and folds technical tables', () => {
+  it('sorts strictly by server verdict, keeps full caveats, says Yes accept it, flags unsure items, and surfaces live checker failure in headline', () => {
     const onDecide = vi.fn();
-    const rightOne = { ...answer, id: 'p'.repeat(16), verdict: 'unsure' as const, state: 'held' as const, owner: '', question: 'Which river club?', answer: 'Zorb', reason: '1 letter away from Zorb Pellin, who is right. Two AI readers of different makers must agree before it counts.' };
-    const rightTwo = { ...answer, id: 'r'.repeat(16), verdict: 'unsure' as const, state: 'held' as const, owner: '', question: 'Which wing?', answer: 'Brind', reason: 'Ollo Brindle seems right, but one source is all we have (older check only).' };
-    const rightThree = { ...answer, id: 's'.repeat(16), verdict: 'unsure' as const, state: 'held' as const, owner: '', question: 'Which keeper?', answer: 'Kaim', reason: 'Kai Marsh is on the list of this question, and the name is his. But only one source gives him this short name.' };
-    const rightFour = { ...answer, id: 't'.repeat(16), verdict: 'unsure' as const, state: 'held' as const, owner: '', question: 'Fourth check?', answer: 'Vorn', reason: 'Vorn Kells seems right, but one source is all we have.' };
-    const takenBack = { ...answer, id: 'u'.repeat(16), verdict: 'unsure' as const, state: 'held' as const, owner: '', question: 'Old league?', answer: 'Pim', reason: 'A fact this answer needs was taken back earlier by a person or a check.' };
-    const autoItem = { ...answer, id: 'q'.repeat(16), verdict: 'right' as const, state: 'found' as const, owner: 'reader rule', question: 'Auto question?', answer: 'Auto Ans', reason: 'Rule handles it.' };
+    const rightOne = { ...answer, id: 'p'.repeat(16), verdict: 'right' as const, state: 'held' as const, owner: '', question: 'Which river club?', answer: 'Zorb', reason: '1 letter away from Zorb Pellin, who is right. Two AI readers of different makers must agree before it counts.', action: 'Check and approve.' };
+    const rightTwo = { ...answer, id: 'r'.repeat(16), verdict: 'right' as const, state: 'found' as const, owner: '', question: 'Which wing?', answer: 'Brind', reason: 'Two sources confirm Ollo Brindle.', action: '' };
+    const rightThree = { ...answer, id: 's'.repeat(16), verdict: 'right' as const, state: 'held' as const, owner: '', question: 'Which keeper?', answer: 'Kaim', reason: 'Kai Marsh is on the list.', action: '' };
+    const rightFour = { ...answer, id: 't'.repeat(16), verdict: 'right' as const, state: 'held' as const, owner: '', question: 'Fourth check?', answer: 'Vorn', reason: 'Confirmed by match sheet.', action: '' };
+    const unsureSeemsRight = { ...answer, id: 'u'.repeat(16), verdict: 'unsure' as const, state: 'held' as const, owner: '', question: 'Old league?', answer: 'Pim', reason: 'Pim Dovarel seems right, but one source is all we have.', action: '' };
+    const autoItem = { ...answer, id: 'q'.repeat(16), verdict: 'right' as const, state: 'found' as const, owner: 'reader rule', question: 'Auto question?', answer: 'Auto Ans', reason: 'Rule handles it.', action: '' };
     const rich = {
       ...data,
-      answers: [rightOne, rightTwo, rightThree, rightFour, takenBack, autoItem],
+      answers: [rightOne, rightTwo, rightThree, rightFour, unsureSeemsRight, autoItem],
       totals: { ...data.totals, open: 200, openByGame: { 'pebble-toss': 115, 'gravel-run': 80, 'moss-run': 40, 'sand-cup': 5 } },
     } as HarnessRefused;
     render(<RefusedView game="" onGame={vi.fn()} data={rich} nameOf={(g) => g} busy={null} onDecide={onDecide} />);
     expect(screen.getByText('200 right answers are still refused.')).toBeTruthy();
     expect(screen.getByText(/7 right answers were refused in the last day/)).toBeTruthy();
-    expect(screen.getByText('You can say yes here. For no, just leave it.')).toBeTruthy();
-    expect(screen.queryByText(/not on the server yet/)).toBeNull();
-    // Only 3 likely-right items visible initially, with Show more (1); Why it waits drops AI-reader jargon.
-    expect(screen.getByText('1 letter away from Zorb Pellin, who is right.')).toBeTruthy();
-    expect(screen.queryByText(/Two AI readers/)).toBeNull();
-    expect(screen.getByText('Ollo Brindle seems right, but one source is all we have.')).toBeTruthy();
-    expect(screen.getByText('Kai Marsh is on the list, but only one source gives him this short name.')).toBeTruthy();
+    expect(screen.getByText(/Of the 200 right answers still refused, 196 are being fixed automatically and 4 need your yes; 1 more waits where nobody is sure\./)).toBeTruthy();
+    expect(screen.getByText(/approves the answer so it goes in with the next nightly run/)).toBeTruthy();
+    expect(screen.queryByText(/probably wrong/i)).toBeNull();
+    // Only 3 verdict==='right' items visible initially, with Show more (1); full explanation kept intact.
+    expect(screen.getByText('1 letter away from Zorb Pellin, who is right. Two AI readers of different makers must agree before it counts. Check and approve.')).toBeTruthy();
+    expect(screen.getAllByText('Looks right').length).toBeGreaterThanOrEqual(3);
     expect(screen.queryByText('Vorn')).toBeNull();
     expect(screen.getByRole('button', { name: 'Show more (1)' })).toBeTruthy();
-    // Taken-back item is under a closed team fold, not in the owner's list.
-    expect(screen.getByRole('button', { name: /^1 more wait for the team, probably wrong/ })).toBeTruthy();
-    expect(screen.queryByText('Pim')).toBeNull();
+    // Unsure item is strictly separated by verdict (even when its reason says "seems right") and never called "probably wrong".
+    expect(screen.getByRole('heading', { name: /Nobody is sure/ })).toBeTruthy();
+    expect(screen.getByText('Pim')).toBeTruthy();
+    expect(screen.getByText('Nobody is sure', { selector: 'span' })).toBeTruthy();
     expect(screen.queryByText('Auto Ans')).toBeNull();
     expect(screen.queryByText(/Works on it:/)).toBeNull();
     expect(screen.queryByText('Wrongly refused')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Wrong answer' })).toBeNull();
-    fireEvent.click(screen.getAllByRole('button', { name: 'Right answer' })[0]!);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Yes, accept it' })[0]!);
     expect(onDecide).toHaveBeenCalledWith('p'.repeat(16), 'ready');
     expect(topRefusedGames(rich, (g) => g).map((x) => [x.game, x.open])).toEqual([['pebble-toss', 115], ['gravel-run', 80], ['moss-run', 40]]);
     expect(screen.getByText('115 still refused')).toBeTruthy();
     expect(screen.queryByText('5 still refused')).toBeNull();
     expect(needsPersonAnswers(rich.answers)).toHaveLength(5);
-    expect(splitPersonAnswers(rich.answers).likelyRight).toHaveLength(4);
-    expect(splitPersonAnswers(rich.answers).teamRest.map((a) => a.id)).toEqual(['u'.repeat(16)]);
-    expect(whyItWaits(takenBack)).toBe('A fact this answer needs was taken back earlier.');
-    // Truth tone is never green when open refusals remain, older fixes wait/fail, or nothing was read.
+    expect(splitPersonAnswers(rich.answers).looksRight.map((a) => a.id)).toEqual(['p'.repeat(16), 'r'.repeat(16), 's'.repeat(16), 't'.repeat(16)]);
+    expect(splitPersonAnswers(rich.answers).unsure.map((a) => a.id)).toEqual(['u'.repeat(16)]);
+    expect(whyItWaits(unsureSeemsRight)).toBe('Pim Dovarel seems right, but one source is all we have.');
+    expect(refusedBreakdown(rich)).toBe('Of the 200 right answers still refused, 196 are being fixed automatically and 4 need your yes; 1 more waits where nobody is sure.');
+    // Truth tone is never green when open refusals remain, older fixes wait/fail, nothing was read, or live checker is down.
     expect(refusedTruth({ days: [day('2030-01-08', 'pebble-toss', 100, 0, 0)], answers: [], totals: { refused: 100, judged: 0, right: 0, unsure: 0, spentCents: 0, open: 0, states: {} } }, (g) => g).tone).toBe('off');
     expect(refusedTruth(rich, (g) => g).tone).toBe('soon');
     const cleanDay = { ...day('2030-01-08', 'pebble-toss', 100, 100, 0), fixed: 0, open: 0 };
     expect(refusedTruth({ days: [cleanDay], answers: [], totals: { refused: 100, judged: 100, right: 0, unsure: 0, spentCents: 0, open: 0, states: {} } }, (g) => g, true).tone).toBe('soon');
     expect(refusedTruth({ days: [cleanDay], answers: [], totals: { refused: 100, judged: 100, right: 0, unsure: 0, spentCents: 0, open: 0, states: {} } }, (g) => g, false).tone).toBe('good');
+    // Live answer checker down surfaces in the headline with bad tone, even when open === 0.
+    const downMsg = liveCheckProblem({ accounts: [{ liveChecks: { open: false, why: 'limit' } }] as never });
+    expect(downMsg).toBe('The live answer checker is stopped at its limit');
+    expect(liveCheckProblem({ accounts: [{ liveChecks: { open: false, why: 'login' } }] as never })).toBe('The live answer checker needs a new login');
+    expect(liveCheckProblem({ accounts: [{ liveChecks: { open: true, why: null } }] as never })).toBeNull();
+    const downTruth = refusedTruth({ days: [cleanDay], answers: [], totals: { refused: 100, judged: 100, right: 0, unsure: 0, spentCents: 0, open: 0, states: {} } }, (g) => g, false, downMsg);
+    expect(downTruth.tone).toBe('bad');
+    expect(downTruth.title[0]).toEqual({ text: 'The live answer checker is stopped at its limit.', bad: true });
+    // Never claims Getting better when either compared period has incomplete coverage.
+    const partialDays = [
+      ...Array.from({ length: 7 }, (_, i) => ({ ...day(`2030-02-${String(8 + i).padStart(2, '0')}`, 'pebble-toss', 100, 100, 2), fixed: 2, open: 0 })),
+      ...Array.from({ length: 7 }, (_, i) => day(`2030-02-${String(1 + i).padStart(2, '0')}`, 'pebble-toss', 100, 100, 10)),
+    ];
+    const partialTruth = refusedTruth({ days: partialDays, answers: [], totals: { refused: 0, judged: 0, right: 0, unsure: 0, spentCents: 0, open: 0, states: {} } }, (g) => g);
+    expect(partialTruth.title.map((p) => p.text).join(' ')).not.toMatch(/Getting better/);
+    expect(partialTruth.about).toMatch(/Earlier days did not read every game/);
+    // Truncated 400-item held list shows + on unsure count.
+    const held400 = Array.from({ length: 400 }, (_, i) => ({ ...answer, id: String(i).padStart(16, '0'), verdict: 'unsure' as const, state: 'held' as const, owner: i < 5 ? '' : 'auto' }));
+    expect(refusedBreakdown({ answers: held400, totals: { refused: 0, judged: 0, right: 0, unsure: 0, spentCents: 0, open: 10, states: {} } })).toContain('5+ more wait where nobody is sure');
   });
 
   it('counts what is open in a game from the server, and shows that game\'s own answers inside For the programmer', () => {
