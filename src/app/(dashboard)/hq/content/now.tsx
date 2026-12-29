@@ -35,12 +35,13 @@ import { forPlayers, type WayKey } from './way-plan';
 
 export interface GameToday { key: string; name: string; /** What agents wrote today, in questions. */ written: ReturnType<typeof writtenIn>; /** What came into the game today, in its own unit. */ fresh: ReturnType<typeof newToday>; /** Null: it does not run out on a day. */ days: Days | null; live: number | null; unit: readonly [string, string] }
 /** Pure: every game today. Those that need something or have unknown stock stay open; only games that surely have enough sit behind "Show all games". */
-export function gamesToday(lines: readonly HarnessGameLine[], made: Pick<HarnessMade, 'games'> | null, desk: Pick<ContentDesk, 'games'> | undefined, goals = 0): { needs: GameToday[]; rest: GameToday[] } {
+export function gamesToday(lines: readonly HarnessGameLine[], made: Pick<HarnessMade, 'games'> | null, desk: Pick<ContentDesk, 'games'> | undefined, goals: number | null = 0): { needs: GameToday[]; rest: GameToday[] } {
   const rows = shownGames(lines).filter((g) => !g.sameAs).map((g): GameToday => ({ key: g.key, name: g.name, written: writtenIn(made?.games.find((x) => x.key === g.key)), fresh: newToday(g), days: daysOf(g, desk), live: inGame(g).live, unit: g.unit }));
   const left = (r: GameToday) => r.days?.left ?? Infinity;
   const isNew = (r: GameToday) => r.fresh.n > 0;
   const isUnknown = (r: GameToday) => r.days === null && r.live == null;
-  const needsSomething = (r: GameToday) => Boolean(r.days?.short || r.days?.urgent || r.live === 0 || isUnknown(r) || (goals > 0 && r.key === 'guess-the-goal'));
+  const goalsUnknown = goals === null;
+  const needsSomething = (r: GameToday) => Boolean(r.days?.short || r.days?.urgent || r.live === 0 || isUnknown(r) || ((goalsUnknown || goals > 0) && r.key === 'guess-the-goal'));
   return {
     needs: rows.filter(needsSomething).sort((a, b) => left(a) - left(b) || a.name.localeCompare(b.name)),
     rest: [
@@ -55,7 +56,7 @@ export function noneSays(rest: readonly GameToday[]): string {
 }
 
 /** Every game in one line: what is new in it today, and what players can get now. */
-function ByGame({ rows, goals = 0, stale = false, onGame }: { rows: ReturnType<typeof gamesToday>; /** Drawn goals that wait for a yes. */ goals?: number; /** True when the latest refresh failed, so stock counts may be stale. */ stale?: boolean; onGame: (game: string) => void }) {
+function ByGame({ rows, goals = 0, stale = false, onGame }: { rows: ReturnType<typeof gamesToday>; /** Drawn goals that wait for a yes, or null when goals could not be loaded. */ goals?: number | null; /** True when the latest refresh failed, so stock counts may be stale. */ stale?: boolean; onGame: (game: string) => void }) {
   const [all, setAll] = useState(false);
   const row = (r: GameToday) => {
     const moving = r.written?.moving ?? 0;
@@ -63,7 +64,7 @@ function ByGame({ rows, goals = 0, stale = false, onGame }: { rows: ReturnType<t
     return (
       <li key={r.key} className="relative flex min-h-11 items-center gap-x-1.5 px-4 py-2 hover:bg-slate-50 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_1rem] md:gap-x-3">
         <button type="button" onClick={() => onGame(r.key)} className="min-w-0 rounded text-left text-sm font-semibold text-slate-950 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-brand max-md:flex-1">{r.name}</button>
-        <span className="text-[13px] tabular-nums text-slate-700">{r.fresh.n > 0 ? <b className="font-semibold text-slate-950">{n(r.fresh.n)} new {r.unit[r.fresh.n === 1 ? 0 : 1]}</b> : goals > 0 && r.key === 'guess-the-goal' ? <b className="font-semibold text-slate-950">{n(goals)} {goals === 1 ? 'waits' : 'wait'} for you</b> : moving > 0 ? `${n(moving)} on the way` : <span className="max-md:hidden">nothing new</span>}</span>
+        <span className="text-[13px] tabular-nums text-slate-700">{r.fresh.n > 0 ? <b className="font-semibold text-slate-950">{n(r.fresh.n)} new {r.unit[r.fresh.n === 1 ? 0 : 1]}</b> : r.key === 'guess-the-goal' && goals === null ? 'Could not check waiting goals' : goals && goals > 0 && r.key === 'guess-the-goal' ? <b className="font-semibold text-slate-950">{n(goals)} {goals === 1 ? 'waits' : 'wait'} for you</b> : moving > 0 ? `${n(moving)} on the way` : <span className="max-md:hidden">nothing new</span>}</span>
         <span className={cn('text-right text-[13px] tabular-nums md:text-left', !unknown && 'max-md:w-[4.9rem]', r.days?.urgent ? 'font-semibold text-red-700' : unknown ? 'text-slate-600' : 'text-slate-700')}>{r.days ? <>{r.days.short && !r.days.urgent && <TriangleAlert className="mr-1 inline h-3.5 w-3.5 align-[-2px] text-slate-600" role="img" aria-label="Fewer days than we want:" />}{n(r.days.left)}<span className="max-md:hidden"> {r.days.left === 1 ? 'day' : 'days'}</span> ready</> : unknown ? 'We do not know how much is left' : <>{n(r.live!)}<span className={cn(r.fresh.n > 0 && 'max-md:hidden')}> {r.unit[r.live === 1 ? 0 : 1]}</span>{r.fresh.n > 0 && <span className="md:hidden"> in all</span>}</>}</span>
         <ChevronRight className="h-4 w-4 shrink-0 text-slate-400 max-md:-ml-2" aria-hidden />
       </li>
@@ -72,7 +73,7 @@ function ByGame({ rows, goals = 0, stale = false, onGame }: { rows: ReturnType<t
   return (
     <Panel className="overflow-hidden">
       {(rows.needs.length > 0 || all) && <div className="hidden gap-x-3 border-b border-slate-200 px-4 py-2 text-[13px] font-medium text-slate-600 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_1rem]" aria-hidden><span>Game</span><span>New today</span><span>Players can get</span></div>}
-      {rows.needs.length > 0 ? <ul className="divide-y divide-slate-100">{rows.needs.map(row)}</ul> : <p className="px-4 py-4 text-sm text-slate-700">{stale ? 'Could not check every game just now.' : 'No game needs anything right now.'}</p>}
+      {rows.needs.length > 0 ? <ul className="divide-y divide-slate-100">{rows.needs.map(row)}</ul> : <p className="px-4 py-4 text-sm text-slate-700">{rows.rest.length === 0 ? 'No games were returned.' : stale ? 'Could not check every game just now.' : 'No game needs anything right now.'}</p>}
       {rows.rest.length > 0 && (
         <>
           {all && <ul className="divide-y divide-slate-100 border-t border-slate-100">{rows.rest.map(row)}</ul>}
@@ -101,7 +102,8 @@ export function Now({ data, picture, onPicture, agent, onAgent, onPage }: NowPro
   const { flow, makers, work, now, fresh, team, games, jobs, pending } = all;
   const { made, football, refused, checker, desk, steps } = useWay(all, null);
   const checks = useHarnessAnswerChecks().data ?? null;
-  const drawn = useGoalBoards().data;
+  const drawnQuery = useGoalBoards();
+  const drawn = drawnQuery.data;
   const linesQuery = useHarnessGameLines();
   const lines = linesQuery.data;
   const output = useHarnessOutput();
@@ -112,11 +114,11 @@ export function Now({ data, picture, onPicture, agent, onAgent, onPage }: NowPro
   if (pending || (!lines && !linesQuery.error)) return <p className="flex min-h-[60vh] items-start gap-2 text-sm text-slate-600"><Loader2 className="h-4 w-4 motion-safe:animate-spin" /> Loading…</p>;
   const paused = data.settings.paused;
   // "Nothing" may only be said when everybody was asked.
-  const lost = [output, doubts].some((q) => q.error && !tooOld(q.error)) || Boolean(linesQuery.error);
+  const lost = [output, doubts].some((q) => q.error && !tooOld(q.error)) || Boolean(linesQuery.error) || Boolean(drawnQuery.error);
   const known = fresh && !lost && Boolean(lines && makers.data && flow.data && football && checker && drawn);
   const alarms = output.data?.alarms ?? [];
-  const goals = drawn?.cards.filter((c) => c.state === 'waiting').length;
-  const needs = needsList({ data, team, games, checker, check: football?.check, makers: makers.data?.makers, goals, doubts: doubts.data?.counts.person, alarms, now });
+  const goals = drawn ? drawn.cards.filter((c) => c.state === 'waiting').length : null;
+  const needs = needsList({ data, team, games, checker, check: football?.check, makers: makers.data?.makers, goals: goals ?? 0, doubts: doubts.data?.counts.person, alarms, now });
   const broken = brokenIn(needs);
   const decide = decisionsIn(needs);
   const shown = everybody(team.agents).filter(forPlayers);
@@ -148,7 +150,7 @@ export function Now({ data, picture, onPicture, agent, onAgent, onPage }: NowPro
         {lines ? (
           <>
             {linesQuery.error && <RefreshErrorBanner />}
-            <ByGame goals={goals} stale={Boolean(linesQuery.error)} rows={gamesToday(lines.games, made, desk, goals)} onGame={(game) => onPage('games', { game })} />
+            <ByGame goals={goals} stale={Boolean(linesQuery.error) || Boolean(drawnQuery.error)} rows={gamesToday(lines.games, made, desk, goals)} onGame={(game) => onPage('games', { game })} />
           </>
         ) : (
           <LoadErrorState error={linesQuery.error} fallback="The games could not be loaded" onRetry={() => void linesQuery.refetch()} />

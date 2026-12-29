@@ -379,28 +379,53 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
   );
 }
 
-/** One quiet line when older held fixes from Content gaps wait for a person. */
-export function OlderFixes({ count, capped = false }: { count: number; capped?: boolean }) {
-  if (count <= 0) return null;
+/** One quiet line when older held fixes from Content gaps wait for a person, or an error with retry when they could not be checked. */
+export function OlderFixes({ count, capped = false, error, onRetry }: { count?: number; capped?: boolean; error?: unknown; onRetry?: () => void }) {
+  if (error && (count === undefined || count === 0)) {
+    return (
+      <div id="older-fixes" role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-950">
+        <span>Could not check whether older fixes wait for a person.</span>
+        <div className="flex items-center gap-3">
+          {onRetry && <Button size="sm" variant="outline" onClick={onRetry}>Try again</Button>}
+          <Link href="/hq/content-gaps?tab=fixes" className="font-medium text-slate-950 underline decoration-slate-400 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
+            Open them
+          </Link>
+        </div>
+      </div>
+    );
+  }
+  if (!count || count <= 0) return null;
   return (
-    <p id="older-fixes" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-700">
-      <span>{n(count)}{capped ? '+' : ''} older {count === 1 ? 'fix waits' : 'fixes wait'} for a person.</span>
-      <Link href="/hq/content-gaps" className="font-medium text-slate-950 underline decoration-slate-300 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
-        Open them
-      </Link>
-    </p>
+    <div id="older-fixes" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-700">
+      <span>
+        {n(count)}{capped ? '+' : ''} older {count === 1 ? 'fix waits' : 'fixes wait'} for a person.
+        {Boolean(error) && ' Could not refresh this count.'}
+      </span>
+      <div className="flex items-center gap-3">
+        {Boolean(error) && onRetry && <Button size="sm" variant="outline" onClick={onRetry}>Try again</Button>}
+        <Link href="/hq/content-gaps?tab=fixes" className="font-medium text-slate-950 underline decoration-slate-300 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
+          Open them
+        </Link>
+      </div>
+    </div>
   );
 }
 
 export function Refused() {
   const { data, error, refetch } = useHarnessRefused();
   const heldFixes = useContentFixes({ status: 'held', limit: 100 });
-  const older = heldFixes.data?.length ?? 0;
   const [game, setGame] = useState('');
   const ofGame = useHarnessRefusedOf(game);
   const checks = useHarnessAnswerChecks();
   const decide = useDecideRefused();
-  const olderLine = older > 0 ? <OlderFixes count={older} capped={older >= 100} /> : null;
+  const olderLine = (
+    <OlderFixes
+      count={heldFixes.data?.length}
+      capped={(heldFixes.data?.length ?? 0) >= 100}
+      error={heldFixes.error}
+      onRetry={() => void heldFixes.refetch()}
+    />
+  );
   if (!data) return error ? <div className="space-y-4">{olderLine}<LoadErrorState error={error} fallback="Could not load the refused answers" onRetry={() => void refetch()} /></div> : <div className="flex items-center gap-2 text-sm text-slate-600"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div>;
   if (data.days.length === 0) return <div className="space-y-4">{olderLine}<EmptyState>The daily check of refused answers has not run yet.</EmptyState></div>;
   const names = new Map(checks.data?.games.map((g) => [g.id, g.name]));

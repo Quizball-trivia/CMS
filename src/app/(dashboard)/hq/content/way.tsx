@@ -54,7 +54,7 @@ export function lineOf(w: Worker, games: HarnessFlow['games'], ago: (iso: string
   if (w.state === 'off') return w.detail || 'Switched off';
   if (w.state === 'hand') return 'Works only when a person starts it';
   if (w.state === 'unknown') return 'It does not tell HQ how it went';
-  if (/solved it$|nothing to do now$/.test(w.detail)) return w.detail;
+  if (/solved it$|Nothing to do now\./.test(w.detail)) return w.detail;
   // Question Maker's rolling 24h tally differs from Kick Off's one daily number; its full counts stay in its panel.
   const did = w.id === 'question-maker' ? '' : w.made.slice(0, 2).map((m) => `${m.n.toLocaleString('en-US')} ${m.word}`).join(', ');
   if (did) return `${did} in 24 hours${w.failed > 0 ? `. ${w.failed.toLocaleString('en-US')} failed and ${w.failed === 1 ? 'is' : 'are'} tried again` : ''}`;

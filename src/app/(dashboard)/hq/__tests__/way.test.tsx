@@ -12,7 +12,7 @@ const { gamesToday, noneSays } = await import('../content/now');
 const { hiddenGames, isShown, listed, shownGames } = await import('../content/play');
 const { faultText, stepStands } = await import('../content/way');
 const { firstStep, forPlayers, inOrder, lightOf, refusedLately, stepOf, wayOf, whoSay } = await import('../content/way-plan');
-const { jobImpact, lateFacts, oldSources, jobsOf, settled } = await import('../content/trouble');
+const { jobImpact, lateFacts, needHand, oldSources, jobsOf, settled } = await import('../content/trouble');
 const { stopsWhat } = await import('../content/switches');
 const { shortLine } = await import('../content/all-games');
 const { boardOf } = await import('../content/each-game');
@@ -179,6 +179,18 @@ describe('what is broken', () => {
     expect(pebbles!.state).toBe('failed');
     expect(pebbles!.detail).toBe('Timed out');
   });
+  it('treats a known failure that asks for a person as broken work and never says nothing to do now', () => {
+    const watch = [
+      job('sand', { state: 'known', detail: 'The site refuses us and a person needs to look at the login' }),
+      job('wikidata', { state: 'known', detail: 'Schema changed; a person must fix the parser' }),
+    ];
+    expect(jobsOf(watch, now).map((j) => [j.id, j.state])).toEqual([['sand', 'new'], ['wikidata', 'new']]);
+    const workers = settled(now, { at: ago(5), watch } as never).programs[0]!.workers;
+    expect(needHand(workers).map((w) => w.id).sort()).toEqual(['job:wikidata', 'pebbles', 'sand']);
+    const sandAfter = workers.find((w) => w.id === 'sand')!;
+    expect(sandAfter.state).toBe('failed');
+    expect(sandAfter.detail).not.toMatch(/nothing to do/i);
+  });
 });
 
 it('says what stops, what goes on and in which games', () => {
@@ -209,6 +221,16 @@ describe('the headline', () => {
     expect([standOf({ ...input, broken: 1, decide: 2 }).tone, said({ ...input, broken: 1, decide: 2 })]).toEqual(['bad', '1 thing is broken.']);
     expect([standOf({ ...input, paused: true }).tone, said({ ...input, paused: true }), standOf({ ...input, known: false }).tone, said({ ...input, known: false }), said({ ...input, silent: 'No news since noon' })]).toEqual(['off', 'All agents are paused. Nothing waits for you.', 'off', '', 'No news since noon.']);
     expect(standOf({ ...input, lines: null, known: false }).rows[0]).toMatchObject({ key: 'players', tone: 'off', text: 'The games could not be loaded.' });
+  });
+  it('does not say all games run when a game has unknown stock or no games were returned', () => {
+    const withUnknown = standOf({ ...input, lines: [game(), game({ key: 'football-grid', name: 'Tic Tac Toe', stock: 5000, playable: undefined })] });
+    expect(withUnknown.tone).toBe('soon');
+    expect(said({ ...input, lines: [game(), game({ key: 'football-grid', name: 'Tic Tac Toe', stock: 5000, playable: undefined })] })).toBe('1 of 2 games run. We do not know about Tic Tac Toe.');
+    expect(withUnknown.rows[0]).toMatchObject({ key: 'players', tone: 'soon', text: '1 of 2 games have questions for today. We do not know about Tic Tac Toe.' });
+    const none = standOf({ ...input, lines: [] });
+    expect(none.tone).toBe('off');
+    expect(none.rows[0]).toMatchObject({ key: 'players', tone: 'off', text: 'No games were returned.' });
+    expect(said({ ...input, lines: [] })).not.toMatch(/All 0 games/);
   });
   it('says what is not all right, also when nobody has to do anything', () => {
     const { tone, rows } = standOf({ ...input, jobs: [{ state: 'known', id: 'source-last_match', detail: 'Played on 4 Mar, 90 days ago; the matches since then are missing.' }, { state: 'known' }, { state: 'fine' }], failed: 1, failedNames: ['Fact Checker'] });
@@ -276,8 +298,11 @@ it('says where the questions are that passed, when the server tells it', () => {
   const step = at('game');
   expect([at('make').number, at('make').words, at('check').more, step.more]).toEqual(['9', 'new questions today', '2 removed today', undefined]);
   expect(step.note).toBe('10 questions passed today. 4 of them came into the game today, 5 wait until two AIs have answered them without seeing our answer, and 1 does not go into this game. 9 came in today: these 4, and 5 written on earlier days.');
-  // Kick Off uses one number for its day (what came in today), without a second conflicting passed count.
-  expect(way([], { game: game({ key: 'zone-match', made: [{ day: 'b', n: 9 }] }), made }).at('game').note).toBeUndefined();
+  // Kick Off keeps one number (in the game), while showing passed questions that still wait.
+  const kickOffWaiting = { ...counts({ all: 10, moving: 0, live: 10, out: 0 }), games: [{ key: 'zone-match', name: 'Kick Off', n: 10, live: 10, moving: 0, out: 0, taken: { in: 0, waits: 10, not: 0 } }] } as unknown as Input['made'];
+  expect(way([], { game: game({ key: 'zone-match', made: [{ day: 'b', n: 0 }] }), made: kickOffWaiting }).at('game').note).toBe('10 more passed and wait.');
+  const kickOffDone = { ...counts({ all: 9, moving: 0, live: 9, out: 0 }), games: [{ key: 'zone-match', name: 'Kick Off', n: 9, live: 9, moving: 0, out: 0, taken: { in: 9, waits: 0, not: 0 } }] } as unknown as Input['made'];
+  expect(way([], { game: game({ key: 'zone-match', made: [{ day: 'b', n: 9 }] }), made: kickOffDone }).at('game').note).toBeUndefined();
 });
 it('says what a bad mark does, game by game', () => {
   const does = (over: Partial<Parameters<typeof badDoes>[0]>) => badDoes({ game: 'moon', shelf: 'all', word: 'question', madeBy: 'Day Builder', ...over });

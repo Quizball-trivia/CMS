@@ -64,6 +64,13 @@ export function newLately(g: Pick<Line, 'made' | 'stock'>): number | null {
 /** Pure: of what is new in the game today, how much was written on an earlier day. Null: not told, or nothing. */
 export const writtenEarlier = (fresh: number, taken: ReturnType<typeof takenIn>): number | null => (taken && fresh >= taken.in && fresh > 0 ? fresh - taken.in : null);
 
+/** Pure: how many passed Kick Off questions still wait to enter the game. Nothing that waits may vanish. */
+export function kickOffWaiting(passed: number, inGameToday: number, taken: ReturnType<typeof takenIn>): number {
+  if (taken) return taken.waits;
+  return Math.max(0, passed - inGameToday);
+}
+export const waitingNote = (waits: number): string => (waits > 0 ? `${n(waits)} more passed and wait` : '');
+
 // ── what players can get ──
 
 /** Their stock on the server also counts what labels and quality rules took out; only the list of the game's own page knows the rest. */

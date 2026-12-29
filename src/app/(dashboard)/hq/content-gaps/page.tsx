@@ -1,6 +1,7 @@
 'use client';
 
 import { useId, useMemo, useState } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { ChevronRight, ExternalLink, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -556,7 +557,7 @@ function FixCard({ fix }: { fix: ContentFix }) {
 
 function FixesTab() {
   const [status, setStatus] = useState<ContentFixStatus>('held');
-  const fixes = useContentFixes({ status, limit: 50 });
+  const fixes = useContentFixes({ status, limit: 100 });
   return (
     <div className="space-y-3">
       <Tabs compact label="Fix state" items={FIX_TABS.map((t) => ({ key: t.status, label: t.label }))} value={status} onChange={setStatus} />
@@ -574,7 +575,20 @@ function FixesTab() {
 }
 
 export default function ContentGapsPage() {
-  const [tab, setTab] = useState<Tab>('queue');
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const fromUrl: Tab = params.get('tab') === 'fixes' ? 'fixes' : 'queue';
+  const [tab, setTabState] = useState<Tab>(fromUrl);
+  const [seenUrl, setSeenUrl] = useState<Tab>(fromUrl);
+  if (fromUrl !== seenUrl) {
+    setSeenUrl(fromUrl);
+    setTabState(fromUrl);
+  }
+  const setTab = (next: Tab) => {
+    setTabState(next);
+    router.replace(next === 'fixes' ? `${pathname}?tab=fixes` : pathname);
+  };
   return (
     <div className={HQ_PAGE}>
       <PageHeader

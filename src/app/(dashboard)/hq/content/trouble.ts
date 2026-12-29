@@ -1,5 +1,5 @@
 import type { HarnessFootball, HarnessFootballTest } from '@/types';
-import { BEHIND, jobImpact, oldSources, plainTitle, SQUADS, type Job, type JobState } from './faults';
+import { asksForPerson, BEHIND, jobImpact, oldSources, plainTitle, SQUADS, type Job, type JobState } from './faults';
 import { everybody, type Group, type Team, type Worker } from './agents-team';
 
 // What is broken now and needs a hand, told apart from what a person has solved, what is switched off, and old sources
@@ -17,10 +17,12 @@ export function jobsOf(watch: readonly HarnessFootballTest[], team: Team): Job[]
   const programs = new Map(everybody(team.programs).map((w) => [w.id, w]));
   return watch.map((t): Job => {
     const worker = [SQUADS.test(t.title) ? 'squad-reader' : WORKER[t.id], t.id].find((id) => id !== undefined && programs.has(id)) ?? null;
-    const state: JobState = t.ok ? 'fine' : t.state
+    const baseState: JobState = t.ok ? 'fine' : t.state
       ?? (worker && programs.get(worker)!.state === 'off' ? 'off'
         : /a person looked|new copy went in/i.test(t.detail) ? 'solved'
           : /^source-/.test(t.id) || /\brefuses\b/i.test(t.detail) ? 'known' : 'new');
+    // A known failure that asks for a person (or fails in a new way) counts as broken work, never "nothing to do".
+    const state: JobState = baseState === 'known' && asksForPerson(t) ? 'new' : baseState;
     return { ...t, title: plainTitle(t.title), state, worker };
   });
 }
@@ -76,8 +78,12 @@ export function settled(team: Team, check: HarnessFootball['check'] | undefined)
     if (!job || w.state === 'off' || w.state === 'working') return named;
     // Ignore watch results older than the program's latest completed run.
     if (isNewer(w.lastAt, check!.at)) return named;
-    if ((job.state === 'solved' || job.state === 'known') && w.state === 'failed') return { ...named, state: 'waiting', failing: null, detail: job.state === 'solved' ? 'The last run failed and a person solved it' : 'Nothing new comes in now. The saved copy is used, nothing to do now' };
-    if (job.state === 'known') return { ...named, detail: 'Nothing new comes in now. The saved copy is used, nothing to do now' };
+    if (job.state === 'solved' && w.state === 'failed') return { ...named, state: 'waiting', failing: null, detail: 'The last run failed and a person solved it' };
+    if (job.state === 'known') {
+      const impact = jobImpact(job);
+      if (impact.needsAction) return { ...named, state: 'failed', failing: job.detail, detail: job.detail };
+      return { ...named, ...(w.state === 'failed' && { state: 'waiting' as const, failing: null }), detail: `${impact.forPlayers} ${impact.action}` };
+    }
     return job.state === 'new' && w.state !== 'failed' ? { ...named, state: 'failed', failing: job.detail, detail: job.detail } : named;
   });
   const lost = jobs.filter((j) => j.state === 'new' && !j.worker).map((j): Worker => ({

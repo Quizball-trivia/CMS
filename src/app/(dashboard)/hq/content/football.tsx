@@ -354,7 +354,7 @@ export function Watch({ jobs, at }: { jobs: readonly HarnessFootballTest[]; at: 
     <Section title="Is everything really running?" description={`The watchman looks at what each job brought, not only at whether it ended. Last look ${formatTbilisi(at)}.`}>
       <Panel className="overflow-hidden">
         <p className="border-b border-slate-100 px-4 py-3 text-sm">
-          <span className={cn('font-semibold', stopped.length ? 'text-red-700' : 'text-emerald-700')}>{stopped.length ? `${stopped.length} of ${jobs.length} jobs need attention` : `All ${jobs.length} jobs did their work`}</span>
+          <span className={cn('font-semibold', jobs.length === 0 ? 'text-slate-600' : stopped.length ? 'text-red-700' : 'text-emerald-700')}>{jobs.length === 0 ? 'No jobs were checked' : stopped.length ? `${stopped.length} of ${jobs.length} jobs need attention` : `All ${jobs.length} jobs did their work`}</span>
         </p>
         {[...stopped, ...(all ? running : [])].map((t) => <TestRow key={t.id} t={t} impact={t.ok ? undefined : jobImpact({ id: t.id, title: t.title, state: t.state ?? 'new', detail: t.detail })} />)}
         {running.length > 0 && <button type="button" onClick={() => setAll(!all)} className="w-full px-4 py-2.5 text-left text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">{all ? 'Hide' : 'Show'} the {running.length} that work</button>}

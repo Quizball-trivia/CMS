@@ -15,7 +15,7 @@ import { MarkItem } from './marks';
 import { LANGUAGES } from './plain';
 import { playName } from './play';
 import { LanguagePicker } from './questions';
-import { newToday, shortDay, some, takenIn, writtenIn, writtenWord } from './numbers';
+import { kickOffWaiting, newToday, shortDay, some, takenIn, waitingNote, writtenIn, writtenWord } from './numbers';
 import { sayMatch } from './say-match';
 
 // HQ → Content: the questions and puzzles the agents wrote on a day, one line each with every step it went through. A
@@ -281,9 +281,12 @@ export function MadeOverview({ data, today, onFilter }: { data: HarnessMade; tod
             {data.games.map((g) => {
               const w = writtenIn(g);
               const useKickOff = g.key === 'zone-match' && kickOffToday !== null;
-              const waits = useKickOff ? undefined : takenIn(g)?.waits;
-              const many = useKickOff ? (kickOffToday > 0 ? `${n(kickOffToday)} ${writtenWord(g.key, kickOffToday)}` : 'none yet') : (g.live > 0 ? `${n(g.live)} ${ITEMS[g.key]?.[g.live === 1 ? 0 : 1] ?? writtenWord(g.key, g.live)}` : 'none yet');
-              return <OverLine key={g.key} name={playName(g)} many={many} says={[wentSays(w?.out, w?.moving), waits ? `${n(waits)} not in the game yet` : ''].filter(Boolean).join(', ')} onOpen={() => onFilter({ day, game: g.key })} />;
+              const waits = useKickOff ? kickOffWaiting(g.live, kickOffToday, takenIn(g)) : (takenIn(g)?.waits ?? 0);
+              const waitsText = useKickOff ? waitingNote(waits) : (waits ? `${n(waits)} not in the game yet` : '');
+              const many = useKickOff
+                ? (kickOffToday > 0 ? `${n(kickOffToday)} ${writtenWord(g.key, kickOffToday)}` : waits > 0 ? '0 in the game' : 'none yet')
+                : (g.live > 0 ? `${n(g.live)} ${ITEMS[g.key]?.[g.live === 1 ? 0 : 1] ?? writtenWord(g.key, g.live)}` : 'none yet');
+              return <OverLine key={g.key} name={playName(g)} many={many} says={[wentSays(w?.out, w?.moving), waitsText].filter(Boolean).join(', ')} onOpen={() => onFilter({ day, game: g.key })} />;
             })}
             {others.filled.map((g) => <OverLine key={g.key} name={playName(g)} many={some(g.n ?? 0, g.unit[0], g.unit[1])} says="" onOpen={() => onFilter({ day, game: g.key })} />)}
           </ul>

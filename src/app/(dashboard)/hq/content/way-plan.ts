@@ -1,7 +1,7 @@
 import type { ContentDesk, HarnessFootball, HarnessGameLineDetail, HarnessGameLine, HarnessMade, HarnessRefusedDay, QuestionChecker } from '@/types';
 import { everybody, type Team, type Worker } from './agents-team';
 import { isWaiting } from './makers';
-import { daysOf, daysSay, inGame, n, newLately, newToday, shortDay, some, takenIn, writtenEarlier, writtenOf } from './numbers';
+import { daysOf, daysSay, inGame, kickOffWaiting, n, newLately, newToday, shortDay, some, takenIn, waitingNote, writtenEarlier, writtenOf } from './numbers';
 import { isShown, listed } from './play';
 import { BEHIND, isBroken, jobsOf, sourcesBehind } from './trouble';
 
@@ -125,10 +125,13 @@ function state(workers: readonly Worker[], game: string | null, ago: WayInput['a
 
 /** Its builder writes, checks and translates by itself. */
 const TRANSLATES_ITSELF: ReadonlySet<string> = new Set(['sky-shot']);
-/** Pure: why "passed today" and "new in the game today" are two numbers. Kick Off uses one number (what came in today). */
+/** Pure: why "passed today" and "new in the game today" are two numbers. Kick Off keeps one number, and notes any passed questions still waiting. */
 export function twoNumbers(game: HarnessGameLine, passed: number, taken: ReturnType<typeof takenIn>): string | undefined {
-  if (game.key === 'zone-match') return undefined;
   const today = newToday(game);
+  if (game.key === 'zone-match') {
+    const waits = kickOffWaiting(passed, today.n, taken);
+    return waits > 0 ? `${waitingNote(waits)}.` : undefined;
+  }
   if (passed === 0 || (game.unit[0] === 'question' && today.n === passed)) return undefined;
   if (game.unit[0] === 'day') return `${some(passed, 'question')} passed today. One day of this game is made of many questions, so here HQ counts days: ${today.says} today.`;
   const earlier = writtenEarlier(today.n, taken);

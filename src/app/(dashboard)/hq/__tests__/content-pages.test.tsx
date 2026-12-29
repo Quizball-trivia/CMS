@@ -4,13 +4,13 @@ import type { HarnessFlow, HarnessMade, HarnessMadeItem, HarnessMadeStep, Harnes
 import { elsewhere, hereNow, isResting, lowest, perSquare, placeOf, ranToday, restLine, stagesOf } from '../content/board-plan';
 import { agentName, type Team, type Worker } from '../content/agents-team';
 import { needsList, todoSays } from '../content/needs';
-import { byDay, rowSays, stepWord } from '../content/made';
+import { byDay, MadeOverview, rowSays, stepWord } from '../content/made';
 import { addressOf, isDay, MAIN_PAGES, pageOf } from '../content/pages';
 import { goTo } from './address';
 
 // The pages of HQ → Content: their addresses, the board on Now, and the questions of a day. Invented questions and games.
 
-const h = vi.hoisted(() => ({ texts: {} as Record<string, unknown>, textsOf: [] as unknown[], made: undefined as unknown, asked: [] as unknown[], more: vi.fn(), overview: undefined as unknown, linesError: null as unknown, linesRefetch: vi.fn() }));
+const h = vi.hoisted(() => ({ texts: {} as Record<string, unknown>, textsOf: [] as unknown[], made: undefined as unknown, asked: [] as unknown[], more: vi.fn(), overview: undefined as unknown, lines: undefined as unknown, linesError: null as unknown, linesRefetch: vi.fn() }));
 vi.mock('next/navigation', () => import('./address'));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('../content/questions', async (load) => ({ ...(await load<object>()), NeedsYou: () => <p>Stuck questions</p> }));
@@ -23,7 +23,7 @@ vi.mock('@/hooks', async (importOriginal) => {
   return {
     ...Object.fromEntries(Object.keys(await importOriginal<object>()).map((k) => [k, reads.test(k) ? none : idle])),
     useHarnessOverview: () => ({ ...none(), data: h.overview }),
-    useHarnessGameLines: () => ({ ...none(), data: undefined, error: h.linesError, refetch: h.linesRefetch }),
+    useHarnessGameLines: () => ({ ...none(), data: h.lines, error: h.linesError, refetch: h.linesRefetch }),
     useHqClock: () => new Date('2026-12-25T08:00:00Z'),
     useHarnessMadeTexts: (id: unknown) => { h.textsOf.push(id); return { ...none(), data: h.texts[String(id)] }; },
     useHarnessMade: (q: unknown) => { h.asked.push(q); return { ...none(), data: h.made, hasNextPage: true, fetchNextPage: h.more }; },
@@ -336,4 +336,22 @@ it('puts the questions of one day of one game in one line, from three on', () =>
   const three = ['a', 'b', 'c'].map((id) => made(id, 'krill', 'Mon 3 Mar'));
   const list = [made('x', 'moon', null), ...three, made('d', 'krill', 'Tue 4 Mar'), made('e', 'krill', 'Tue 4 Mar'), made('f', 'krill', 'Mon 3 Mar', 'out')];
   expect(byDay(list).map((r) => [r.from, r.items.length, r.day])).toEqual([[0, 1, undefined], [1, 3, 'Mon 3 Mar'], [4, 1, undefined], [5, 1, undefined], [6, 1, undefined]]);
+});
+
+it('shows passed Kick Off questions that still wait in MadeOverview even when none entered the game yet', () => {
+  h.lines = { at: '2026-12-25T08:00:00Z', ageMs: 0, games: [{ key: 'zone-match', name: 'Kick Off', unit: ['question', 'questions'], stock: 500, daysLeft: null, sameAs: null, made: [{ day: '2026-12-25', n: 0 }], makers: [] }] };
+  try {
+    const made: HarnessMade = {
+      at: '2026-12-25T08:00:00Z', day: '2026-12-25', page: 0, total: 10, items: [], line: { write: 0, facts: 0, quality: 0, languages: 0, game: 0 }, out: [], days: [],
+      counts: { all: 10, live: 10, moving: 0, out: 0, person: 0 },
+      games: [{ key: 'zone-match', name: 'Kick Off', n: 10, live: 10, moving: 0, out: 0, taken: { in: 0, waits: 10, not: 0 } }],
+    };
+    render(<MadeOverview data={made} today="2026-12-25" onFilter={vi.fn()} />);
+    const row = screen.getByRole('button', { name: /^Kick Off/ });
+    expect(row.textContent).toContain('0 in the game');
+    expect(row.textContent).toContain('10 more passed and wait');
+    expect(row.textContent).not.toContain('none yet');
+  } finally {
+    h.lines = undefined;
+  }
 });

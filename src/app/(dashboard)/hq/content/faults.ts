@@ -117,6 +117,12 @@ const matchesKnownBlock = (key: string, detail: string): boolean => {
   if (key === 'wikidata') return /\brefuses\b/i.test(detail);
   return true;
 };
+/** Pure: true when a failing job asks for a person or fails outside its known wait/block pattern. */
+export function asksForPerson(j: Pick<Job, 'id' | 'title' | 'detail'>): boolean {
+  const key = sourceKey(j);
+  const s = SOURCES[key];
+  return ASKS_PERSON.test(j.detail) || Boolean(s?.needsRefused && !matchesKnownBlock(key, j.detail));
+}
 /** Pure: an old source as a person reads it. Those that can refuse a right answer first. */
 export function oldSources(jobs: readonly Job[]): Array<{ id: string; name: string; means: string; action: string; detail: string; log: boolean; needsAction: boolean }> {
   const at = Object.keys(SOURCES);

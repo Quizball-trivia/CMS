@@ -447,6 +447,16 @@ describe('refused answers', () => {
     cleanup();
     render(<OlderFixes count={54} />);
     expect(screen.getByText('54 older fixes wait for a person.')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Open them' }).getAttribute('href')).toBe('/hq/content-gaps');
+    expect(screen.getByRole('link', { name: 'Open them' }).getAttribute('href')).toBe('/hq/content-gaps?tab=fixes');
+  });
+
+  it('shows an error with retry instead of zero when held fixes fail to load', () => {
+    const retry = vi.fn();
+    render(<OlderFixes count={undefined} error={new Error('down')} onRetry={retry} />);
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toContain('Could not check whether older fixes wait for a person.');
+    expect(within(alert).getByRole('link', { name: 'Open them' }).getAttribute('href')).toBe('/hq/content-gaps?tab=fixes');
+    fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
+    expect(retry).toHaveBeenCalledTimes(1);
   });
 });
