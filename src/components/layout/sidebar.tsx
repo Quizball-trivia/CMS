@@ -6,11 +6,11 @@ import { usePathname } from 'next/navigation';
 import { useState } from 'react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/providers';
-import { cmsRole, FREECROCO_ROOT, navGroupsForRole, navItemsForRole } from '@/lib/freecroco/access';
+import { cmsRole, FREECROCO_ROOT, LOCAL_DESK_ROOT, navGroupsForRole, navItemsForRole } from '@/lib/freecroco/access';
 import { fcLangForRole, fcText } from '@/lib/freecroco/i18n';
 import { DEPARTMENT_LOOK, HQ_ANALYTICS_TOOLS, HQ_DEPARTMENTS, canSeeTool, toolsForUser } from '@/lib/hq-departments';
 import type { HqDepartmentKey } from '@/types';
-import { BarChart3, Bot, ChevronRight, LayoutDashboard, LogOut, MessagesSquare, PanelLeftClose, PanelLeftOpen, Wallet, Wrench, type LucideIcon } from 'lucide-react';
+import { BarChart3, Bot, ChevronRight, Globe, LayoutDashboard, LogOut, MessagesSquare, PanelLeftClose, PanelLeftOpen, Wallet, Wrench, type LucideIcon } from 'lucide-react';
 
 type NavItem = {
   title: string;
@@ -94,7 +94,9 @@ function wasNarrow(): boolean {
 export function Sidebar({ variant = 'rail' }: { variant?: 'rail' | 'drawer' }) {
   const pathname = usePathname();
   const { user, logout } = useAuth();
-  const isAdmin = cmsRole(user?.role) === 'admin';
+  const role = cmsRole(user?.role);
+  const isAdmin = role === 'admin';
+  const isLocalEditor = role === 'local_editor';
   // Freecroco staff read Georgian; everyone else sees the menu in English.
   const { t } = fcText(fcLangForRole(user?.role));
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
@@ -107,19 +109,25 @@ export function Sidebar({ variant = 'rail' }: { variant?: 'rail' | 'drawer' }) {
   const toggleLabel = t(narrow ? 'Open the menu' : 'Collapse the menu');
   const ToggleIcon = narrow ? PanelLeftOpen : PanelLeftClose;
 
-  const top = navItemsForRole(hqItems, user?.role);
-  const analyticsTools = navItemsForRole(
-    HQ_ANALYTICS_TOOLS.filter((tool) => canSeeTool(tool, user?.email)).map((tool) => ({
-      title: tool.title,
-      href: tool.href,
-      icon: tool.icon,
-      exact: tool.exact,
-    })),
-    user?.role
-  );
-  const groups = navGroupsForRole(departmentGroups(user?.email, t), user?.role)
-    .map((group) => ({ ...group, children: navItemsForRole(group.children, user?.role) }))
-    .filter((group) => group.children.length > 0);
+  const top = isLocalEditor
+    ? [{ title: 'Local content', href: LOCAL_DESK_ROOT, icon: Globe, exact: true }]
+    : navItemsForRole(hqItems, user?.role);
+  const analyticsTools = isLocalEditor
+    ? []
+    : navItemsForRole(
+        HQ_ANALYTICS_TOOLS.filter((tool) => canSeeTool(tool, user?.email)).map((tool) => ({
+          title: tool.title,
+          href: tool.href,
+          icon: tool.icon,
+          exact: tool.exact,
+        })),
+        user?.role
+      );
+  const groups = isLocalEditor
+    ? []
+    : navGroupsForRole(departmentGroups(user?.email, t), user?.role)
+        .map((group) => ({ ...group, children: navItemsForRole(group.children, user?.role) }))
+        .filter((group) => group.children.length > 0);
   const inAnalytics = analyticsTools.some((i) => isItemActive(pathname, i));
   const analyticsExpanded = openGroups.analytics ?? inAnalytics;
   const name = user?.nickname || user?.email || 'Signed in';
@@ -134,14 +142,16 @@ export function Sidebar({ variant = 'rail' }: { variant?: 'rail' | 'drawer' }) {
     >
       <div className="flex shrink-0 flex-col items-center navwide:flex-row">
         <Link
-          href={cmsRole(user?.role) === 'partner_staff' ? FREECROCO_ROOT : '/hq'}
+          href={role === 'partner_staff' ? FREECROCO_ROOT : isLocalEditor ? LOCAL_DESK_ROOT : '/hq'}
           aria-label="QuizBall HQ home"
           className="flex h-16 min-w-0 items-center justify-center gap-3 px-3 navwide:flex-1 navwide:justify-start navwide:gap-2 navwide:pl-4 navwide:pr-0"
         >
           <Image src="/assets/brand/quizball-logo.webp" alt="QuizBall" width={181} height={148} priority className="h-9 w-auto object-contain navwide:h-8" />
           <span className="hidden leading-tight navwide:block">
             <span className="block font-display text-[15px] font-semibold tracking-tight text-white">QuizBall HQ</span>
-            <span className="block whitespace-nowrap text-[11px] font-medium text-slate-500">{isAdmin ? 'Run by agents, steered by us' : t('Partner workspace')}</span>
+            <span className="block whitespace-nowrap text-[11px] font-medium text-slate-500">
+              {isAdmin ? 'Run by agents, steered by us' : isLocalEditor ? 'Local content desk' : t('Partner workspace')}
+            </span>
           </span>
         </Link>
         {/* On smaller screens the menu is narrow anyway. */}
@@ -258,7 +268,9 @@ export function Sidebar({ variant = 'rail' }: { variant?: 'rail' | 'drawer' }) {
         </span>
         <span className="hidden min-w-0 flex-1 leading-tight navwide:block">
           <span className="block truncate text-[13px] font-semibold text-white">{name}</span>
-          <span className="block truncate text-[11px] text-slate-500">{isAdmin ? 'Admin' : t('Freecroco staff member')}</span>
+          <span className="block truncate text-[11px] text-slate-500">
+            {isAdmin ? 'Admin' : isLocalEditor ? 'Local editor' : t('Freecroco staff member')}
+          </span>
         </span>
         <button
           type="button"

@@ -1,0 +1,327 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { LocalDesk } from '../local/local-desk';
+import type { LocalDeskData, LocalDeskReviewResult } from '../local/local-desk.types';
+import { canAccessPath, cmsRole, guardRedirect, homeForRole } from '@/lib/freecroco/access';
+
+afterEach(cleanup);
+
+function makeData(overrides: Partial<LocalDeskData> = {}): LocalDeskData {
+  return {
+    takenAt: '2026-12-29T18:00:00Z',
+    targetDays: 30,
+    alarmDays: 10,
+    selectedCountry: 'ge',
+    pageSize: 20,
+    reviewTotal: 2,
+    hasMore: false,
+    reviewCountsByCountry: { ge: 2, tr: 1 },
+    reviewedToday: 3,
+    agent: {
+      name: "Tato's Scout",
+      seatConnected: false,
+      seatLabel: 'Your agent has no AI account yet',
+      seatLabelKa: 'შენს აგენტს AI ანგარიში ჯერ არ აქვს',
+      isOn: false,
+      status: 'unconnected',
+      weeklyUsed: null,
+      weeklyLimit: null,
+      resetsAt: null,
+      resetsAtKa: null,
+    },
+    countries: [
+      { code: 'ge', name: 'Georgia', nameKa: 'საქართველო', flag: '🇬🇪', ownerLive: false, shortGames: 2, firstWave: true, reviewCount: 2 },
+      { code: 'tr', name: 'Turkey', nameKa: 'თურქეთი', flag: '🇹🇷', ownerLive: false, shortGames: 1, firstWave: true, reviewCount: 1 },
+    ],
+    needs: [
+      {
+        id: 'need-ge-countdown',
+        country: 'ge',
+        game: 'countdown',
+        gameName: 'Countdown',
+        gameNameKa: 'ათვლა',
+        count: 30,
+        orderBatchMax: 5,
+        unit: 'lists',
+        unitKa: 'სია',
+        have: 0,
+        target: 30,
+        places: 1,
+        level: 'Easy & medium',
+        levelKa: 'მარტივი და საშუალო',
+        why: 'Georgia has 0 lists in Countdown, 30 are needed for 30 days.',
+        whyKa: 'საქართველოს 0 სია აქვს, საჭიროა 30.',
+        where: "1 of 2 rounds in Georgia's daily Countdown.",
+        whereKa: '2 რაუნდიდან 1.',
+        readyTime: 'Ready tomorrow morning',
+        readyTimeKa: 'მზად იქნება ხვალ დილით',
+        makerAvailable: true,
+        makerNote: null,
+        makerNoteKa: null,
+        ownerLive: false,
+        priority: 1,
+      },
+      {
+        id: 'need-ge-missingXi',
+        country: 'ge',
+        game: 'missingXi',
+        gameName: 'Missing XI',
+        gameNameKa: 'გამოტოვებული XI',
+        count: 16,
+        orderBatchMax: 5,
+        unit: 'line-ups',
+        unitKa: 'შემადგენლობა',
+        have: 14,
+        target: 30,
+        places: 1,
+        level: 'Easy & medium',
+        levelKa: 'მარტივი და საშუალო',
+        why: 'Georgia has 14 line-ups in Missing XI, 30 are needed for 30 days.',
+        whyKa: 'საქართველოს 14 შემადგენლობა აქვს.',
+        where: "1 of 3 matches in Georgia's daily Missing XI.",
+        whereKa: '3 მატჩიდან 1.',
+        readyTime: 'Cannot start from HQ yet',
+        readyTimeKa: 'HQ-დან ჯერ ვერ იწყება',
+        makerAvailable: false,
+        makerNote: 'Missing XI has no HQ maker yet.',
+        makerNoteKa: 'Missing XI-ს HQ-დან გაშვება ჯერ არ აქვს.',
+        ownerLive: false,
+        priority: 2,
+      },
+    ],
+    reviewQueue: [
+      {
+        id: '11111111-1111-4111-8111-111111111111',
+        country: 'ge',
+        game: 'moneyDrop',
+        gameName: 'Money Drop',
+        gameNameKa: 'ფულის წვეთი',
+        level: 'easy',
+        where: "1 of 5 questions in Georgia's daily Money Drop.",
+        whereKa: '5 კითხვიდან 1.',
+        madeBy: 'HQ local pipeline',
+        madeAt: '2 h ago',
+        madeAtKa: '2 სთ წინ',
+        previewEn: {
+          heading: 'Money Drop',
+          prompt: 'Which club won the 1998 Tarnwick Shield?',
+          options: ['FC Tarnwick', 'FC Orvel'],
+          expected: 'FC Tarnwick',
+        },
+        previewKa: {
+          heading: 'ფულის წვეთი',
+          prompt: 'რომელმა კლუბმა მოიგო 1998 წლის ტარნვიკის ფარი?',
+          options: ['ფკ ტარნვიკი', 'ფკ ორველი'],
+          expected: 'ფკ ტარნვიკი',
+        },
+        proof: { quote: 'Invented match record 1998', sourceTitle: 'Local check record', sourceUrl: '' },
+        checks: [
+          { key: 'a', state: 'open', detail: 'Not done yet' },
+          { key: 'b', state: 'passed', detail: 'Passed (blind readers: gpt)' },
+        ],
+      },
+      {
+        id: '22222222-2222-4222-8222-222222222222',
+        country: 'ge',
+        game: 'moneyDrop',
+        gameName: 'Money Drop',
+        gameNameKa: 'ფულის წვეთი',
+        level: 'hard',
+        where: "1 of 5 questions in Georgia's daily Money Drop.",
+        whereKa: '5 კითხვიდან 1.',
+        madeBy: 'HQ local pipeline',
+        madeAt: '3 h ago',
+        madeAtKa: '3 სთ წინ',
+        blockedReason: 'Failed automatic check (d): almost the same question',
+        blockedReasonKa: 'ავტომატური შემოწმება ჩავარდა (d)',
+        previewEn: {
+          heading: 'Money Drop',
+          prompt: 'Which player captained FC Orvel in 2004?',
+          options: ['Arlan Moss', 'Teo Varga'],
+          expected: 'Arlan Moss',
+        },
+        previewKa: {
+          heading: 'ფულის წვეთი',
+          prompt: 'ვინ იყო ფკ ორველის კაპიტანი 2004 წელს?',
+          options: ['არლან მოსი', 'თეო ვარგა'],
+          expected: 'არლან მოსი',
+        },
+        proof: { quote: 'Invented captain log', sourceTitle: 'Local check record', sourceUrl: '' },
+        checks: [{ key: 'd', state: 'failed', detail: 'almost the same question' }],
+      },
+    ],
+    orders: [],
+    nightlyCap: {
+      nightDay: '2026-12-29',
+      maxTotal: 20,
+      usedTotal: 0,
+      remainingTotal: 20,
+      maxPerGameCountry: 5,
+      usedByGameCountry: {},
+    },
+    madeSummary: {
+      liveDays: 0,
+      builtSwitchedOffDays: 12,
+      openQuestions: 53,
+      failedQuestions: 17,
+    },
+    madeBatches: [],
+    ...overrides,
+  };
+}
+
+function noopProps() {
+  return {
+    onSelectCountry: vi.fn(),
+    onReview: vi.fn(),
+    onUndoDecision: vi.fn(),
+    onCreateOrder: vi.fn(),
+    onCancelOrder: vi.fn(),
+    onCreateIdea: vi.fn(),
+    onConfirmIdea: vi.fn(),
+    onCancelIdea: vi.fn(),
+  };
+}
+
+describe('LocalDesk Decisions 1-7', () => {
+  it('Decisions 1-3: local_editor opens ONLY /hq/local and redirects away from every other CMS route', () => {
+    expect(cmsRole('local_editor')).toBe('local_editor');
+    expect(homeForRole('local_editor')).toBe('/hq/local');
+    expect(canAccessPath('local_editor', '/hq/local')).toBe(true);
+    expect(guardRedirect('local_editor', '/hq/local')).toBeNull();
+
+    for (const forbidden of ['/hq', '/hq/content', '/hq/agents', '/questions', '/users', '/analytics', '/freecroco']) {
+      expect(canAccessPath('local_editor', forbidden), forbidden).toBe(false);
+      expect(guardRedirect('local_editor', forbidden), forbidden).toBe('/hq/local');
+    }
+  });
+
+  it('Rules 2-3 & Decision 7: disables country + review buttons while in flight, holds zero local copies, and failed Undo (409) does not alter view', async () => {
+    let resolveReview!: (v: LocalDeskReviewResult) => void;
+    const onReview = vi.fn(
+      () =>
+        new Promise<LocalDeskReviewResult>((resolve) => {
+          resolveReview = resolve;
+        }),
+    );
+    const onUndoDecision = vi.fn().mockRejectedValue(new Error('Changed since, not undone.'));
+
+    const initialData = makeData({
+      reviewTotal: 25,
+      hasMore: true,
+      reviewCountsByCountry: { ge: 25, tr: 1 },
+      reviewQueue: [makeData().reviewQueue[0]!],
+    });
+    const afterReviewData = makeData({
+      reviewTotal: 24,
+      hasMore: true,
+      reviewCountsByCountry: { ge: 24, tr: 1 },
+      reviewedToday: 4,
+      reviewQueue: [makeData().reviewQueue[1]!],
+    });
+
+    const { rerender } = render(
+      <LocalDesk
+        data={initialData}
+        {...noopProps()}
+        onReview={onReview}
+        onUndoDecision={onUndoDecision}
+      />,
+    );
+
+    expect(screen.getByTestId('left-today-line').textContent).toContain('25 left to look at · 3 done today');
+    fireEvent.click(screen.getByRole('button', { name: /^good$/i }));
+
+    // Rule 3: While in flight, ALL country tabs and ALL three review buttons are disabled, and Undo is NOT shown
+    expect((screen.getByRole('tab', { name: /georgia/i }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('tab', { name: /turkey/i }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: /saving/i }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: /^change$/i }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: /^not good$/i }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText('Which club won the 1998 Tarnwick Shield?')).not.toBeNull();
+    expect(screen.queryByRole('button', { name: /undo/i })).toBeNull();
+
+    resolveReview({
+      decisionId: 'dec-1',
+      itemId: '11111111-1111-4111-8111-111111111111',
+      game: 'moneyDrop',
+      market: 'ge',
+      action: 'good',
+      mark: 'good',
+      hardStop: false,
+      removedMarkets: [],
+      reportedToCheckLine: false,
+      reportId: null,
+      by: 'Tato',
+      reviewTotal: 24,
+      reviewCountsByCountry: { ge: 24, tr: 1 },
+      reviewedToday: 4,
+      desk: afterReviewData,
+    });
+
+    // Parent passes the fresh server desk view
+    rerender(
+      <LocalDesk
+        data={afterReviewData}
+        {...noopProps()}
+        onReview={onReview}
+        onUndoDecision={onUndoDecision}
+      />,
+    );
+
+    await waitFor(() => expect(screen.getByRole('button', { name: /^undo$/i })).not.toBeNull());
+    expect(screen.getByTestId('left-today-line').textContent).toContain('24 left to look at · 4 done today');
+
+    // Decision 7: Undo fails with 409 -> item must NOT be restored
+    fireEvent.click(screen.getByRole('button', { name: /^undo$/i }));
+    await waitFor(() => expect(onUndoDecision).toHaveBeenCalledWith('dec-1'));
+    expect(screen.queryByText('Which club won the 1998 Tarnwick Shield?')).toBeNull();
+  });
+
+  it('Decision 5 & 6 copy: says "open questions" (not "checks"), local flag log when report_live is OFF, and "not known" for unknown seat utilization', async () => {
+    const data = makeData({
+      reviewQueue: [makeData().reviewQueue[1]!],
+      agent: {
+        name: "Tato's Scout",
+        seatConnected: true,
+        seatLabel: 'Tato Claude seat',
+        isOn: true,
+        status: 'idle',
+        weeklyUsed: null,
+        weeklyLimit: 60,
+        resetsAt: null,
+      },
+    });
+    const onReview = vi.fn().mockResolvedValue({
+      decisionId: 'dec-red',
+      itemId: '22222222-2222-4222-8222-222222222222',
+      game: 'moneyDrop',
+      market: 'ge',
+      action: 'not_good',
+      mark: 'bad',
+      hardStop: true,
+      removedMarkets: ['ge'],
+      reportedToCheckLine: false,
+      reportId: null,
+      by: 'Tato',
+      reviewTotal: 0,
+      reviewCountsByCountry: { ge: 0, tr: 1 },
+      reviewedToday: 4,
+      desk: { ...data, reviewTotal: 0, reviewCountsByCountry: { ge: 0, tr: 1 }, reviewedToday: 4, reviewQueue: [] },
+    });
+
+    render(<LocalDesk data={data} {...noopProps()} onReview={onReview} />);
+
+    // Unknown seat utilization says "not known", never "0%"
+    expect(screen.getByText(/Tato Claude seat · not known/i)).not.toBeNull();
+    expect(screen.queryByText(/0%/)).toBeNull();
+    // Says "open questions", never "open checks"
+    expect(screen.getByText(/0 live · 12 built & switched off · 53 open questions · 17 failed/i)).not.toBeNull();
+
+    // Red card Good disabled + "This fact is wrong" calls server -> honest local flag log message
+    expect((screen.getByRole('button', { name: /^good$/i }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: /this fact is wrong/i }));
+    await waitFor(() => expect(onReview).toHaveBeenCalled());
+    expect(screen.getByText(/removed from all local lists and saved to the local desk flag log/i)).not.toBeNull();
+  });
+});

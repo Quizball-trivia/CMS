@@ -22,6 +22,18 @@ it('points partner staff at the Freecroco section', () => {
   expect(logoHref()).toBe('/freecroco');
 });
 
+it('B1: shows ONLY Local content (/hq/local) for local_editor, nothing else in HQ or CMS', () => {
+  h.role = 'local_editor';
+  render(<Sidebar />);
+  expect(logoHref()).toBe('/hq/local');
+  const navLinks = screen.getByRole('navigation', { name: 'CMS navigation' }).querySelectorAll('a');
+  expect([...navLinks].map((a) => a.getAttribute('href'))).toEqual(['/hq/local']);
+  expect(screen.queryByText('Analytics')).toBeNull();
+  expect(screen.queryByText('Revenue')).toBeNull();
+  expect(screen.queryByText('Agents')).toBeNull();
+  expect(screen.queryByText('Departments')).toBeNull();
+});
+
 it('becomes narrow, and is still narrow on the next page load', () => {
   h.role = 'admin';
   const kept = new Map<string, string>();
