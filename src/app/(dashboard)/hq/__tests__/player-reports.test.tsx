@@ -2,13 +2,13 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HarnessPlayerReports, HarnessReportedItem, HarnessReportedPage } from '@/types';
 
-const hooks = vi.hoisted(() => ({ mutate: vi.fn(), fine: vi.fn(), refetch: vi.fn(), reread: vi.fn(), at: vi.fn(), refused: { data: undefined as unknown }, list: vi.fn() }));
+const hooks = vi.hoisted(() => ({ mutate: vi.fn(), fine: vi.fn(), refetch: vi.fn(), reread: vi.fn(), at: vi.fn(), refused: { data: undefined as unknown }, list: vi.fn(), isError: false }));
 vi.mock('@/hooks', () => ({
   useHarnessRefused: () => ({ ...hooks.refused, refetch: hooks.refetch }),
   useHarnessAnswerChecks: () => ({ data: { games: [{ id: 'game-a', name: 'Game A' }] } }),
   useSetHarnessMark: (game: string, shelf: string) => { hooks.at(game, shelf); return { mutate: hooks.mutate, isPending: false }; },
   usePlayerReportFine: () => ({ mutate: hooks.fine, isPending: false }),
-  useHarnessPlayerReports: (page: number, on: boolean) => ({ data: on ? hooks.list(page) : undefined, isPlaceholderData: false, isError: false, refetch: hooks.reread }),
+  useHarnessPlayerReports: (page: number, on: boolean) => ({ data: on && !hooks.isError ? hooks.list(page) : undefined, isPlaceholderData: false, isError: hooks.isError, refetch: hooks.reread }),
 }));
 const { PlayerReports } = await import('../content/player-reports');
 
@@ -22,7 +22,7 @@ const show = (items: HarnessReportedItem[] = [item()], over: Partial<HarnessPlay
 };
 
 describe('what players reported', () => {
-  beforeEach(() => { for (const mock of [hooks.mutate, hooks.fine, hooks.refetch, hooks.reread, hooks.at, hooks.list]) mock.mockReset(); });
+  beforeEach(() => { hooks.isError = false; for (const mock of [hooks.mutate, hooks.fine, hooks.refetch, hooks.reread, hooks.at, hooks.list]) mock.mockReset(); });
   afterEach(cleanup);
 
   it('shows nothing on a server without reports', () => {
@@ -84,5 +84,14 @@ describe('what players reported', () => {
     show([], { on: false });
     expect(screen.getByText(/switched off/)).toBeTruthy();
     expect(screen.getByText('Nobody has reported anything yet.')).toBeTruthy();
+  });
+
+  it('shows a failure in words with Try again and keeps it visible in urgent mode', () => {
+    hooks.isError = true;
+    hooks.refused = { data: { reports: { on: true, week: 0, players: 0, answersWaiting: 0, oldTaken: 0, states: {}, spentCents: 0, dayCents: 500 } } };
+    render(<PlayerReports mode="urgent" />);
+    expect(screen.getByRole('alert').textContent).toContain('The reports could not be loaded.');
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(hooks.reread).toHaveBeenCalledTimes(1);
   });
 });

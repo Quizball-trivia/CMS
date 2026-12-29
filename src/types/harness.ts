@@ -1684,8 +1684,8 @@ export interface HarnessMade {
   line: Record<HarnessMadeStepKey, number>;
   /** Who threw out the day's questions. `rule`: our own program. */
   out: Array<{ by: 'facts' | 'quality' | 'languages' | 'person' | 'rule' | 'nobody' | 'clip'; n: number }>;
-  /** The last two weeks, newest first; a day without any is left out. */
-  days: Array<{ day: string; n: number; live: number; out: number }>;
+  /** The last two weeks, newest first; a day without any is left out. `person`: waiting for a person (optional on older servers). */
+  days: Array<{ day: string; n: number; live: number; out: number; person?: number }>;
   /** `moving`, `out`: missing on a server that does not tell them apart by game. `taken`: of the ones that passed, how many are in this very game, how many it takes in later, and how many are not for it. */
   games: Array<{ key: string; name: string; n: number; live: number; moving?: number; out?: number; taken?: { in: number; waits: number; not: number } }>;
   total: number;

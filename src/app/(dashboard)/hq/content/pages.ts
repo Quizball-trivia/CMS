@@ -2,12 +2,12 @@
 
 export const MAIN_PAGES = [
   { key: 'now', label: 'Today' },
-  { key: 'games', label: 'Games' },
   { key: 'questions', label: 'Questions' },
+  { key: 'games', label: 'Games' },
   { key: 'countries', label: 'Countries' },
-  { key: 'agents', label: 'Agents' },
   { key: 'football', label: 'Football data' },
-  { key: 'days', label: 'Days ready' },
+  { key: 'refused', label: 'Refused answers' },
+  { key: 'how', label: 'How it works' },
 ] as const;
 
 export const MORE_PAGES = [
@@ -22,7 +22,6 @@ export const MORE_PAGES = [
   {
     title: 'Checks on answers',
     pages: [
-      { key: 'refused', label: 'Refused answers', note: 'What players typed and a game did not take' },
       { key: 'checker', label: 'Question Checker', note: 'Old questions, answered again every night' },
       { key: 'doubts', label: 'Doubt Checker', note: 'What looks untrue, looked up by two AIs' },
       { key: 'tester', label: 'Answer Tester', note: 'Looks for right answers our games refuse' },
@@ -32,11 +31,18 @@ export const MORE_PAGES = [
   {
     title: 'Plan and order',
     pages: [
+      { key: 'days', label: 'Days ready', note: 'How many days ahead each daily game has' },
       { key: 'orders', label: 'All orders', note: 'What was asked for, and how far it is' },
       { key: 'library', label: 'Categories', note: 'How full each one is, and what goes first' },
     ],
   },
-  { title: 'Behind it', pages: [{ key: 'engine', label: 'AI limits', note: 'How much of this week is used, and our accounts' }] },
+  {
+    title: 'Behind it',
+    pages: [
+      { key: 'agents', label: 'Agents', note: 'Every agent and program, and its switch' },
+      { key: 'engine', label: 'AI limits', note: 'How much of this week is used, and our accounts' },
+    ],
+  },
 ] as const;
 
 /** `makers` was a page of switches of its own; its address opens the list of agents, where every switch is. */
@@ -48,7 +54,7 @@ export const pageLabel = (key: PageKey): string => ALL.find((p) => p.key === key
 /** Pages that can be narrowed to one market. */
 export const HAS_MARKET: ReadonlySet<PageKey> = new Set(['orders', 'ideas', 'library']);
 
-/** How the picture on Now is drawn, and what Football data shows. */
+/** How the diagram of How it works is drawn, and what Football data shows. */
 export const PICTURES = [{ key: 'steps', label: 'Six steps' }, { key: 'paths', label: 'Game by game' }, { key: 'loop', label: 'Fixing mistakes' }] as const;
 export const FOOTBALL_VIEWS = [{ key: 'clubs', label: 'Football data' }, { key: 'transfers', label: 'Transfers' }, { key: 'programs', label: 'Sources and programs' }] as const;
 export type Picture = (typeof PICTURES)[number]['key'];
@@ -56,7 +62,7 @@ export type FootballPart = (typeof FOOTBALL_VIEWS)[number]['key'];
 
 /** Where the views of the old "Live map" tab live now. */
 const OLD_VIEWS: Record<string, [PageKey, string?]> = {
-  agents: ['agents'], flow: ['now', 'loop'], map: ['now', 'paths'], games: ['games'], makers: ['makers'], football: ['football'],
+  agents: ['agents'], flow: ['how', 'loop'], map: ['how', 'paths'], games: ['games'], makers: ['makers'], football: ['football'],
   questions: ['checker'], checks: ['judging'], tester: ['tester'], refused: ['refused'], transfers: ['football', 'transfers'],
 };
 const OLD_TABS: Record<string, PageKey> = { today: 'now', runway: 'days', plans: 'orders' };
@@ -70,6 +76,8 @@ export function pageOf(params: Pick<URLSearchParams, 'get'>): { page: PageKey; v
     const [page, part] = Object.hasOwn(OLD_VIEWS, name) ? OLD_VIEWS[name]! : (['now'] as [PageKey]);
     return { page, view: part ?? null };
   }
+  // The diagrams stood on Today for a while: their addresses still open them.
+  if ((tab === 'now' || tab === 'today') && (view === 'paths' || view === 'loop')) return { page: 'how', view };
   return { page: ALL.find((p) => p.key === (OLD_TABS[tab] ?? tab))?.key ?? 'now', view };
 }
 
