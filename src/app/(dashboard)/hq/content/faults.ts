@@ -12,12 +12,24 @@ type Fault = Pick<HarnessFootballFault, 'id' | 'title' | 'status' | 'count' | 'c
 /** HQ has no page to settle these yet. */
 const BY_PERSON: ReadonlySet<string> = new Set(['clubs_stored_twice', 'same_man_twice', 'stars_split_in_two', 'two_men_merged']);
 
+/** Pure: the count from the day before, only when it differs from the newest copy. */
+export function dayBefore(f: Pick<HarnessFootballFault, 'count' | 'history'> & { countBefore?: number | null }): number | null {
+  const [was, is] = (f.history ?? []).slice(-2);
+  if (was && is && Date.parse(is.day) - Date.parse(was.day) === 86_400_000) return was.count !== f.count ? was.count : null;
+  return f.countBefore != null && f.countBefore !== f.count ? f.countBefore : null;
+}
+
+const betterFirst = <T extends Fault & { countBefore?: number | null }>(list: T[]): T[] => {
+  const isBetter = (f: T) => { const w = dayBefore(f); return w !== null && f.count < w; };
+  return [...list.filter(isBetter), ...list.filter((f) => !isBetter(f))];
+};
+
 /** Pure: a fault counted before the newest copy came may be gone by now, so it is never told as a fact. */
 export const lookedAt = (f: Pick<Fault, 'checkedAt'>, takenAt: string | null): boolean => !takenAt || f.checkedAt >= takenAt;
-export function sortFaults<T extends Fault>(faults: readonly T[], takenAt: string | null): { person: T[]; program: T[]; repaired: T[]; stale: T[] } {
+export function sortFaults<T extends Fault & { countBefore?: number | null }>(faults: readonly T[], takenAt: string | null): { person: T[]; program: T[]; repaired: T[]; stale: T[] } {
   const fresh = faults.filter((f) => lookedAt(f, takenAt));
   const open = fresh.filter((f) => f.status !== 'fixed' && f.count > 0);
-  return { person: open.filter((f) => BY_PERSON.has(f.id)), program: open.filter((f) => !BY_PERSON.has(f.id)), repaired: fresh.filter((f) => !open.includes(f)), stale: faults.filter((f) => !fresh.includes(f)) };
+  return { person: betterFirst(open.filter((f) => BY_PERSON.has(f.id))), program: betterFirst(open.filter((f) => !BY_PERSON.has(f.id))), repaired: fresh.filter((f) => !open.includes(f)), stale: faults.filter((f) => !fresh.includes(f)) };
 }
 
 /** What a kind of gap is called here: the server's own title is written for somebody who knows the database. */
@@ -51,10 +63,10 @@ const FELT: Readonly<Record<string, readonly [(v: string) => string, (v: string)
   nationality_missing: [(v) => `The country of ${v} more footballers is known`, (v) => `The country of ${v} more footballers is missing`],
 };
 const LINES = 3;
-/** Pure: the last night in at most three plain lines; what got worse comes first. */
+/** Pure: the last night in at most three plain lines; what got better comes first. */
 export function newsOf({ better, worse }: ReturnType<typeof lastNight>, transfers = 0): Array<{ text: string; good: boolean }> {
   const say = (good: boolean) => (c: Change) => (FELT[c.id] ? [{ text: FELT[c.id]![good ? 0 : 1](Math.abs(c.before - c.now).toLocaleString('en-US')), good }] : []);
-  return [...worse.flatMap(say(false)), ...(transfers > 0 ? [{ text: `${transfers} new ${transfers === 1 ? 'transfer' : 'transfers'} confirmed`, good: true }] : []), ...better.flatMap(say(true))].slice(0, LINES);
+  return [...(transfers > 0 ? [{ text: `${transfers} new ${transfers === 1 ? 'transfer' : 'transfers'} confirmed`, good: true }] : []), ...better.flatMap(say(true)), ...worse.flatMap(say(false))].slice(0, LINES);
 }
 
 const COMPARE: Readonly<Record<string, readonly [string, string]>> = { clubs_stored_twice: ['club', 'clubs'], same_man_twice: ['footballer', 'footballers'], stars_split_in_two: ['famous footballer', 'famous footballers'], two_men_merged: ['mix-up', 'mix-ups'] };

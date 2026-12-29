@@ -12,7 +12,7 @@ const { gamesToday, noneSays } = await import('../content/now');
 const { hiddenGames, isShown, listed, shownGames } = await import('../content/play');
 const { faultText, stepStands } = await import('../content/way');
 const { firstStep, forPlayers, inOrder, lightOf, refusedLately, stepOf, wayOf, whoSay } = await import('../content/way-plan');
-const { lateFacts, oldSources, jobsOf, settled } = await import('../content/trouble');
+const { jobImpact, lateFacts, oldSources, jobsOf, settled } = await import('../content/trouble');
 const { stopsWhat } = await import('../content/switches');
 const { shortLine } = await import('../content/all-games');
 const { boardOf } = await import('../content/each-game');
@@ -23,7 +23,7 @@ const { badDoes, marksDo, markTeaches, whoMade, whoOf } = await import('../conte
 const { limitSays, limitTime, weekOf, whenSays, without } = await import('../content/limit');
 const { gameTop } = await import('../content/one-game');
 const { sayMatch } = await import('../content/say-match');
-const { lastNight, plainWords, sortFaults, titleOf } = await import('../content/faults');
+const { dayBefore, lastNight, newsOf, plainWords, sortFaults, titleOf } = await import('../content/faults');
 type Worker = import('../content/agents-team').Worker;
 type Input = Parameters<typeof wayOf>[0];
 
@@ -344,4 +344,10 @@ it('sorts the faults of the football data by who settles them, and tells an unch
   const night = lastNight(all, at);
   expect([night.better.map((c) => c.id), night.worse.map((c) => c.id)]).toEqual([['same_man_twice', 'moss', 'sand'], ['up']]);
   expect([titleOf({ id: 'moss', title: 'Links only Wikidata knows' }), plainWords('Wikidata mixes years')]).toEqual(['Links only one site knows', 'The public fact list mixes years']);
+  expect(dayBefore({ count: 3, countBefore: 9, history: [{ day: '2031-01-02', count: 5 }, { day: '2031-01-03', count: 3 }] })).toBe(5);
+  expect(dayBefore({ count: 3, countBefore: 9, history: [{ day: '2031-01-02', count: 3 }, { day: '2031-01-03', count: 3 }] })).toBeNull();
+  const lines = newsOf({ better: [{ id: 'seasons_missing', title: '', before: 100, now: 80 }], worse: [{ id: 'current_season_thin', title: '', before: 10, now: 12 }] }, 2);
+  expect(lines.map((l) => [l.good, l.text])).toEqual([[true, '2 new transfers confirmed'], [true, 'Footballers added for 20 more league seasons'], [false, '2 more clubs have too few footballers this season']]);
+  expect(jobImpact({ id: 'source-word_list', title: 'Word list', state: 'known', detail: '' })).toMatchObject({ forPlayers: expect.stringMatching(/refuse a right answer/), action: expect.stringMatching(/rebuild the list/), needsAction: true });
+  expect(jobImpact({ id: 'wikidata', title: 'Wikidata', state: 'known', detail: '' })).toMatchObject({ action: expect.stringMatching(/Nothing to do/), needsAction: false });
 });

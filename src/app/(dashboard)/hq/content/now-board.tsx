@@ -10,6 +10,7 @@ import { everybody, type Team, type Worker } from './agents-team';
 import { anyWorking, current, elsewhere, factsOf, hereNow, isResting, lowest, perSquare, placeOf, ranToday, restLine, stagesOf, working, type Current } from './board-plan';
 import { noSwitch, switchDead, Toggle, type MakerActions } from './makers';
 import { byDay, sumOf, weeksOf } from './refused';
+import { jobImpact, jobsOf } from './trouble';
 
 // HQ → Content → Now: the way of a question as a board. Every agent stands in the box it works in, with its switch; one
 // square is one question; a line between two boxes moves while somebody works at its end.
@@ -169,7 +170,7 @@ export function NowBoard({ team, made, games: known, football, refused, checker,
   // Those at work or in trouble stand first; then the ones that ran last, as many as the box has room for.
   const factsShown = Math.max(4, facts.filter((w) => w.state === 'working' || w.state === 'failed').length);
   const rebuilt = facts.find((w) => w.id === 'career-store');
-  const empty = (football?.check?.watch ?? []).filter((w) => !w.ok).length;
+  const watchJobs = jobsOf(football?.check?.watch ?? [], team).filter((j) => j.state !== 'fine');
   const also = elsewhere(team);
   const busy = working(team);
 
@@ -183,7 +184,21 @@ export function NowBoard({ team, made, games: known, football, refused, checker,
         <Box title="Football database" live={anyWorking(facts)} className="xl:col-start-1 xl:row-span-3">
           {rebuilt?.lastAt && rebuilt.state !== 'failed' && <p className="font-display text-lg font-semibold leading-6 text-white">Updated {formatRelative(rebuilt.lastAt, now)}</p>}
           {football?.totals.people ? <p className="text-[12px] leading-4 text-white/75">{n(football.totals.people)} footballers{football.totals.clubs ? `, ${n(football.totals.clubs)} clubs` : ''}</p> : null}
-          {empty > 0 && <button type="button" onClick={() => onPage('football', { view: 'programs' })} className="mt-2 w-fit rounded text-left text-[13px] font-semibold text-red-300 hover:underline focus-visible:outline-2 focus-visible:outline-brand">{empty} {empty === 1 ? 'job' : 'jobs'} brought nothing new</button>}
+          {watchJobs.length > 0 && (
+            <ul className="mt-2 space-y-1.5">
+              {watchJobs.map((j) => {
+                const impact = jobImpact(j);
+                return (
+                  <li key={j.id}>
+                    <button type="button" onClick={() => onPage('football', { view: 'programs' })} className="block w-full rounded text-left text-[12px] leading-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand">
+                      <b className={cn('font-semibold', impact.needsAction ? 'text-red-300' : 'text-white')}>{impact.name}:</b>{' '}
+                      <span className="text-white/80">{impact.forPlayers} {impact.action}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
           <div className="mt-2.5"><People list={facts.slice(0, factsShown)} rest={facts.slice(factsShown)} more={(k) => `${k} more programs`} {...person} /></div>
           {facts.length === 0 && <p className="text-[12px] text-white/70">Its programs are not known now.</p>}
           <More onClick={() => onPage('football')}>Clubs and gaps</More>

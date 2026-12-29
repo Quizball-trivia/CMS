@@ -6,7 +6,7 @@ import { formatTbilisi } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
 import { Panel, Section } from '../hq-ui';
 import { some } from './numbers';
-import { oldSources, type Job, type JobState } from './trouble';
+import { jobImpact, oldSources, type Job, type JobState } from './trouble';
 
 // HQ → Content → Football data: what the watchman found at each job. What needs a person is open and red; what was
 // solved, is known or switched off stands grey behind one line each, with the same counts as on Today.
@@ -17,13 +17,24 @@ const QUIET: ReadonlyArray<{ key: JobState; says: (v: number) => string }> = [
   { key: 'off', says: (v) => `${v} switched off` },
   { key: 'fine', says: (v) => `${v} did ${v === 1 ? 'its' : 'their'} work` },
 ];
-const Line = ({ job }: { job: Job }) => <li className={cn('px-4 py-2.5', job.state === 'new' && 'bg-red-50/60')}><p className="text-sm font-semibold text-slate-950">{job.title}</p>{job.detail && <p className="text-[13px] leading-relaxed text-slate-700 [overflow-wrap:anywhere]">{job.detail}</p>}</li>;
+const Line = ({ job }: { job: Job }) => {
+  const impact = jobImpact(job);
+  return (
+    <li className={cn('px-4 py-2.5', job.state === 'new' && 'bg-red-50/60')}>
+      <p className="text-sm font-semibold text-slate-950">{impact.name}</p>
+      <p className="text-[13px] leading-relaxed text-slate-800">{impact.forPlayers}</p>
+      <p className={cn('text-[13px] leading-relaxed', impact.needsAction ? 'font-medium text-red-700' : 'text-slate-600')}>{impact.action}</p>
+      {job.detail && job.state === 'fine' && <p className="text-[13px] leading-relaxed text-slate-600 [overflow-wrap:anywhere]">{job.detail}</p>}
+    </li>
+  );
+};
 
 const OldLine = ({ s }: { s: ReturnType<typeof oldSources>[number] }) => (
   <li className="px-4 py-2.5">
     <p className="text-sm font-semibold text-slate-950">{s.name}</p>
     {s.means && <p className="text-[13px] leading-relaxed text-slate-800">{s.means}</p>}
-    {s.detail && !s.log && <p className="text-[13px] leading-relaxed text-slate-600 [overflow-wrap:anywhere]">{s.detail}</p>}
+    <p className="text-[13px] leading-relaxed text-slate-600">{s.action}</p>
+    {s.detail && !s.log && <p className="text-[13px] leading-relaxed text-slate-500 [overflow-wrap:anywhere]">{s.detail}</p>}
   </li>
 );
 
