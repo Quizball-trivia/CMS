@@ -347,15 +347,18 @@ export function refusedTruth(data: Pick<HarnessRefused, 'days' | 'answers' | 'to
       ? ' Earlier days did not read every game, so we cannot compare with them yet.'
       : '';
   const breakdown = open > 0 || looksRight.length > 0 || unsure.length > 0 ? ` ${refusedBreakdown(data)}` : '';
-  const faultTitle: TitlePart[] = faults.map((f) => ({ text: f.text, ...(f.bad ? { bad: true } : {}) }));
-  const badFault = faults.some((f) => f.bad);
+  // The worst one is the headline, the others are the first thing under it.
+  const worst = faults.find((f) => f.bad);
+  const faultTitle: TitlePart[] = worst ? [{ text: worst.text, bad: true }] : [];
+  const otherFaults = faults.filter((f) => f !== worst).map((f) => `${f.text} `).join('');
+  const badFault = Boolean(worst);
   if (now.judged === 0) {
     const title: TitlePart[] = [
       ...(liveCheckDown ? [{ text: `${liveCheckDown}.`, bad: true }] : []),
       ...faultTitle,
       { text: `No refused answers were read in the last ${span}.` },
     ];
-    return { tone: liveCheckDown || badFault ? 'bad' : faults.length ? 'soon' : 'off', title, about: `Every day we re-read answers that players typed and a game refused.${coverageNote}` };
+    return { tone: liveCheckDown || badFault ? 'bad' : faults.length ? 'soon' : 'off', title, about: `${otherFaults}Every day we re-read answers that players typed and a game refused.${coverageNote}` };
   }
   let trendKind: 'better' | 'worse' | 'same' | 'unknown' = 'unknown';
   let trendShort = '';
@@ -385,7 +388,7 @@ export function refusedTruth(data: Pick<HarnessRefused, 'days' | 'answers' | 'to
     ...faultTitle,
     { text: `${head}${trendShort}` },
   ];
-  const about = `${n(now.right)} right ${now.right === 1 ? 'answer was' : 'answers were'} refused in the last ${span}${trendDetail}.${breakdown}${coverageNote}`;
+  const about = `${otherFaults}${n(now.right)} right ${now.right === 1 ? 'answer was' : 'answers were'} refused in the last ${span}${trendDetail}.${breakdown}${coverageNote}`;
   const tone: Tone = liveCheckDown || badFault || trendKind === 'worse'
     ? 'bad'
     : open > 0 || looksRight.length > 0 || unsure.length > 0 || unreadNow.length > 0 || faults.length > 0 || extraAttention || (data.totals.open === undefined && capped.right)

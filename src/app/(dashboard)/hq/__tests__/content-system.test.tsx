@@ -437,7 +437,7 @@ describe('refused answers', () => {
     expect(checkFaults(fine)).toEqual([]);
     expect(refusedTruth(clean, (g) => g, false, null, checkFaults({ ...fine, wrongMenIn: 2 }))).toMatchObject({ tone: 'bad', title: [{ text: 'Games accepted 2 wrong footballers in the last test.', bad: true }, {}] });
     expect(refusedTruth(clean, (g) => g, false, null, checkFaults({ ...fine, testsBroken: 1 })).tone).toBe('bad');
-    expect(refusedTruth(clean, (g) => g, false, null, checkFaults({ ...fine, late: 3 })).tone).toBe('soon');
+    expect(refusedTruth(clean, (g) => g, false, null, checkFaults({ ...fine, late: 3 }))).toMatchObject({ tone: 'soon', about: expect.stringMatching(/^3 answers have waited more than two days to be read\./) });
     // An answer a person put on hold is not "being fixed".
     const hold = { ...answer, id: 'h'.repeat(16), verdict: 'right' as const, state: 'held' as const, stateBy: 'Pim' };
     expect(refusedBreakdown({ answers: [hold], totals: { refused: 0, judged: 0, right: 0, unsure: 0, spentCents: 0, open: 3, states: {} } })).toBe('Of the 3 right answers still refused, 2 are being fixed automatically and 0 need your yes. 1 is on hold because a person said so.');
