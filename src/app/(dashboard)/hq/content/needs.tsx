@@ -14,8 +14,10 @@ import { n as num, some, URGENT_DAYS } from './numbers';
 import type { PageKey } from './pages';
 import { isShown, listed } from './play';
 import { seatState, stuckCount } from './plain';
+import { FixBadge } from './top';
 import { nameOf, needHand } from './trouble';
 import { forPlayers } from './way-plan';
+import { whoFixes } from './who-fixes';
 
 // What only a person can settle: the first thing on Today, one line and one button each. What is broken now stands
 // first and is red; what waits for a decision is not red, because nothing is wrong with it.
@@ -86,18 +88,22 @@ export function todoSays(needs: readonly Need[]): string | null {
 export const decisionsIn = (needs: readonly Need[]): number => needs.filter((x) => x.kind === 'decide').length;
 
 const FIRST = 4;
-export function Needs({ needs, known, onPage }: { needs: readonly Need[]; /** False: something this is told from could not be loaded. */ known: boolean; onPage: (page: PageKey, more?: Record<string, string>) => void }) {
+export function Needs({ needs, known, now, onPage }: { needs: readonly Need[]; /** False: something this is told from could not be loaded. */ known: boolean; now?: number; onPage: (page: PageKey, more?: Record<string, string>) => void }) {
   const [all, setAll] = useState(false);
   const [broken, decide] = [brokenIn(needs), decisionsIn(needs)];
   const rest = needs.length - FIRST;
+  const markOf = (x: Need) => (x.kind === 'decide' ? { owner: 'you' as const, label: 'You' as const, note: '' } : whoFixes(`${x.key} ${x.text} ${x.detail}`, now, x.key === 'login' ? 'you' : 'nobody'));
   return (
     <section aria-labelledby="needs-you" className="hq-card overflow-hidden">
       <h2 id="needs-you" tabIndex={-1} className="scroll-mt-20 focus:outline-none border-b border-slate-200 px-4 py-2.5 font-display text-base font-semibold text-slate-950">What you have to do{needs.length > 0 && <><span className="sr-only">: </span><span className="ml-2 inline-block min-w-5 rounded-full bg-red-600 px-1.5 text-center font-sans text-[12px] font-semibold leading-5 tabular-nums text-white">{broken + decide}</span></>}{broken > 0 && decide > 0 && <span className="font-sans text-[13px] font-medium text-slate-600"> {broken} broken, {some(decide, 'decision')}</span>}</h2>
       {needs.length === 0 && <p className="px-4 py-3 text-sm text-slate-700">{known ? 'Nothing today. Everything goes on without you.' : 'Not everything could be loaded, so something may be missing here.'}</p>}
       <ul className="divide-y divide-slate-100">
         {(all || rest < 2 ? needs : needs.slice(0, FIRST)).map((x) => (
-          <li key={x.key} className={cn('flex items-center gap-x-4 gap-y-2 px-4 py-2.5', x.kind === 'broken' && 'bg-red-50/60')}>
-            <p className="min-w-0 flex-1 text-sm leading-snug text-slate-950">{x.kind === 'broken' && <span className="mr-2 inline-block h-2 w-2 rounded-full bg-red-600" role="img" aria-label="Broken" />}<b className="font-semibold">{x.text}</b><span className="block text-[13px] text-slate-700">{x.detail}</span></p>
+          <li key={x.key} className={cn('flex items-center gap-x-4 gap-y-2 px-4 py-2.5 max-sm:flex-wrap', x.kind === 'broken' && 'bg-red-50/60')}>
+            <div className="min-w-0 flex-1 text-sm leading-snug text-slate-950">
+              <p>{x.kind === 'broken' && <span className="mr-2 inline-block h-2 w-2 rounded-full bg-red-600" role="img" aria-label="Broken" />}<b className="font-semibold">{x.text}</b><span className="block text-[13px] text-slate-700">{x.detail}</span></p>
+              <FixBadge mark={markOf(x)} className="mt-1" />
+            </div>
             <Button size="sm" variant="outline" className="h-9 shrink-0" onClick={() => onPage(x.to, x.more)}>{x.act}</Button>
           </li>
         ))}

@@ -20,9 +20,10 @@ import { MarkItem } from './marks';
 import { some, writtenWord } from './numbers';
 import { listed, playName } from './play';
 import { sayMatch } from './say-match';
-import { ToneMark } from './top';
+import { FixBadge, ToneMark } from './top';
 import { comesBack } from './trouble';
 import { lightOf, placeOf, waitsForYes, whoSay, WAY, type Light, type Place, type WayKey, type WayStep } from './way-plan';
+import { whoFixes } from './who-fixes';
 
 // The picture "from source to player": six steps in a row (one under the other on a phone). A step opens under itself:
 // who does it, each with its switch, and what they did last. The counting is in way-plan.ts.
@@ -67,8 +68,9 @@ export function lineOf(w: Worker, games: HarnessFlow['games'], ago: (iso: string
 /** Pure: who thinks with AI and who follows fixed rules. Which AI stands in the agent's own window. */
 export const kindOf = (w: Pick<Worker, 'agent' | 'brand'>): string => (w.agent ? 'Agent' : w.brand === 'none' ? 'Program' : 'Program that uses AI');
 /** One agent or program: its light, what it is for, what it did, and its switch. The row opens it. */
-export function WorkerRow({ w, games, ago, onOpen, wide }: { w: Worker; games: HarnessFlow['games']; ago: (iso: string) => string; onOpen: (id: string) => void; /** What it did stands beside it where there is room. */ wide?: boolean; }) {
+export function WorkerRow({ w, games, ago, now, onOpen, wide }: { w: Worker; games: HarnessFlow['games']; ago: (iso: string) => string; now?: number; onOpen: (id: string) => void; /** What it did stands beside it where there is room. */ wide?: boolean; }) {
   const light = lightOf(w);
+  const fixMark = light === 'needs' ? whoFixes(`${w.id} ${w.name} ${w.detail} ${w.failing ?? ''}`, now) : waitsForYes(w) ? { owner: 'you' as const, label: 'You' as const, note: '' } : null;
   return (
     <li className={cn('relative grid grid-cols-[0.625rem_minmax(0,1fr)] items-start gap-x-3 px-4 py-3 hover:bg-slate-50', wide && 'lg:grid-cols-[0.625rem_minmax(0,6fr)_minmax(0,5fr)]', light === 'needs' && 'bg-red-50/60 hover:bg-red-50')}>
       <span className="flex h-5 items-center"><LightDot light={light} /></span>
@@ -76,19 +78,26 @@ export function WorkerRow({ w, games, ago, onOpen, wide }: { w: Worker; games: H
         <button type="button" id={cardId(w.id)} onClick={() => onOpen(w.id)} className="block rounded text-left text-sm font-semibold leading-5 text-slate-950 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-brand">{w.name}</button>
         <p className="text-[13px] leading-snug text-slate-700"><span className="text-slate-600">{wide ? kindOf(w) : 'Works'} for {worksFor(w, games)}. </span>{w.does}</p>
       </div>
-      <p className={cn('col-start-2 text-[13px] leading-5 tabular-nums [overflow-wrap:anywhere]', wide && 'lg:col-start-3', ON_WHITE[light].ink)}>{light === 'working' && <b className="font-semibold">Now: </b>}{light === 'working' ? lineOf(w, games, ago).replace(/^./, (c) => c.toLowerCase()) : lineOf(w, games, ago)}</p>
+      <div className={cn('col-start-2 text-[13px] leading-5 tabular-nums [overflow-wrap:anywhere]', wide && 'lg:col-start-3', ON_WHITE[light].ink)}>
+        <p>{light === 'working' && <b className="font-semibold">Now: </b>}{light === 'working' ? lineOf(w, games, ago).replace(/^./, (c) => c.toLowerCase()) : lineOf(w, games, ago)}</p>
+        {fixMark && <FixBadge mark={fixMark} className="mt-1" />}
+      </div>
     </li>
   );
 }
 
 /** The same in one line: the name, and what it does now or did last. */
-export function WorkerLine({ w, games, ago, onOpen }: Omit<Parameters<typeof WorkerRow>[0], 'wide'>) {
+export function WorkerLine({ w, games, ago, now, onOpen }: Omit<Parameters<typeof WorkerRow>[0], 'wide'>) {
   const light = lightOf(w);
+  const fixMark = light === 'needs' ? whoFixes(`${w.id} ${w.name} ${w.detail} ${w.failing ?? ''}`, now) : waitsForYes(w) ? { owner: 'you' as const, label: 'You' as const, note: '' } : null;
   return (
-    <li className={cn('relative grid min-h-11 grid-cols-[0.625rem_minmax(0,1fr)_1rem] items-center gap-x-3 px-4 py-2 hover:bg-slate-50 sm:grid-cols-[0.625rem_15rem_minmax(0,1fr)_1rem]', light === 'needs' && 'bg-red-50/60 hover:bg-red-50')}>
+    <li className={cn('relative grid min-h-11 grid-cols-[0.625rem_minmax(0,1fr)_1rem] items-center gap-x-3 gap-y-1 px-4 py-2 hover:bg-slate-50 sm:grid-cols-[0.625rem_15rem_minmax(0,1fr)_1rem]', light === 'needs' && 'bg-red-50/60 hover:bg-red-50')}>
       <LightDot light={light} />
       <button type="button" id={cardId(w.id)} onClick={() => onOpen(w.id)} className="min-w-0 rounded text-left text-sm font-semibold text-slate-950 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-brand">{w.name}</button>
-      <span className={cn('min-w-0 text-[13px] tabular-nums max-sm:col-start-2 max-sm:line-clamp-3 sm:truncate', ON_WHITE[light].ink)}>{lineOf(w, games, ago)}</span>
+      <span className={cn('min-w-0 text-[13px] tabular-nums max-sm:col-start-2', ON_WHITE[light].ink)}>
+        <span className="block max-sm:line-clamp-3 sm:truncate">{lineOf(w, games, ago)}</span>
+        {fixMark && <FixBadge mark={fixMark} className="mt-1" />}
+      </span>
       <ChevronRight className="h-4 w-4 shrink-0 text-slate-400 max-sm:col-start-3 max-sm:row-start-1 max-sm:row-span-2" aria-hidden />
     </li>
   );

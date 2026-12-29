@@ -58,7 +58,7 @@ export function FootballTop({ data, onSources, onYes, onBack }: { data: HarnessO
 
 /** Where the facts come from, and whether the newest are safe. Who brings them stands on Agents. */
 export function FactsPrograms({ data }: { data: HarnessOverview }) {
-  const { jobs, check, pending } = useHq(data);
+  const { jobs, check, now, pending } = useHq(data);
   if (pending) return <div className="flex items-center gap-2 text-sm text-slate-600"><Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden />Loading…</div>;
-  return <div className="space-y-8">{check && jobs.length > 0 && <Jobs jobs={jobs} at={check.at} />}<FactsChecks /></div>;
+  return <div className="space-y-8">{check && jobs.length > 0 && <Jobs jobs={jobs} at={check.at} now={now} />}<FactsChecks /></div>;
 }

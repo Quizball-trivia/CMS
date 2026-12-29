@@ -76,7 +76,7 @@ export function AgentsList({ data, who, onWho, game, onGame, open, onOpen }: Age
   const hidden = only ? [] : everyone.filter((w) => !forPlayers(w));
   const q = text.trim().toLowerCase();
   const found = mine.filter((w) => isWho(w, who) && (!q || has(w, q)));
-  const row = { games, ago: (iso: string) => formatRelative(iso, now), switches, onOpen };
+  const row = { games, ago: (iso: string) => formatRelative(iso, now), now, switches, onOpen };
   const says = teamSays(mine, data.settings.paused);
   const picked = who !== 'all' || q !== '';
   const { needs, busy, rest: all } = groupsOf(mine);

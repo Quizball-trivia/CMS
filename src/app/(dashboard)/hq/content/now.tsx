@@ -23,12 +23,13 @@ import { shownGames } from './play';
 import { standOf } from './stand';
 import { tooOld } from './stands-still';
 import { useSwitches } from './switches';
-import { PageTop } from './top';
+import { FixBadge, PageTop } from './top';
 import { comesBack } from './trouble';
 import { useHq } from './use-hq';
 import { useWay } from './use-way';
 import { Way } from './way';
 import { forPlayers, type WayKey } from './way-plan';
+import { whoFixes } from './who-fixes';
 
 // HQ → Content → Today: is it running, what needs a person, the way from source to player, and what every game got today.
 
@@ -55,14 +56,22 @@ export function noneSays(rest: readonly GameToday[]): string {
 }
 
 /** Every game in one line: what is new in it today, and what players can get now. */
-function ByGame({ rows, goals = 0, stale = false, onGame }: { rows: ReturnType<typeof gamesToday>; /** Drawn goals that wait for a yes, or null when goals could not be loaded. */ goals?: number | null; /** True when the latest refresh failed, so stock counts may be stale. */ stale?: boolean; onGame: (game: string) => void }) {
+function ByGame({ rows, goals = 0, stale = false, now, onGame }: { rows: ReturnType<typeof gamesToday>; /** Drawn goals that wait for a yes, or null when goals could not be loaded. */ goals?: number | null; /** True when the latest refresh failed, so stock counts may be stale. */ stale?: boolean; now?: number; onGame: (game: string) => void }) {
   const [all, setAll] = useState(false);
   const row = (r: GameToday) => {
     const moving = r.written?.moving ?? 0;
     const unknown = r.days === null && r.live == null;
+    const needsMark = r.key === 'guess-the-goal' && goals && goals > 0
+      ? { owner: 'you' as const, label: 'You' as const, note: '' }
+      : (r.days?.short || r.days?.urgent || r.live === 0)
+        ? whoFixes(`${r.key} ${r.name}`, now)
+        : null;
     return (
       <li key={r.key} className="relative flex min-h-11 items-center gap-x-1.5 px-4 py-2 hover:bg-slate-50 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_1rem] md:gap-x-3">
-        <button type="button" onClick={() => onGame(r.key)} className="min-w-0 rounded text-left text-sm font-semibold text-slate-950 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-brand max-md:flex-1">{r.name}</button>
+        <span className="min-w-0 max-md:flex-1">
+          <button type="button" onClick={() => onGame(r.key)} className="block min-w-0 rounded text-left text-sm font-semibold text-slate-950 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-brand">{r.name}</button>
+          {needsMark && <FixBadge mark={needsMark} className="mt-0.5" />}
+        </span>
         <span className="text-[13px] tabular-nums text-slate-700">{r.fresh.n > 0 ? <b className="font-semibold text-slate-950">{n(r.fresh.n)} new {r.unit[r.fresh.n === 1 ? 0 : 1]}</b> : r.key === 'guess-the-goal' && goals === null ? 'Could not check waiting goals' : goals && goals > 0 && r.key === 'guess-the-goal' ? <b className="font-semibold text-slate-950">{n(goals)} {goals === 1 ? 'waits' : 'wait'} for you</b> : moving > 0 ? `${n(moving)} on the way` : <span className="max-md:hidden">nothing new</span>}</span>
         <span className={cn('shrink-0 text-right text-[13px] tabular-nums whitespace-nowrap md:text-left', r.days?.urgent ? 'font-semibold text-red-700' : unknown ? 'text-slate-600' : 'text-slate-700')}>{r.days ? <>{r.days.short && !r.days.urgent && <TriangleAlert className="mr-1 inline h-3.5 w-3.5 align-[-2px] text-slate-600" role="img" aria-label="Fewer days than we want:" />}{n(r.days.left)} {r.days.left === 1 ? 'day' : 'days'}<span className="max-md:hidden"> ready</span></> : unknown ? 'We do not know how much is left' : <>{n(r.live!)}<span className={cn(r.fresh.n > 0 && 'max-md:hidden')}> {r.unit[r.live === 1 ? 0 : 1]}</span>{r.fresh.n > 0 && <span className="md:hidden"> in all</span>}</>}</span>
         <ChevronRight className="h-4 w-4 shrink-0 text-slate-400 max-md:-ml-2" aria-hidden />
@@ -168,8 +177,8 @@ export function Now({ data, diagram = false, picture, onPicture, agent, onAgent,
     <div className="space-y-6">
       <div className="space-y-4">
         <PageTop tone={stand.tone} title={stand.title} about={stand.subline} />
-        <Needs needs={needs} known={known} onPage={onPage} />
-        <AllRight rows={[...stand.rows, ...alarmRows(alarms, new Set(games.map((g) => g.key)))]} onPage={onPage} />
+        <Needs needs={needs} known={known} now={now} onPage={onPage} />
+        <AllRight rows={[...stand.rows, ...alarmRows(alarms, new Set(games.map((g) => g.key)))]} now={now} onPage={onPage} />
       </div>
 
       <section aria-labelledby="by-game" className="space-y-3">
@@ -183,7 +192,7 @@ export function Now({ data, diagram = false, picture, onPicture, agent, onAgent,
         {lines ? (
           <>
             {linesQuery.error && <RefreshErrorBanner />}
-            <ByGame goals={goals} stale={Boolean(linesQuery.error) || Boolean(drawnQuery.error)} rows={gamesToday(lines.games, made, desk, goals)} onGame={(game) => onPage('games', { game })} />
+            <ByGame goals={goals} stale={Boolean(linesQuery.error) || Boolean(drawnQuery.error)} now={now} rows={gamesToday(lines.games, made, desk, goals)} onGame={(game) => onPage('games', { game })} />
           </>
         ) : (
           <LoadErrorState error={linesQuery.error} fallback="The games could not be loaded" onRetry={() => void linesQuery.refetch()} />

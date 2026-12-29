@@ -19,6 +19,8 @@ import { playName } from './play';
 import { LanguagePicker } from './questions';
 import { kickOffWaiting, newToday, shortDay, some, takenIn, writtenIn, writtenWord } from './numbers';
 import { sayMatch } from './say-match';
+import { FixBadge } from './top';
+import type { FixMark } from './who-fixes';
 
 // HQ → Content: the questions and puzzles the agents wrote on a day, one line each with every step it went through. A
 // click opens one: its answer, who did what on which AI, and what each said.
@@ -171,7 +173,7 @@ function Row({ i, alone, now, onOpen }: { i: HarnessMadeItem; /** Only one game 
       <span className={cn('flex items-center gap-2 text-[13px] max-xl:hidden', i.state === 'out' ? 'text-red-700' : stuckText ? 'font-medium text-amber-800' : 'text-slate-800')}>
         {i.state === 'out' ? <X className="h-4 w-4 shrink-0" strokeWidth={2.75} aria-hidden /> : stuckText ? <TriangleAlert className="h-4 w-4 shrink-0 text-amber-700" aria-hidden /> : checksSay(i) === 'All passed' ? <Check className="h-4 w-4 shrink-0 text-emerald-600" strokeWidth={2.75} aria-hidden /> : <span className="mx-[5px] h-1.5 w-1.5 shrink-0 rounded-full bg-slate-400" aria-hidden />}{stuckText ?? checksSay(i)}
       </span>
-      <span className="text-[13px] text-slate-700 max-xl:hidden">{i.state === 'live' ? rowSays(i).replace(/^Ready for /, 'On ') : i.state === 'out' ? 'Removed' : i.state === 'person' ? 'Waits for a person' : stuckText ? 'Nobody yet' : 'Not yet'}</span>
+      <span className="text-[13px] text-slate-700 max-xl:hidden">{i.state === 'live' ? rowSays(i).replace(/^Ready for /, 'On ') : i.state === 'out' ? 'Removed' : i.state === 'person' ? <FixBadge mark={{ owner: 'you', label: 'You', note: '' }} /> : stuckText ? <FixBadge mark={{ owner: 'nobody', label: 'Nobody yet', note: '' }} /> : 'Not yet'}</span>
       <ChevronRight className="h-4 w-4 text-slate-400 max-xl:absolute max-xl:right-3.5 max-xl:top-1/2 max-xl:-translate-y-1/2" aria-hidden />
     </li>
   );
@@ -294,17 +296,18 @@ export function wentSays(out: number | null | undefined, moving: number | null |
   return [out ? `${n(out)} removed` : '', moving ? `${n(moving)} on the way` : ''].filter(Boolean).join(', ');
 }
 const LINE = 'group flex min-h-13 w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand';
-function OverLine({ name, many, says, warning, action, onOpen }: { name: string; many: string; says: string; warning?: string; action?: { label: string; onClick: () => void }; onOpen: () => void }) {
+function OverLine({ name, many, says, warning, mark, action, onOpen }: { name: string; many: string; says: string; warning?: string; mark?: FixMark; action?: { label: string; onClick: () => void }; onOpen: () => void }) {
   return (
     <li className={cn('relative flex items-center max-sm:flex-wrap', warning && 'bg-amber-50/40')}>
       <button type="button" onClick={onOpen} className={cn(LINE, 'min-w-0 flex-1')}>
         <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 sm:grid-cols-[13rem_10rem_minmax(0,1fr)]">
           <span className="text-sm font-semibold text-slate-950">{name}</span>
           <span className="text-right text-sm font-medium tabular-nums text-slate-950 sm:text-left">{many}</span>
-          {(says || warning) && (
-            <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] tabular-nums text-slate-600 max-sm:col-span-2">
+          {(says || warning || mark) && (
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] tabular-nums text-slate-600 max-sm:col-span-2">
               {says && <span>{says}</span>}
               {warning && <span className="inline-flex items-center gap-1 font-medium text-amber-800"><TriangleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden />{warning}</span>}
+              {mark && <FixBadge mark={mark} />}
             </span>
           )}
         </span>
@@ -364,6 +367,7 @@ export function MadeOverview({ data, today, goals, personWaiting = 0, onGoals, o
                   many={many}
                   says={[wentSays(w?.out, w?.moving), waitsText].filter(Boolean).join(', ')}
                   warning={isGoal && goals === null ? 'Could not check waiting goals' : undefined}
+                  mark={isGoal && goals && goals > 0 ? { owner: 'you', label: 'You', note: '' } : undefined}
                   action={isGoal ? goalAction : undefined}
                   onOpen={() => onFilter({ day, game: g.key })}
                 />
@@ -376,6 +380,7 @@ export function MadeOverview({ data, today, goals, personWaiting = 0, onGoals, o
                 many={goals === null ? 'Could not check' : `${n(goals!)} ${goals === 1 ? 'waits' : 'wait'} for your yes`}
                 says=""
                 warning={goals === null ? 'Could not check waiting goals' : undefined}
+                mark={goals && goals > 0 ? { owner: 'you', label: 'You', note: '' } : undefined}
                 action={goalAction}
                 onOpen={() => (onGoals ? onGoals() : onFilter({ day, game: 'guess-the-goal' }))}
               />
@@ -400,7 +405,7 @@ export function MadeOverview({ data, today, goals, personWaiting = 0, onGoals, o
               const stuckInfo = stuckMap.get(d.day);
               const waitingPerson = d.person ?? 0;
               const warning = stuckInfo
-                ? (stuckInfo.age === 1 ? `${n(stuckInfo.count)} stuck since yesterday · Nobody yet` : `${n(stuckInfo.count)} stuck for ${stuckInfo.age} days · Nobody yet`)
+                ? (stuckInfo.age === 1 ? `${n(stuckInfo.count)} stuck since yesterday` : `${n(stuckInfo.count)} stuck for ${stuckInfo.age} days`)
                 : undefined;
               const saysParts = [
                 d.out ? `${n(d.out)} removed` : '',
@@ -413,6 +418,7 @@ export function MadeOverview({ data, today, goals, personWaiting = 0, onGoals, o
                   many={some(d.live, 'question')}
                   says={warning ? saysParts : wentSays(d.out, Math.max(0, d.n - d.live - d.out - waitingPerson))}
                   warning={warning}
+                  mark={stuckInfo ? { owner: 'nobody', label: 'Nobody yet', note: '' } : waitingPerson > 0 ? { owner: 'you', label: 'You', note: '' } : undefined}
                   onOpen={() => onFilter({ day: d.day === today ? undefined : d.day })}
                 />
               );

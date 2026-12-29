@@ -1,0 +1,61 @@
+// Present truth on who fixes each known red or orange item across HQ Content, used until the server sends a field of
+// its own. No secrets, no real questions or answers. Any line older than 7 days automatically asks to check again.
+
+export type FixOwner = 'you' | 'fixing' | 'nobody' | 'ask-again';
+
+export interface FixEntry {
+  id: string;
+  /** Matches a job id, fault id, worker id, alarm key, or plain item text. */
+  match: RegExp;
+  owner: 'you' | 'fixing' | 'nobody';
+  /** Short plain note: by whom and until when, only if known. */
+  note: string;
+  /** Calendar date (YYYY-MM-DD) when this line was last checked. */
+  dated: string;
+}
+
+export interface FixMark {
+  owner: FixOwner;
+  label: 'You' | 'Being fixed' | 'Nobody yet' | 'Ask again';
+  note: string;
+  dated?: string;
+}
+
+export const STALE_DAYS = 7;
+
+export const PRESENT_TRUTH: readonly FixEntry[] = [
+  { id: 'repeats', match: /repeat|16\.2\s*%|same question/i, owner: 'fixing', note: 'Goes live 30 Dec 00:10', dated: '2026-12-29' },
+  { id: 'card-detective', match: /card-detective|card detective/i, owner: 'fixing', note: 'False alarm, repaired; goes live 30 Dec 00:10', dated: '2026-12-29' },
+  { id: 'short-rooms', match: /horserace|football-race|connections|darts-501|darts-days|\bdarts\b/i, owner: 'fixing', note: 'Being filled, 30 Dec', dated: '2026-12-29' },
+  { id: 'wikidata', match: /wikidata/i, owner: 'fixing', note: '30 Dec morning', dated: '2026-12-29' },
+  { id: 'squad-list', match: /tm-crawl|squad list/i, owner: 'fixing', note: 'Replaced by Wikipedia pages, 30 Dec', dated: '2026-12-29' },
+  { id: 'season-numbers', match: /transfermarkt_seasons|season numbers|seasons_missing/i, owner: 'fixing', note: '30 Dec with Wikipedia squad pages', dated: '2026-12-29' },
+  { id: 'lineups-and-records', match: /source-last_match|source-match_records|line-ups|match records|\bresults\b|football facts|^old$/i, owner: 'you', note: 'Needs a source; permission letter waits for the owner', dated: '2026-12-29' },
+  { id: 'word-list', match: /source-word_list|word games|clue_players_missing_from_tic_tac_toe|right answers in tic tac toe/i, owner: 'fixing', note: 'Test 30 Dec, load 31 Dec', dated: '2026-12-29' },
+  { id: 'double-footballers', match: /same_man_twice|stars_split_in_two|clubs_stored_twice|stored twice|double footballer/i, owner: 'nobody', note: '', dated: '2026-12-29' },
+];
+
+const LABEL: Record<'you' | 'fixing' | 'nobody', FixMark['label']> = {
+  you: 'You',
+  fixing: 'Being fixed',
+  nobody: 'Nobody yet',
+};
+
+const shortDated = (dated: string): string => {
+  const d = new Date(`${dated}T12:00:00Z`);
+  return Number.isFinite(d.getTime()) ? d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : dated;
+};
+
+/** Pure: true when a line is more than 7 days old. */
+export function isStaleFix(dated: string, now: number): boolean {
+  const at = Date.parse(`${dated}T00:00:00Z`);
+  return !Number.isFinite(at) || now - at > STALE_DAYS * 86_400_000;
+}
+
+/** Pure: who fixes a red or orange item. Falls back to "You" for owner actions, or "Nobody yet" honestly. */
+export function whoFixes(text: string, now: number = Date.now(), fallback: 'you' | 'nobody' = 'nobody'): FixMark {
+  const hit = PRESENT_TRUTH.find((e) => e.match.test(text));
+  if (!hit) return { owner: fallback, label: LABEL[fallback], note: '' };
+  if (isStaleFix(hit.dated, now)) return { owner: 'ask-again', label: 'Ask again', note: `Last checked ${shortDated(hit.dated)}`, dated: hit.dated };
+  return { owner: hit.owner, label: LABEL[hit.owner], note: hit.note, dated: hit.dated };
+}

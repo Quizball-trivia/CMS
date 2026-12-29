@@ -384,8 +384,10 @@ it('shows waiting Guess the Goal items with a button and marks work stuck for da
   expect(screen.getByText('14 wait for your yes')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Watch the 14' }));
   expect(onGoals).toHaveBeenCalledTimes(1);
-  expect(screen.getByText('4 stuck since yesterday · Nobody yet')).toBeTruthy();
-  expect(screen.getByText('8 stuck for 2 days · Nobody yet')).toBeTruthy();
+  expect(screen.getByText('4 stuck since yesterday')).toBeTruthy();
+  expect(screen.getByText('8 stuck for 2 days')).toBeTruthy();
+  expect(screen.getAllByText('Nobody yet')).toHaveLength(2);
+  expect(screen.getByText('You')).toBeTruthy();
   expect(screen.queryByText(/hanging/i)).toBeNull();
   cleanup();
   const retryGoals = vi.fn();
