@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { useCreateHarnessIdea, useHarnessGameLines, useHarnessMade, useHarnessOverview, useHqClock, useSetHarnessPolicy, useUpdateHarnessSettings } from '@/hooks';
+import { useCreateHarnessIdea, useGoalBoards, useHarnessGameLines, useHarnessMade, useHarnessOverview, useHqClock, useSetHarnessPolicy, useUpdateHarnessSettings } from '@/hooks';
 import { cn } from '@/lib/utils';
 import type { HarnessMarket, HarnessOverview, HarnessReleaseStatus } from '@/types';
 import { errorMessage, LoadErrorState, Panel, RefreshErrorBanner } from '../hq-ui';
@@ -22,6 +22,7 @@ import { Countries } from './countries';
 import { AllGames } from './all-games';
 import { DayBuilder } from './day-builder';
 import { DaysReady } from './days-ready';
+import { useOtherGames } from './filled';
 import { Fold } from './fold';
 import { FactsPrograms, FootballClubs, FootballTop } from './football-page';
 import { GameMap } from './game-map';
@@ -31,7 +32,7 @@ import { dayName, FILTERS, MadeFilters, MadeList, MadeOverview, todayInGeorgia, 
 import { inScope, isMarket, MarketNote, MarketSwitcher, type MarketScope } from './markets';
 import { Now } from './now';
 import { GamePage } from './one-game';
-import { newToday, some, takenIn, writtenRest, writtenTitle } from './numbers';
+import { n as num, newToday, overviewTotal, some, takenIn, writtenTitle } from './numbers';
 import { playName } from './play';
 import { twoNumbers } from './way-plan';
 import { addressOf, FOOTBALL_VIEWS, HAS_MARKET, MAIN_PAGES, isDay, MORE_PAGES, pageLabel, pageOf, PICTURES, type PageKey } from './pages';
@@ -191,7 +192,7 @@ function PageRow({ page, onPage, badges }: { page: PageKey; onPage: (page: PageK
 }
 
 const STATES = FILTERS.flatMap((f) => f.key ?? []);
-function Questions({ data, filter: asked, every, onFilter, onOver, onGameDay, onGame }: { /** A day, game by game. */ onOver: (day?: string) => void; /** The questions of one game of that day. */ onGameDay: (f: MadeFilter) => void; data: HarnessOverview; filter: MadeFilter; /** "All" was pressed. */ every: boolean; onFilter: (next: MadeFilter) => void; onGame: (game: string) => void }) {
+function Questions({ data, filter: asked, every, onFilter, onOver, onGameDay, onGame, onGoals }: { /** A day, game by game. */ onOver: (day?: string) => void; /** The questions of one game of that day. */ onGameDay: (f: MadeFilter) => void; data: HarnessOverview; filter: MadeFilter; /** "All" was pressed. */ every: boolean; onFilter: (next: MadeFilter) => void; onGame: (game: string) => void; onGoals: () => void }) {
   const now = useHqClock(10_000).getTime();
   const today = todayInGeorgia(now);
   const day = asked.day ?? today;
@@ -205,17 +206,36 @@ function Questions({ data, filter: asked, every, onFilter, onOver, onGameDay, on
   const made = list.data?.pages[0];
   if (made && !list.isPlaceholderData && made.counts.live === 0 && none !== place && !asked.state && !every && !over) setNone(place);
   const stuck = stuckCount(data);
+  const lines = useHarnessGameLines().data?.games;
+  const others = useOtherGames(made);
+  const goalsQuery = useGoalBoards();
+  const goals = goalsQuery.data ? goalsQuery.data.cards.filter((c) => c.state === 'waiting').length : goalsQuery.error ? null : undefined;
   // The game's own page counts what came in today, this one what was started: beside each other they need a word.
-  const line = useHarnessGameLines().data?.games.find((g) => g.key === asked.game);
+  const line = lines?.find((g) => g.key === asked.game);
   const mine = made?.games.find((g) => g.key === asked.game);
   const why = line && mine && day === today ? twoNumbers(line, mine.live, takenIn(mine)) : undefined;
-  const kickOffOne = asked.game === 'zone-match' && day === today && line ? newToday(line).n : null;
+  const kickOffLine = lines?.find((g) => g.key === 'zone-match');
+  const kickOffToday = day === today && kickOffLine ? newToday(kickOffLine).n : null;
+  const kickOffOne = asked.game === 'zone-match' && kickOffToday !== null ? kickOffToday : null;
+  const visibleSum = made ? overviewTotal(made.games, kickOffToday) : null;
+  const hasHanging = Boolean(made?.days.some((d) => d.day < today && d.n - d.live - d.out > 0));
+  const whenLower = dayName(day, today).toLowerCase();
+  const whenPhrase = /^\w{3} \d/.test(whenLower) ? `on ${whenLower}` : whenLower;
+  const overTitle = made
+    ? made.counts.all === 0 && others.filled.length === 0
+      ? writtenTitle(made.counts, whenLower, false)
+      : visibleSum === 0
+        ? `Nothing is ready in the agent games ${whenPhrase}.`
+        : `${num(visibleSum!)} ready in the agent games ${whenPhrase}.`
+    : 'What the agents made';
+  const overAbout = `${others.filled.length > 0 ? `Plus ${some(others.filled.length, 'other game')} filled by programs below. ` : ''}Press a game to read what is new in it.`;
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <PageTop
-          tone={stuck > 0 ? 'bad' : 'good'} title={kickOffOne !== null ? `Kick Off: ${some(kickOffOne, 'new question')} in the game today.` : made ? `${filter.game ? `${playName({ key: filter.game, name: made.games.find((g) => g.key === filter.game)?.name ?? filter.game.replaceAll('-', ' ') })}: ` : ''}${writtenTitle(made.counts, dayName(day, today).toLowerCase(), Boolean(filter.game))}` : 'What the agents made'}
-          about={`${made ? writtenRest(made.counts) : ''}${filter.game ? '' : ' Press a game to read what is new in it.'}`.trim()}
+          tone={stuck > 0 ? 'bad' : hasHanging ? 'soon' : 'good'}
+          title={kickOffOne !== null ? `Kick Off: ${some(kickOffOne, 'new question')} in the game today.` : over ? overTitle : made ? `${filter.game ? `${playName({ key: filter.game, name: made.games.find((g) => g.key === filter.game)?.name ?? filter.game.replaceAll('-', ' ') })}: ` : ''}${writtenTitle(made.counts, whenLower, Boolean(filter.game))}` : 'What the agents made'}
+          about={over ? overAbout : filter.game ? '' : 'Press a question to read its checks and answer.'}
           note={why}
           todo={stuck > 0 && `decide on ${some(stuck, 'question', 'questions')} that could not be checked.`}
         />
@@ -232,7 +252,7 @@ function Questions({ data, filter: asked, every, onFilter, onOver, onGameDay, on
           <h3 id="made-day" className="font-display text-lg font-semibold text-slate-950">{dayName(day, today)}</h3>
           <MadeFilters data={made} filter={filter} over={over} onFilter={onFilter} />
         </div>
-        {over && made ? <MadeOverview data={made} today={today} onFilter={(f) => (f.game ? onGameDay(f) : onOver(f.day))} /> : <MadeList filter={filter} onFilter={onFilter} now={now} onGame={onGame} />}
+        {over && made ? <MadeOverview data={made} today={today} goals={goals} onGoals={onGoals} onFilter={(f) => (f.game ? onGameDay(f) : onOver(f.day))} /> : <MadeList filter={filter} onFilter={onFilter} now={now} onGame={onGame} />}
       </section>
       <Panel className="overflow-hidden"><Fold title="Where a new question goes" says={releaseStatus(data) === 'published' ? 'Into the games once every check passed. Kick Off gives each one a last test first, and new goals wait for your yes' : 'To a waiting list, where a person reads it first'}><WhereNewGo data={data} /></Fold></Panel>
     </div>
@@ -325,7 +345,7 @@ export default function HqContentPage() {
 
           {page === 'days' && <StandsStill only={/^(today|hole|list):/} />}
           {page === 'now' && <Now data={data} picture={picture} onPicture={(p) => go('now', { view: p === 'steps' ? null : p }, { over: true, replace: true })} agent={params.get('agent')} onAgent={openOver('agent')} onPage={goPage} />}
-          {page === 'questions' && <Questions data={data} filter={{ day, state, game: params.get('game') ?? undefined }} every={every} onFilter={(f) => go('questions', { day: f.day, state: f.state ?? 'all', game: f.game }, { over: true, replace: true })} onOver={(d) => go('questions', { day: d })} onGameDay={(f) => go('questions', { day: f.day, game: f.game, state: 'all' })} onGame={(game) => go('games', { game })} />}
+          {page === 'questions' && <Questions data={data} filter={{ day, state, game: params.get('game') ?? undefined }} every={every} onFilter={(f) => go('questions', { day: f.day, state: f.state ?? 'all', game: f.game }, { over: true, replace: true })} onOver={(d) => go('questions', { day: d })} onGameDay={(f) => go('questions', { day: f.day, game: f.game, state: 'all' })} onGame={(game) => go('games', { game })} onGoals={() => go('goals')} />}
           {page === 'games' && (params.get('game')
             ? <GamePage key={params.get('game')} data={data} game={params.get('game')!} agent={params.get('agent')} onAgent={openOver('agent')} onBack={() => go('games')} onQuestions={(game) => go('questions', { game, state: 'live' })} />
             : <AllGames now={clock} onOpen={(game) => go('games', { game })} onGoals={() => go('goals')} />)}

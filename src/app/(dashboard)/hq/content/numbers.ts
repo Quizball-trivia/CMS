@@ -64,12 +64,17 @@ export function newLately(g: Pick<Line, 'made' | 'stock'>): number | null {
 /** Pure: of what is new in the game today, how much was written on an earlier day. Null: not told, or nothing. */
 export const writtenEarlier = (fresh: number, taken: ReturnType<typeof takenIn>): number | null => (taken && fresh >= taken.in && fresh > 0 ? fresh - taken.in : null);
 
+/** Pure: exact sum of the numbers shown on the Questions overview rows. */
+export function overviewTotal(games: readonly MadeGame[], kickOffToday: number | null): number {
+  return games.reduce((t, g) => t + (g.key === 'zone-match' && kickOffToday !== null ? kickOffToday : g.live), 0);
+}
+
 /** Pure: how many passed Kick Off questions still wait to enter the game, and in words. What came in today can be older questions, so without the server's own count only the number that passed is said, never a difference. */
 export function kickOffWaiting(passed: number, taken: ReturnType<typeof takenIn>): { waits: number | null; says: string } {
   if (taken) return { waits: taken.waits, says: waitingNote(taken.waits) };
   return passed > 0 ? { waits: null, says: `${n(passed)} passed today, HQ does not know how many of them wait` } : { waits: 0, says: '' };
 }
-export const waitingNote = (waits: number): string => (waits > 0 ? `${n(waits)} more passed and wait` : '');
+export const waitingNote = (waits: number): string => (waits > 0 ? `${n(waits)} ${waits === 1 ? 'waits' : 'wait'} for an automatic test` : '');
 
 // ── what players can get ──
 

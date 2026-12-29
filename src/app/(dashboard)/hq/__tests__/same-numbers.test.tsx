@@ -56,7 +56,7 @@ const show = async (page: React.ReactElement, until: () => unknown) => {
   await waitFor(() => { expect(until()).toBeTruthy(); });
   return document.body.textContent!.replace(/\s+/g, ' ');
 };
-const today = () => show(<Now data={data} picture="steps" onPicture={vi.fn()} agent={null} onAgent={vi.fn()} onPage={vi.fn()} />, () => screen.queryByText(/thing is broken|things are broken/));
+const today = () => show(<Now data={data} picture="steps" onPicture={vi.fn()} agent={null} onAgent={vi.fn()} onPage={vi.fn()} />, () => screen.queryByText(/things need you today|thing needs you today|thing is broken|things are broken/));
 const list = () => show(<AllGames now={NOW} onOpen={vi.fn()} />, () => screen.queryAllByText(/it is filled only up to 13 days/)[0] ?? null);
 const days = () => show(<DaysReady rows={[]} onOpen={vi.fn()} />, () => screen.queryAllByText(/it is filled only up to 13 days/)[0] ?? null);
 const one = (game: string) => show(<GamePage data={data} game={game} agent={null} onAgent={vi.fn()} onBack={vi.fn()} onQuestions={vi.fn()} />, () => screen.queryByRole('button', { name: /^In the game/ }));
@@ -98,7 +98,7 @@ it('says the same number of what is in a game, without what is only stored', asy
 });
 it('counts the same broken things on Today, in the picture and on Agents, and nobody twice', async () => {
   await today();
-  expect(screen.getByRole('status').textContent).toBe('1 thing is broken.');
+  expect(screen.getByRole('status').textContent).toBe('3 things need you today.');
   expect(screen.getByRole('heading', { name: /^What you have to do/ }).textContent).toBe('What you have to do: 3 1 broken, 2 decisions');
   fireEvent.click(screen.getByRole('button', { name: /^How a question gets to a player/ }));
   expect(step(/^Comes from/)).toContain('1 broken');

@@ -307,7 +307,7 @@ it('says where the questions are that passed, when the server tells it', () => {
   expect(step.note).toBe('10 questions passed today. 4 of them came into the game today, 5 wait until two AIs have answered them without seeing our answer, and 1 does not go into this game. 9 came in today: these 4, and 5 written on earlier days.');
   // Kick Off keeps one number (in the game), while showing passed questions that still wait.
   const kickOffWaiting = { ...counts({ all: 10, moving: 0, live: 10, out: 0 }), games: [{ key: 'zone-match', name: 'Kick Off', n: 10, live: 10, moving: 0, out: 0, taken: { in: 0, waits: 10, not: 0 } }] } as unknown as Input['made'];
-  expect(way([], { game: game({ key: 'zone-match', made: [{ day: 'b', n: 0 }] }), made: kickOffWaiting }).at('game').note).toBe('10 more passed and wait.');
+  expect(way([], { game: game({ key: 'zone-match', made: [{ day: 'b', n: 0 }] }), made: kickOffWaiting }).at('game').note).toBe('10 wait for an automatic test.');
   const kickOffDone = { ...counts({ all: 9, moving: 0, live: 9, out: 0 }), games: [{ key: 'zone-match', name: 'Kick Off', n: 9, live: 9, moving: 0, out: 0, taken: { in: 9, waits: 0, not: 0 } }] } as unknown as Input['made'];
   expect(way([], { game: game({ key: 'zone-match', made: [{ day: 'b', n: 9 }] }), made: kickOffDone }).at('game').note).toBeUndefined();
 });

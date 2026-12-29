@@ -19,7 +19,7 @@ vi.mock('../content/use-desk', async (load) => ({ ...(await load<object>()), use
 vi.mock('@/hooks', async (importOriginal) => {
   const idle = () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false });
   const none = () => ({ data: undefined, error: null, isLoading: false, isPending: false, refetch: vi.fn(), dataUpdatedAt: 0 });
-  const reads = /^use(Harness(?!ItemAction|ProposalGoLive)|Question)/;
+  const reads = /^use(Harness(?!ItemAction|ProposalGoLive)|Question|GoalBoards)/;
   return {
     ...Object.fromEntries(Object.keys(await importOriginal<object>()).map((k) => [k, reads.test(k) ? none : idle])),
     useHarnessOverview: () => ({ ...none(), data: h.overview }),
@@ -349,9 +349,25 @@ it('shows passed Kick Off questions that still wait in MadeOverview even when no
     render(<MadeOverview data={made} today="2026-12-25" onFilter={vi.fn()} />);
     const row = screen.getByRole('button', { name: /^Kick Off/ });
     expect(row.textContent).toContain('0 in the game');
-    expect(row.textContent).toContain('10 more passed and wait');
+    expect(row.textContent).toContain('10 wait for an automatic test');
     expect(row.textContent).not.toContain('none yet');
   } finally {
     h.lines = undefined;
   }
+});
+
+it('shows waiting Guess the Goal items with a button and marks work hanging for days in MadeOverview', () => {
+  const onGoals = vi.fn();
+  const made: HarnessMade = {
+    at: '2026-12-27T08:00:00Z', day: '2026-12-27', page: 0, total: 8, items: [], line: { write: 0, facts: 0, quality: 0, languages: 0, game: 0 }, out: [],
+    days: [{ day: '2026-12-26', n: 127, live: 97, out: 26 }, { day: '2026-12-25', n: 231, live: 138, out: 85 }],
+    counts: { all: 8, live: 0, moving: 8, out: 0, person: 0 },
+    games: [{ key: 'guess-the-goal', name: 'Guess the Goal', n: 8, live: 0, moving: 8, out: 0 }],
+  };
+  render(<MadeOverview data={made} today="2026-12-27" goals={14} onGoals={onGoals} onFilter={vi.fn()} />);
+  expect(screen.getByText('14 wait for your yes')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Watch the 14' }));
+  expect(onGoals).toHaveBeenCalledTimes(1);
+  expect(screen.getByText('4 hanging since yesterday')).toBeTruthy();
+  expect(screen.getByText('8 hanging for 2 days')).toBeTruthy();
 });

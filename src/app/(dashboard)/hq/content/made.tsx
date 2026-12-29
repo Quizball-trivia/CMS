@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { Check, ChevronDown, ChevronLeft, ChevronRight, Loader2, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Loader2, TriangleAlert, X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { useHarnessGameLines, useHarnessMade, useHarnessMadeTexts } from '@/hooks';
 import { formatRelative, formatTbilisi, HQ_TIMEZONE } from '@/lib/hq-time';
@@ -95,7 +96,7 @@ export function rowSays({ state, steps, item }: Pick<HarnessMadeItem, 'state' | 
   if (state === 'out') return OUT[steps.find((s) => s.state === 'out')?.key ?? 'write'];
   const at = steps.find((s) => s.state === 'now') ?? steps.find((s) => s.state === 'waits');
   // Kick Off takes a question in only after a test of its own.
-  if (at?.key === 'game' && at.state === 'waits' && /without seeing our answer/.test(at.says)) return 'Passed, waits for one last test';
+  if (at?.key === 'game' && at.state === 'waits' && /without seeing our answer/.test(at.says)) return 'Waits for an automatic test';
   return at ? (at.state === 'now' ? NOW : WAITS)[at.key] : state === 'live' ? (madeFor(item) ? `Ready for ${madeFor(item)}` : 'In the game') : 'On its way';
 }
 const label = (key: HarnessMadeStepKey) => STEPS.find((s) => s.key === key)!;
@@ -114,17 +115,28 @@ export function byDay(list: readonly HarnessMadeItem[], more = false): Array<{ f
   return runs.flatMap((r) => (r.items.length > 2 || (r === cut && r.day) ? [r] : r.items.map((i, k) => ({ from: r.from + k, items: [i] }))));
 }
 
+/** Pure: whole days a calendar day is behind today (0 for today). */
+export const hangingDays = (day: string, today: string): number => Math.max(0, Math.round((Date.parse(today) - Date.parse(day)) / 86_400_000));
+/** Pure: whole days a moving item has been hanging without finishing. */
+export const itemHangingDays = (i: Pick<HarnessMadeItem, 'state' | 'at'>, now: number): number => {
+  if (i.state !== 'moving') return 0;
+  const started = Date.parse(i.at);
+  return Number.isFinite(started) ? Math.max(0, Math.floor((now - started) / 86_400_000)) : 0;
+};
+
 const COLUMNS = 'xl:grid-cols-[2.75rem_minmax(0,1fr)_9.5rem_13rem_11rem_1rem]';
-function Row({ i, alone, onOpen }: { i: HarnessMadeItem; /** Only one game is in the list: its name is said above. */ alone?: boolean; onOpen: () => void }) {
+function Row({ i, alone, now, onOpen }: { i: HarnessMadeItem; /** Only one game is in the list: its name is said above. */ alone?: boolean; now: number; onOpen: () => void }) {
+  const hung = itemHangingDays(i, now);
+  const hungText = hung >= 1 ? `Hanging for ${some(hung, 'day')}` : null;
   return (
-    <li className={cn('relative grid items-center gap-x-3 gap-y-1.5 border-t border-slate-100 px-4 py-2.5 max-xl:pr-9 first:border-t-0 hover:bg-slate-50', COLUMNS)}>
+    <li className={cn('relative grid items-center gap-x-3 gap-y-1.5 border-t border-slate-100 px-4 py-2.5 max-xl:pr-9 first:border-t-0 hover:bg-slate-50', COLUMNS, hungText && 'bg-amber-50/50')}>
       <time dateTime={i.at} title={formatTbilisi(i.at)} className="text-[13px] tabular-nums text-slate-500 max-xl:hidden">{clock(i.at)}</time>
       <button type="button" onClick={onOpen} className="min-w-0 rounded text-left text-sm font-medium leading-snug text-slate-950 [overflow-wrap:anywhere] after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-brand xl:line-clamp-2">
         {sayMatch(i.item.title)}
       </button>
-      <span className="truncate text-[13px] text-slate-600"><span className="tabular-nums xl:hidden">{clock(i.at)}, </span><span className={cn(alone && 'max-xl:hidden')}>{playName({ key: i.game, name: i.gameName })}</span><span className={cn('font-medium xl:hidden', i.state === 'out' ? 'text-red-700' : i.state === 'live' ? 'text-emerald-800' : 'text-slate-800')}>{alone ? '' : /\?$/.test(i.gameName) ? ' ' : '. '}{rowSays(i)}</span></span>
-      <span className={cn('flex items-center gap-2 text-[13px] max-xl:hidden', i.state === 'out' ? 'text-red-700' : 'text-slate-800')}>
-        {i.state === 'out' ? <X className="h-4 w-4 shrink-0" strokeWidth={2.75} aria-hidden /> : checksSay(i) === 'All passed' ? <Check className="h-4 w-4 shrink-0 text-emerald-600" strokeWidth={2.75} aria-hidden /> : <span className="mx-[5px] h-1.5 w-1.5 shrink-0 rounded-full bg-slate-400" aria-hidden />}{checksSay(i)}
+      <span className="truncate text-[13px] text-slate-600"><span className="tabular-nums xl:hidden">{clock(i.at)}, </span><span className={cn(alone && 'max-xl:hidden')}>{playName({ key: i.game, name: i.gameName })}</span><span className={cn('font-medium xl:hidden', i.state === 'out' ? 'text-red-700' : i.state === 'live' ? 'text-emerald-800' : hungText ? 'text-amber-800' : 'text-slate-800')}>{alone ? '' : /\?$/.test(i.gameName) ? ' ' : '. '}{hungText ?? rowSays(i)}</span></span>
+      <span className={cn('flex items-center gap-2 text-[13px] max-xl:hidden', i.state === 'out' ? 'text-red-700' : hungText ? 'font-medium text-amber-800' : 'text-slate-800')}>
+        {i.state === 'out' ? <X className="h-4 w-4 shrink-0" strokeWidth={2.75} aria-hidden /> : hungText ? <TriangleAlert className="h-4 w-4 shrink-0 text-amber-700" aria-hidden /> : checksSay(i) === 'All passed' ? <Check className="h-4 w-4 shrink-0 text-emerald-600" strokeWidth={2.75} aria-hidden /> : <span className="mx-[5px] h-1.5 w-1.5 shrink-0 rounded-full bg-slate-400" aria-hidden />}{hungText ?? checksSay(i)}
       </span>
       <span className="text-[13px] text-slate-700 max-xl:hidden">{i.state === 'live' ? rowSays(i).replace(/^Ready for /, 'On ') : i.state === 'out' ? 'Removed' : i.state === 'person' ? 'Waits for a person' : 'Not yet'}</span>
       <ChevronRight className="h-4 w-4 text-slate-400 max-xl:absolute max-xl:right-3.5 max-xl:top-1/2 max-xl:-translate-y-1/2" aria-hidden />
@@ -249,22 +261,32 @@ export function wentSays(out: number | null | undefined, moving: number | null |
   return [out ? `${n(out)} removed` : '', moving ? `${n(moving)} on the way` : ''].filter(Boolean).join(', ');
 }
 const LINE = 'group flex min-h-13 w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand';
-function OverLine({ name, many, says, onOpen }: { name: string; many: string; says: string; onOpen: () => void }) {
+function OverLine({ name, many, says, warning, action, onOpen }: { name: string; many: string; says: string; warning?: string; action?: { label: string; onClick: () => void }; onOpen: () => void }) {
   return (
-    <li>
-      <button type="button" onClick={onOpen} className={LINE}>
-        <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 sm:grid-cols-[13rem_9rem_minmax(0,1fr)]">
+    <li className={cn('relative flex items-center', warning && 'bg-amber-50/40')}>
+      <button type="button" onClick={onOpen} className={cn(LINE, 'min-w-0 flex-1')}>
+        <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 sm:grid-cols-[13rem_10rem_minmax(0,1fr)]">
           <span className="text-sm font-semibold text-slate-950">{name}</span>
           <span className="text-right text-sm font-medium tabular-nums text-slate-950 sm:text-left">{many}</span>
-          {says && <span className="text-[13px] tabular-nums text-slate-600 max-sm:col-span-2">{says}</span>}
+          {(says || warning) && (
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] tabular-nums text-slate-600 max-sm:col-span-2">
+              {says && <span>{says}</span>}
+              {warning && <span className="inline-flex items-center gap-1 font-medium text-amber-800"><TriangleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden />{warning}</span>}
+            </span>
+          )}
         </span>
-        <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden />
+        {!action && <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden />}
       </button>
+      {action && (
+        <div className="shrink-0 pr-4">
+          <Button size="sm" variant="outline" className="h-9" onClick={action.onClick}>{action.label}</Button>
+        </div>
+      )}
     </li>
   );
 }
 /** A day, one line for each game, and under it the days before. A press opens the questions. */
-export function MadeOverview({ data, today, onFilter }: { data: HarnessMade; today: string; onFilter: (next: MadeFilter) => void }) {
+export function MadeOverview({ data, today, goals, onGoals, onFilter }: { data: HarnessMade; today: string; /** Waiting goals for Guess the Goal; null when failed to load. */ goals?: number | null; onGoals?: () => void; onFilter: (next: MadeFilter) => void }) {
   const others = useOtherGames(data);
   const kickOffLine = useHarnessGameLines().data?.games.find((g) => g.key === 'zone-match');
   const kickOffToday = data.day === today && kickOffLine ? newToday(kickOffLine).n : null;
@@ -272,23 +294,52 @@ export function MadeOverview({ data, today, onFilter }: { data: HarnessMade; tod
   const days = data.days.filter((d) => d.day !== data.day);
   const [older, setOlder] = useState(false);
   const shown = older ? days : days.slice(0, 6);
+  const hasGoalRow = data.games.some((g) => g.key === 'guess-the-goal');
+  const extraGoalRow = data.day === today && !hasGoalRow && (goals === null || (goals !== undefined && goals > 0));
+  const goalAction = goals && goals > 0 && onGoals ? { label: goals === 1 ? 'Watch it' : `Watch the ${n(goals)}`, onClick: onGoals } : undefined;
   return (
     <div className="space-y-6">
       <Panel className="overflow-hidden">
-        {data.games.length === 0 ? <EmptyState className="px-4 py-5">The agents wrote nothing on that day.</EmptyState> : null}
-        {data.games.length + others.filled.length > 0 && (
+        {data.games.length === 0 && !extraGoalRow ? <EmptyState className="px-4 py-5">The agents wrote nothing on that day.</EmptyState> : null}
+        {data.games.length + others.filled.length + Number(extraGoalRow) > 0 && (
           <ul className="divide-y divide-slate-100">
             {data.games.map((g) => {
               const w = writtenIn(g);
+              const isGoal = g.key === 'guess-the-goal' && data.day === today;
               const useKickOff = g.key === 'zone-match' && kickOffToday !== null;
               const kickOff = useKickOff ? kickOffWaiting(g.live, takenIn(g)) : null;
               const waits = takenIn(g)?.waits ?? 0;
               const waitsText = kickOff ? kickOff.says : waits ? `${n(waits)} not in the game yet` : '';
-              const many = useKickOff
-                ? (kickOffToday > 0 ? `${n(kickOffToday)} ${writtenWord(g.key, kickOffToday)}` : kickOff?.says ? '0 in the game' : 'none yet')
-                : (g.live > 0 ? `${n(g.live)} ${ITEMS[g.key]?.[g.live === 1 ? 0 : 1] ?? writtenWord(g.key, g.live)}` : 'none yet');
-              return <OverLine key={g.key} name={playName(g)} many={many} says={[wentSays(w?.out, w?.moving), waitsText].filter(Boolean).join(', ')} onOpen={() => onFilter({ day, game: g.key })} />;
+              const many = isGoal && goals === null
+                ? 'Could not check'
+                : isGoal && goals && goals > 0
+                  ? `${n(goals)} ${goals === 1 ? 'waits' : 'wait'} for your yes`
+                  : useKickOff
+                    ? (kickOffToday > 0 ? `${n(kickOffToday)} ${writtenWord(g.key, kickOffToday)}` : kickOff?.says ? '0 in the game' : 'none yet')
+                    : (g.live > 0 ? `${n(g.live)} ${ITEMS[g.key]?.[g.live === 1 ? 0 : 1] ?? writtenWord(g.key, g.live)}` : 'none yet');
+              return (
+                <OverLine
+                  key={g.key}
+                  name={playName(g)}
+                  many={many}
+                  says={[wentSays(w?.out, w?.moving), waitsText].filter(Boolean).join(', ')}
+                  warning={isGoal && goals === null ? 'Could not check waiting goals' : undefined}
+                  action={isGoal ? goalAction : undefined}
+                  onOpen={() => onFilter({ day, game: g.key })}
+                />
+              );
             })}
+            {extraGoalRow && (
+              <OverLine
+                key="guess-the-goal"
+                name="Guess the Goal"
+                many={goals === null ? 'Could not check' : `${n(goals!)} ${goals === 1 ? 'waits' : 'wait'} for your yes`}
+                says=""
+                warning={goals === null ? 'Could not check waiting goals' : undefined}
+                action={goalAction}
+                onOpen={() => (onGoals ? onGoals() : onFilter({ day, game: 'guess-the-goal' }))}
+              />
+            )}
             {others.filled.map((g) => <OverLine key={g.key} name={playName(g)} many={some(g.n ?? 0, g.unit[0], g.unit[1])} says="" onOpen={() => onFilter({ day, game: g.key })} />)}
           </ul>
         )}
@@ -297,7 +348,21 @@ export function MadeOverview({ data, today, onFilter }: { data: HarnessMade; tod
         <section aria-labelledby="other-days" className="space-y-3">
           <h3 id="other-days" className="font-display text-lg font-semibold text-slate-950">Other days</h3>
           <Panel className="overflow-hidden"><ul className="divide-y divide-slate-100">
-            {shown.map((d) => <OverLine key={d.day} name={dayName(d.day, today).replace('Yesterday', `Yesterday, ${shortDay(d.day)}`)} many={some(d.live, 'question')} says={wentSays(d.out, d.n - d.live - d.out)} onOpen={() => onFilter({ day: d.day === today ? undefined : d.day })} />)}
+            {shown.map((d) => {
+              const hanging = Math.max(0, d.n - d.live - d.out);
+              const age = hangingDays(d.day, today);
+              const warning = age >= 1 && hanging > 0 ? (age === 1 ? `${n(hanging)} hanging since yesterday` : `${n(hanging)} hanging for ${age} days`) : undefined;
+              return (
+                <OverLine
+                  key={d.day}
+                  name={dayName(d.day, today).replace('Yesterday', `Yesterday, ${shortDay(d.day)}`)}
+                  many={some(d.live, 'question')}
+                  says={warning ? (d.out ? `${n(d.out)} removed` : '') : wentSays(d.out, hanging)}
+                  warning={warning}
+                  onOpen={() => onFilter({ day: d.day === today ? undefined : d.day })}
+                />
+              );
+            })}
             {shown.length < days.length && <li><button type="button" onClick={() => setOlder(true)} className={cn(LINE, 'text-sm font-medium text-slate-950')}>{some(days.length - shown.length, 'older day')}</button></li>}
           </ul></Panel>
         </section>
@@ -340,9 +405,11 @@ export function MadeFilters({ data, filter, over = false, onFilter }: { data: Ha
           // The overview counts what passed, and holds more than the agents' own.
           if (over && !f.key) return null;
           if (f.key && !on && (f.key === 'person' ? !count : count === 0)) return null;
+          // The overview headline already gives the visible total, so Passed omits a duplicate count there.
+          const showCount = count !== undefined && !(over && f.key === 'live');
           return (
             <button key={f.label} type="button" aria-pressed={on} onClick={() => onFilter({ ...filter, state: f.key ?? undefined })} className={cn('h-9 rounded-lg border px-1.5 text-[12px] font-medium sm:px-3 sm:text-[13px] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand', on ? 'border-slate-950 bg-slate-950 text-white' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-400')}>
-              {f.label}{count !== undefined && <span className={cn('ml-1 tabular-nums', on ? 'text-white/75' : 'text-slate-500')}>{n(count)}</span>}
+              {f.label}{showCount && <span className={cn('ml-1 tabular-nums', on ? 'text-white/75' : 'text-slate-500')}>{n(count)}</span>}
             </button>
           );
         })}
@@ -392,7 +459,7 @@ export function MadeList({ filter, onFilter, now, most, onAll, onGame }: { filte
         {byProgram ? <FilledGameList key={byProgram.key} game={byProgram.key} added={byProgram.n} when={day === today ? 'today' : `on ${dayName(day, today)}`} now={now} most={most} onGame={onGame} />
           : filter.game && !others.known && !data.pages[0]!.games.some((g) => g.key === filter.game) ? (others.error ? <LoadErrorState error={others.error} fallback="This game could not be loaded" onRetry={others.retry} /> : <Loading />)
           : list.length === 0 ? <EmptyState className="px-4 py-5">{filter.state || filter.game ? 'None like this on that day.' : 'The agents wrote nothing on that day.'}</EmptyState>
-          : <ul>{byDay(list, list.length < total).map((r, at, all) => { const rows = r.items.map((i, k) => <Row key={i.id} i={i} alone={Boolean(filter.game)} onOpen={() => go(r.from + k)} />); return r.day ? <DayRow key={`${r.items[0]!.game}-${r.day}-${r.from}`} items={r.items} day={r.day} open={at === all.length - 1 && list.length < total}>{rows}</DayRow> : rows; })}</ul>}
+          : <ul>{byDay(list, list.length < total).map((r, at, all) => { const rows = r.items.map((i, k) => <Row key={i.id} i={i} alone={Boolean(filter.game)} now={now} onOpen={() => go(r.from + k)} />); return r.day ? <DayRow key={`${r.items[0]!.game}-${r.day}-${r.from}`} items={r.items} day={r.day} open={at === all.length - 1 && list.length < total}>{rows}</DayRow> : rows; })}</ul>}
         {byProgram ? null : most !== undefined ? (
           total > list.length && <button type="button" onClick={onAll} className="w-full border-t border-slate-200 px-4 py-3 text-left text-sm font-medium text-slate-950 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">See all {n(total)}</button>
         ) : hasNextPage && (
