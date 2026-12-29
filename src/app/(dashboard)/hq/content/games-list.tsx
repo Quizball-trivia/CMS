@@ -51,7 +51,7 @@ export function fillsWith(g: Pick<HarnessGameLine, 'makers' | 'daysLeft'>, keeps
   // A game with no maker of its own gets its days from the server.
   if (g.daysLeft !== null) return keeps ? { alone: true, says: `Keeps ${keeps} days ready` } : { alone: false, says: 'A person loads it' };
   if (makers.some((m) => !ASKS_FIRST.has(m.key))) return { alone: true, says: 'New ones by itself' };
-  if (makers.length) return { alone: true, says: 'Made by itself, you approve' };
+  if (makers.length) return { alone: true, says: 'Made automatically, you approve' };
   return { alone: false, says: g.makers.some((m) => m.onlyAnswers && m.state !== 'off') ? 'Only new right answers are added' : 'A person loads it' };
 }
 

@@ -4,8 +4,8 @@ import type { HarnessFlow, HarnessMade, HarnessMadeItem, HarnessMadeStep, Harnes
 import { elsewhere, hereNow, isResting, lowest, perSquare, placeOf, ranToday, restLine, stagesOf } from '../content/board-plan';
 import { agentName, type Team, type Worker } from '../content/agents-team';
 import { needsList, todoSays } from '../content/needs';
-import { byDay, MadeOverview, rowSays, stepWord } from '../content/made';
-import { addressOf, isDay, MAIN_PAGES, pageOf } from '../content/pages';
+import { byDay, MadeOverview, rowSays, stepWord, stuckByAge } from '../content/made';
+import { addressOf, isDay, MAIN_PAGES, MORE_PAGES, pageOf } from '../content/pages';
 import { goTo } from './address';
 
 // The pages of HQ → Content: their addresses, the board on Now, and the questions of a day. Invented questions and games.
@@ -19,7 +19,7 @@ vi.mock('../content/use-desk', async (load) => ({ ...(await load<object>()), use
 vi.mock('@/hooks', async (importOriginal) => {
   const idle = () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false });
   const none = () => ({ data: undefined, error: null, isLoading: false, isPending: false, refetch: vi.fn(), dataUpdatedAt: 0 });
-  const reads = /^use(Harness(?!ItemAction|ProposalGoLive)|Question)/;
+  const reads = /^use(Harness(?!ItemAction|ProposalGoLive)|Question|GoalBoards)/;
   return {
     ...Object.fromEntries(Object.keys(await importOriginal<object>()).map((k) => [k, reads.test(k) ? none : idle])),
     useHarnessOverview: () => ({ ...none(), data: h.overview }),
@@ -41,12 +41,13 @@ describe('the address of a page', () => {
     expect(at('tab=today').page).toBe('now');
     expect(at('tab=runway').page).toBe('days');
     expect(at('tab=plans').page).toBe('orders');
-    expect(at('tab=map')).toEqual({ page: 'now', view: 'loop' });
-    expect(at('tab=map&view=map')).toEqual({ page: 'now', view: 'paths' });
-    expect(at('tab=map&view=flow')).toEqual({ page: 'now', view: 'loop' });
+    expect(at('tab=map')).toEqual({ page: 'how', view: 'loop' });
+    expect(at('tab=map&view=map')).toEqual({ page: 'how', view: 'paths' });
+    expect(at('tab=map&view=flow')).toEqual({ page: 'how', view: 'loop' });
     expect(at('tab=map&view=questions').page).toBe('checker');
     expect(at('tab=map&view=transfers')).toEqual({ page: 'football', view: 'transfers' });
     expect(at('tab=map&view=toString').page).toBe('now');
+    expect([at('view=paths'), at('view=loop')]).toEqual([{ page: 'how', view: 'paths' }, { page: 'how', view: 'loop' }]);
   });
   it('takes only a day that exists', () => {
     expect(['2026-12-25', '2026-13-45', '2026-02-30', 'x', null].map(isDay)).toEqual([true, false, false, false, false]);
@@ -119,6 +120,7 @@ it('lists what only a person can settle, the most pressing first, and nothing wh
     team: team({ agents: [group('writes', [worker({ state: 'failed', name: 'Writer', failing: 'No answer came' }), worker({ id: 'b', state: 'failed', name: 'Limited', agent: {} as never, failing: 'The AI account had reached its limit' })])], programs: [group('days', [worker({ state: 'look', name: 'Quiet' }), worker({ state: 'failed', name: 'Reader', games: new Set(['moon']) }), worker({ state: 'failed', name: 'Hidden', games: new Set(['ultimo']) })]), group('facts', [worker({ state: 'failed', name: 'Crawler', group: 'facts' })])] }),
     games: [game, { ...game, key: 'ultimo', name: 'Not on the Play page' }], checker: { counts: { person: 1 } as never }, now, check: { at: '', passed: false, tests: [{ id: 't', title: 'Pebbles stay round', ok: false, detail: '' }], watch: [{ id: 'x', title: 'Squad list', ok: false, detail: '' }, { id: 'y', title: 'Rebuild', ok: true, detail: '' }] },
     makers: [{ id: 'm', name: 'Pebble gate', waits: true, connected: false, state: 'silent' } as never, { id: 'm-staging', name: 'Test gate', waits: true, connected: false, state: 'silent' } as never],
+    refused: { looksRight: 2, unsure: 3, total: 5, capped: true },
   });
   expect(list.map((x) => [x.kind, x.n, x.text, x.detail, x.to])).toEqual([
     ['broken', 1, 'Moon Quiz runs out in 1 day', 'After that players find an empty game', 'games'],
@@ -126,9 +128,10 @@ it('lists what only a person can settle, the most pressing first, and nothing wh
     ['broken', 1, 'The safety check stopped the new football database', 'Pebbles stay round. The games keep the old copy', 'football'],
     ['decide', 1, 'The Monday show is ready', 'It is played only after you approve its questions', 'show'],
     ['decide', 1, '1 wrong question could not be repaired', 'It is out of the games. You decide what goes back', 'checker'],
-    ['decide', 1, '1 new program waits for your yes', 'Pebble gate. It is ready and has never run', 'agents'],
+    ['decide', 1, '2+ refused answers wait for your yes', 'They look right. Your yes lets them in with the next nightly run', 'refused'],
+    ['decide', 1, '1 new automatic helper waits for your yes', 'Pebble gate. Ready to turn on, has not run yet', 'agents'],
   ]);
-  expect(todoSays(list)).toBe('look at 5 broken things, then decide on the Monday show, 1 wrong question and 1 new program.');
+  expect(todoSays(list)).toBe('look at 5 broken things, then decide on the Monday show, 1 wrong question, 2+ refused answers and 1 new automatic helper.');
   expect(todoSays([])).toBeNull();
 });
 
@@ -296,14 +299,19 @@ describe('the questions of a day', () => {
 describe('the old Content page beside the new one', () => {
   beforeEach(() => { h.overview = overview({ classic: { categories: [], totalShortage: 0, shortCategories: 0 }, allCategories: [], contentEvents: [], proposals: [], events: [], jobs: [], runway: [], requests: [], recentLive: [], today: { runs: 0, costCents: 0, failed: 0, live: 7 } } as never); });
   afterEach(cleanup);
-  it('is one click away, with the days that are ready in the first row of the new one', async () => {
+  it('is one click away, with six main tabs in sight and Agents and Days ready under More', async () => {
     goTo('');
     const { default: Page } = await import('../content/page');
     render(<Page />);
     const nav = within(screen.getByRole('navigation', { name: 'Content pages' }));
     expect(screen.getByRole('link', { name: 'Old view' }).getAttribute('href')).toBe('/hq/content/old');
-    expect(MAIN_PAGES.map((p) => p.key)).toContain('days');
-    expect(nav.getByRole('button', { name: 'Days ready' })).toBeTruthy();
+    expect(MAIN_PAGES.map((p) => p.key)).toEqual(['now', 'questions', 'games', 'countries', 'football', 'refused', 'how']);
+    expect(nav.getByRole('button', { name: 'Refused answers' })).toBeTruthy();
+    expect(nav.queryByRole('button', { name: 'Days ready' })).toBeNull();
+    expect(nav.queryByRole('button', { name: 'Agents' })).toBeNull();
+    const moreKeys = MORE_PAGES.flatMap((g) => g.pages.map((p) => p.key));
+    expect(moreKeys).toContain('days');
+    expect(moreKeys).toContain('agents');
   });
   it('still has every tab it had', async () => {
     goTo('?tab=today');
@@ -349,9 +357,58 @@ it('shows passed Kick Off questions that still wait in MadeOverview even when no
     render(<MadeOverview data={made} today="2026-12-25" onFilter={vi.fn()} />);
     const row = screen.getByRole('button', { name: /^Kick Off/ });
     expect(row.textContent).toContain('0 in the game');
-    expect(row.textContent).toContain('10 more passed and wait');
+    expect(row.textContent).toContain('10 wait for an automatic test');
     expect(row.textContent).not.toContain('none yet');
   } finally {
     h.lines = undefined;
   }
+});
+
+it('shows waiting Guess the Goal items with a button and marks work stuck for days separately by age without counting person-waiting items', () => {
+  const onGoals = vi.fn();
+  const made: HarnessMade = {
+    at: '2026-12-27T08:00:00Z', day: '2026-12-27', page: 0, total: 8, items: [], line: { write: 0, facts: 0, quality: 0, languages: 0, game: 0 }, out: [],
+    days: [{ day: '2026-12-26', n: 127, live: 97, out: 26, person: 0 }, { day: '2026-12-25', n: 231, live: 138, out: 85, person: 0 }, { day: '2026-12-24', n: 20, live: 12, out: 3 }],
+    counts: { all: 8, live: 0, moving: 8, out: 0, person: 0 },
+    games: [{ key: 'guess-the-goal', name: 'Guess the Goal', n: 8, live: 0, moving: 8, out: 0 }],
+  };
+  expect(stuckByAge([
+    { day: '2026-12-26', n: 19, live: 10, out: 0, person: 0 },
+    { day: '2026-12-24', n: 12, live: 10, out: 1, person: 0 },
+  ], '2026-12-27').map((s) => s.label)).toEqual(['1 since 24 Dec', '9 since yesterday']);
+  // Items waiting for a person are never counted as stuck.
+  expect(stuckByAge([
+    { day: '2026-12-26', n: 15, live: 10, out: 0, person: 5 },
+    { day: '2026-12-24', n: 12, live: 10, out: 1, person: 0 },
+  ], '2026-12-27').map((s) => s.label)).toEqual(['1 since 24 Dec']);
+  // An older server does not say who waits for a person: then nothing is called stuck.
+  expect(stuckByAge([{ day: '2026-12-26', n: 15, live: 10, out: 0 }], '2026-12-27')).toEqual([]);
+  render(<MadeOverview data={made} today="2026-12-27" goals={14} onGoals={onGoals} onFilter={vi.fn()} />);
+  expect(screen.getByText('14 wait for your yes')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Watch the 14' }));
+  expect(onGoals).toHaveBeenCalledTimes(1);
+  expect(screen.getByText('4 stuck since yesterday')).toBeTruthy();
+  expect(screen.getByText('8 stuck for 2 days')).toBeTruthy();
+  expect(screen.getByText(/5 not finished/)).toBeTruthy();
+  expect(screen.getAllByText('Nobody yet')).toHaveLength(2);
+  expect(screen.getByText('You')).toBeTruthy();
+  expect(screen.queryByText(/hanging/i)).toBeNull();
+  cleanup();
+  const retryGoals = vi.fn();
+  render(<MadeOverview data={made} today="2026-12-27" goals={null} onRetryGoals={retryGoals} onFilter={vi.fn()} />);
+  expect(screen.getByText('Could not check waiting goals')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(retryGoals).toHaveBeenCalledTimes(1);
+});
+
+it('hides the un-numbered Passed pill on overview and puts a downward arrow on older days', () => {
+  const days = Array.from({ length: 9 }, (_, i) => ({ day: `2026-12-${String(26 - i).padStart(2, '0')}`, n: 10, live: 10, out: 0 }));
+  const made: HarnessMade = {
+    at: '2026-12-27T08:00:00Z', day: '2026-12-27', page: 0, total: 10, items: [], line: { write: 0, facts: 0, quality: 0, languages: 0, game: 0 }, out: [],
+    days, counts: { all: 12, live: 10, moving: 1, out: 1, person: 0 },
+    games: [{ key: 'pistas', name: 'Who Am I?', n: 12, live: 10, moving: 1, out: 1 }],
+  };
+  render(<MadeOverview data={made} today="2026-12-27" onFilter={vi.fn()} />);
+  const olderBtn = screen.getByRole('button', { name: '3 older days' });
+  expect(olderBtn.querySelector('svg')).toBeTruthy();
 });

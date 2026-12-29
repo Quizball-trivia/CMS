@@ -29,20 +29,25 @@ export function jobsOf(watch: readonly HarnessFootballTest[], team: Team): Job[]
 
 /** Pure: "6 of our 43 sources are out of date": too old, or nothing new comes from it. The one place that says it. */
 export const sourcesBehind = (jobs: ReadonlyArray<Pick<Job, 'state'>>): string => { const v = jobs.filter((j) => j.state === 'known').length; return `${v} of our ${jobs.length} sources ${v === 1 ? 'is' : 'are'} out of date`; };
+const FULL_MONTH: Readonly<Record<string, string>> = {
+  Jan: 'January', Feb: 'February', Mar: 'March', Apr: 'April', May: 'May', Jun: 'June',
+  Jul: 'July', Aug: 'August', Sep: 'September', Oct: 'October', Nov: 'November', Dec: 'December',
+};
 /** Pure: what is missing because of it, with the day when the source of the matches tells it. */
 export function missingSince(jobs: ReadonlyArray<Pick<Job, 'state'> & Partial<Pick<Job, 'id' | 'detail'>>>): string {
-  const day = jobs.find((j) => j.id === 'source-last_match' && j.state === 'known')?.detail?.match(/^Played on (\d{1,2} [A-Z][a-z]{2})\b/)?.[1];
-  return day ? `Most line-ups and goals since ${day} are missing.` : 'Some new matches can be missing.';
+  const m = jobs.find((j) => j.id === 'source-last_match' && j.state === 'known')?.detail?.match(/^Played on (\d{1,2}) ([A-Z][a-z]{2})\b/);
+  return m ? `Line-ups and goals since ${m[1]} ${FULL_MONTH[m[2]!] ?? m[2]} are missing.` : 'Some new matches can be missing.';
 }
 /** What is late, for somebody who knows football and not our programs. Those that say nothing about a day are left out. */
 const LATE: ReadonlyArray<readonly [(j: Pick<Job, 'id'>) => boolean, string, (day: string) => string]> = [
-  [(j) => j.id === 'source-last_match', 'Line-ups and goals', (day) => `Most since ${day}`],
+  [(j) => j.id === 'source-last_match', 'Line-ups and goals', (day) => `Missing since ${day}`],
   [(j) => j.id === 'source-match_records', 'Results', (day) => `Last read ${day}`],
   [(j) => /^source-.*_seasons$/.test(j.id), 'Games and goals per season', (day) => `Last read ${day}`],
 ];
-/** Pure: what of the football is missing, and since when. */
-export const lateFacts = (jobs: ReadonlyArray<Pick<Job, 'id' | 'state' | 'detail'>>): Array<{ name: string; since: string }> => LATE.flatMap(([is, name, says]) => {
-  const day = jobs.find((j) => is(j) && j.state === 'known')?.detail.match(/\b(?:on|since) (\d{1,2} [A-Z][a-z]{2})\b/)?.[1];
+/** Pure: what of the football is missing, and since when. Only includes `who` when a real worker is known for the job. */
+export const lateFacts = (jobs: ReadonlyArray<Pick<Job, 'id' | 'state' | 'detail'> & Partial<Pick<Job, 'worker'>>>): Array<{ name: string; since: string; who?: string }> => LATE.flatMap(([is, name, says]) => {
+  const job = jobs.find((j) => is(j) && j.state === 'known');
+  const day = job?.detail.match(/\b(?:on|since) (\d{1,2} [A-Z][a-z]{2})\b/)?.[1];
   return day ? [{ name, since: says(day) }] : [];
 });
 /** What still comes in every day, by the job that brings it. */
@@ -53,7 +58,7 @@ export { BEHIND };
 
 /** What a few programs are called on these pages: by what they do, not by how they run. */
 const NAMES: Readonly<Record<string, string>> = {
-  'career-store': 'Football database builder', 'facts-fixer': 'Fills gaps in the football database', 'facts-gaps': 'Counts gaps in the football database', 'facts-gate': 'Safety check of the football database', 'facts-watch': 'Daily look at every program',
+  'career-store': 'Football database builder', 'facts-fixer': 'Fills gaps in the football data', 'facts-gaps': 'Counts gaps in the football data', 'facts-gate': 'Safety check of the football data', 'facts-watch': 'Daily look at every program',
   'football-copy': 'Football numbers for HQ', 'squad-spin-lists-prod': 'Squad Spin answers', 'ttt-morning-live': 'Tic Tac Toe answers, every morning', 'ttt-refusals': 'Tic Tac Toe wrong answers, at once', 'ttt-pages': 'Career pages for Tic Tac Toe',
   'sky-shot-learner': 'Adds right answers to Sky Shot', 'sky-shot-live': 'Brings Sky Shot questions into the game', 'sky-shot-days': 'Keeps Sky Shot days ready', 'typed-answer-check': 'Daily check of typed answers (old)', 'stock-alarm': 'Alarm when a game runs low', draw: 'Makes the next days', share: 'Shares questions between games',
 };

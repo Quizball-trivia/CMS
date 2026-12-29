@@ -23,7 +23,7 @@ export function IdeaList({ ideas, named, onAsk }: { ideas: readonly Idea[]; /** 
       {ideas.map((i) => (
         <li key={i.key} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5">
           <span className="min-w-0 flex-1 basis-64"><b className="block text-sm font-semibold text-slate-950">{named ? `${i.title}, for ${i.game}` : i.title}</b><span className="text-[13px] text-slate-600">{i.why}</span></span>
-          <Button variant="outline" aria-label={`Ask for content: ${i.title}`} onClick={() => onAsk(i.ask)} className="h-10 max-sm:w-full sm:h-9">Ask for content</Button>
+          <Button variant="outline" aria-label={`${i.button}: ${i.title}`} onClick={() => onAsk(i.ask)} className="h-10 max-sm:w-full sm:h-9">{i.button}</Button>
         </li>
       ))}
     </ul>
@@ -52,8 +52,8 @@ export function AboutCountry({ place, rows, ideas, readAt, off, onAsk, steered, 
   const line = (r: AboutRow) => {
     const on = open.has(r.key);
     const mine = ideas.filter((i) => rowOf(i) === r.key);
-    const bare = r.much === 'nothing' || r.much === 'unknown' || r.much === 'making';
-    const act = 'Ask for content';
+    const bare = r.much === 'nothing' || r.much === 'unknown';
+    const act = r.button || 'Ask for content';
     // Without a button the line itself says how something gets in.
     const short = r.short !== 'Nothing yet' ? r.short : r.ask ? '' : (r.also[0] ?? '');
     return (
@@ -63,7 +63,11 @@ export function AboutCountry({ place, rows, ideas, readAt, off, onAsk, steered, 
             <span className="text-sm font-semibold text-slate-950">{r.name}</span>
             {short && <span className="text-[13px] text-slate-700">{short}</span>}
           </button>
-          {bare && r.ask && <Button variant="outline" disabled={off !== undefined} aria-describedby={off} aria-label={`${act}: ${r.name}`} onClick={() => onAsk(r.ask!)} className={ASK}>{act}</Button>}
+          {r.much === 'making' ? (
+            <span className="shrink-0 text-[13px] font-medium text-slate-600">Waiting to go live</span>
+          ) : bare && r.ask ? (
+            <Button variant="outline" disabled={off !== undefined} aria-describedby={off} aria-label={`${act}: ${r.name}`} onClick={() => onAsk(r.ask!)} className={ASK}>{act}</Button>
+          ) : null}
           <ChevronDown className={cn('h-4 w-4 shrink-0 text-slate-500 transition-transform motion-reduce:transition-none', on && 'rotate-180')} aria-hidden />
         </div>
         <div id={`about-${r.key}`} hidden={!on} className="space-y-2 bg-slate-50 px-4 pb-3.5 pt-2.5 text-sm text-slate-700">
@@ -72,7 +76,7 @@ export function AboutCountry({ place, rows, ideas, readAt, off, onAsk, steered, 
           {r.also.map((text) => <p key={text} className="max-w-[44rem] text-[13px] text-slate-600">{text}</p>)}
           {mine.length > 0 && !bare && <IdeaList ideas={mine} onAsk={onAsk} />}
           <div className="flex flex-wrap gap-2 empty:hidden">
-            {!bare && r.ask && <Button variant="outline" disabled={off !== undefined} aria-describedby={off} aria-label={`Ask for content: ${r.name}`} onClick={() => onAsk(r.ask!)} className="h-10"><Plus className="h-4 w-4" aria-hidden />Ask for content</Button>}
+            {!bare && r.ask && <Button variant="outline" disabled={off !== undefined} aria-describedby={off} aria-label={`${act}: ${r.name}`} onClick={() => onAsk(r.ask!)} className="h-10"><Plus className="h-4 w-4" aria-hidden />{act}</Button>}
             {steered.has(r.key) && <Button variant="outline" onClick={() => onSteer(r.key)} className="h-auto min-h-10 max-sm:whitespace-normal">{`Choose what ${place} sees more of in ${r.name}`}</Button>}
             {r.link && <Button asChild variant="outline" className="h-10"><Link href={r.link.href}>{r.link.label}</Link></Button>}
           </div>
