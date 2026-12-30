@@ -57,7 +57,7 @@ export function AboutCountry({ place, rows, ideas, readAt, off, onAsk, steered, 
     const bare = r.much === 'nothing' || r.much === 'unknown';
     const act = r.button || 'Ask for content';
     // Without a button the line itself says how something gets in.
-    const short = r.short !== 'Nothing yet' ? r.short : (bothQuizEmpty && r.key === 'party-quiz' ? 'Also fills Daily challenges' : r.ask ? 'No content yet' : (r.also[0] ?? ''));
+    const short = r.short !== 'Nothing yet' ? r.short : (bothQuizEmpty && r.key === 'party-quiz' ? 'No content yet. Its questions go into Daily challenges too' : r.ask ? 'No content yet' : (r.also[0] ?? ''));
     return (
       <li key={r.key}>
         <div className="relative flex min-h-13 flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 hover:bg-slate-50 sm:flex-nowrap">

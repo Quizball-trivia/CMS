@@ -191,10 +191,10 @@ function OneGame({ data, game, waiting, failed: missing, back, agent, onAgent, o
       <div>
         {back}
         <div className="mt-1 flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
-          <PageTop tone={top.tone} title={top.title} todo={top.todo} note={[top.note, q && `An AI reader has read ${n(q.read)} of them: ${shareText(q.good, q.read)} good, ${shareText(q.bad, q.read)} weak.`].filter(Boolean).join(' ') || null} />
+          <PageTop tone={top.tone} title={top.title} todo={top.todo} note={[top.note, q && `An AI reader has read ${n(q.read)} of them: ${shareText(q.good, q.read)} good, ${shareText(q.bad, q.read)} weak, the rest in between.`].filter(Boolean).join(' ') || null} />
           {days?.short && days.filling && <Button variant="outline" className="h-9" disabled={fill.isPending} onClick={() => fill.mutate({ key: game.key, name: playName(game) })}>{fill.isPending && <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden />}Add days sooner</Button>}
         </div>
-        {failed > 0 && <p className="mt-3 flex flex-wrap items-center gap-x-3 rounded-xl border border-slate-200 bg-white px-4 py-2 text-[13px] text-slate-800"><span><b className="font-semibold text-slate-950">{failed >= 500 ? '500 or more tasks' : some(failed, 'task')} of the agents failed</b> in the last 24 hours.</span><button type="button" onClick={() => { setWhy(true); document.getElementById('what-failed')?.scrollIntoView({ block: 'center' }); }} className="min-h-8 rounded font-medium text-slate-950 underline decoration-slate-400 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-brand">See what failed</button></p>}
+        {failed > 0 && <p className="mt-3 flex flex-wrap items-center gap-x-3 rounded-xl border border-slate-200 bg-white px-4 py-2 text-[13px] text-slate-800"><span><b className="font-semibold text-slate-950">{failed >= 500 ? '500 or more agent tasks' : some(failed, 'agent task')} failed</b> in the last 24 hours.{live ? ` Players still have ${n(live)} ${game.unit[live === 1 ? 0 : 1]}.` : ''}</span><button type="button" onClick={() => { setWhy(true); document.getElementById('what-failed')?.scrollIntoView({ block: 'center' }); }} className="min-h-8 rounded font-medium text-slate-950 underline decoration-slate-400 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-brand">See what failed</button></p>}
       </div>
 
       <section ref={reading} aria-label={days ? 'What players get' : `The ${game.unit[1]} in the game`} className="scroll-mt-4 space-y-3">
@@ -207,7 +207,7 @@ function OneGame({ data, game, waiting, failed: missing, back, agent, onAgent, o
           <Panel className="overflow-hidden">
             <Fold title={`New ${game.unit[1]}`} says={lately === null ? `${some(newToday(game).n, game.unit[0], game.unit[1])} today` : lately ? `${some(lately, game.unit[0], game.unit[1])} in the last 14 days` : game.lastMadeAt ? `None in the last 14 days. The last came ${formatRelative(game.lastMadeAt, now)}` : 'None in the last 14 days'}>{lately === null ? <p className="text-sm text-slate-700">The whole list was loaded anew not long ago, so every {game.unit[0]} carries the date of that day. {n(inGame(game).live ?? game.stock)} {game.unit[1]} are in the game now.</p> : <Panel className="p-4"><MadeChart game={game} /></Panel>}</Fold>
             {failed > 0 && (
-              <div id="what-failed"><Fold open={why} onOpen={setWhy} title="What failed" says={`${some(failed, 'task')} of the agents in 24 hours`}>
+              <div id="what-failed"><Fold open={why} onOpen={setWhy} title="What failed" says={`${some(failed, 'agent task')} in 24 hours`}>
                 <ul className="space-y-1.5 text-[13px] text-slate-800">{game.problems.map((p) => <li key={`${p.step}${p.agentName}${p.why}`}><b className="font-semibold">{p.step}, {agentName(p.agentName)}, {some(p.n, 'time')}:</b> {p.why}</li>)}</ul>
               </Fold></div>
             )}

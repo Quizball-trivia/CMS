@@ -234,13 +234,13 @@ export function AllGames({ now, onOpen, onGoals }: { now: number; onOpen: (game:
         <Calendars few games={games} desk={desk} onOpen={onOpen} onPoint={point} />
       </section>
       <section aria-labelledby="libraries" className="space-y-3">
-        <h2 id="libraries" className="font-display text-lg font-semibold text-slate-950">Other games</h2>
+        <h2 id="libraries" className="font-display text-lg font-semibold text-slate-950">Games without a daily calendar</h2>
         <Libraries games={games.filter((g) => daysOf(g, desk) === null)} desk={desk} onOpen={onOpen} onPoint={point} />
       </section>
       <Panel className="overflow-hidden">
         {desk && asked.length > 0 && <Fold title="What we asked for" says={`${some(asked.length, 'order')}, ${asked.filter(isRunning).length === 0 ? 'all finished' : `${asked.filter(isRunning).length} not finished yet`}`}><AskedList asked={asked} desk={desk} now={now} /></Fold>}
         {lacks.length > 0 && (
-          <Fold title="What some games still lack" says={`Known gaps, nothing to do today: ${some(lacks.length, 'kind')}`}>
+          <Fold title={some(lacks.length, 'known gap', 'known gaps')} says="Nothing for you to do today">
             <dl className="space-y-2.5 text-sm">{lacks.map((x) => <div key={x.name}><dt className="font-semibold text-slate-950">{x.name}</dt><dd className="text-slate-700">{listed(x.games)}</dd></div>)}</dl>
           </Fold>
         )}

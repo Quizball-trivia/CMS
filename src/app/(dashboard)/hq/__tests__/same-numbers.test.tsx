@@ -69,9 +69,9 @@ it('says the same days left, with the same last day, on every page', async () =>
   for (const page of [b, c]) expect(page).toMatch(/Pebble Shot.*?13 days, to 15 Jan.*Krill Days.*?23 days, to 25 Jan/);
   expect(b).toMatch(/\d+ games are live\. 2 daily games have less than 30 days ready\./);
   expect(c).toContain('Every daily game has 13 days or more ready. 2 of 2 are short.');
-  for (const page of [b, c]) expect(page).toMatch(/Pebble Shot.*?For now it is filled only up to 13 days.*?Krill Days/);
+  for (const page of [b, c]) expect(page).toMatch(/Pebble Shot.*?Refills by itself, up to 13 days.*?Krill Days/);
   await one('sky-shot');
-  expect(step(/^5\. In the games/)).toMatch(/13days ready, to 15 Jan.*Short: 13 of 30 days\. For now it is filled only up to 13 days/);
+  expect(step(/^5\. In the games/)).toMatch(/13days ready, to 15 Jan.*Short: 13 of 30 days\. It refills by itself, but only up to 13 days/);
   await one('krill');
   expect(step(/^5\. In the games/)).toMatch(/23days ready, to 25 Jan.*Short: 23 of 30 days, more are added by themselves/);
 });

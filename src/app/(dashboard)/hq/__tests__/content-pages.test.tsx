@@ -274,7 +274,7 @@ describe('the questions of a day', () => {
     expect(screen.getByRole('button', { name: 'Who won the Moon Cup?' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Today, game by game' }));
     expect(window.location.search).toBe('?tab=questions');
-    fireEvent.click(screen.getByRole('button', { name: /^Yesterday, 24 Dec ?9 items ?3 removed/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Yesterday, 24 Dec ?9 passed ?3 others removed/ }));
     expect(window.location.search).toBe('?tab=questions&day=2026-12-24');
     expect(h.asked.at(-1)).toMatchObject({ day: '2026-12-24' });
   });

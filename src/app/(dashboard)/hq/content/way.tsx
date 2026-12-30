@@ -273,6 +273,8 @@ export interface WayProps {
 export function Way({ steps, game, open, onStep, games, now, onWorker, onQuestions, onFacts, children }: WayProps) {
   const ago = (iso: string) => formatRelative(iso, now);
   const at = steps.findIndex((s) => s.key === open);
+  // Null: nobody touched it, so it is open only when somebody in the step is broken.
+  const [who, setWho] = useState<boolean | null>(null);
   return (
     <section className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 sm:p-5" aria-label="From source to player">
       {children}
@@ -317,9 +319,8 @@ export function Way({ steps, game, open, onStep, games, now, onWorker, onQuestio
                 {s.note && s.key !== 'source' && <p className="border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-800">{s.note}</p>}
                 {!s.skipped && s.key !== 'game' && (
                   <>
-                    {s.workers.length > 0 && <h3 className="px-4 pt-3 text-sm font-semibold text-slate-950">Who does it ({s.workers.length})</h3>}
-                    {s.workers.length ? <WorkerList workers={s.workers} games={games} ago={ago} onOpen={onWorker} wide /> : <p className="px-4 py-3 text-sm text-slate-700">{s.says}. No tool of HQ works here.</p>}
-                    {s.workers.length > 0 && <div className="border-t border-slate-200"><Fold flat title="What they did last" says="The newest three, and where each one is now"><LastWork step={s} game={game} games={games} ago={ago} /></Fold></div>}
+                    {s.workers.length > 0 && <><h3 className="px-4 pt-3 text-sm font-semibold text-slate-950">The last {LAST}, and where each one is now</h3><LastWork step={s} game={game} games={games} ago={ago} /></>}
+                    {s.workers.length ? <div className="border-t border-slate-200"><Fold flat open={who ?? s.light === 'needs'} onOpen={setWho} title={`Who does it: ${some(s.workers.length, 'agent')}`} says="What each one does, and its switch"><WorkerList workers={s.workers} games={games} ago={ago} onOpen={onWorker} wide /></Fold></div> : <p className="px-4 py-3 text-sm text-slate-700">{s.says}. No tool of HQ works here.</p>}
                   </>
                 )}
                 {s.key === 'game' && (

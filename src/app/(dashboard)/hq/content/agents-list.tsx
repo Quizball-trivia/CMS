@@ -38,7 +38,7 @@ export function teamSays(workers: readonly Worker[], paused = false, /** False: 
   const who = `${some(workers.length, 'agent')}`;
   const [broken, yes, off] = (['needs', 'yes', 'off'] as const).map((key) => workers.filter((w) => isWho(w, key)).length) as [number, number, number];
   const silent = workers.filter((w) => placeOf(w) === 'silent').length;
-  const aside = [silent > 0 && `HQ cannot see ${silent}`, off > 0 && `${off} switched off`, yes > 0 && `${yes} waiting for your approval`].filter(Boolean).join(', ');
+  const aside = [silent > 0 && `${silent} ${silent === 1 ? 'does' : 'do'} not tell HQ how it went`, off > 0 && `${off} switched off`, yes > 0 && `${yes} waiting for your approval`].filter(Boolean).join(', ');
   return {
     tone: broken > 0 ? 'bad' : paused || !known || workers.length === 0 ? 'off' : yes > 0 ? 'none' : 'good', who,
     title: [broken > 0 ? { text: workers.length === 1 ? 'This agent is broken.' : `${broken} of ${workers.length} agents ${broken === 1 ? 'is' : 'are'} broken.`, bad: true } : { text: paused ? 'Paused: agents that use AI start nothing new. The others may go on.' : workers.length === 0 ? 'No agents were returned.' : !known ? 'Not everything about the agents could be loaded.' : workers.length === silent + off + yes ? 'No problems found.' : `No problems found in ${some(workers.length - silent - off - yes, 'agent')}.` }, ...(broken === 0 && !paused && known && aside ? [{ text: `${aside}.` }] : [])],
@@ -108,13 +108,13 @@ export function AgentsList({ data, who, onWho, game, onGame, open, onOpen }: Age
         <>
           <Group id="needs-you" title="Needs you" n={needs.length} forYou none="Nobody.">{needs.map(needLine)}</Group>
           <Group id="at-work" title="At work now" n={busy.length} light="working" none="Nobody this minute.">{busy.map(line)}</Group>
-          {unseen.length > 0 && <Panel className="overflow-hidden"><Fold flat title={<>HQ cannot see: <span className="tabular-nums">{unseen.length}</span></>} says="They do not tell HQ how it went, so nobody here can say whether their work succeeded"><ul className="divide-y divide-slate-100">{unseen.map(line)}</ul></Fold></Panel>}
+          {unseen.length > 0 && <Panel className="overflow-hidden"><Fold flat title={<>They do not tell HQ how it went: <span className="tabular-nums">{unseen.length}</span></>} says="So this page cannot say whether their work succeeded"><ul className="divide-y divide-slate-100">{unseen.map(line)}</ul></Fold></Panel>}
           {otherTotal > 0 && (
             <Panel className="overflow-hidden">
               <Fold
                 flat
                 title={<>Other agents: <span className="tabular-nums">{otherMain}</span></>}
-                says={hidden.length > 0 ? `Waiting for work, started by a person, or switched off · ${hidden.length} for upcoming games` : 'Waiting for work, started by a person, or switched off'}
+                says={[rest.length > 0 && `Waiting for work or started by a person: ${rest.length}`, off.length > 0 && `Switched off: ${off.length}`, hidden.length > 0 && `For upcoming games: ${hidden.length}`].filter(Boolean).join(' · ')}
               >
                 {rest.length > 0 && (
                   <div>

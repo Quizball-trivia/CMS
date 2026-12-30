@@ -392,27 +392,27 @@ describe('refused answers', () => {
     render(<RefusedView game="" onGame={vi.fn()} data={rich} nameOf={(g) => g} busy={null} onDecide={onDecide} />);
     expect(screen.getByText('5 answers need your decision.')).toBeTruthy();
     expect(screen.queryByText(/being fixed automatically/)).toBeNull();
-    expect(screen.getAllByText(/^Accept it: your yes is enough/).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/^Approve: players get the answer counted/).length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText(/probably wrong/i)).toBeNull();
     // The server's words stay whole: why it waits, and what accepting does, each on its own line.
     expect(screen.getByText(rightOne.reason)).toBeTruthy();
     expect(screen.getByText(rightOne.action)).toBeTruthy();
     expect(whyItWaits({ reason: ' ', action: '' })).toBe('The server did not say why.');
-    expect(screen.getByRole('heading', { name: /^Looks right/ })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /^Our checkers say it is right/ })).toBeTruthy();
     expect(screen.queryByText('Vorn')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Show more (1)' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Show 1 more' })).toBeTruthy();
     // Unsure item is strictly separated by verdict (even when its reason says "seems right") and never called "probably wrong".
-    expect(screen.getByRole('heading', { name: /^Not sure yet/ })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /^Our checkers are not sure/ })).toBeTruthy();
     expect(screen.getByText('Pim')).toBeTruthy();
     expect(screen.queryByText('Auto Ans')).toBeNull();
     expect(screen.queryByText(/Works on it:/)).toBeNull();
     expect(screen.queryByText('Wrongly refused')).toBeNull();
     // The page says what was decided only when the server has it.
-    fireEvent.click(screen.getAllByRole('button', { name: /^Accept it:/ })[0]!);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Approve answer:/ })[0]!);
     expect(onDecide).toHaveBeenCalledWith(expect.objectContaining({ id: 'p'.repeat(16) }), 'ready', expect.any(Function));
-    expect(screen.queryByText(/The nightly update tries it on the games/)).toBeNull();
+    expect(screen.queryByText(/The game takes it after the nightly tests pass/)).toBeNull();
     act(() => onDecide.mock.calls.at(-1)![2]());
-    expect(screen.getByText(/The nightly update tries it on the games/)).toBeTruthy();
+    expect(screen.getByText(/The game takes it after the nightly tests pass/)).toBeTruthy();
     fireEvent.click(screen.getAllByRole('button', { name: /^Keep refused:/ })[0]!);
     expect(onDecide).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'p'.repeat(16) }), 'held', expect.any(Function));
     // One canonical name per game across all of HQ.
@@ -423,8 +423,8 @@ describe('refused answers', () => {
       playName({ key: 'pistas', name: 'Football Clues' }),
     ]).toEqual(['Top 10', 'Last Answer Standing', 'Kick Off', 'Who Am I?']);
     expect(topRefusedGames(rich, (g) => g).map((x) => [x.game, x.open])).toEqual([['pebble-toss', 115], ['gravel-run', 80], ['moss-run', 40]]);
-    expect(screen.getByText('115 still refused')).toBeTruthy();
-    expect(screen.queryByText('5 still refused')).toBeNull();
+    expect(screen.getByText('115 waiting')).toBeTruthy();
+    expect(screen.queryByText('5 waiting')).toBeNull();
     expect(needsPersonAnswers(rich.answers)).toHaveLength(5);
     expect(splitPersonAnswers(rich.answers).looksRight.map((a) => a.id)).toEqual(['p'.repeat(16), 'r'.repeat(16), 's'.repeat(16), 't'.repeat(16)]);
     expect(splitPersonAnswers(rich.answers).unsure.map((a) => a.id)).toEqual(['u'.repeat(16)]);
@@ -545,10 +545,10 @@ describe('refused answers', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Hold' }));
     expect(onDecide).toHaveBeenCalledWith(expect.objectContaining({ id: 'b'.repeat(16) }), 'held');
     fireEvent.click(screen.getByRole('button', { name: /Not sure yet/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Accept it' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Approve answer' }));
     expect(onDecide).toHaveBeenCalledWith(expect.objectContaining({ id: 'a'.repeat(16) }), 'ready');
     fireEvent.click(screen.getByRole('button', { name: /Really wrong/ }));
-    expect(screen.queryByRole('button', { name: 'Accept it' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Approve answer' })).toBeNull();
   });
 
   it('a reason leads to its answers, held or not', () => {

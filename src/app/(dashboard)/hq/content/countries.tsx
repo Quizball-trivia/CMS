@@ -362,8 +362,8 @@ function Country({ askAbove, list, code, days, onDays, game, onGame, onCountry }
             {askAbove && here === WHERE.have && about.length > 0 && (
               <PageTop
                 tone={Boolean(v.local && partUnread(v.local)) || Boolean(deskError) || Boolean(wish.error) ? 'soon' : visibleBare + begun === 0 && dark.length === 0 ? 'good' : 'none'}
-                title={visibleBare + begun === 0 && dark.length === 0 ? `All ${gamesIn(about)} games ready.` : `${gamesIn(about) - bare - begun - dark.length} games ready${visibleBare > 0 ? `, ${visibleBare} ${visibleBare === 1 ? 'needs' : 'need'} content` : ''}.`}
-                about={[begun > 0 ? `${begun} waiting to go live.` : '', v.local && partUnread(v.local) ? `Could not read ${names(dark)}.` : ''].filter(Boolean).join(' ')}
+                title={visibleBare + begun === 0 && dark.length === 0 ? `All ${gamesIn(about)} games ready.` : `${gamesIn(about) - bare - begun - dark.length} of ${gamesIn(about)} games ready.`}
+                about={[bare > 0 ? `${bare} ${bare === 1 ? 'needs' : 'need'} content.` : '', begun > 0 ? `${begun} ${begun === 1 ? 'has' : 'have'} new questions waiting to go live.` : '', dark.length === 0 ? '' : v.local && partUnread(v.local) ? `Could not read ${names(dark)}.` : `Not counted: ${names(dark)}.`].filter(Boolean).join(' ')}
               />
             )}
 
