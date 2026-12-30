@@ -64,7 +64,7 @@ export function PageTop({ id, tone, title, about, todo, note, act, children }: P
         {!halves && <ToneMark tone={mark} className="mt-1 sm:mt-1.5" />}
         <span role="status" className={cn('min-w-0', halves && 'space-y-1')}>{halves ? parts.map((p) => <span key={p.text} className="flex items-start gap-2.5"><ToneMark tone={p.bad ? 'bad' : p.tone ?? tone} className="mt-1 sm:mt-1.5" />{words(p)}</span>) : parts.map(words)}</span>
       </h2>
-      <p className="mt-1 max-w-4xl text-sm leading-snug text-slate-600">{about}</p>
+      {about && <p className="mt-1 max-w-4xl text-sm leading-snug text-slate-600">{about}</p>}
       {note && <p className="mt-1 max-w-4xl text-sm leading-snug text-slate-700">{note}</p>}
       {(todo || act) && (
         <p className="mt-2 flex max-w-4xl flex-wrap items-center gap-x-3 gap-y-1 text-[15px] leading-snug text-slate-800">

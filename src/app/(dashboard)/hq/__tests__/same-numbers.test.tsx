@@ -58,8 +58,8 @@ const show = async (page: React.ReactElement, until: () => unknown) => {
 };
 const today = () => show(<Now data={data} picture="steps" onPicture={vi.fn()} agent={null} onAgent={vi.fn()} onPage={vi.fn()} />, () => screen.queryByText(/things need you today|thing needs you today|thing is broken|things are broken/));
 const how = () => show(<Now data={data} diagram picture="steps" onPicture={vi.fn()} agent={null} onAgent={vi.fn()} onPage={vi.fn()} />, () => screen.queryByRole('button', { name: /^Made by/ }));
-const list = () => show(<AllGames now={NOW} onOpen={vi.fn()} />, () => screen.queryAllByText(/it is filled only up to 13 days/)[0] ?? null);
-const days = () => show(<DaysReady rows={[]} onOpen={vi.fn()} />, () => screen.queryAllByText(/it is filled only up to 13 days/)[0] ?? null);
+const list = () => show(<AllGames now={NOW} onOpen={vi.fn()} />, () => screen.queryAllByText(/Filling up to 13 days/)[0] ?? null);
+const days = () => show(<DaysReady rows={[]} onOpen={vi.fn()} />, () => screen.queryAllByText(/Filling up to 13 days/)[0] ?? null);
 const one = (game: string) => show(<GamePage data={data} game={game} agent={null} onAgent={vi.fn()} onBack={vi.fn()} onQuestions={vi.fn()} />, () => screen.queryByRole('button', { name: /^In the game/ }));
 const agents = (who: 'all' | 'needs' = 'all') => show(<AgentsList data={data} who={who} onWho={vi.fn()} game={null} onGame={vi.fn()} open={null} onOpen={vi.fn()} />, () => screen.queryByText('Job lost'));
 const step = (name: RegExp) => screen.getByRole('button', { name }).textContent!;
@@ -67,9 +67,9 @@ const step = (name: RegExp) => screen.getByRole('button', { name }).textContent!
 it('says the same days left, with the same last day, on every page', async () => {
   const [b, c] = [await list(), await days()];
   for (const page of [b, c]) expect(page).toMatch(/Pebble Shot.*?13 days, to 15 Jan.*Krill Days.*?23 days, to 25 Jan/);
-  expect(b).toMatch(/All \d+ games have questions for players\. 2 of 2 daily games are short of days\./);
+  expect(b).toMatch(/All \d+ games are live\. 2 daily games are filling up\./);
   expect(c).toContain('Every daily game has 13 days or more ready. 2 of 2 are short.');
-  for (const page of [b, c]) expect(page).toMatch(/Pebble Shot.*?For now it is filled only up to 13 days; more is being prepared.*?Krill Days/);
+  for (const page of [b, c]) expect(page).toMatch(/Pebble Shot.*?Filling up to 13 days.*?Krill Days/);
   await one('sky-shot');
   expect(step(/^In the game/)).toMatch(/13days ready, to 15 Jan.*Short: 13 of 30 days\. For now it is filled only up to 13 days/);
   await one('krill');

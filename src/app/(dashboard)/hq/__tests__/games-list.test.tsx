@@ -60,16 +60,16 @@ describe('the table of games', () => {
 
   it('says who fills a game', () => {
     expect(fillsWith(game('a', { daysLeft: 3 }), 30)).toEqual({ alone: true, says: 'Keeps 30 days ready' });
-    expect(fillsWith(game('a', { daysLeft: 3 }), null)).toEqual({ alone: false, says: 'A person loads it' });
-    expect(fillsWith(game('a'), null)).toEqual({ alone: true, says: 'New ones by itself' });
-    expect(fillsWith(game('a', { makers: [maker({ run: 'person' }), maker({ state: 'off' })] }), null)).toEqual({ alone: false, says: 'Its maker is paused' });
-    expect(fillsWith(game('a', { makers: [maker({ key: 'hand', run: 'person' }), maker({ state: 'off' })] }), null)).toEqual({ alone: false, says: 'A person loads it' });
+    expect(fillsWith(game('a', { daysLeft: 3 }), null)).toEqual({ alone: false, says: 'Added by hand' });
+    expect(fillsWith(game('a'), null)).toEqual({ alone: true, says: 'Added automatically' });
+    expect(fillsWith(game('a', { makers: [maker({ run: 'person' }), maker({ state: 'off' })] }), null)).toEqual({ alone: false, says: 'Paused' });
+    expect(fillsWith(game('a', { makers: [maker({ key: 'hand', run: 'person' }), maker({ state: 'off' })] }), null)).toEqual({ alone: false, says: 'Added by hand' });
     // Not read yet is not the same as nobody.
     expect(fillsWith(game('a', { daysLeft: 3 }), undefined)).toBeNull();
-    expect(fillsWith(game('a', { daysLeft: 3, makers: [maker({ state: 'off' })] }), null)).toEqual({ alone: false, says: 'Its maker is paused' });
+    expect(fillsWith(game('a', { daysLeft: 3, makers: [maker({ state: 'off' })] }), null)).toEqual({ alone: false, says: 'Paused' });
     expect(fillsWith(game('a', { daysLeft: 3, makers: [maker({ run: 'person' })] }), 30)).toEqual({ alone: true, says: 'Keeps 30 days ready' });
-    expect(fillsWith(game('a', { makers: [maker({ onlyAnswers: true })] }), null)).toEqual({ alone: false, says: 'Only new right answers are added' });
-    expect(fillsWith(game('a', { makers: [maker({ key: 'show' })] }), null)).toEqual({ alone: true, says: 'Made automatically, you approve' });
+    expect(fillsWith(game('a', { makers: [maker({ onlyAnswers: true })] }), null)).toEqual({ alone: false, says: 'Right answers added automatically' });
+    expect(fillsWith(game('a', { makers: [maker({ key: 'show' })] }), null)).toEqual({ alone: true, says: 'Made automatically, needs approval' });
   });
 
   it('opens a game, and one named under another, and warms it up when it is pointed at', () => {
@@ -109,7 +109,7 @@ describe('the table of games', () => {
     wrap(<GamesDesk now={Date.parse(AT)} onOpen={vi.fn()} data={{ at: AT, paused: false, games: [game('ten', { daysLeft: 3 })] }} />);
     await screen.findByRole('alert', {}, { timeout: 4000 });
     expect(screen.getByRole('button', { name: 'Game ten' })).toBeTruthy();
-    expect(screen.queryByText('A person loads it')).toBeNull();
+    expect(screen.queryByText('Added by hand')).toBeNull();
     h.desk.mockResolvedValue(desk());
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByText('Keeps 30 days ready')).toBeTruthy();
