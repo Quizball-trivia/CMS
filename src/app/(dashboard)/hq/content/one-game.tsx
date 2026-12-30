@@ -15,7 +15,7 @@ import { agentName, boardOf, firstGroup, HowMade, isCalendar, isJudged, Lane, Ma
 import { Fold } from './fold';
 import { GameSwitches } from './game-switches';
 import { TeamMarks } from './marks';
-import { daysOf, inGame, n, newLately, newToday, some, type Days } from './numbers';
+import { fillWord, daysOf, inGame, n, newLately, newToday, some, type Days } from './numbers';
 import { playName } from './play';
 import { QualityPanel, shareText } from './quality';
 import { useSwitches } from './switches';
@@ -91,16 +91,16 @@ function Items({ game, shelf, start }: { game: HarnessGameLineDetail; shelf: Har
         {shelf.search && (
           <label className="relative block max-sm:w-full sm:w-60">
             <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-500" aria-hidden />
-            <input type="search" value={text} onChange={(e) => { setText(e.target.value); setMost(ROWS); }} placeholder={`Search in the ${shelf.item[1]}`} aria-label={`Search in the ${shelf.item[1]}`} className={cn(FIELD, 'w-full pl-9 pr-3 placeholder:text-slate-500')} />
+            <input type="search" value={text} onChange={(e) => { setText(e.target.value); setMost(ROWS); }} placeholder={`Search ${shelf.item[1]}`} aria-label={`Search ${shelf.item[1]}`} className={cn(FIELD, 'w-full pl-9 pr-3 placeholder:text-slate-500')} />
           </label>
         )}
         {items.data && counted && (q || group || shelf.groups.length < 2) && <span role="status" className="text-[13px] tabular-nums text-slate-600">{n(total)} {shelf.item[total === 1 ? 0 : 1]}{onlyLive ? ' in the game' : ''}</span>}
         {mixed && (
           <label className="flex min-h-9 items-center gap-2 text-[13px] text-slate-700 sm:ml-3">
-            <input type="checkbox" checked={removed} onChange={(e) => { setRemoved(e.target.checked); setOpen(null); }} className="h-4 w-4 accent-slate-950" />Show the {n(off)} removed too
+            <input type="checkbox" checked={removed} onChange={(e) => { setRemoved(e.target.checked); setOpen(null); }} className="h-4 w-4 accent-slate-950" />Include {n(off)} removed
           </label>
         )}
-        {shelf.href && <Link href={shelf.href} className="ml-auto text-[13px] font-medium text-slate-950 underline decoration-slate-300 underline-offset-4 hover:decoration-slate-950">Edit the {shelf.item[1]}</Link>}
+        {shelf.href && <Button asChild size="sm" variant="outline" className="ml-auto h-9"><Link href={shelf.href}>Open editor</Link></Button>}
       </div>
       {items.isPending ? <Panel className="flex min-h-[36rem] items-start gap-2 px-4 py-5 text-sm text-slate-600"><Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden />Loading…</Panel>
         : items.isError && list.length === 0 ? <LoadErrorState error={items.error} fallback="These could not be loaded" onRetry={() => void items.refetch()} />
@@ -137,14 +137,15 @@ function Items({ game, shelf, start }: { game: HarnessGameLineDetail; shelf: Har
 /** Pure: is one game all right, with the number it rests on, and what a person has to do about it. */
 export function gameTop({ name, unit, live, today, days, missing = 0, broken }: { name: string; unit: readonly [string, string]; live: number | null; today: number; days: Days | null; /** Right answers it still refuses. */ missing?: number; /** The step that is broken. */ broken: string | null }): { tone: Tone; title: TitlePart[]; todo: string | null; note: string | null } {
   const empty = days ? days.left < 0 : live === 0;
-  const holds = days ? `${days.left < 0 ? 'no day is ready' : `${some(days.left, 'day')} ready`}${days.to && days.left > 0 ? `, to ${days.to}` : ''}` : live === null ? `${unit[1]} are ready` : `${n(live)} ${unit[live === 1 ? 0 : 1]}`;
+  const holds = days ? `${days.left < 0 ? 'no day is ready' : `${some(days.left, 'day')} ready`}${days.to && days.left > 0 ? `, to ${days.to}` : ''}` : live === null ? 'we do not know how much is ready' : `${n(live)} live ${unit[live === 1 ? 0 : 1]}`;
   const lone = days !== null && days.urgent && !days.filling;
   const bad = empty || lone || broken !== null;
+  const unknown = !days && live === null;
   return {
-    tone: bad ? 'bad' : missing > 0 ? 'soon' : 'good',
-    title: [{ text: bad ? `${name} needs you:` : missing > 0 ? `${name} has` : `${name} is all right:` }, { text: `${holds}${!days && today > 0 ? `, ${n(today)} new today` : ''}.`, bad: empty || lone }, ...(missing > 0 ? [{ text: `${n(missing)} right answers are missing.` }] : []), ...(broken ? [{ text: `“${broken}” is broken.`, bad: true }] : [])],
+    tone: bad ? 'bad' : missing > 0 ? 'soon' : unknown ? 'off' : days?.short ? 'none' : 'good',
+    title: [{ text: bad ? `${name} needs you:` : missing > 0 ? `${name} has` : `${name} ·` }, { text: `${holds}${!days && today > 0 ? ` (${n(today)} new today)` : ''}`, bad: empty || lone }, ...(missing > 0 ? [{ text: `${n(missing)} right answers are missing.` }] : []), ...(broken ? [{ text: `“${broken}” is broken.`, bad: true }] : [])],
     todo: empty || lone ? 'press “Ask for content”: nobody adds days by itself.' : broken ? 'open the red step and read why.' : null,
-    note: bad ? null : days?.short ? 'The missing days are added by themselves.' : missing > 0 ? 'A player who types a missing answer can be told it is wrong.' : null,
+    note: bad ? null : days?.short ? (days.filling ? `${fillWord(days)}.` : 'Nothing adds days by itself.') : missing > 0 ? 'A player who types a missing answer can be told it is wrong.' : null,
   };
 }
 
@@ -188,13 +189,12 @@ function OneGame({ data, game, waiting, failed: missing, back, agent, onAgent, o
       <div>
         {back}
         <div className="mt-1 flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
-          <PageTop tone={top.tone} title={top.title} todo={top.todo} note={top.note} about={`${game.content.replace(/, and number questions about the same category$/, ', and questions with a number as the answer')}.`} />
+          <PageTop tone={top.tone} title={top.title} todo={top.todo} note={top.note} />
           {days?.short && days.filling && <Button variant="outline" className="h-9" disabled={fill.isPending} onClick={() => fill.mutate({ key: game.key, name: playName(game) })}>{fill.isPending && <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden />}Add days sooner</Button>}
         </div>
       </div>
 
-      <section ref={reading} aria-labelledby="in-the-game" className="scroll-mt-4 space-y-3">
-        <h2 id="in-the-game" className="font-display text-lg font-semibold text-slate-950">{days ? 'What players get' : `The ${game.unit[1]} in the game`}</h2>
+      <section ref={reading} aria-label={days ? 'What players get' : `The ${game.unit[1]} in the game`} className="scroll-mt-4 space-y-3">
         {missing ?? (waiting ? <Panel className="flex min-h-[36rem] items-start gap-2 px-4 py-5 text-sm text-slate-600"><Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden />Loading the {game.unit[1]}. All the rest of this page is here already.</Panel> : <InTheGame game={game} pick={pick} onPick={setPick} />)}
       </section>
 

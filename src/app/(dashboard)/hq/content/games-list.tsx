@@ -47,12 +47,12 @@ export function fillsWith(g: Pick<HarnessGameLine, 'makers' | 'daysLeft'>, keeps
   const makers = own.filter((m) => m.state !== 'off');
   const paused = own.length > 0 && makers.length === 0 && !g.makers.some((m) => m.key === 'hand');
   if (g.daysLeft !== null && keeps === undefined) return null;
-  if (paused) return { alone: false, says: 'Its maker is paused' };
+  if (paused) return { alone: false, says: 'Paused' };
   // A game with no maker of its own gets its days from the server.
-  if (g.daysLeft !== null) return keeps ? { alone: true, says: `Keeps ${keeps} days ready` } : { alone: false, says: 'A person loads it' };
-  if (makers.some((m) => !ASKS_FIRST.has(m.key))) return { alone: true, says: 'New ones by itself' };
-  if (makers.length) return { alone: true, says: 'Made automatically, you approve' };
-  return { alone: false, says: g.makers.some((m) => m.onlyAnswers && m.state !== 'off') ? 'Only new right answers are added' : 'A person loads it' };
+  if (g.daysLeft !== null) return keeps ? { alone: true, says: `Keeps ${keeps} days ready` } : { alone: false, says: 'Added by hand' };
+  if (makers.some((m) => !ASKS_FIRST.has(m.key))) return { alone: true, says: 'Added automatically' };
+  if (makers.length) return { alone: true, says: 'Made automatically, needs approval' };
+  return { alone: false, says: g.makers.some((m) => m.onlyAnswers && m.state !== 'off') ? 'Right answers added automatically' : 'Added by hand' };
 }
 
 /** Pure: the games by kind, what needs a look first, then the ones that run out first; a game that only plays another one's questions stands under it. */

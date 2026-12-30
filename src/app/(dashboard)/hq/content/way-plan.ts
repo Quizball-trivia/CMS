@@ -9,12 +9,12 @@ import { BEHIND, isBroken, jobsOf, sourcesBehind } from './trouble';
 // game and over the list of agents. Pure; way.tsx draws it.
 
 export const WAY = [
-  { key: 'source', title: 'Comes from', note: 'Programs save who played where, who won and who scored. Questions and answers are made from this.' },
-  { key: 'make', title: 'Made by', note: 'Agents and programs write new questions, puzzles and lists of right answers.' },
-  { key: 'check', title: 'Checked by', note: 'Others than the writer look up every fact and say if the question is good. Nothing new goes into a game before this.' },
-  { key: 'translate', title: 'Translated by', note: 'Each question is written in English, then in 11 more languages, and every translation is read again.' },
-  { key: 'game', title: 'In the game', note: 'What players get now and on the next days.' },
-  { key: 'again', title: 'Rechecked by', note: 'Agents read again what players already get. A wrong question is removed, repaired and checked again. What they cannot repair comes to you.' },
+  { key: 'source', title: '1. Football data', note: 'Programs save who played where, who won and who scored. Questions and answers are made from this.' },
+  { key: 'make', title: '2. Written', note: 'Agents and programs write new questions, puzzles and lists of right answers.' },
+  { key: 'check', title: '3. Checked', note: 'Others than the writer look up every fact and say if the question is good. Nothing new goes into a game before this.' },
+  { key: 'translate', title: '4. Translated', note: 'Each question is written in English, then in 11 more languages, and every translation is read again.' },
+  { key: 'game', title: '5. In the games', note: 'What players get now and on the next days.' },
+  { key: 'again', title: '6. Checked again', note: 'Agents read again what players already get. A wrong question is removed, repaired and checked again. What they cannot repair comes to you.' },
 ] as const;
 export type WayKey = (typeof WAY)[number]['key'];
 
@@ -198,11 +198,11 @@ export function wayOf({ team, game, desk, lines, made, football, refused, checke
         return { ...base, workers: [], number: live === null ? null : n(live), words: live === null ? `${game.unit[1].replace(/^./, (c) => c.toUpperCase())} are ready` : `${game.unit[live === 1 ? 0 : 1]} players can get`, light: 'fine', says: 'Does not run out', note: note ?? (unused ? `${n(unused)} more are stored. Players do not get them.` : undefined) };
       }
       case 'again': {
-        const after = 'A wrong one is removed, repaired and checked again, or it comes to you';
-        if (night && !game) return { ...base, number: n(night.asked), words: 'questions read again last night', more: after };
-        if (night && RECHECKED.has(game!.key)) return { ...base, number: null, words: 'Read again at night, a few each time', more: after };
-        if (typed) return { ...base, number: n(typed.judged), words: `refused answers read again on ${shortDay(typed.day)}`, more: `${n(typed.right)} ${typed.right === 1 ? 'was' : 'were'} right after all` };
-        return { ...base, number: null, words: workers.length ? 'Reads what players get' : 'Nobody rechecks this game yet', more: workers.length ? after : undefined };
+        const after = 'Wrong ones are fixed or sent to you.';
+        if (night && !game) return { ...base, number: n(night.asked), words: 'checked last night', more: after };
+        if (night && RECHECKED.has(game!.key)) return { ...base, number: null, words: 'Checked at night, a few each time', more: after };
+        if (typed) return { ...base, number: n(typed.judged), words: `refused answers checked on ${shortDay(typed.day)}`, more: `${n(typed.right)} ${typed.right === 1 ? 'was' : 'were'} right after all` };
+        return { ...base, number: null, words: workers.length ? 'Checks what players get' : 'Nobody rechecks this game yet', more: workers.length ? after : undefined };
       }
     }
   });

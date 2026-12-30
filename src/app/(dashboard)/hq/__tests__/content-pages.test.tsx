@@ -120,18 +120,18 @@ it('lists what only a person can settle, the most pressing first, and nothing wh
     team: team({ agents: [group('writes', [worker({ state: 'failed', name: 'Writer', failing: 'No answer came' }), worker({ id: 'b', state: 'failed', name: 'Limited', agent: {} as never, failing: 'The AI account had reached its limit' })])], programs: [group('days', [worker({ state: 'look', name: 'Quiet' }), worker({ state: 'failed', name: 'Reader', games: new Set(['moon']) }), worker({ state: 'failed', name: 'Hidden', games: new Set(['ultimo']) })]), group('facts', [worker({ state: 'failed', name: 'Crawler', group: 'facts' })])] }),
     games: [game, { ...game, key: 'ultimo', name: 'Not on the Play page' }], checker: { counts: { person: 1 } as never }, now, check: { at: '', passed: false, tests: [{ id: 't', title: 'Pebbles stay round', ok: false, detail: '' }], watch: [{ id: 'x', title: 'Squad list', ok: false, detail: '' }, { id: 'y', title: 'Rebuild', ok: true, detail: '' }] },
     makers: [{ id: 'm', name: 'Pebble gate', waits: true, connected: false, state: 'silent' } as never, { id: 'm-staging', name: 'Test gate', waits: true, connected: false, state: 'silent' } as never],
-    refused: { looksRight: 2, unsure: 3, total: 5, capped: true },
+    refused: { looksRight: 2, unsure: 3, total: 5, atLeast: false },
   });
   expect(list.map((x) => [x.kind, x.n, x.text, x.detail, x.to])).toEqual([
     ['broken', 1, 'Moon Quiz runs out in 1 day', 'After that players find an empty game', 'games'],
-    ['broken', 3, '3 agents and programs failed', 'Writer, Reader and Crawler', 'agents'],
+    ['broken', 3, '3 automatic tools failed', 'Writer, Reader and Crawler', 'agents'],
     ['broken', 1, 'The safety check stopped the new football database', 'Pebbles stay round. The games keep the old copy', 'football'],
     ['decide', 1, 'The Monday show is ready', 'It is played only after you approve its questions', 'show'],
     ['decide', 1, '1 wrong question could not be repaired', 'It is out of the games. You decide what goes back', 'checker'],
-    ['decide', 1, '2+ refused answers wait for your yes', 'They look right. Your yes lets them in with the next nightly run', 'refused'],
-    ['decide', 1, '1 new automatic helper waits for your yes', 'Pebble gate. Ready to turn on, has not run yet', 'agents'],
+    ['decide', 1, '5 refused answers need your decision', 'Right approves it for the next update. Wrong keeps it refused', 'refused'],
+    ['decide', 1, '1 new automatic tool needs approval', 'Pebble gate. Ready to turn on, has not run yet', 'agents'],
   ]);
-  expect(todoSays(list)).toBe('look at 5 broken things, then decide on the Monday show, 1 wrong question, 2+ refused answers and 1 new automatic helper.');
+  expect(todoSays(list)).toBe('look at 5 broken things, then decide on the Monday show, 1 wrong question, 5 refused answers and 1 new automatic tool.');
   expect(todoSays([])).toBeNull();
 });
 
@@ -200,17 +200,20 @@ describe('the questions of a day', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Moon one?' }));
     const box = within(screen.getByRole('dialog'));
     expect(h.textsOf).toContain('1');
-    fireEvent.click(box.getByRole('button', { name: 'ka' }));
+    const langSelect = box.getByRole('combobox', { name: 'Language' }) as HTMLSelectElement;
+    // Shows real language names instead of raw ISO codes.
+    expect(within(langSelect).getByRole('option', { name: 'Georgian' })).toBeTruthy();
+    fireEvent.change(langSelect, { target: { value: 'ka' } });
     expect(box.getByRole('heading', { name: 'რომელი მთვარე?' })).toBeTruthy();
     expect([box.getByText('ბლიპი').closest('li')!.querySelector('[aria-label="Right answer"]') !== null, Boolean(box.getByText('ასეა.'))]).toEqual([true, true]);
     fireEvent.click(box.getByRole('button', { name: 'The next question' }));
-    expect(box.getByRole('button', { name: 'ka' }).getAttribute('aria-pressed')).toBe('true');
+    expect((box.getByRole('combobox', { name: 'Language' }) as HTMLSelectElement).value).toBe('ka');
     expect([box.getByRole('heading', { name: 'მეორე მთვარე?' }), box.getByText('ბლოპი')]).toHaveLength(2);
-    fireEvent.click(box.getByRole('button', { name: 'el' }));
+    fireEvent.change(box.getByRole('combobox', { name: 'Language' }), { target: { value: 'el' } });
     expect(box.getByRole('status').textContent).toBe('Not written in Greek. This is the English one.');
     // A puzzle of a day is stored another way: no languages to pick there.
     fireEvent.click(box.getByRole('button', { name: 'The next question' }));
-    expect(box.queryByRole('button', { name: 'ka' })).toBeNull();
+    expect(box.queryByRole('combobox', { name: 'Language' })).toBeNull();
   });
 
   it('goes on with the question that took its place when the open one leaves the list', async () => {
@@ -270,7 +273,7 @@ describe('the questions of a day', () => {
     expect(screen.getByRole('button', { name: 'Who won the Moon Cup?' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Today, game by game' }));
     expect(window.location.search).toBe('?tab=questions');
-    fireEvent.click(screen.getByRole('button', { name: /^Yesterday, 24 Dec ?9 questions ?3 removed/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Yesterday, 24 Dec ?9 items ?3 removed/ }));
     expect(window.location.search).toBe('?tab=questions&day=2026-12-24');
     expect(h.asked.at(-1)).toMatchObject({ day: '2026-12-24' });
   });
@@ -357,7 +360,7 @@ it('shows passed Kick Off questions that still wait in MadeOverview even when no
     render(<MadeOverview data={made} today="2026-12-25" onFilter={vi.fn()} />);
     const row = screen.getByRole('button', { name: /^Kick Off/ });
     expect(row.textContent).toContain('0 in the game');
-    expect(row.textContent).toContain('10 wait for an automatic test');
+    expect(row.textContent).toContain('10 waiting for final check');
     expect(row.textContent).not.toContain('none yet');
   } finally {
     h.lines = undefined;
@@ -384,14 +387,13 @@ it('shows waiting Guess the Goal items with a button and marks work stuck for da
   // An older server does not say who waits for a person: then nothing is called stuck.
   expect(stuckByAge([{ day: '2026-12-26', n: 15, live: 10, out: 0 }], '2026-12-27')).toEqual([]);
   render(<MadeOverview data={made} today="2026-12-27" goals={14} onGoals={onGoals} onFilter={vi.fn()} />);
-  expect(screen.getByText('14 wait for your yes')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Watch the 14' }));
+  expect(screen.getByText('14 need approval')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Review 14 goals' }));
   expect(onGoals).toHaveBeenCalledTimes(1);
   expect(screen.getByText('4 stuck since yesterday')).toBeTruthy();
   expect(screen.getByText('8 stuck for 2 days')).toBeTruthy();
-  expect(screen.getByText(/5 not finished/)).toBeTruthy();
+  expect(screen.queryByText(/not finished/)).toBeNull();
   expect(screen.getAllByText('Nobody yet')).toHaveLength(2);
-  expect(screen.getByText('You')).toBeTruthy();
   expect(screen.queryByText(/hanging/i)).toBeNull();
   cleanup();
   const retryGoals = vi.fn();
