@@ -7,7 +7,7 @@ const api = vi.hoisted(() => ({ questionByHand: vi.fn(), takeQuestionOut: vi.fn(
 const bank = vi.hoisted(() => ({ getById: vi.fn() }));
 vi.mock('@/lib/harness-api', () => ({ harnessApi: api }));
 vi.mock('@/services/questions.service', () => ({ questionsService: bank }));
-import { TakeOut, isQuestionId, readIn, readsSame } from '../content/take-out';
+import { TakeOut, isKickOffCopy, isQuestionId, readIn, readsSame } from '../content/take-out';
 
 const ID = '7c7c7c7c-7777-4777-8777-7777777c7c7c';
 const inGames = { id: ID, status: 'published', can: true, why: null, taken: null, version: '7/8' };
@@ -99,11 +99,39 @@ describe('taking a question out by hand', () => {
     expect(api.takeQuestionOut).toHaveBeenCalledTimes(1);
   });
 
+  it('takes out the question behind a copy of Kick Off\'s list, and offers only the way back for one that is off there', async () => {
+    api.questionByHand.mockResolvedValue({ ...inGames, reads: shown, copyOn: true }); api.takeQuestionOut.mockResolvedValue(taken);
+    const copy = 'zq-0123456789abcdef';
+    const at = (live: boolean) => <QueryClientProvider client={new QueryClient()}><TakeOut id={copy} live={live} shown={shown} lang="en" /></QueryClientProvider>;
+    const { unmount } = render(at(true));
+    await press('Take it out');
+    await waitFor(() => expect(api.takeQuestionOut).toHaveBeenCalledWith(ID, '7/8'));
+    expect(api.questionByHand).toHaveBeenCalledWith(copy);
+    unmount();
+    const { container } = render(at(false));
+    await waitFor(() => expect(api.questionByHand).toHaveBeenCalledTimes(3)); expect(container.textContent).toBe('');
+    cleanup();
+    // The list was loaded before the copy was corrected: what players read now is said before anybody presses.
+    api.questionByHand.mockResolvedValue({ ...inGames, reads: { ...shown, title: 'Which moon club won twice?' }, copyOn: true });
+    render(at(true));
+    expect(await screen.findByText(/Players read now: Which moon club won twice\?/)).toBeTruthy();
+    cleanup();
+    // The bank was corrected and Kick Off's copy was not: one press takes out both, so both are read first.
+    api.questionByHand.mockResolvedValue({ ...inGames, reads: shown, copyOn: true }); bank.getById.mockResolvedValue(reads(shown.title, 'Dust United'));
+    render(at(true));
+    expect(await screen.findByRole('button', { name: 'Take both out' })).toBeTruthy();
+    expect(screen.getByText(/The other games ask it differently/)).toBeTruthy();
+    expect([isKickOffCopy(copy), isKickOffCopy(ID)]).toEqual([true, false]);
+  });
+
   it('offers nothing while the server cannot do it, or for a question that is not in the games', async () => {
     api.questionByHand.mockRejectedValue(new Error('Not found'));
     const { container, unmount } = show(); await waitFor(() => expect(api.questionByHand).toHaveBeenCalled()); expect(container.textContent).toBe(''); unmount();
     api.questionByHand.mockResolvedValue({ ...inGames, status: 'draft', can: false, why: 'It is not in the games' });
     const again = show(); await waitFor(() => expect(api.questionByHand).toHaveBeenCalledTimes(2)); expect(again.container.textContent).toBe('');
+    // A server that knows no versions yet: it could take out a question somebody corrected meanwhile.
+    api.questionByHand.mockResolvedValue({ ...inGames, version: undefined });
+    const old = show(); await waitFor(() => expect(api.questionByHand).toHaveBeenCalledTimes(3)); expect(old.container.textContent).toBe('');
     expect([isQuestionId(ID), isQuestionId('bank:1'), isQuestionId(null)]).toEqual([true, false, false]);
   });
 });

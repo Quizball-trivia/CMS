@@ -53,7 +53,7 @@ export function gamesToday(lines: readonly HarnessGameLine[], made: Pick<Harness
 }
 /** Pure: how many other games surely have enough. */
 export function noneSays(rest: readonly GameToday[]): string {
-  return rest.length === 1 ? '1 other game has enough.' : `${n(rest.length)} other games have enough.`;
+  return rest.length === 1 ? '1 other game has enough or never runs out.' : `${n(rest.length)} other games have enough or never run out.`;
 }
 
 /** Every game in one line: what is new in it today, and what players can get now. */
@@ -76,7 +76,7 @@ function ByGame({ rows, goals = 0, stale = false, now, onGame }: { rows: ReturnT
           {!needsMark && r.days?.filling && (r.days.short || r.days.urgent) && <span className="block text-[12px] text-slate-600">{fillWord(r.days)}</span>}
         </span>
         <span className="text-[13px] tabular-nums text-slate-700">{r.fresh.n > 0 ? <b className="font-semibold text-slate-950">{n(r.fresh.n)} new {r.unit[r.fresh.n === 1 ? 0 : 1]}</b> : r.key === 'guess-the-goal' && goals === null ? 'Could not check waiting goals' : moving > 0 ? `${n(moving)} on the way` : <span className="max-md:hidden">nothing new</span>}</span>
-        <span className={cn('shrink-0 text-right text-[13px] tabular-nums whitespace-nowrap md:text-left', r.days?.urgent ? 'font-semibold text-red-700' : unknown ? 'text-slate-600' : 'text-slate-700')}>{r.days ? <>{showLowWarn && <TriangleAlert className="mr-1 inline h-3.5 w-3.5 align-[-2px] text-amber-700" role="img" aria-label="Under 14 days ready:" />}{n(r.days.left)} {r.days.left === 1 ? 'day' : 'days'}<span className="max-md:hidden"> ready</span></> : unknown ? 'We do not know how much is left' : <>{n(r.live!)}<span className={cn(r.fresh.n > 0 && 'max-md:hidden')}> {r.unit[r.live === 1 ? 0 : 1]}</span>{r.fresh.n > 0 && <span className="md:hidden"> in all</span>}</>}</span>
+        <span className={cn('shrink-0 text-right text-[13px] tabular-nums whitespace-nowrap md:text-left', r.days?.urgent ? 'font-semibold text-red-700' : unknown ? 'text-slate-600' : 'text-slate-700')}>{r.days ? <>{showLowWarn && <TriangleAlert className="mr-1 inline h-3.5 w-3.5 align-[-2px] text-amber-700" role="img" aria-label="Needs a look:" />}{n(r.days.left)} {r.days.left === 1 ? 'day' : 'days'}<span className="max-md:hidden"> ready</span></> : unknown ? 'We do not know how much is left' : <>{n(r.live!)}<span className={cn(r.fresh.n > 0 && 'max-md:hidden')}> {r.unit[r.live === 1 ? 0 : 1]}</span>{r.fresh.n > 0 && <span className="md:hidden"> in all</span>}</>}</span>
         <ChevronRight className="h-4 w-4 shrink-0 text-slate-400 max-md:-ml-2" aria-hidden />
       </li>
     );
@@ -113,7 +113,7 @@ export interface NowProps {
 export function Now({ data, diagram = false, picture, onPicture, agent, onAgent, onPage }: NowProps) {
   const all = useHq(data);
   const { flow, makers, work, now, fresh, team, games, jobs, pending } = all;
-  const { made, football, refused, checker, desk, steps, sound } = useWay(all, null);
+  const { made, football, refused, checker, desk, steps, sound, absent, worn, retry } = useWay(all, null);
   const checks = useHarnessAnswerChecks().data ?? null;
   const drawnQuery = useGoalBoards();
   const drawn = drawnQuery.data;
@@ -158,7 +158,9 @@ export function Now({ data, diagram = false, picture, onPicture, agent, onAgent,
   // "Nothing" may only be said when everybody was asked.
   // A failed refresh counts as not known: what is on screen may be old. So does a list that is cut off and shows none for a person.
   const cutOff = refused ? refusedWaitCounts(refused) : null;
-  const known = fresh && sound && [linesQuery, drawnQuery, output, doubts, makers, flow].every((q) => q.data && !q.error) && !(cutOff?.atLeast && cutOff.total === 0);
+  const known = fresh && !work.error && sound && [linesQuery, drawnQuery, output, doubts, makers, flow].every((q) => q.data && !q.error) && !(cutOff?.atLeast && cutOff.total === 0);
+  const stale = [linesQuery, drawnQuery, output, doubts, makers, flow].some((q) => q.data && q.error) || worn || Boolean(work.data && (work.error || !fresh));
+  const missing = absent || !work.data || [linesQuery, drawnQuery, output, doubts, makers, flow].some((q) => !q.data);
   const alarms = output.data?.alarms ?? [];
   const goals = drawn ? drawn.cards.filter((c) => c.state === 'waiting').length : null;
   const refusedWaiting = refused ? refusedWaitCounts(refused) : null;
@@ -170,7 +172,7 @@ export function Now({ data, diagram = false, picture, onPicture, agent, onAgent,
   const failing = shown.filter((x) => x.failed > 0 && x.state !== 'failed');
   const weeks = (['codex', 'claude'] as const).flatMap((ai) => weekOf(data.accounts, ai, now) ?? []);
   const stand = standOf({
-    lines: lines?.games ?? null, broken, decide, known, paused, jobs, failed: failing.reduce((t, x) => t + x.failed, 0), failedNames: failing.map((x) => x.name), staff: everyone.filter(forPlayers).length,
+    lines: lines?.games ?? null, broken, decide, known, missing: missing && !stale, paused, jobs, failed: failing.reduce((t, x) => t + x.failed, 0), failedNames: failing.map((x) => x.name), staff: everyone.filter(forPlayers).length,
     brokenNames: needs.filter((x) => x.kind === 'broken').map((x) => x.text), limits: weeks.map((x) => limitSays(x, data.agents, now)),
     limited: shown.filter((x) => x.state === 'failed' && comesBack(x)).length,
     silent: fresh ? null : work.data ? `No news from the agents since ${formatTbilisi(work.data.at)}` : 'HQ cannot tell what the agents do now',
@@ -179,7 +181,7 @@ export function Now({ data, diagram = false, picture, onPicture, agent, onAgent,
     <div className="space-y-6">
       <div className="space-y-4">
         <PageTop tone={stand.tone} title={stand.title} about={stand.subline} />
-        <Needs needs={needs} known={known} now={now} onPage={onPage} />
+        <Needs needs={needs} known={known} now={now} onPage={onPage} old={!missing} onRetry={() => { retry(); for (const q of [linesQuery, drawnQuery, output, doubts, makers, flow]) if (q.error || !q.data) void q.refetch(); if (work.error || !work.data || !fresh) void work.refetch(); }} />
         <AllRight rows={[...stand.rows, ...alarmRows(alarms, new Set(games.map((g) => g.key)))]} now={now} onPage={onPage} />
       </div>
 
@@ -187,7 +189,7 @@ export function Now({ data, diagram = false, picture, onPicture, agent, onAgent,
         <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
           <div>
             <h2 id="by-game" className="font-display text-lg font-semibold text-slate-950">The games today</h2>
-            <p className="text-sm text-slate-600">Games that need attention.{lines && desk && runningOut(lines.games, desk).some((g) => g.days.left < 14 || !g.days.filling) && <> <span className="whitespace-nowrap"><TriangleAlert className="mr-1 inline h-3.5 w-3.5 align-[-2px] text-amber-700" aria-hidden />under 14 days ready.</span></>}</p>
+            <p className="text-sm text-slate-600">{lines && gamesToday(lines.games, made, desk, goals).needs.every((g) => g.days?.short) ? 'Games below our goal of 30 days ready.' : 'Games that need attention.'}{lines && desk && runningOut(lines.games, desk).some((g) => g.days.left < 14 || !g.days.filling) && <> <span><TriangleAlert className="mr-1 inline h-3.5 w-3.5 align-[-2px] text-amber-700" aria-hidden />means less than 14 days are left, or that nobody adds more.</span></>}</p>
           </div>
           <button type="button" onClick={() => onPage('questions')} className="flex min-h-9 items-center gap-1 rounded text-sm font-medium text-slate-950 underline decoration-slate-300 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">Read the new questions<ChevronRight className="h-4 w-4" aria-hidden /></button>
         </div>

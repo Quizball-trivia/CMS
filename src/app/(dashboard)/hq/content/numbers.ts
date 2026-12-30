@@ -38,7 +38,7 @@ export function writtenTitle(c: HarnessMade['counts'], when: string, oneGame = f
   const w = writtenOf(c);
   const day = /^\w{3} \d/.test(when) ? `on ${when}` : when;
   if (w.all === 0) return `The agents wrote nothing ${day}${oneGame ? ' for this game' : ''}.`;
-  return `${w.passed === 0 ? 'No question' : some(w.passed, 'question')} passed the checks ${day}.`;
+  return `${w.passed === 0 ? 'No question' : some(w.passed, 'question')} written ${day} ${w.passed === 1 ? 'has' : 'have'} passed the first checks.`;
 }
 /** Pure: and what became of the others. */
 export function writtenRest(c: HarnessMade['counts']): string {
@@ -72,9 +72,9 @@ export function overviewTotal(games: readonly MadeGame[], kickOffToday: number |
 /** Pure: how many passed Kick Off questions still wait to enter the game, and in words. What came in today can be older questions, so without the server's own count only the number that passed is said, never a difference. */
 export function kickOffWaiting(passed: number, taken: ReturnType<typeof takenIn>): { waits: number | null; says: string } {
   if (taken) return { waits: taken.waits, says: waitingNote(taken.waits) };
-  return passed > 0 ? { waits: null, says: `${n(passed)} passed today, HQ does not know how many of them wait` } : { waits: 0, says: '' };
+  return passed > 0 ? { waits: null, says: `${n(passed)} passed, HQ does not know how many of them wait` } : { waits: 0, says: '' };
 }
-export const waitingNote = (waits: number): string => (waits > 0 ? `${n(waits)} waiting for final check` : '');
+export const waitingNote = (waits: number): string => (waits > 0 ? `${n(waits)} of them still wait for the final check` : '');
 
 // ── what players can get ──
 
@@ -111,7 +111,7 @@ export const daysWords = (d: Pick<Days, 'left'>): string => (d.left === 0 ? 'tod
 /** Pure: its maker has done all it is set to, and that is less than the game should have. */
 export const stopsEarly = (d: Pick<Days, 'left' | 'wants' | 'keeps'>): boolean => d.keeps !== null && d.keeps < d.wants && d.left >= d.keeps;
 /** Pure: how a short game that a program fills goes on. */
-export const fillWord = (d: Pick<Days, 'left' | 'wants' | 'keeps'>): string => (stopsEarly(d) ? `Filled only up to ${some(d.keeps!, 'day')} for now` : 'Fills up by itself');
+export const fillWord = (d: Pick<Days, 'left' | 'wants' | 'keeps'>): string => (stopsEarly(d) ? `For now it is filled only up to ${some(d.keeps!, 'day')}` : 'Refills by itself');
 /** Pure: is a game full or short, in one word, and what that means. */
 export function daysStand(d: Days): { word: 'Runs out' | 'Short' | 'Full'; more: string } {
   if (d.urgent && !d.filling) return { word: 'Runs out', more: 'nobody adds more' };

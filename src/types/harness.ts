@@ -1910,7 +1910,7 @@ export interface QuestionCheckerText {
 }
 /** `left`: what is still to do after a question was put back, as words to follow "but", or null. */
 /** One question as a person may take it out: `why` says why not, `taken` who did and when (the undo names that very removal). */
-export interface QuestionByHand { id: string; status: string; can: boolean; why: string | null; taken: { by: string; at: string } | null; version?: string }
+export interface QuestionByHand { id: string; status: string; can: boolean; why: string | null; taken: { by: string; at: string } | null; version?: string; /** How Kick Off's copy reads, when it was asked for by the copy's id. */ reads?: { title: string; options: Array<{ text: string; right: boolean }> }; /** Whether Kick Off asks that copy now. */ copyOn?: boolean }
 export interface QuestionPutBack {
   id: string;
   left: string | null;

@@ -102,7 +102,7 @@ describe('football database', () => {
     render(<FootballView data={data} onOpen={onOpen} />);
     // What was not counted again since the newest copy came is never told as a fact.
     expect(screen.queryByText('An old line')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /^For the programmer/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^All sources and clubs/ }));
     fireEvent.click(screen.getByRole('button', { name: /^Not looked at again/ }));
     expect(screen.getByText('An old line')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /^To compare by hand/ }));
@@ -123,7 +123,7 @@ describe('football database', () => {
       { id: 'stars_split_in_two', title: 'Stars split in two', priority: 1, count: 4, countBefore: 8, cause: '', hurts: '', fix: '', examples: [], status: 'open' as const, checkedAt: ago(60) },
     ];
     render(<FootballView data={{ takenAt: ago(60), totals: {}, clubs, faults }} onOpen={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: /^For the programmer/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^All sources and clubs/ }));
     fireEvent.click(screen.getByRole('button', { name: /^To compare by hand/ }));
     expect(screen.getByText('was 12')).toBeTruthy();
     expect(screen.getByText('was 15 on 25 Dec')).toBeTruthy();
@@ -145,9 +145,9 @@ describe('football database', () => {
   });
 
   it('never works out how many Kick Off questions wait when the server does not say', () => {
-    expect(kickOffWaiting(10, null)).toEqual({ waits: null, says: '10 passed today, HQ does not know how many of them wait' });
+    expect(kickOffWaiting(10, null)).toEqual({ waits: null, says: '10 passed, HQ does not know how many of them wait' });
     expect(kickOffWaiting(0, null)).toEqual({ waits: 0, says: '' });
-    expect(kickOffWaiting(10, { waits: 4 } as unknown as Parameters<typeof kickOffWaiting>[1])).toEqual({ waits: 4, says: '4 waiting for final check' });
+    expect(kickOffWaiting(10, { waits: 4 } as unknown as Parameters<typeof kickOffWaiting>[1])).toEqual({ waits: 4, says: '4 of them still wait for the final check' });
   });
 
   it('shows the reported failure reason for every broken job, behind Details when it is long', () => {
@@ -181,7 +181,7 @@ describe('football database', () => {
     expect(screen.getByText('Missing since 10 Nov')).toBeTruthy();
     expect(screen.getByText('3,197 missing answers')).toBeTruthy();
     expect(screen.getByText('Updated every morning automatically')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /^For the programmer/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^All sources and clubs/ }));
     fireEvent.click(screen.getByRole('button', { name: /^To compare by hand/ }));
     expect(screen.getByText('was 12')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Clubs stored twice/ }));
@@ -392,10 +392,11 @@ describe('refused answers', () => {
     render(<RefusedView game="" onGame={vi.fn()} data={rich} nameOf={(g) => g} busy={null} onDecide={onDecide} />);
     expect(screen.getByText('5 answers need your decision.')).toBeTruthy();
     expect(screen.queryByText(/being fixed automatically/)).toBeNull();
-    expect(screen.getAllByText(/^Right approves it for the next update\. Wrong keeps it refused\./).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/^Accept it: your yes is written down/).length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText(/probably wrong/i)).toBeNull();
-    // The server's reason stays whole; nothing is rewritten.
-    expect(screen.getByText(`${rightOne.reason} ${rightOne.action}`)).toBeTruthy();
+    // The server's words stay whole: why it waits, and what accepting does, each on its own line.
+    expect(screen.getByText(rightOne.reason)).toBeTruthy();
+    expect(screen.getByText(rightOne.action)).toBeTruthy();
     expect(whyItWaits({ reason: ' ', action: '' })).toBe('The server did not say why.');
     expect(screen.getByRole('heading', { name: /^Looks right/ })).toBeTruthy();
     expect(screen.queryByText('Vorn')).toBeNull();
@@ -407,12 +408,12 @@ describe('refused answers', () => {
     expect(screen.queryByText(/Works on it:/)).toBeNull();
     expect(screen.queryByText('Wrongly refused')).toBeNull();
     // The page says what was decided only when the server has it.
-    fireEvent.click(screen.getAllByRole('button', { name: /^Right:/ })[0]!);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Accept it:/ })[0]!);
     expect(onDecide).toHaveBeenCalledWith(expect.objectContaining({ id: 'p'.repeat(16) }), 'ready', expect.any(Function));
-    expect(screen.queryByText(/approved for the next update/)).toBeNull();
+    expect(screen.queryByText(/The games take it once its repair is proven and loaded/)).toBeNull();
     act(() => onDecide.mock.calls.at(-1)![2]());
-    expect(screen.getByText(/approved for the next update/)).toBeTruthy();
-    fireEvent.click(screen.getAllByRole('button', { name: /^Wrong:/ })[0]!);
+    expect(screen.getByText(/The games take it once its repair is proven and loaded/)).toBeTruthy();
+    fireEvent.click(screen.getAllByRole('button', { name: /^Keep refused:/ })[0]!);
     expect(onDecide).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'p'.repeat(16) }), 'held', expect.any(Function));
     // One canonical name per game across all of HQ.
     expect([
