@@ -91,7 +91,7 @@ export function AboutCountry({ place, rows, ideas, readAt, off, onAsk, steered, 
     <div className="space-y-6">
       {readAt && <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-amber-900">Read {readAt}. It could not be read again since, so some of it may have changed.</p>}
       {group('Needs content', nothingRows)}
-      {group('Waiting to go live', counted.filter((r) => r.much === 'making'))}
+      {group('New questions waiting to go live', counted.filter((r) => r.much === 'making'))}
       {group('Ready', counted.filter((r) => r.much === 'good' || r.much === 'little'))}
       {group('Could not be read', counted.filter((r) => r.much === 'unread'))}
       {group('Not counted by country', unsure)}
