@@ -250,6 +250,14 @@ export interface LocalDeskCreateOrderPayload {
   topic?: string;
 }
 
+export interface LocalDeskEditorItem {
+  userId: string;
+  email: string | null;
+  name: string | null;
+  addedAt: string;
+  lastSignInAt: string | null;
+}
+
 export interface LocalDeskIdeaPlan {
   country: string;
   game: OrderableGameKey;

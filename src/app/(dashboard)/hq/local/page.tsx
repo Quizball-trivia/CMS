@@ -1,17 +1,22 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
+import { cmsRole } from '@/lib/freecroco/access';
 import { harnessApi } from '@/lib/harness-api';
+import { AuthContext } from '@/providers/auth-provider';
 import { EmptyState, LoadErrorState } from '../hq-ui';
 import { LocalDesk } from './local-desk';
+import { LocalDeskEditorsBox } from './local-desk-editors-box';
 import type { DeskQueueFilter, LocalDeskData } from './local-desk.types';
 
 const statusOf = (error: unknown) => (error as { status?: number } | null)?.status;
 
 export default function HqLocalDeskPage() {
   const queryClient = useQueryClient();
+  const auth = useContext(AuthContext);
+  const isAdmin = cmsRole(auth?.user?.role) === 'admin';
   const [selectedCountry, setSelectedCountry] = useState<string | undefined>(undefined);
   const [filter, setFilter] = useState<DeskQueueFilter>('open');
   const [lastData, setLastData] = useState<LocalDeskData | null>(null);
@@ -117,44 +122,51 @@ export default function HqLocalDeskPage() {
   }
 
   return (
-    <LocalDesk
-      data={effectiveData}
-      filter={filter}
-      isFetchingCountry={isFetching && !data}
-      onSelectCountry={handleSelectCountry}
-      onSelectFilter={handleSelectFilter}
-      onReview={async (itemId, body) => {
-        await queryClient.cancelQueries({ queryKey: ['hq', 'local-desk'] });
-        const res = await harnessApi.localDeskReview(itemId, body);
-        applyMutationDesk(res.desk);
-        return res;
-      }}
-      onUndoDecision={async (decisionId) => {
-        await queryClient.cancelQueries({ queryKey: ['hq', 'local-desk'] });
-        const res = await harnessApi.localDeskUndoDecision(decisionId);
-        applyMutationDesk(res.desk);
-        return res;
-      }}
-      onCreateOrder={async (body) => {
-        await queryClient.cancelQueries({ queryKey: ['hq', 'local-desk'] });
-        const res = await harnessApi.localDeskCreateOrder(body);
-        applyMutationDesk(res.desk);
-        return res;
-      }}
-      onCancelOrder={async (orderId) => {
-        await queryClient.cancelQueries({ queryKey: ['hq', 'local-desk'] });
-        const res = await harnessApi.localDeskCancelOrder(orderId);
-        applyMutationDesk(res.desk);
-        return res;
-      }}
-      onCreateIdea={(body) => harnessApi.localDeskCreateIdea(body)}
-      onConfirmIdea={async (ideaId) => {
-        await queryClient.cancelQueries({ queryKey: ['hq', 'local-desk'] });
-        const res = await harnessApi.localDeskConfirmIdea(ideaId);
-        applyMutationDesk(res.desk);
-        return res;
-      }}
-      onCancelIdea={(ideaId) => harnessApi.localDeskCancelIdea(ideaId)}
-    />
+    <div className="space-y-4">
+      <LocalDesk
+        data={effectiveData}
+        filter={filter}
+        isFetchingCountry={isFetching && !data}
+        onSelectCountry={handleSelectCountry}
+        onSelectFilter={handleSelectFilter}
+        onReview={async (itemId, body) => {
+          await queryClient.cancelQueries({ queryKey: ['hq', 'local-desk'] });
+          const res = await harnessApi.localDeskReview(itemId, body);
+          applyMutationDesk(res.desk);
+          return res;
+        }}
+        onUndoDecision={async (decisionId) => {
+          await queryClient.cancelQueries({ queryKey: ['hq', 'local-desk'] });
+          const res = await harnessApi.localDeskUndoDecision(decisionId);
+          applyMutationDesk(res.desk);
+          return res;
+        }}
+        onCreateOrder={async (body) => {
+          await queryClient.cancelQueries({ queryKey: ['hq', 'local-desk'] });
+          const res = await harnessApi.localDeskCreateOrder(body);
+          applyMutationDesk(res.desk);
+          return res;
+        }}
+        onCancelOrder={async (orderId) => {
+          await queryClient.cancelQueries({ queryKey: ['hq', 'local-desk'] });
+          const res = await harnessApi.localDeskCancelOrder(orderId);
+          applyMutationDesk(res.desk);
+          return res;
+        }}
+        onCreateIdea={(body) => harnessApi.localDeskCreateIdea(body)}
+        onConfirmIdea={async (ideaId) => {
+          await queryClient.cancelQueries({ queryKey: ['hq', 'local-desk'] });
+          const res = await harnessApi.localDeskConfirmIdea(ideaId);
+          applyMutationDesk(res.desk);
+          return res;
+        }}
+        onCancelIdea={(ideaId) => harnessApi.localDeskCancelIdea(ideaId)}
+      />
+      {isAdmin && (
+        <div className="mx-auto max-w-3xl">
+          <LocalDeskEditorsBox />
+        </div>
+      )}
+    </div>
   );
 }

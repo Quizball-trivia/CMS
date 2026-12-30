@@ -529,14 +529,14 @@ export function LocalDesk({
 
       {/* PRIMARY FOCUS: One card, three buttons */}
       {isFetchingCountry ? (
-        <Panel className="py-12 text-center">
+        <Panel className="px-4 py-12 text-center">
           <p className="inline-flex items-center gap-2 text-sm text-slate-600">
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
             {t.loadingCountry}
           </p>
         </Panel>
       ) : !currentItem ? (
-        <Panel className="py-10 text-center">
+        <Panel className="px-4 py-10 text-center">
           <p className="text-base font-semibold text-slate-950">
             {filter === 'failed' ? t.failedEmptyTitle : t.reviewEmptyTitle}
           </p>
@@ -545,7 +545,7 @@ export function LocalDesk({
           </p>
         </Panel>
       ) : (
-        <Panel className="space-y-4">
+        <Panel className="space-y-4 p-4">
           {currentBlocked && (
             <div
               data-testid="failed-reason-banner"
