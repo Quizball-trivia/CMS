@@ -3,7 +3,8 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
+import { onDeskLang, readDeskLang } from '@/lib/local-desk-lang';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/providers';
 import { cmsRole, FREECROCO_ROOT, LOCAL_DESK_ROOT, navGroupsForRole, navItemsForRole } from '@/lib/freecroco/access';
@@ -99,6 +100,7 @@ export function Sidebar({ variant = 'rail' }: { variant?: 'rail' | 'drawer' }) {
   const isLocalEditor = role === 'local_editor';
   // Freecroco staff read Georgian; everyone else sees the menu in English.
   const { t } = fcText(fcLangForRole(user?.role));
+  const georgian = useSyncExternalStore(onDeskLang, readDeskLang, () => 'en') === 'ka' && isLocalEditor;
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
 
   const [narrow, setNarrow] = useState(wasNarrow);
@@ -110,7 +112,7 @@ export function Sidebar({ variant = 'rail' }: { variant?: 'rail' | 'drawer' }) {
   const ToggleIcon = narrow ? PanelLeftOpen : PanelLeftClose;
 
   const top = isLocalEditor
-    ? [{ title: 'Local content', href: LOCAL_DESK_ROOT, icon: Globe, exact: true }]
+    ? [{ title: georgian ? 'ადგილობრივი კითხვები' : 'Local questions', href: LOCAL_DESK_ROOT, icon: Globe, exact: true }]
     : navItemsForRole(hqItems, user?.role);
   const analyticsTools = isLocalEditor
     ? []
@@ -150,7 +152,7 @@ export function Sidebar({ variant = 'rail' }: { variant?: 'rail' | 'drawer' }) {
           <span className="hidden leading-tight navwide:block">
             <span className="block font-display text-[15px] font-semibold tracking-tight text-white">QuizBall HQ</span>
             <span className="block whitespace-nowrap text-[11px] font-medium text-slate-500">
-              {isAdmin ? 'Run by agents, steered by us' : isLocalEditor ? 'Local content desk' : t('Partner workspace')}
+              {isAdmin ? 'Run by agents, steered by us' : isLocalEditor ? (georgian ? 'ადგილობრივი რედაქტორი' : 'Local editor') : t('Partner workspace')}
             </span>
           </span>
         </Link>
@@ -269,7 +271,7 @@ export function Sidebar({ variant = 'rail' }: { variant?: 'rail' | 'drawer' }) {
         <span className="hidden min-w-0 flex-1 leading-tight navwide:block">
           <span className="block truncate text-[13px] font-semibold text-white">{name}</span>
           <span className="block truncate text-[11px] text-slate-500">
-            {isAdmin ? 'Admin' : isLocalEditor ? 'Local editor' : t('Freecroco staff member')}
+            {isAdmin ? 'Admin' : isLocalEditor ? (georgian ? 'ადგილობრივი რედაქტორი' : 'Local editor') : t('Freecroco staff member')}
           </span>
         </span>
         <button
