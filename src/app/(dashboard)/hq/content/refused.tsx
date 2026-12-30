@@ -279,7 +279,7 @@ export const whyItWaits = (a: Pick<HarnessRefusedAnswer, 'reason' | 'action'>): 
 /** What a yes changes, for this one answer: the server's own words when it knows them. */
 export const ifApproved = (a: Pick<HarnessRefusedAnswer, 'action' | 'answer' | 'question'>, game: string): string =>
   a.action.trim() || `${game} will count “${a.answer}” as right for “${a.question}”.`;
-const WHAT_BUTTONS_DO = 'Approve: players get the answer counted after the nightly tests pass. Keep refused: nothing changes. Skip for now: it moves to the end of the list.';
+const WHAT_BUTTONS_DO = 'Approve: once the nightly tests pass, the game takes this answer from then on. Past scores stay. Keep refused: the case is closed. Skip: it moves to the end of this list.';
 
 const countOf = (v: number, atLeast: boolean) => `${atLeast ? 'at least ' : ''}${n(v)}`;
 const Count = (v: number, atLeast: boolean) => `${atLeast ? 'At least ' : ''}${n(v)}`;

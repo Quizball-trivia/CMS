@@ -392,7 +392,7 @@ describe('refused answers', () => {
     render(<RefusedView game="" onGame={vi.fn()} data={rich} nameOf={(g) => g} busy={null} onDecide={onDecide} />);
     expect(screen.getByText('5 answers need your decision.')).toBeTruthy();
     expect(screen.queryByText(/being fixed automatically/)).toBeNull();
-    expect(screen.getAllByText(/^Approve: players get the answer counted/).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/^Approve: once the nightly tests pass/).length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText(/probably wrong/i)).toBeNull();
     // The server's words stay whole: why it waits, and what accepting does, each on its own line.
     expect(screen.getByText(rightOne.reason)).toBeTruthy();

@@ -36,7 +36,7 @@ const STEPS: ReadonlyArray<{ key: HarnessMadeStepKey; label: string; long: strin
 ];
 export const FILTERS: ReadonlyArray<{ key: HarnessMadeState | null; label: string }> = [
   { key: 'live', label: 'Passed' },
-  { key: 'moving', label: 'Still being checked' },
+  { key: 'moving', label: 'Not through the first checks yet' },
   { key: 'out', label: 'Removed' },
   { key: 'person', label: 'Waits for a person' },
   { key: null, label: 'All' },

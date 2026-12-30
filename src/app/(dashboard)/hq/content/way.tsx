@@ -204,7 +204,7 @@ function LastWork({ step, game, games, ago }: { step: WayStep; game: HarnessGame
   const stands = (id: string) => { const i = made?.find((x) => x.id.replace(/^\w+:/, '') === id); return i && rowSays(i); };
   const live = useHarnessMade({ state: 'live', ...(game && { game: game.key }) });
   const nameOf = (id: string) => step.workers.find((w) => w.id === id)?.name ?? '';
-  const byAgents = outputs.filter((o) => !game || sameGame(o.game, game.key)).map((o): Work => ({ id: `${o.agent}:${o.id}`, at: o.at, title: o.item.title, verdict: stands(o.item.id) ?? verdictWord(o.verdict), tone: o.tone, why: o.why, item: o.item, game: o.game, shelf: o.shelf, by: nameOf(o.agent), word: wordOf(o.item, o.game), gameName: !game && o.game ? playName({ key: o.game, name: games.find((g) => g.key === o.game)?.name ?? '' }) : undefined }));
+  const byAgents = outputs.filter((o) => !game || sameGame(o.game, game.key)).map((o): Work => ({ id: `${o.agent}:${o.id}`, at: o.at, title: o.item.title, verdict: stands(o.item.id) ?? (o.verdict === 'Passed' ? 'Passed this check' : verdictWord(o.verdict)), tone: o.tone, why: o.why, item: o.item, game: o.game, shelf: o.shelf, by: nameOf(o.agent), word: wordOf(o.item, o.game), gameName: !game && o.game ? playName({ key: o.game, name: games.find((g) => g.key === o.game)?.name ?? '' }) : undefined }));
   const newest = inGame
     ? (live.data?.pages[0]?.items ?? []).map((i): Work => ({ id: i.id, at: i.at, title: i.item.title, verdict: rowSays(i), tone: 'good', why: '', item: { ...i.item, ...whoOf(i.steps) }, game: i.game, shelf: i.shelf, by: i.item.madeBy || i.gameName, word: wordOf(i.item, i.game), gameName: playName({ key: i.game, name: i.gameName }) }))
     : [];

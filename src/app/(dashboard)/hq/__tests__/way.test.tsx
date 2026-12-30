@@ -50,7 +50,7 @@ describe('the six steps', () => {
   it('counts the day', () => {
     const { at } = way([worker('w', 'writes')], { made: counts() });
     expect([at('make'), at('check'), at('game')].map((s) => [s.number, s.says])).toEqual([['12', 'Worked 30m ago'], ['9', 'Runs with each new one'], [null, 'Open to players']]);
-    expect(at('check').more).toBe('7 passed, 2 removed. 3 not finished yet');
+    expect(at('check').more).toBe('7 passed, 2 removed');
     const lines = [game(), game({ key: 'krill', made: [{ day: 'b', n: 2 }] }), game({ key: 'copy', sameAs: 'krill', made: [{ day: 'b', n: 2 }] })];
     expect(way([], { made: counts(), lines }).at('game')).toMatchObject({ number: null, words: '1 of our 2 games got something new today' });
   });
@@ -373,7 +373,7 @@ describe('the list of agents', () => {
     expect(within(screen.getByRole('region', { name: /^Needs you/ })).getByText('Ready to turn on. Needs approval')).toBeTruthy();
     // No warning sign on a good headline when nothing is broken and a tool only awaits approval, and single headline without "agents and programs".
     const calm = teamSays([worker('a', 'writes', { program: { waits: 'yes', connected: false, state: 'silent' } as never })]);
-    expect([calm.tone, calm.title[0]?.text]).toEqual(['none', 'No problems found.']);
+    expect([calm.tone, calm.title[0]?.text]).toEqual(['none', '1 agent waits for your approval.']);
     fireEvent.click(screen.getByRole('button', { name: /^Other agents: 1/ }));
     expect(screen.getByText('Translator')).toBeTruthy();
     const all = [worker('a', 'writes', { state: 'failed' }), worker('b', 'writes', { state: 'working' }), worker('c', 'writes', { state: 'hand' }), worker('d', 'writes')];
