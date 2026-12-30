@@ -18,6 +18,7 @@ import { LANGUAGES } from './plain';
 import { playName } from './play';
 import { kickOffWaiting, newToday, shortDay, some, takenIn, writtenIn, writtenWord } from './numbers';
 import { sayMatch } from './say-match';
+import { TakeOut, isQuestionId } from './take-out';
 import { FixBadge } from './top';
 import type { FixMark } from './who-fixes';
 
@@ -269,6 +270,7 @@ export function MadeWindow({ item, now, place, lang, onLang, onBack, onNext, onC
                       <div className="[&>div]:mt-0"><MarkItem game={i.game} shelf={i.shelf} item={i.item} maker={i.steps[0]?.who ?? ''} /></div>
                     </div>
                     {i.item.marks && <MarkWords game={i.game} shelf={i.shelf} word={i.game === 'guess-the-goal' ? 'goal' : 'question'} madeBy={i.item.madeBy || (i.steps[0]?.who ?? '')} number={!i.item.lines.some((l) => l.mark === 'wrong')} />}
+                    {item && i.shelf === 'bank' && i.state !== 'moving' && isQuestionId(i.item.id) && <TakeOut id={i.item.id} />}
                   </div>
                 )}
               </div>
