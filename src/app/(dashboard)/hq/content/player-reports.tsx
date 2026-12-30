@@ -36,7 +36,7 @@ const SHOWN = 5;
 function About({ c, answered = false }: { c: { class: string; english: string | null }; answered?: boolean }) {
   return <p className={cn('mt-0.5 break-words', answered ? 'text-slate-500' : 'text-slate-900')}>{ABOUT[c.class] && <span className="font-medium">{ABOUT[c.class]}{c.english && ': '}</span>}{c.english}{answered && ' (answered)'}</p>;
 }
-function Reported({ item, name, onSettled }: { item: HarnessReportedItem; name: string; onSettled: () => void }) {
+function Reported({ item, name, read, onSettled }: { item: HarnessReportedItem; name: string; /** An AI reads what players write. */ read: boolean; onSettled: () => void }) {
   const wrong = useSetHarnessMark(item.game, item.shelf);
   const fine = usePlayerReportFine();
   const busy = wrong.isPending || fine.isPending;
@@ -46,7 +46,7 @@ function Reported({ item, name, onSettled }: { item: HarnessReportedItem; name: 
   const [all, setAll] = useState(false);
   const open = item.outstanding ?? [];
   const seen = all ? open : open.slice(0, SHOWN);
-  const covers = { ...(item.outstanding ? { reports: seen.map((o) => o.id) } : {}), ...(item.readUpTo ? { upTo: item.readUpTo } : {}) };
+  const covers = item.outstanding ? { reports: seen.map((o) => o.id) } : {};
   const callFine = () => fine.mutate({ game: item.game, shelf: item.shelf, itemId: item.itemId, ...covers }, {
     onSuccess: ({ left }) => { if (left) toast.message(`${left === 1 ? '1 report is' : `${left} reports are`} still open: you had not seen ${left === 1 ? 'it' : 'them'}.`); onSettled(); },
   });
@@ -62,7 +62,7 @@ function Reported({ item, name, onSettled }: { item: HarnessReportedItem; name: 
               <li key={o.id} className="break-words border-l-2 border-amber-300 pl-2 text-slate-900">
                 {o.comment && <p>“{o.comment}”</p>}
                 {o.complaints.map((c, i) => <About key={i} c={{ class: c.class, english: c.english ?? (o.kind === 'answer_right' ? c.why : null) }} />)}
-                {o.complaints.length === 0 && <p className="text-slate-600">{o.comment ? 'Not read by the AI yet' : KIND[o.kind ?? ''] ?? 'Reported'}</p>}
+                {o.complaints.length === 0 && (read || !o.comment) && <p className="text-slate-600">{o.comment ? 'Not read by the AI yet' : KIND[o.kind ?? ''] ?? 'Reported'}</p>}
               </li>
             ))}
           </ul>
@@ -77,7 +77,7 @@ function Reported({ item, name, onSettled }: { item: HarnessReportedItem; name: 
         <p>{item.players > 0 && `${item.players === 1 ? '1 player' : `${item.players} players`}, `}last {formatTbilisi(item.lastAt)}</p>
       </div>
       <div className="flex w-48 shrink-0 justify-end gap-2 max-md:w-auto">
-        {item.state !== 'fine' && <Button size="sm" variant="outline" disabled={busy} onClick={callFine}>{fine.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}{item.out ? 'Done, keep it out' : 'It is fine'}</Button>}
+        {(item.state !== 'fine' || open.length > 0) && <Button size="sm" variant="outline" disabled={busy} onClick={callFine}>{fine.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}{item.out ? 'Done, keep it out' : 'It is fine'}</Button>}
         {item.canMark && item.state !== 'out' && !item.out && <Button size="sm" disabled={busy} onClick={() => wrong.mutate({ itemId: item.itemId, mark: 'bad', reasons: ['wrong'], title: item.title, ...covers }, { onSuccess: onSettled, onError: failed })}>{wrong.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}It is wrong</Button>}
       </div>
     </li>
@@ -106,7 +106,7 @@ export function PlayerReportsView({ data, list, page, onPage, stale, failed, onR
           )
         )
           : list.total === 0 ? <p className="px-4 py-4 text-sm text-slate-600">Nobody has reported anything yet.</p> : (
-            <ul className={cn('divide-y divide-slate-100', stale && 'opacity-60')}>{list.items.map((i) => <Reported key={`${i.game} ${i.shelf} ${i.itemId}`} item={i} name={nameOf(i.game)} onSettled={onSettled} />)}</ul>
+            <ul className={cn('divide-y divide-slate-100', stale && 'opacity-60')}>{list.items.map((i) => <Reported key={`${i.game} ${i.shelf} ${i.itemId}`} item={i} name={nameOf(i.game)} read={Boolean(data.words?.on)} onSettled={onSettled} />)}</ul>
           )}
         {list && pages > 1 && (
           <div className="flex items-center justify-end gap-3 border-t border-slate-100 px-4 py-2.5 text-[13px] text-slate-600">

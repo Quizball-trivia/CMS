@@ -1609,10 +1609,8 @@ export interface HarnessReportedItem {
   lastAt: string;
   /** The latest few. */
   comments: string[];
-  /** Every report of it that nobody has answered, however many: `id` names it when a person closes it. Only while an AI reads what players write; missing on an older server. */
+  /** Every report of it that nobody has answered, however many: `id` names it when a person closes it. Missing on an older server. */
   outstanding?: HarnessOutstandingReport[];
-  /** The last report that stood here when the page was read: sent back when a person closes the row, so that none after it counts as answered. Missing on an older server. */
-  readUpTo?: string | null;
   /** What players wrote, thing by thing, by an AI that read it: what is open first. The sentence goes after 90 days. Missing on an older server. */
   complaints?: Array<{ class: HarnessWordClass; english: string | null; name: string | null; language: string | null; open: boolean }>;
   /** It is out of the game already, and only waits for what players say besides. Missing on an older server. */
@@ -1638,7 +1636,7 @@ export interface HarnessPlayerReports {
   spentCents: number;
   dayCents: number;
   /** Whether AIs read what players write; how many reports were closed in the last 30 days because they had nothing to do with our content; what the reading cost today, of at most how much; and what still waits to be read. Missing on an older server. */
-  words?: { on: boolean; notAbout: number; spentCents: number; dayCents: number; unread: number; /** Different reports the AI was given today, of how many; and only what was written since then is ever shown to it. */ reports: number; dayReports: number; since: string | null };
+  words?: { on: boolean; notAbout: number; spentCents: number; dayCents: number; unread: number; /** Different reports the AI was given today, to read once or twice, of how many; and only what was written since then is ever shown to it. */ reports: number; dayReports: number; since: string | null };
 }
 export interface HarnessRefused {
   days: HarnessRefusedDay[];

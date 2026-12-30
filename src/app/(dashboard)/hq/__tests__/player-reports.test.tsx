@@ -54,7 +54,7 @@ describe('what players reported', () => {
   const outstanding = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `r${i}`, kind: 'other', comment: `words ${i}`, at: '2026-12-26T08:00:00Z', complaints: i === 0 ? [{ class: 'translation', english: 'The player says one thing.', name: null, language: 'ka', why: null }, { class: 'app_fault', english: 'The player says another.', name: null, language: 'ka', why: null }] : [] }));
 
   it('shows every report that is open, read or not, and closes the ones on the screen by their names', () => {
-    show([item({ comments: ['words 0'], outstanding: outstanding(3), complaints: [{ class: 'fact_or_question_wrong', english: 'The player says a third.', name: null, language: 'ka', open: false }] })]);
+    show([item({ comments: ['words 0'], outstanding: outstanding(3), complaints: [{ class: 'fact_or_question_wrong', english: 'The player says a third.', name: null, language: 'ka', open: false }] })], { words: { on: true, notAbout: 0, spentCents: 0, dayCents: 100, unread: 2, reports: 1, dayReports: 10, since: '2027-01-04T06:00:00Z' } });
     const text = screen.getByRole('list', { name: 'Not answered yet' }).textContent!;
     for (const words of ['“words 0”', 'Bad translation: The player says one thing.', 'The app did not work: The player says another.', '“words 2”', 'Not read by the AI yet']) expect(text).toContain(words);
     expect(screen.getAllByText('“words 0”')).toHaveLength(1);
@@ -65,12 +65,23 @@ describe('what players reported', () => {
     expect(hooks.fine.mock.calls[0][0]).toMatchObject({ reports: ['r0', 'r1', 'r2'] });
   });
 
-  it('says up to which report the page was read, also when no reports are listed', () => {
-    show([item({ readUpTo: '2026-12-31T09:00:00.123456+00:00' })]);
+  it('does the same while no AI reads the words, and names even an empty list', () => {
+    show([item({ comments: ['words 2', 'words 1'], outstanding: outstanding(3) })], { words: { on: false, notAbout: 0, spentCents: 0, dayCents: 100, unread: 0, reports: 0, dayReports: 10, since: null } });
+    const list = screen.getByRole('list', { name: 'Not answered yet' });
+    expect(list.textContent).toContain('“words 2”');
+    expect(list.textContent).not.toContain('Not read by the AI yet');
     fireEvent.click(screen.getByRole('button', { name: 'It is fine' }));
-    expect(hooks.fine.mock.calls[0][0]).toEqual({ game: 'game-a', shelf: 'room', itemId: 'q1', upTo: '2026-12-31T09:00:00.123456+00:00' });
-    fireEvent.click(screen.getByRole('button', { name: 'It is wrong' }));
-    expect(hooks.mutate.mock.calls[0][0]).toMatchObject({ mark: 'bad', upTo: '2026-12-31T09:00:00.123456+00:00' });
+    expect(hooks.fine.mock.calls[0][0]).toEqual({ game: 'game-a', shelf: 'room', itemId: 'q1', reports: ['r0', 'r1', 'r2'] });
+    cleanup();
+    show([item({ comments: [], outstanding: [] })]);
+    fireEvent.click(screen.getByRole('button', { name: 'It is fine' }));
+    expect(hooks.fine.mock.calls[1][0].reports).toEqual([]);
+  });
+
+  it('can answer a new report of a question that is fine already', () => {
+    show([item({ state: 'fine', comments: [], outstanding: outstanding(1) })]);
+    fireEvent.click(screen.getByRole('button', { name: 'It is fine' }));
+    expect(hooks.fine.mock.calls[0][0].reports).toEqual(['r0']);
   });
 
   it('shows an answer nobody proved to be refused with what was typed and why a person has it', () => {
