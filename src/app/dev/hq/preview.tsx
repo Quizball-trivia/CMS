@@ -348,39 +348,34 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
       const desk = await harnessApi.localDesk(b.market);
       return {
         id: `preview-order-${Date.now()}`,
-        name: `${b.market.toUpperCase()} · ${b.count}`,
         game: b.game,
-        gameName: b.game,
-        gameNameKa: b.game,
         market: b.market,
         wanted: b.count,
         difficulty: b.difficulty ?? 'mixed',
         topic: b.topic ?? '',
-        state: 'queued',
-        nightDay: new Date().toISOString().slice(0, 10),
+        note: '',
+        stage: 'waiting',
+        ready: 0,
+        refused: {},
+        endedBy: null,
+        waitsFor: null,
+        canCancel: true,
         by: 'Preview editor',
         createdAt: new Date().toISOString(),
         desk,
       };
     },
+    localDeskPress: async () => ({ order: null, givenUp: false }),
+    localDeskGiveUpPress: async () => ({ order: null, givenUp: true }),
     localDeskCancelOrder: async (orderId: unknown) => {
       const desk = await harnessApi.localDesk('ge');
       return { id: String(orderId), state: 'cancelled', market: 'ge', desk };
     },
-    localDeskCreateIdea: async () => ({
-      id: `preview-idea-${Date.now()}`,
-      seatConnected: false,
-      status: 'no_seat',
-      message: 'Your agent has no AI account yet',
-      messageKa: 'შენს აგენტს AI ანგარიში ჯერ არ აქვს',
-      plan: null,
-      createdAt: new Date().toISOString(),
-    }),
     localDeskConfirmIdea: async (ideaId: unknown) => {
       const desk = await harnessApi.localDesk('ge');
       return { ideaId: String(ideaId), status: 'ordered', desk };
     },
-    localDeskCancelIdea: async (ideaId: unknown) => ({ ideaId: String(ideaId), status: 'cancelled' }),
+    localDeskDeclineIdea: async (ideaId: unknown) => ({ ideaId: String(ideaId), status: 'declined' }),
     country: async (market: unknown) => ((await saved('countries')) as SavedCountries).views[String(market)],
     countryGame: async (market: unknown, game: unknown) => withLevels(((await saved('countries')) as SavedCountries).games[`${String(market)}/${String(game)}`]),
     setCountryLevels: async (market: unknown, game: unknown, body: unknown) => {

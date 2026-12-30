@@ -1,0 +1,342 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { LocalDesk } from '../local/local-desk';
+import { ORDERS_COPY } from '../local/local-desk-orders.copy';
+import type { DeskIdea, LocalDeskData, LocalDeskOrder } from '../local/local-desk.types';
+
+// The browser's memory, which this test environment may lack.
+const store = new Map<string, string>();
+vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); }, removeItem: (k: string) => { store.delete(k); }, key: (i: number) => [...store.keys()][i] ?? null, get length() { return store.size; } });
+afterEach(() => { cleanup(); store.clear(); });
+
+const idea = (over: Partial<DeskIdea> = {}): DeskIdea => ({
+  id: 'idea-1', day: '2026-12-30', country: 'ge', game: 'moneyDrop', count: 3, difficulty: 'easy', topic: 'Cup finals of Tarnwick', title: { en: 'Tarnwick cup finals', ka: 'ტარნვიკის ფინალები' }, why: { en: 'The cup starts on Friday.', ka: 'თასი პარასკევს იწყება.' },
+  examples: [{ en: 'Who won the first final?', ka: 'ვინ მოიგო პირველი ფინალი?' }, { en: 'Who lost it?', ka: 'ვინ წააგო?' }], ...over,
+});
+const order = (over: Partial<LocalDeskOrder> = {}): LocalDeskOrder => ({
+  id: 'o1', game: 'moneyDrop', market: 'ge', wanted: 5, difficulty: 'easy', topic: 'Tarnwick', note: '', stage: 'waiting', ready: 0, refused: {}, endedBy: null, waitsFor: null, canCancel: true, by: 'Tarn Editor', createdAt: '2026-12-30T10:00:00Z', ...over,
+});
+const data = (over: Partial<LocalDeskData> = {}): LocalDeskData => ({
+  takenAt: '2026-12-30T10:00:00Z', targetDays: 30, alarmDays: 10, editorId: 'tarn', canOrder: true, makers: ['moneyDrop'], ideas: [idea()], selectedCountry: 'ge', pageSize: 20, reviewTotal: 0, hasMore: false, reviewCountsByCountry: { ge: 0 }, reviewedToday: 0,
+  agent: { name: '', seatConnected: false, seatLabel: '', isOn: false, status: 'unconnected', weeklyUsed: null, weeklyLimit: null, resetsAt: null },
+  countries: [
+    { code: 'ge', name: 'Georgia', nameKa: 'საქართველო', flag: '🇬🇪', ownerLive: false, shortGames: 1, firstWave: true, reviewCount: 0 },
+    { code: 'tr', name: 'Turkey', nameKa: 'თურქეთი', flag: '🇹🇷', ownerLive: false, shortGames: 1, firstWave: true, reviewCount: 0 },
+  ],
+  needs: [], reviewQueue: [], orders: [], nightlyCap: { nightDay: '2026-12-30', maxTotal: 20, usedTotal: 2, remainingTotal: 18, maxPerGameCountry: 5, usedByGameCountry: { 'moneyDrop:ge': 2 } },
+  madeSummary: { liveDays: 0, builtSwitchedOffDays: 0, openQuestions: 0, failedQuestions: 0 }, madeBatches: [], ...over,
+});
+const handlers = () => ({
+  onSelectCountry: vi.fn(), onReview: vi.fn(), onUndoDecision: vi.fn(), onRefresh: vi.fn(),
+  onCreateOrder: vi.fn().mockResolvedValue({}), onCancelOrder: vi.fn().mockResolvedValue({}), onAskPress: vi.fn().mockResolvedValue({ order: null, givenUp: false }), onGiveUpPress: vi.fn().mockResolvedValue({ order: null, givenUp: true }), onConfirmIdea: vi.fn().mockResolvedValue({}), onDeclineIdea: vi.fn().mockResolvedValue({}),
+});
+const show = (over: Partial<LocalDeskData> = {}, h = handlers()) => {
+  render(<LocalDesk data={data(over)} {...h} />);
+  fireEvent.click(screen.getByRole('tab', { name: /ideas and orders/i }));
+  return h;
+};
+const button = (name: string | RegExp) => screen.getByRole('button', { name }) as HTMLButtonElement;
+
+describe('ideas and orders', () => {
+  it('while they are shut the page only checks: no tab, no word of them', () => {
+    render(<LocalDesk data={data({ canOrder: false, makers: [], ideas: [] })} {...handlers()} />);
+    expect(screen.queryByRole('tab', { name: /ideas and orders/i })).toBeNull();
+    expect(screen.queryByText(/ideas for you/i)).toBeNull();
+  });
+
+  it('accepts an idea as it is, once, however often the button is pressed', async () => {
+    const h = handlers();
+    let answer: (v: unknown) => void = () => {};
+    h.onConfirmIdea.mockReturnValue(new Promise((r) => { answer = r; }));
+    show({}, h);
+    expect(screen.getByText('Who won the first final?')).not.toBeNull();
+    expect(screen.getByText(/not checked yet/)).not.toBeNull();
+    fireEvent.click(button('Accept'));
+    fireEvent.click(button('Accept'));
+    expect(h.onConfirmIdea).toHaveBeenCalledTimes(1);
+    expect(h.onConfirmIdea).toHaveBeenCalledWith('idea-1', {});
+    answer({});
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Ordered.'));
+  });
+
+  it('changes an idea before it is ordered', async () => {
+    const h = show();
+    fireEvent.click(button('Change'));
+    const form = button('Order it like this').closest('form')!;
+    fireEvent.change(within(form).getByLabelText('How many'), { target: { value: '2' } });
+    fireEvent.change(within(form).getByLabelText('How hard'), { target: { value: 'medium' } });
+    fireEvent.change(within(form).getByRole('textbox'), { target: { value: 'მხოლოდ ფინალები' } });
+    fireEvent.click(button('Order it like this'));
+    await waitFor(() => expect(h.onConfirmIdea).toHaveBeenCalledWith('idea-1', { count: 2, difficulty: 'medium', note: 'მხოლოდ ფინალები' }));
+  });
+
+  it('declines an idea, and takes the reason after it', async () => {
+    const h = show();
+    fireEvent.click(button('Decline'));
+    await waitFor(() => expect(h.onDeclineIdea).toHaveBeenCalledWith('idea-1', undefined));
+    fireEvent.click(await screen.findByRole('button', { name: 'Too much club history' }));
+    await waitFor(() => expect(h.onDeclineIdea).toHaveBeenLastCalledWith('idea-1', 'club_history'));
+    expect(h.onConfirmIdea).not.toHaveBeenCalled();
+  });
+
+  const press = async (h: ReturnType<typeof handlers>, n: number, name: string | RegExp = 'Order 3 questions') => { await waitFor(() => expect(button(name).disabled).toBe(false)); fireEvent.click(button(name)); await waitFor(() => expect(h.onCreateOrder).toHaveBeenCalledTimes(n)); };
+  const sent = (h: ReturnType<typeof handlers>, n: number) => h.onCreateOrder.mock.calls[n - 1]![0];
+
+  it('orders what was asked, and never more than the night has left', async () => {
+    const h = show();
+    const form = button(/^Order \d/).closest('form')!;
+    expect(within(within(form).getByLabelText('How many')).getAllByRole('option')).toHaveLength(3);
+    // Only a game that something makes.
+    expect(within(within(form).getByLabelText('Game')).getAllByRole('option').map((o) => o.textContent)).toEqual(['Money Drop']);
+    fireEvent.change(within(form).getByLabelText('About what?'), { target: { value: 'Orvel in the 1990s' } });
+    await press(h, 1);
+    expect(sent(h, 1)).toMatchObject({ game: 'moneyDrop', market: 'ge', count: 3, difficulty: 'easy', topic: 'Orvel in the 1990s' });
+    await press(h, 2);
+    expect(sent(h, 2).requestKey).not.toBe(sent(h, 1).requestKey);
+  });
+
+  const stored = (editor = 'tarn') => [...store.keys()].filter((k) => k.startsWith(`quizball_desk_press:${editor}:`)).map((k) => k.split(':')[2]);
+
+  it('an answer that got lost: the server is asked for that very press, and only its word ends it', async () => {
+    const h = handlers();
+    h.onCreateOrder.mockRejectedValueOnce(new Error('no connection'));
+    h.onAskPress.mockRejectedValueOnce(new Error('no connection'));
+    show({}, h);
+    await press(h, 1);
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('we do not know yet whether this was saved'));
+    const key = sent(h, 1).requestKey;
+    expect(h.onAskPress).toHaveBeenCalledWith(key);
+    // Nothing else can be ordered, a list without it notwithstanding, and another button says nothing about it.
+    expect(button('Order 3 questions').disabled).toBe(true);
+    h.onDeclineIdea.mockRejectedValueOnce(Object.assign(new Error('gone'), { status: 409 }));
+    fireEvent.click(button('Decline'));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('changed meanwhile'));
+    expect(stored()).toEqual([key]);
+    expect(button('Order 3 questions').disabled).toBe(true);
+
+    // The server does not know it: that ends nothing, it may still arrive. Only a click gives it up.
+    fireEvent.click(button('Look again'));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('may still be on its way'));
+    expect([stored(), button('Order 3 questions').disabled]).toEqual([[key], true]);
+    expect(h.onGiveUpPress).not.toHaveBeenCalled();
+    fireEvent.click(button('Give this order up'));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('nothing will come of it any more'));
+    expect(h.onGiveUpPress).toHaveBeenCalledWith(key);
+    expect(stored()).toEqual([]);
+    await press(h, 2);
+    expect(sent(h, 2).requestKey).not.toBe(key);
+  });
+
+  it('it was saved: also after the page was closed, and for nobody else on this browser', async () => {
+    const h = handlers();
+    h.onCreateOrder.mockRejectedValueOnce(Object.assign(new Error('gateway'), { status: 502 }));
+    h.onAskPress.mockRejectedValueOnce(new Error('no connection'));
+    show({}, h);
+    await press(h, 1);
+    await waitFor(() => expect(h.onAskPress).toHaveBeenCalled());
+    const key = sent(h, 1).requestKey;
+    cleanup();
+
+    const other = show({ editorId: 'orvel' });
+    expect(other.onAskPress).not.toHaveBeenCalled();
+    expect(button('Order 3 questions').disabled).toBe(false);
+    cleanup();
+
+    const again = handlers();
+    let say: (v: unknown) => void = () => {};
+    again.onAskPress.mockReturnValue(new Promise((r) => { say = r; }));
+    show({}, again);
+    expect(again.onAskPress).toHaveBeenCalledWith(key);
+    expect(button('Order 3 questions').disabled).toBe(true);
+    say({ order: order(), givenUp: false });
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('It was saved after all.'));
+    expect([stored(), button('Order 3 questions').disabled]).toEqual([[], false]);
+  });
+
+  it('two tabs: neither loses the other\'s unanswered order, and opened again every one of them is asked for', async () => {
+    const lost = () => { const h = handlers(); h.onCreateOrder.mockRejectedValue(new Error('no connection')); h.onAskPress.mockRejectedValue(new Error('no connection')); return h; };
+    const tab = (h: ReturnType<typeof handlers>) => {
+      const page = render(<LocalDesk data={data()} {...h} />);
+      const at = within(page.container);
+      fireEvent.click(at.getByRole('tab', { name: /ideas and orders/i }));
+      return { ...page, order: () => at.getByRole('button', { name: 'Order 3 questions' }) as HTMLButtonElement, at };
+    };
+    // Both open before either has ordered.
+    const [one, two] = [lost(), handlers()];
+    const [a, b] = [tab(one), tab(two)];
+    fireEvent.click(a.order());
+    await waitFor(() => expect(one.onAskPress).toHaveBeenCalled());
+    const first = sent(one, 1).requestKey;
+    expect(stored()).toEqual([first]);
+
+    // The second tab does not know of it, and finds it before it orders over it.
+    fireEvent.click(b.order());
+    await waitFor(() => expect(b.at.getByRole('alert').textContent).toContain('do not know yet'));
+    expect(two.onCreateOrder).not.toHaveBeenCalled();
+    expect(stored()).toEqual([first]);
+    a.unmount(); b.unmount();
+
+    // One more, from a tab that had sent its own at the same moment.
+    store.set('quizball_desk_press:tarn:zz-other', '1');
+    store.set('quizball_desk_press:orvel:not-mine', '1');
+    const again = handlers();
+    again.onAskPress.mockImplementation(async (key: string) => { if (key === first) throw new Error('no connection'); return { order: order(), givenUp: false }; });
+    const c = tab(again);
+    await waitFor(() => expect(again.onAskPress.mock.calls.map(([k]) => k).sort()).toEqual([first, 'zz-other'].sort()));
+    // Only the answered one is gone, and nothing can be ordered over the other.
+    await waitFor(() => expect(stored()).toEqual([first]));
+    expect(stored('orvel')).toEqual(['not-mine']);
+    expect(c.order().disabled).toBe(true);
+    // Given up in yet another tab meanwhile.
+    again.onAskPress.mockResolvedValue({ order: null, givenUp: true });
+    fireEvent.click(await c.at.findByRole('button', { name: 'Look again' }));
+    await waitFor(() => expect(c.order().disabled).toBe(false));
+    expect(stored()).toEqual([]);
+  });
+
+  it('a tab opened while another is still sending: the order arrives, and is there once', async () => {
+    // The server as it is: looking changes nothing, giving up shuts the key for good.
+    const [made, shut] = [new Set<string>(), new Set<string>()];
+    let arrive: () => void = () => {};
+    const server = () => {
+      const h = handlers();
+      h.onCreateOrder.mockImplementation(({ requestKey }: { requestKey: string }) => new Promise((done, fail) => {
+        arrive = () => { if (shut.has(requestKey)) fail(Object.assign(new Error('given up'), { status: 409 })); else { made.add(requestKey); done({}); } };
+      }));
+      h.onAskPress.mockImplementation(async (key: string) => ({ order: made.has(key) ? order() : null, givenUp: shut.has(key) }));
+      h.onGiveUpPress.mockImplementation(async (key: string) => { if (!made.has(key)) shut.add(key); return { order: made.has(key) ? order() : null, givenUp: shut.has(key) }; });
+      return h;
+    };
+    const [one, two] = [server(), server()];
+    const tab = (h: ReturnType<typeof handlers>) => { const at = within(render(<LocalDesk data={data()} {...h} />).container); fireEvent.click(at.getByRole('tab', { name: /ideas and orders/i })); return at; };
+    const a = tab(one);
+    fireEvent.click(a.getByRole('button', { name: 'Order 3 questions' }));
+    const b = tab(two);
+    await waitFor(() => expect(b.getByRole('alert').textContent).toContain('may still be on its way'));
+    expect([two.onGiveUpPress.mock.calls.length, stored().length]).toEqual([0, 1]);
+    arrive();
+    await waitFor(() => expect(a.getByRole('status').textContent).toContain('Ordered.'));
+    expect([made.size, shut.size]).toEqual([1, 0]);
+    // The other tab finds it when it looks again.
+    fireEvent.click(b.getByRole('button', { name: 'Look again' }));
+    await waitFor(() => expect(b.getByRole('status').textContent).toContain('It was saved after all.'));
+  });
+
+  it('one tab ends its order while another\'s is open: only its own key goes', async () => {
+    const h = handlers();
+    let answer: (v: unknown) => void = () => {};
+    h.onCreateOrder.mockReturnValue(new Promise((r) => { answer = r; }));
+    show({}, h);
+    fireEvent.click(button('Order 3 questions'));
+    store.set('quizball_desk_press:tarn:from-another-tab', '1');
+    answer({});
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Ordered.'));
+    expect(stored()).toEqual(['from-another-tab']);
+  });
+
+  it('says under each field where its words go: the subject to the web, the note to nobody', async () => {
+    const h = show();
+    const form = button(/^Order \d/).closest('form')!;
+    expect(form.textContent).toMatch(/About what\?[^]*The AI searches the web for these words\.[^]*A note for us[^]*This stays with us\. It is never used in a web search\./);
+    fireEvent.change(within(form).getByLabelText('About what?'), { target: { value: 'Finals of Orvel' } });
+    fireEvent.change(within(form).getByLabelText('A note for us, if you like'), { target: { value: 'nothing about penalties' } });
+    await press(h, 1);
+    expect(sent(h, 1)).toMatchObject({ topic: 'Finals of Orvel', note: 'nothing about penalties' });
+    // Of an idea it is the agent who worded the subject: the editor sees it before accepting.
+    expect(screen.getByText('The web will be searched for: Cup finals of Tarnwick')).not.toBeNull();
+    fireEvent.click(button('Change'));
+    expect(button('Order it like this').closest('form')!.textContent).toContain('never used in a web search');
+  });
+
+  it('a lost answer to any other button: the page is read again and says what to do', async () => {
+    const h = handlers();
+    h.onConfirmIdea.mockRejectedValueOnce(new Error('no connection'));
+    show({}, h);
+    fireEvent.click(button('Accept'));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Nothing is done twice'));
+    expect(h.onRefresh).toHaveBeenCalled();
+  });
+
+  it('a refusal by the server is one: nothing is looked for', async () => {
+    const h = handlers();
+    h.onCreateOrder.mockRejectedValueOnce(Object.assign(new Error('limit'), { status: 400 }));
+    show({}, h);
+    await press(h, 1);
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('This was not saved'));
+    await press(h, 2);
+    expect(sent(h, 2).requestKey).not.toBe(sent(h, 1).requestKey);
+  });
+
+  it('a fault of ours, a long wait and a login nobody can vouch for are told as what they are', () => {
+    show({ orders: [
+      order({ id: 'fault', stage: 'trouble', endedBy: 'fault', ready: 1, canCancel: false }), order({ id: 'late', stage: 'trouble', endedBy: 'waited', canCancel: false }), order({ id: 'part', stage: 'trouble', ready: 3, refused: { broken: 1, fact: 1 }, canCancel: false }),
+      order({ id: 'login', waitsFor: 'login' }), order({ id: 'account', waitsFor: 'account' }),
+    ] });
+    const row = (id: string) => screen.getByTestId(`order-${id}`).textContent;
+    expect(row('fault')).toContain('Stopped. Ready: 1 of 5');
+    expect(row('fault')).toContain('says nothing about the questions');
+    expect(row('late')).toContain('Nobody was free to do it for two days.');
+    expect(row('part')).toContain('Could not be finished: 1');
+    expect(row('part')).toContain('Thrown away: 1 fact not confirmed');
+    for (const id of ['fault', 'late', 'part']) expect(row(id)).not.toMatch(/passed the checks|did not pass/);
+    expect(row('login')).toContain('could not be confirmed that the AI login is our subscription, so nothing was started');
+    expect(row('account')).toContain('used up or busy');
+  });
+
+  it('says so when the limit is reached or nothing can make questions', () => {
+    show({ nightlyCap: { ...data().nightlyCap, usedByGameCountry: { 'moneyDrop:ge': 5 } } });
+    expect(button('Accept').disabled).toBe(true);
+    expect(button(/^Order \d/).disabled).toBe(true);
+    expect(screen.getAllByText(/limit for this country is reached/i).length).toBeGreaterThan(0);
+    cleanup();
+    show({ makers: [] });
+    expect(screen.getByText(/the helper is not running/i)).not.toBeNull();
+    expect(screen.queryByRole('button', { name: /^Order \d/ })).toBeNull();
+    expect(button('Accept').disabled).toBe(true);
+  });
+
+  it('says of an order what is really there', () => {
+    show({ orders: [
+      order({ id: 'w', stage: 'waiting' }), order({ id: 'm', stage: 'making', ready: 2 }), order({ id: 'd', stage: 'done', ready: 5, canCancel: false }), order({ id: 's', stage: 'short', ready: 3, canCancel: false, refused: { fact: 2, repeat: 1 } }),
+      order({ id: 'n', stage: 'nothing', canCancel: false }), order({ id: 'x', stage: 'cancelled', canCancel: false }), order({ id: 'other', stage: 'waiting', canCancel: false, by: 'Orvel Editor' }),
+    ] });
+    const row = (id: string) => screen.getByTestId(`order-${id}`);
+    expect(row('w').textContent).toContain('Waiting for its turn');
+    expect(row('w').textContent).not.toMatch(/Being made|Ready:/);
+    expect(row('m').textContent).toContain('Being made · 2 of 5 ready');
+    expect(row('d').textContent).toContain('Ready: 5 of 5');
+    expect(row('s').textContent).toContain('Ready: 3 of 5. The others did not pass a check.');
+    expect(row('s').textContent).toContain('2 fact not confirmed, 1 asked already');
+    expect(row('n').textContent).toContain('None passed the checks');
+    // Only one's own order, and only while there is something to stop.
+    expect(['w', 'm', 'd', 's', 'n', 'x', 'other'].filter((id) => within(row(id)).queryByRole('button', { name: 'Cancel' }))).toEqual(['w', 'm']);
+  });
+
+  it('keeps what is typed, and its place, while the page reads itself again', () => {
+    const h = handlers();
+    const page = (refreshing: boolean) => <LocalDesk data={data()} refreshing={refreshing} {...h} />;
+    const { rerender } = render(page(false));
+    fireEvent.click(screen.getByRole('tab', { name: /ideas and orders/i }));
+    const topic = screen.getByLabelText('About what?') as HTMLInputElement;
+    fireEvent.change(topic, { target: { value: 'Orvel' } });
+    rerender(page(true));
+    expect([topic.value, topic.disabled, button(/^Order \d/).disabled]).toEqual(['Orvel', false, true]);
+  });
+
+  it('is all there in Georgian', () => {
+    show({ orders: [order({ stage: 'short', ready: 3, refused: { page: 1 } })] });
+    fireEvent.click(button(/ქართული/));
+    for (const text of ['ტარნვიკის ფინალები', 'ვინ მოიგო პირველი ფინალი?', ORDERS_COPY.ka.ideasTitle, ORDERS_COPY.ka.orderTitle, ORDERS_COPY.ka.unseen]) expect(screen.getByText(text)).not.toBeNull();
+    expect(screen.getByTestId('order-o1').textContent).toContain('მზადაა: 3 / 5');
+    expect(Object.keys(ORDERS_COPY.ka)).toEqual(Object.keys(ORDERS_COPY.en));
+  });
+
+  it('a card says which order it came from', () => {
+    const preview = { heading: 'Money Drop', prompt: 'Who won?', options: ['Tarnwick', 'Orvel'], expected: 'Tarnwick' };
+    render(<LocalDesk {...handlers()} data={data({ reviewTotal: 1, reviewQueue: [{
+      id: 'q', country: 'ge', game: 'moneyDrop', gameName: 'Money Drop', gameNameKa: 'ფულის წვეთი', level: 'easy', where: '', whereKa: '', madeBy: '', madeAt: '', madeAtKa: '', order: { by: 'Tarn Editor', topic: 'Cup finals' },
+      previewEn: preview, previewKa: preview, proof: { quote: 'Tarnwick won the final of 1998', sourceTitle: 'Finals', sourceUrl: 'https://orvel.example' }, checks: [],
+    }] })} />);
+    expect(screen.getByText('From an order: Cup finals · by Tarn Editor')).not.toBeNull();
+  });
+});

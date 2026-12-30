@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, Info, Loader2, RotateCcw } from 'lucide-react';
+import { Info, Loader2, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { readDeskLang, saveDeskLang } from '@/lib/local-desk-lang';
 import { cn } from '@/lib/utils';
@@ -10,8 +10,6 @@ import { ToneMark, type Tone } from '../content/top';
 import {
   COPY,
   GAME_LABELS,
-  HELPER_STATE_LABELS,
-  LEVEL_LABELS,
   REJECTION_REASONS,
   reasonsFor,
   countryName,
@@ -19,23 +17,18 @@ import {
 } from './local-desk.copy';
 import type {
   DeskLang,
+  DeskOrderHandlers,
   DeskQueueFilter,
-  LocalDeskCancelOrderResult,
-  LocalDeskConfirmIdeaResult,
-  LocalDeskCreateOrderPayload,
-  LocalDeskCreateOrderResult,
   LocalDeskData,
-  LocalDeskIdeaResult,
-  LocalDeskOrder,
   LocalDeskReviewPayload,
   LocalDeskReviewResult,
   LocalDeskUndoResult,
-  LocalHelperState,
-  LocalNeed,
   MadeBatch,
   ReviewItem,
   ReviewableGameKey,
 } from './local-desk.types';
+import { DeskOrders } from './local-desk-orders';
+import { ORDERS_COPY } from './local-desk-orders.copy';
 import { LangSwitch } from './player-preview';
 import { ReviewCard, isBlocked, type ReviewStep } from './review-card';
 
@@ -45,27 +38,7 @@ interface ConfirmedUndo {
   label: Record<DeskLang, string>;
 }
 
-interface InlineNotice {
-  tone: 'ok' | 'error';
-  text: string;
-}
-
-function resolveHelperState(data: LocalDeskData): LocalHelperState {
-  if (data.agent.helperState) return data.agent.helperState;
-  if (data.orders.some((o) => o.state === 'running' || o.state === 'queued')) {
-    return data.agent.seatConnected && data.agent.status !== 'empty' ? 'working' : 'waiting_for_account';
-  }
-  if (data.agent.seatConnected && data.agent.status === 'idle') return 'done';
-  return 'waiting_for_account';
-}
-
 const statusOf = (error: unknown) => (error as { status?: number } | null)?.status;
-
-function helperTone(state: LocalHelperState): Tone {
-  if (state === 'done') return 'good';
-  if (state === 'working') return 'soon';
-  return 'off';
-}
 
 const itemKey = (item: Pick<ReviewItem, 'country' | 'game' | 'id'>) => `${item.country}:${item.game}:${item.id}`;
 
@@ -91,12 +64,13 @@ export function LocalDesk({
   onReview,
   onUndoDecision,
   onCreateOrder,
+  onAskPress,
+  onGiveUpPress,
   onCancelOrder,
-  onCreateIdea,
   onConfirmIdea,
-  onCancelIdea,
+  onDeclineIdea,
   manage,
-}: {
+}: DeskOrderHandlers & {
   data: LocalDeskData;
   filter?: DeskQueueFilter;
   selectedGame?: ReviewableGameKey;
@@ -111,11 +85,6 @@ export function LocalDesk({
   onSelectGame?: (game: ReviewableGameKey | undefined) => void;
   onReview: (itemId: string, body: LocalDeskReviewPayload) => Promise<LocalDeskReviewResult>;
   onUndoDecision: (decisionId: string) => Promise<LocalDeskUndoResult>;
-  onCreateOrder: (body: LocalDeskCreateOrderPayload) => Promise<LocalDeskCreateOrderResult>;
-  onCancelOrder: (orderId: string) => Promise<LocalDeskCancelOrderResult>;
-  onCreateIdea: (body: { prompt: string; country?: string }) => Promise<LocalDeskIdeaResult>;
-  onConfirmIdea: (ideaId: string) => Promise<LocalDeskConfirmIdeaResult>;
-  onCancelIdea: (ideaId: string) => Promise<{ ideaId: string; status: 'cancelled' }>;
   /** For admins only: with it the page has a second tab, for everything that is not checking a question. */
   manage?: ReactNode;
 }) {
@@ -132,8 +101,6 @@ export function LocalDesk({
     setLang(next);
     // What was said in the other language goes, the Undo stays.
     setReviewError(null);
-    setOrderNotice(null);
-    setIdeaNotice(null);
     saveDeskLang(next);
   }, []);
 
@@ -142,27 +109,20 @@ export function LocalDesk({
   // Only the last confirmed Undo banner metadata (ID + market + label) and UI controls live here.
   const [confirmed, setConfirmed] = useState<ConfirmedUndo | null>(null);
   const [reviewError, setReviewError] = useState<string | null>(null);
-  const [orderNotice, setOrderNotice] = useState<InlineNotice | null>(null);
-  const [ideaNotice, setIdeaNotice] = useState<InlineNotice | null>(null);
   const [savingReview, setSavingReview] = useState<boolean>(false);
   const [undoing, setUndoing] = useState<boolean>(false);
   const [reviewAction, setReviewAction] = useState<ReviewStep>('none');
 
-  // Closed drawers below the primary card (zero clutter on load)
-  const [needsOpen, setNeedsOpen] = useState<boolean>(false);
-  const [ideaOpen, setIdeaOpen] = useState<boolean>(false);
-  const [tab, setTab] = useState<'check' | 'manage'>('check');
-  const managing = Boolean(manage) && tab === 'manage';
-
-  // Mutation locks + Step 4 draft input
-  const [orderingId, setOrderingId] = useState<string | null>(null);
-  const [cancellingId, setCancellingId] = useState<string | null>(null);
-  const [ideaText, setIdeaText] = useState<string>('');
-  const [ideaSubmitting, setIdeaSubmitting] = useState<boolean>(false);
-  const [ideaResult, setIdeaResult] = useState<LocalDeskIdeaResult | null>(null);
+  // Orders are shown as soon as they are open, and as long as there are any.
+  const hasOrders = Boolean(data.canOrder) || data.orders.length > 0;
+  const [chosenTab, setTab] = useState<'check' | 'orders' | 'manage'>('check');
+  const tab = (chosenTab === 'orders' && !hasOrders) || (chosenTab === 'manage' && !manage) ? 'check' : chosenTab;
+  const managing = tab === 'manage';
+  const checking = tab === 'check';
+  const [ordering, setOrdering] = useState<boolean>(false);
 
   // Rule 3 + local-desk-5 LATER: lock country/filter/review/purchasing actions during mutations or country/filter loads.
-  const mutating = savingReview || undoing || orderingId !== null || cancellingId !== null || ideaSubmitting;
+  const mutating = savingReview || undoing || ordering;
   const busy = mutating || isFetchingCountry || refreshing || refreshFailed;
 
   // Reset inline UI state when switching countries or filter (leaving a country hides Undo & clears drafts)
@@ -170,9 +130,6 @@ export function LocalDesk({
     setReviewAction('none');
     setConfirmed(null);
     setReviewError(null);
-    setOrderNotice(null);
-    setIdeaNotice(null);
-    setIdeaResult(null);
   }, [data.selectedCountry]);
 
   useEffect(() => {
@@ -216,18 +173,12 @@ export function LocalDesk({
   }, [gameCounts, selectedGame]);
   const currentBlocked = Boolean(currentItem && isBlocked(currentItem));
 
-  const countryNeeds = useMemo(
-    () => data.needs.filter((n) => n.country === data.selectedCountry).slice(0, 5),
-    [data.needs, data.selectedCountry],
-  );
   const countryBatches = useMemo(
     () => data.madeBatches.filter((b) => b.country === data.selectedCountry),
     [data.madeBatches, data.selectedCountry],
   );
 
   const lastConfirmed = confirmed && confirmed.market === data.selectedCountry ? confirmed : null;
-  const helperState = resolveHelperState(data);
-  const helperLabel = HELPER_STATE_LABELS[helperState][lang];
 
   // Rule 2 & 3: wait for server YES (server returns fresh `desk` view; parent replaces `data`).
   const submitReview = useCallback(
@@ -301,7 +252,7 @@ export function LocalDesk({
         return;
       }
       // The window that asks about every country has keys of its own.
-      if (managing || reviewAction === 'fact_wrong' || e.metaKey || e.ctrlKey || e.altKey || mutating || isFetchingCountry || refreshing) return;
+      if (!checking || reviewAction === 'fact_wrong' || e.metaKey || e.ctrlKey || e.altKey || mutating || isFetchingCountry || refreshing) return;
       const key = e.key.toLowerCase();
       if (key === 'escape') {
         setReviewAction('none');
@@ -338,109 +289,7 @@ export function LocalDesk({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [managing, currentItem, currentBlocked, reviewAction, lastConfirmed, mutating, isFetchingCountry, refreshing, refreshFailed, lang, submitReview, handleUndo]);
-
-  // Step 3: real order creation & cancellation — inline confirmation inside drawer (NEVER a floating toast over buttons)
-  const handleMakeNeed = async (need: LocalNeed) => {
-    if (!need.makerAvailable || busy) return;
-    const pairKey = `${need.game}:${need.country}`;
-    const usedPair = data.nightlyCap.usedByGameCountry[pairKey] ?? 0;
-    const availPair = Math.max(0, data.nightlyCap.maxPerGameCountry - usedPair);
-    const batchCount = Math.min(need.orderBatchMax, availPair, data.nightlyCap.remainingTotal);
-    if (batchCount <= 0) {
-      setOrderNotice({
-        tone: 'error',
-        text: t.nightlyCapLine(data.nightlyCap.usedTotal, data.nightlyCap.maxTotal, data.nightlyCap.maxPerGameCountry),
-      });
-      return;
-    }
-    setOrderingId(need.id);
-    setOrderNotice(null);
-    try {
-      const created = await onCreateOrder({
-        game: need.game,
-        market: need.country,
-        count: batchCount,
-        difficulty: 'mixed',
-      });
-      setOrderNotice({ tone: 'ok', text: t.orderCreated(created.name) });
-    } catch (err) {
-      const msg = (err as { message?: string } | null)?.message;
-      setOrderNotice({ tone: 'error', text: msg || t.orderFailed });
-    } finally {
-      setOrderingId(null);
-    }
-  };
-
-  const handleCancelOrder = async (order: LocalDeskOrder) => {
-    if (busy || order.state === 'cancelled' || order.state === 'done') return;
-    setCancellingId(order.id);
-    setOrderNotice(null);
-    try {
-      await onCancelOrder(order.id);
-      setOrderNotice({ tone: 'ok', text: t.orderCancelled });
-    } catch (err) {
-      const msg = (err as { message?: string } | null)?.message;
-      setOrderNotice({ tone: 'error', text: msg || t.orderFailed });
-    } finally {
-      setCancellingId(null);
-    }
-  };
-
-  // Step 4: real "My own idea" endpoint — inline notice inside drawer
-  const handleSubmitIdea = async () => {
-    const prompt = ideaText.trim();
-    if (prompt.length < 3 || busy) return;
-    setIdeaSubmitting(true);
-    setIdeaNotice(null);
-    try {
-      const res = await onCreateIdea({ prompt, country: data.selectedCountry });
-      setIdeaResult(res);
-      if (!res.seatConnected) {
-        setIdeaNotice({
-          tone: 'error',
-          text: lang === 'ka' ? res.messageKa || t.ideaNoSeat : res.message || t.ideaNoSeat,
-        });
-      }
-    } catch (err) {
-      const msg = (err as { message?: string } | null)?.message;
-      setIdeaNotice({ tone: 'error', text: msg || t.orderFailed });
-    } finally {
-      setIdeaSubmitting(false);
-    }
-  };
-
-  const handleConfirmIdea = async () => {
-    if (!ideaResult || !ideaResult.plan || busy) return;
-    setIdeaSubmitting(true);
-    setIdeaNotice(null);
-    try {
-      const res = await onConfirmIdea(ideaResult.id);
-      setIdeaResult(null);
-      setIdeaText('');
-      setIdeaNotice({ tone: 'ok', text: t.orderCreated(res.order.name) });
-    } catch (err) {
-      const msg = (err as { message?: string } | null)?.message;
-      setIdeaNotice({ tone: 'error', text: msg || t.orderFailed });
-    } finally {
-      setIdeaSubmitting(false);
-    }
-  };
-
-  const handleCancelIdea = async () => {
-    if (!ideaResult || busy) return;
-    setIdeaSubmitting(true);
-    setIdeaNotice(null);
-    try {
-      await onCancelIdea(ideaResult.id);
-      setIdeaResult(null);
-    } catch (err) {
-      const msg = (err as { message?: string } | null)?.message;
-      setIdeaNotice({ tone: 'error', text: msg || t.orderFailed });
-    } finally {
-      setIdeaSubmitting(false);
-    }
-  };
+  }, [checking, currentItem, currentBlocked, reviewAction, lastConfirmed, mutating, isFetchingCountry, refreshing, refreshFailed, lang, submitReview, handleUndo]);
 
   const badgeMap = data.openCountsByCountry ?? data.reviewCountsByCountry;
 
@@ -449,21 +298,25 @@ export function LocalDesk({
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
           <h1 className={cn('font-semibold leading-tight tracking-tight text-slate-950 sm:text-xl', lang === 'ka' ? 'text-[15px]' : 'text-lg')}>{t.pageTitle}</h1>
-          {!managing && <p className="text-[13px] font-medium text-slate-700 sm:text-sm" data-testid="left-today-line">{t.leftToday(openCount, doneTodayCount)}</p>}
+          {checking && <p className="text-[13px] font-medium text-slate-700 sm:text-sm" data-testid="left-today-line">{t.leftToday(openCount, doneTodayCount)}</p>}
         </div>
         <LangSwitch label={t.pageLang} lang={lang} onLang={chooseLang} disabled={mutating} />
       </div>
 
-      {manage && (
-        <div role="tablist" aria-label={t.pageTitle} className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-sm font-medium">
-          {([['check', t.tabCheck], ['manage', t.tabManage]] as const).map(([key, label]) => (
-            <button key={key} type="button" role="tab" aria-selected={tab === key} disabled={mutating} onClick={() => setTab(key)} className={cn('min-h-9 rounded-md px-3 transition-colors', tab === key ? 'bg-slate-950 text-white' : 'text-slate-600 hover:text-slate-950')}>
+      {(hasOrders || manage) && (
+        <div role="tablist" aria-label={t.pageTitle} className="inline-flex max-w-full flex-wrap rounded-lg border border-slate-200 bg-white p-0.5 text-[13px] font-medium sm:text-sm">
+          {([['check', ORDERS_COPY[lang].tabCheck], ...(hasOrders ? [['orders', `${ORDERS_COPY[lang].tabOrders}${data.ideas?.length ? ` (${data.ideas.length})` : ''}`] as const] : []), ...(manage ? [['manage', t.tabManage] as const] : [])] as const).map(([key, label]) => (
+            <button key={key} type="button" role="tab" aria-selected={tab === key} disabled={mutating} onClick={() => setTab(key)} className={cn('min-h-9 rounded-md px-2.5 transition-colors sm:px-3', tab === key ? 'bg-slate-950 text-white' : 'text-slate-600 hover:text-slate-950')}>
               {label}
             </button>
           ))}
         </div>
       )}
+      {tab === 'orders' && (
+        <DeskOrders data={data} lang={lang} busy={busy} onBusy={setOrdering} onRefresh={onRefresh} onCreateOrder={onCreateOrder} onAskPress={onAskPress} onGiveUpPress={onGiveUpPress} onCancelOrder={onCancelOrder} onConfirmIdea={onConfirmIdea} onDeclineIdea={onDeclineIdea} />
+      )}
 
+      {tab !== 'orders' && (<>
       {/* Country selector: compact dropdown on phone (keeps question + 3 buttons above the fold), full tabs on desktop */}
       <div className="flex items-center gap-2 sm:hidden">
         <select
@@ -553,7 +406,9 @@ export function LocalDesk({
         </p>
       )}
 
-      {!managing && (<>
+      </>)}
+
+      {checking && (<>
       {/* Single clear filter bar: light segmented state tabs on the left, subtle Game dropdown on the right */}
       {(onSelectFilter || (onSelectGame && (gameFilterChoices.length > 1 || selectedGame))) && (
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -690,301 +545,6 @@ export function LocalDesk({
           onStep={setReviewAction}
           onDecide={(action, opts) => void submitReview(action, opts)}
         />
-      )}
-
-      {/* DRAWER 1: Step 3 — What we need & real nightly orders (5/game+country, 20/night) */}
-      {data.canOrder && (
-      <Panel className="p-0">
-        <button
-          type="button"
-          aria-expanded={needsOpen}
-          onClick={() => setNeedsOpen((v) => !v)}
-          className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
-        >
-          <div className="min-w-0">
-            <p className="text-sm font-semibold text-slate-950">
-              {t.needsTitle} · {activeCountryName} ({countryNeeds.length})
-            </p>
-            <p className="mt-0.5 text-xs text-slate-600">
-              {t.nightlyCapLine(data.nightlyCap.usedTotal, data.nightlyCap.maxTotal, data.nightlyCap.maxPerGameCountry)}
-            </p>
-          </div>
-          <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-slate-600">
-            {needsOpen ? t.hide : t.show}
-            <ChevronDown className={cn('h-4 w-4 transition-transform', needsOpen && 'rotate-180')} aria-hidden />
-          </span>
-        </button>
-
-        {needsOpen && (
-          <div className="space-y-3 border-t border-slate-200 px-4 py-3">
-            {/* Helper status shown ONLY where the helper is used — plain 3-state indicator */}
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
-              <span className="font-medium text-slate-700">{t.helperStatusLabel}</span>
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-900" data-testid="needs-helper-status">
-                <ToneMark tone={helperTone(helperState)} />
-                {helperLabel}
-              </span>
-            </div>
-
-            {orderNotice && (
-              <div
-                role={orderNotice.tone === 'error' ? 'alert' : 'status'}
-                data-testid="order-inline-notice"
-                className={cn(
-                  'flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs font-medium',
-                  orderNotice.tone === 'ok'
-                    ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-                    : 'border-red-200 bg-red-50 text-red-900',
-                )}
-              >
-                <span className="min-w-0 flex-1">{orderNotice.text}</span>
-                <button
-                  type="button"
-                  onClick={() => setOrderNotice(null)}
-                  className="shrink-0 underline underline-offset-2 opacity-80 hover:opacity-100"
-                >
-                  {t.dismissLabel}
-                </button>
-              </div>
-            )}
-            {countryNeeds.length === 0 ? (
-              <p className="text-sm text-slate-600">{t.needsEmpty}</p>
-            ) : (
-              <ul className="divide-y divide-slate-100">
-                {countryNeeds.map((need) => {
-                  const pairKey = `${need.game}:${need.country}`;
-                  const usedPair = data.nightlyCap.usedByGameCountry[pairKey] ?? 0;
-                  const availBatch = Math.min(
-                    need.orderBatchMax,
-                    Math.max(0, data.nightlyCap.maxPerGameCountry - usedPair),
-                    data.nightlyCap.remainingTotal,
-                  );
-                  const isOrdering = orderingId === need.id;
-                  return (
-                    <li key={need.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium text-slate-950">
-                          {lang === 'ka' ? need.gameNameKa : need.gameName} ·{' '}
-                          <span className="text-slate-600">
-                            {need.count} {lang === 'ka' ? need.unitKa : need.unit}
-                          </span>
-                        </p>
-                        <p className="mt-0.5 text-xs text-slate-600">{lang === 'ka' ? need.whyKa : need.why}</p>
-                        <p className="mt-0.5 text-[11px] text-slate-500">
-                          {lang === 'ka' ? need.whereKa : need.where} · {lang === 'ka' ? need.readyTimeKa : need.readyTime}
-                        </p>
-                      </div>
-                      {need.makerAvailable ? (
-                        <Button
-                          type="button"
-                          size="sm"
-                          disabled={busy || availBatch <= 0}
-                          onClick={() => void handleMakeNeed(need)}
-                          className="shrink-0 bg-slate-950 text-white hover:bg-slate-800 disabled:opacity-60"
-                        >
-                          {isOrdering ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden /> : null}
-                          {availBatch <= 0
-                            ? usedPair >= data.nightlyCap.maxPerGameCountry
-                              ? t.orderedPairLimit(usedPair, data.nightlyCap.maxPerGameCountry)
-                              : t.orderedNightLimit
-                            : t.makeBatch(availBatch, lang === 'ka' ? need.unitKa : need.unit)}
-                        </Button>
-                      ) : (
-                        <span className="shrink-0 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-500">
-                          {lang === 'ka' ? need.makerNoteKa || t.cannotStartFromHq : need.makerNote || t.cannotStartFromHq}
-                        </span>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-
-            {data.orders.length > 0 && (
-              <div className="border-t border-slate-200 pt-3">
-                <p className="mb-2 text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">{t.ordersTitle}</p>
-                <ul className="space-y-1.5">
-                  {data.orders.slice(0, 10).map((o) => {
-                    const stateText =
-                      o.state === 'queued'
-                        ? t.orderStateQueued
-                        : o.state === 'running'
-                          ? t.orderStateRunning
-                          : o.state === 'done'
-                            ? t.orderStateDone
-                            : t.orderStateCancelled;
-                    const orderCountry = countryByCode.get(o.market);
-                    const orderTitle =
-                      lang === 'ka'
-                        ? `${orderCountry ? countryName(orderCountry, 'ka') : o.market.toUpperCase()} · ${o.wanted} ${GAME_LABELS[o.game].unitKa}`
-                        : o.name;
-                    return (
-                      <li
-                        key={o.id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <span className="font-medium text-slate-900">{orderTitle}</span>{' '}
-                          <span className="text-slate-600">
-                            · {lang === 'ka' ? o.gameNameKa : o.gameName} ({o.wanted}) · {stateText}
-                          </span>
-                        </div>
-                        {(o.state === 'queued' || o.state === 'running') && (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            disabled={busy}
-                            onClick={() => void handleCancelOrder(o)}
-                            className="h-7 px-2.5 text-xs"
-                          >
-                            {t.cancelOrder}
-                          </Button>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            )}
-          </div>
-        )}
-      </Panel>
-      )}
-
-      {/* DRAWER 2: Step 4 — My own idea (helper status shown only inside helper drawer) */}
-      {data.canOrder && (
-      <Panel className="p-0">
-        <button
-          type="button"
-          aria-expanded={ideaOpen}
-          onClick={() => setIdeaOpen((v) => !v)}
-          className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
-        >
-          <div className="min-w-0">
-            <p className="text-sm font-semibold text-slate-950">{t.ideaTitle}</p>
-            <p className="mt-0.5 text-xs text-slate-600">
-              {helperState === 'waiting_for_account' ? helperLabel : t.ideaPlaceholder}
-            </p>
-          </div>
-          <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-slate-600">
-            {ideaOpen ? t.hide : t.show}
-            <ChevronDown className={cn('h-4 w-4 transition-transform', ideaOpen && 'rotate-180')} aria-hidden />
-          </span>
-        </button>
-
-        {ideaOpen && (
-          <div className="space-y-3 border-t border-slate-200 px-4 py-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
-              <span className="font-medium text-slate-700">{t.helperStatusLabel}</span>
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-900" data-testid="idea-helper-status">
-                <ToneMark tone={helperTone(helperState)} />
-                {helperLabel}
-              </span>
-            </div>
-
-            {ideaNotice && (
-              <div
-                role={ideaNotice.tone === 'error' ? 'alert' : 'status'}
-                data-testid="idea-inline-notice"
-                className={cn(
-                  'flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs font-medium',
-                  ideaNotice.tone === 'ok'
-                    ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-                    : 'border-red-200 bg-red-50 text-red-900',
-                )}
-              >
-                <span className="min-w-0 flex-1">{ideaNotice.text}</span>
-                <button
-                  type="button"
-                  onClick={() => setIdeaNotice(null)}
-                  className="shrink-0 underline underline-offset-2 opacity-80 hover:opacity-100"
-                >
-                  {t.dismissLabel}
-                </button>
-              </div>
-            )}
-
-            {helperState === 'waiting_for_account' ? (
-              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-700">
-                <p className="font-semibold text-slate-900">{t.ideaNoSeat}</p>
-                <p className="mt-0.5 text-slate-600">{t.ideaNoSeatHint}</p>
-              </div>
-            ) : (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void handleSubmitIdea();
-                }}
-                className="flex flex-col gap-2 sm:flex-row"
-              >
-                <input
-                  type="text"
-                  value={ideaText}
-                  onChange={(e) => setIdeaText(e.target.value)}
-                  placeholder={t.ideaPlaceholder}
-                  disabled={mutating}
-                  className="h-10 flex-1 rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-slate-950 focus:outline-none"
-                />
-                <Button
-                  type="submit"
-                  disabled={busy || ideaText.trim().length < 3}
-                  className="h-10 bg-slate-950 text-white hover:bg-slate-800"
-                >
-                  {ideaSubmitting ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden /> : null}
-                  {t.ideaSubmit}
-                </Button>
-              </form>
-            )}
-
-            {ideaResult && !ideaResult.seatConnected && (
-              <p className="text-xs font-medium text-slate-700" role="status">
-                {lang === 'ka' ? ideaResult.messageKa || t.ideaNoSeat : ideaResult.message || t.ideaNoSeat}
-              </p>
-            )}
-
-            {ideaResult && ideaResult.seatConnected && ideaResult.plan && (
-              <div className="space-y-2.5 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
-                <p className="font-semibold text-slate-900">
-                  {GAME_LABELS[ideaResult.plan.game][lang]} · {ideaResult.plan.count} ·{' '}
-                  {LEVEL_LABELS[ideaResult.plan.difficulty][lang]}
-                </p>
-                <div>
-                  <p className="font-medium text-slate-700">{t.ideaExamples}:</p>
-                  <ul className="mt-1 list-disc space-y-1 pl-4 text-slate-800">
-                    {ideaResult.plan.examples.map((ex, idx) => (
-                      <li key={idx}>{lang === 'ka' ? ex.ka : ex.en}</li>
-                    ))}
-                  </ul>
-                </div>
-                {ideaResult.plan.question && (
-                  <p className="font-medium text-slate-900">{ideaResult.plan.question}</p>
-                )}
-                <div className="flex items-center gap-2 pt-1">
-                  <Button
-                    type="button"
-                    size="sm"
-                    disabled={busy}
-                    onClick={() => void handleConfirmIdea()}
-                    className="bg-slate-950 text-white hover:bg-slate-800"
-                  >
-                    {t.ideaConfirm}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={busy}
-                    onClick={() => void handleCancelIdea()}
-                  >
-                    {t.ideaCancel}
-                  </Button>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-      </Panel>
       )}
 
       </>)}

@@ -19,9 +19,10 @@ const apiMocks = vi.hoisted(() => ({
   localDeskUndoDecision: vi.fn(),
   localDeskCreateOrder: vi.fn(),
   localDeskCancelOrder: vi.fn(),
-  localDeskCreateIdea: vi.fn(),
+  localDeskPress: vi.fn(),
+  localDeskGiveUpPress: vi.fn(),
   localDeskConfirmIdea: vi.fn(),
-  localDeskCancelIdea: vi.fn(),
+  localDeskDeclineIdea: vi.fn(),
 }));
 
 vi.mock('@/lib/harness-api', () => ({
@@ -125,6 +126,8 @@ describe('HqLocalDeskPage stateless server-driven view (local-desk-4.md cases 1-
       targetDays: 30,
       alarmDays: 10,
       canOrder: true,
+      makers: ['moneyDrop'],
+      ideas: [],
       selectedCountry: selected,
       pageSize: 20,
       reviewTotal: c[selected] ?? 0,
@@ -220,7 +223,7 @@ describe('HqLocalDeskPage stateless server-driven view (local-desk-4.md cases 1-
     apiMocks.localDeskReview.mockImplementation(async (itemId: string, body: LocalDeskReviewPayload) => commitReview(itemId, body));
     apiMocks.localDeskUndoDecision.mockImplementation(async (decisionId: string) => commitUndo(decisionId));
     apiMocks.localDeskCancelOrder.mockImplementation(async (orderId: string): Promise<LocalDeskCancelOrderResult> => {
-      orders = orders.map((o) => (o.id === orderId ? { ...o, state: 'cancelled' } : o));
+      orders = orders.map((o) => (o.id === orderId ? { ...o, stage: 'cancelled' as const, canCancel: false } : o));
       return { id: orderId, state: 'cancelled', market: 'ge', desk: buildResponse('ge') };
     });
   });
@@ -291,16 +294,18 @@ describe('HqLocalDeskPage stateless server-driven view (local-desk-4.md cases 1-
     orders = [
       {
         id: 'ord-ge-1',
-        name: 'Georgia · 5 questions',
         game: 'moneyDrop',
-        gameName: 'Money Drop',
-        gameNameKa: 'ფულის წვეთი',
         market: 'ge',
         wanted: 5,
         difficulty: 'easy',
         topic: '',
-        state: 'queued',
-        nightDay: '2026-12-29',
+        note: '',
+        stage: 'waiting',
+        ready: 0,
+        refused: {},
+        endedBy: null,
+        waitsFor: null,
+        canCancel: true,
         by: 'Tato',
         createdAt: '2026-12-29T18:00:00Z',
       },
@@ -308,22 +313,24 @@ describe('HqLocalDeskPage stateless server-driven view (local-desk-4.md cases 1-
     fireEvent.click(screen.getByRole('tab', { name: /turkey/i }));
     await waitFor(() => expect(screen.getByText('TR Card One: FC Mirek 2005')).not.toBeNull());
 
-    // Open needs drawer on Turkey, cancel the Georgian order (whose server response returns desk for 'ge')
+    // With Turkey open, cancel the Georgian order (whose server response returns desk for 'ge')
     const cancelGate = deferred<LocalDeskCancelOrderResult>();
     apiMocks.localDeskCancelOrder.mockImplementationOnce(() => cancelGate.promise);
-    fireEvent.click(screen.getByRole('button', { name: /what we need/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /ideas and orders/i }));
     await waitFor(() => expect(screen.getByRole('button', { name: /^cancel$/i })).not.toBeNull());
     fireEvent.click(screen.getByRole('button', { name: /^cancel$/i }));
 
-    // While cancel is in flight, country buttons are locked
-    await waitFor(() => expect((screen.getByRole('tab', { name: /georgia/i }) as HTMLButtonElement).disabled).toBe(true));
+    // While cancel is in flight, the page cannot be left for the questions
+    await waitFor(() => expect((screen.getByRole('tab', { name: /questions to check/i }) as HTMLButtonElement).disabled).toBe(true));
 
     const trReadsBefore = apiMocks.localDesk.mock.calls.filter(([c]) => c === 'tr').length;
-    orders = orders.map((o) => ({ ...o, state: 'cancelled' }));
+    orders = orders.map((o) => ({ ...o, stage: 'cancelled' as const, canCancel: false }));
     cancelGate.resolve({ id: 'ord-ge-1', state: 'cancelled', market: 'ge', desk: buildResponse('ge') });
 
     // Mismatched GE desk MUST be discarded -> TR card stays shown (NEVER GE card!), and TR is re-read fresh!
     await waitFor(() => expect(apiMocks.localDesk.mock.calls.filter(([c]) => c === 'tr').length).toBeGreaterThan(trReadsBefore));
+    await waitFor(() => expect((screen.getByRole('tab', { name: /questions to check/i }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole('tab', { name: /questions to check/i }));
     expect(screen.getByText('TR Card One: FC Mirek 2005')).not.toBeNull();
     expect(screen.queryByText('GE Card One: FC Tarnwick 1998')).toBeNull();
   });
@@ -335,9 +342,12 @@ describe('HqLocalDeskPage stateless server-driven view (local-desk-4.md cases 1-
     renderPage();
     await waitFor(() => expect(screen.getByText('GE Card One: FC Tarnwick 1998')).not.toBeNull());
 
-    // Open "What we need" drawer -> starts at 30 easy questions -> 0 shortages
-    fireEvent.click(screen.getByRole('button', { name: /what we need · georgia \(0\)/i }));
-    expect(screen.getByText(/no shortages right now for this country/i)).not.toBeNull();
+    // 30 easy questions: nothing is said to be missing
+    const orders = () => fireEvent.click(screen.getByRole('tab', { name: /ideas and orders/i }));
+    const check = () => fireEvent.click(screen.getByRole('tab', { name: /questions to check/i }));
+    orders();
+    expect(screen.queryByText(/are needed/i)).toBeNull();
+    check();
 
     // "Wrong fact" asks first -> delayed server response returns fresh desk with shortage = 1 (29 of 30)
     fireEvent.click(screen.getByRole('button', { name: /^wrong fact/i }));
@@ -350,14 +360,17 @@ describe('HqLocalDeskPage stateless server-driven view (local-desk-4.md cases 1-
       commitReview(G1.id, { game: 'moneyDrop', market: 'ge', action: 'not_good', reason: 'fact_wrong', note: 'Wrong year' }),
     );
 
-    // Purchasing shortage IMMEDIATELY appears (no extra click or reload!)
-    await waitFor(() => expect(screen.getByText(/what we need · georgia \(1\)/i)).not.toBeNull());
-    expect(screen.getByText(/Georgia has 29 questions in Money Drop, 30 are needed for 30 days/i)).not.toBeNull();
+    // The shortage is there at once (no extra click or reload!)
+    await waitFor(() => expect(screen.getByRole('button', { name: /^undo last decision$/i })).not.toBeNull());
+    orders();
+    expect(screen.getByText(/There are 29 now, 30 are needed/i)).not.toBeNull();
+    check();
 
     // Undo immediately removes the shortage back to 0
     fireEvent.click(screen.getByRole('button', { name: /^undo last decision$/i }));
-    await waitFor(() => expect(screen.getByText(/what we need · georgia \(0\)/i)).not.toBeNull());
-    expect(screen.getByText(/no shortages right now for this country/i)).not.toBeNull();
+    await waitFor(() => expect(screen.getByText('GE Card One: FC Tarnwick 1998')).not.toBeNull());
+    orders();
+    expect(screen.queryByText(/are needed/i)).toBeNull();
   });
 
   it('Post-commit refresh failure: decision saved with desk=null shows "Saved" and reads again, NEVER "failed"', async () => {

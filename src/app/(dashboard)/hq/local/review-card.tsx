@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { cn } from '@/lib/utils';
 import { Panel } from '../hq-ui';
 import { CHECK_OPEN, COPY, PLAIN_FAIL_REASONS, formatCheckDetail, formatProofBox, minutesIn, plainDates, reasonsFor, saidAs, withAnswer } from './local-desk.copy';
+import { ORDERS_COPY } from './local-desk-orders.copy';
 import type { DeskLang, LocalDeskReviewPayload, ReviewItem } from './local-desk.types';
 import { PlayerPreviewCard, questionOf } from './player-preview';
 
@@ -89,6 +90,7 @@ export function ReviewCard({
         </div>
       )}
 
+      {item.order && <p className="mb-2 whitespace-pre-line text-xs text-slate-600">{ORDERS_COPY[lang].fromOrder(item.order.topic)} · {ORDERS_COPY[lang].by(item.order.by)}</p>}
       <PlayerPreviewCard item={item} uiLang={lang} lang={itemLang} onLang={(question) => setChosen({ page: lang, question })} />
 
       {/* Green only when our own proof shows the answer. */}

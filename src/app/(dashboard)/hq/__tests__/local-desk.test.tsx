@@ -187,9 +187,10 @@ function noopProps() {
     onUndoDecision: vi.fn(),
     onCreateOrder: vi.fn(),
     onCancelOrder: vi.fn(),
-    onCreateIdea: vi.fn(),
+    onAskPress: vi.fn(),
+    onGiveUpPress: vi.fn(),
     onConfirmIdea: vi.fn(),
-    onCancelIdea: vi.fn(),
+    onDeclineIdea: vi.fn(),
   };
 }
 
@@ -322,7 +323,7 @@ describe('LocalDesk Decisions 1-7', () => {
 
     render(<LocalDesk data={data} {...noopProps()} onReview={onReview} />);
 
-    // Helper status is NOT shown in page header; appears inside drawers with only 3 plain states ("Working" / "Waiting for an account" / "Done")
+    // No talk of accounts anywhere on the page.
     expect(screen.queryByText(/Tato Claude seat/i)).toBeNull();
     expect(screen.queryByText(/Checks not green yet/i)).toBeNull();
     expect(screen.queryByText(/Your agent has no AI account yet/i)).toBeNull();
@@ -373,7 +374,7 @@ describe('LocalDesk Decisions 1-7', () => {
 
   it('offers the four games also when the server sends no counts, and shuts the buttons while the next card did not come', () => {
     const [onSelectGame, onReview, onRefresh] = [vi.fn(), vi.fn(), vi.fn()];
-    render(<LocalDesk data={makeData({ openCountsByGame: undefined, failedCountsByGame: undefined })} refreshFailed onRefresh={onRefresh} onSelectGame={onSelectGame} onSelectCountry={vi.fn()} onReview={onReview} onUndoDecision={vi.fn()} onCreateOrder={vi.fn()} onCancelOrder={vi.fn()} onCreateIdea={vi.fn()} onConfirmIdea={vi.fn()} onCancelIdea={vi.fn()} />);
+    render(<LocalDesk data={makeData({ openCountsByGame: undefined, failedCountsByGame: undefined })} refreshFailed onRefresh={onRefresh} onSelectGame={onSelectGame} onSelectCountry={vi.fn()} onReview={onReview} onUndoDecision={vi.fn()} onCreateOrder={vi.fn()} onCancelOrder={vi.fn()} onAskPress={vi.fn()} onGiveUpPress={vi.fn()} onConfirmIdea={vi.fn()} onDeclineIdea={vi.fn()} />);
     expect(within(screen.getByLabelText('Game filter')).getAllByRole('option').slice(1).map((o) => o.textContent)).toEqual(['Money Drop', 'Career Path', 'Missing XI', 'Countdown']);
     fireEvent.click(screen.getByRole('button', { name: /^Approve/ }));
     fireEvent.click(screen.getByRole('button', { name: /^wrong fact/i }));
@@ -384,13 +385,13 @@ describe('LocalDesk Decisions 1-7', () => {
   });
 
   it('keeps all games in the list while one is chosen, and says of an empty list which game it is', () => {
-    render(<LocalDesk data={makeData({ reviewQueue: [], openTotal: 0, openCountsByGame: { moneyDrop: 0, careerPath: 10 } })} selectedGame="moneyDrop" onSelectGame={vi.fn()} onSelectCountry={vi.fn()} onReview={vi.fn()} onUndoDecision={vi.fn()} onCreateOrder={vi.fn()} onCancelOrder={vi.fn()} onCreateIdea={vi.fn()} onConfirmIdea={vi.fn()} onCancelIdea={vi.fn()} />);
+    render(<LocalDesk data={makeData({ reviewQueue: [], openTotal: 0, openCountsByGame: { moneyDrop: 0, careerPath: 10 } })} selectedGame="moneyDrop" onSelectGame={vi.fn()} onSelectCountry={vi.fn()} onReview={vi.fn()} onUndoDecision={vi.fn()} onCreateOrder={vi.fn()} onCancelOrder={vi.fn()} onConfirmIdea={vi.fn()} onAskPress={vi.fn()} onGiveUpPress={vi.fn()} onDeclineIdea={vi.fn()} />);
     expect(within(screen.getByLabelText('Game filter')).getAllByRole('option').map((o) => o.textContent)).toEqual(['All games', 'Money Drop (0)', 'Career Path (10)']);
     expect(screen.getByText('Nothing left in Money Drop for Georgia.')).toBeTruthy();
   });
 
   it('never carries a note over to another question, and calls nothing empty that did not load', () => {
-    const page = (over: Partial<LocalDeskData>, failed = false) => <LocalDesk data={makeData(over)} refreshFailed={failed} onSelectCountry={vi.fn()} onReview={vi.fn()} onUndoDecision={vi.fn()} onCreateOrder={vi.fn()} onCancelOrder={vi.fn()} onCreateIdea={vi.fn()} onConfirmIdea={vi.fn()} onCancelIdea={vi.fn()} />;
+    const page = (over: Partial<LocalDeskData>, failed = false) => <LocalDesk data={makeData(over)} refreshFailed={failed} onSelectCountry={vi.fn()} onReview={vi.fn()} onUndoDecision={vi.fn()} onCreateOrder={vi.fn()} onCancelOrder={vi.fn()} onAskPress={vi.fn()} onGiveUpPress={vi.fn()} onConfirmIdea={vi.fn()} onDeclineIdea={vi.fn()} />;
     const { rerender } = render(page({}));
     const [first] = makeData().reviewQueue;
     fireEvent.click(screen.getByRole('button', { name: /^Ask for an edit$/ }));
@@ -412,13 +413,9 @@ describe('LocalDesk Decisions 1-7', () => {
     expect(formatProofBox({ quote: 'From our match records, no public page — Tarnwick 2-1 Orvel, 1998-05-02.', sourceUrl: '', sourceTitle: 'x' }, 'ka').text).toBe('Tarnwick 2-1 Orvel, 1998-05-02.');
   });
 
-  it('confirms no idea and saves no note while a list is loading, because that would stop the loading', async () => {
+  it('saves no note while a list is loading, because that would stop the loading', () => {
     const props = noopProps();
-    props.onCreateIdea.mockResolvedValue({
-      id: 'idea-1', seatConnected: true, status: 'planned', message: null, messageKa: null, createdAt: '2026-12-30T10:00:00Z',
-      plan: { country: 'Georgia', game: 'moneyDrop', count: 5, difficulty: 'mixed', examples: [{ en: 'Tarnwick', ka: 'Tarnwick' }], question: null },
-    });
-    const page = (refreshing: boolean) => <LocalDesk data={makeData({ canOrder: true, agent: { ...makeData().agent, helperState: 'done' } })} refreshing={refreshing} {...props} />;
+    const page = (refreshing: boolean) => <LocalDesk data={makeData()} refreshing={refreshing} {...props} />;
     const { rerender } = render(page(false));
     fireEvent.click(screen.getByRole('button', { name: /^Ask for an edit$/ }));
     fireEvent.change(screen.getByLabelText(/what should the team change/i), { target: { value: 'Wrong year' } });
@@ -427,20 +424,6 @@ describe('LocalDesk Decisions 1-7', () => {
     expect(save.disabled).toBe(true);
     fireEvent.submit(save.closest('form')!);
     expect(props.onReview).not.toHaveBeenCalled();
-    rerender(page(false));
-    fireEvent.click(screen.getByRole('button', { name: /my own idea/i }));
-    const make = screen.getByRole('button', { name: 'Make plan' });
-    fireEvent.change(make.closest('form')!.querySelector('input')!, { target: { value: 'Coastal Cup finals' } });
-    fireEvent.click(make);
-    const yes = () => screen.getByRole('button', { name: 'Yes, make them' }) as HTMLButtonElement;
-    await waitFor(() => expect(yes().disabled).toBe(false));
-    rerender(page(true));
-    expect(yes().disabled).toBe(true);
-    fireEvent.click(yes());
-    expect(props.onConfirmIdea).not.toHaveBeenCalled();
-    rerender(page(false));
-    fireEvent.click(yes());
-    await waitFor(() => expect(props.onConfirmIdea).toHaveBeenCalledWith('idea-1'));
   });
 
   it('keeps the language while a decision is on its way, so the answer comes in the language on the page', async () => {
@@ -456,31 +439,8 @@ describe('LocalDesk Decisions 1-7', () => {
     await waitFor(() => expect(georgian().disabled).toBe(false));
   });
 
-  it('shows no orders and no own ideas while the server does not build them', () => {
-    render(<LocalDesk data={makeData({ canOrder: undefined })} onSelectCountry={vi.fn()} onReview={vi.fn()} onUndoDecision={vi.fn()} onCreateOrder={vi.fn()} onCancelOrder={vi.fn()} onCreateIdea={vi.fn()} onConfirmIdea={vi.fn()} onCancelIdea={vi.fn()} />);
-    expect(screen.queryByRole('button', { name: /what we need/i })).toBeNull();
-    expect(screen.queryByRole('button', { name: /my own idea/i })).toBeNull();
-    expect(screen.getByRole('button', { name: /^Approve/ })).toBeTruthy();
-  });
-
-  it('UX polish: plain language (no a./e. letters), Money Drop shows right answer once, single-row Game select, inline drawer order confirmation, and Georgian card sync', async () => {
+  it('UX polish: plain language (no a./e. letters), Money Drop shows right answer once, single-row Game select, and Georgian card sync', async () => {
     const onSelectGame = vi.fn();
-    const onCreateOrder = vi.fn().mockResolvedValue({
-      id: 'ord-1',
-      name: 'Georgia · 5 line-ups',
-      game: 'missingXi',
-      gameName: 'Missing XI',
-      gameNameKa: 'გამოტოვებული XI',
-      market: 'ge',
-      wanted: 5,
-      difficulty: 'mixed',
-      topic: '',
-      state: 'queued',
-      nightDay: '2026-12-29',
-      by: 'Tato',
-      createdAt: '2026-12-29T18:00:00Z',
-      desk: null,
-    });
     const base = makeData({
       openTotal: 84,
       failedTotal: 22,
@@ -513,7 +473,7 @@ describe('LocalDesk Decisions 1-7', () => {
       window.localStorage.removeItem('quizball_local_desk_lang');
     }
 
-    render(<LocalDesk data={base} filter="open" {...noopProps()} onSelectGame={onSelectGame} onCreateOrder={onCreateOrder} />);
+    render(<LocalDesk data={base} filter="open" {...noopProps()} onSelectGame={onSelectGame} />);
 
     // Plain language: NO internal letters ("a. Source page") or jargon ("Checks not green yet")
     expect(screen.getByText('Not checked yet')).not.toBeNull();
@@ -532,24 +492,16 @@ describe('LocalDesk Decisions 1-7', () => {
     fireEvent.change(gameSelect, { target: { value: 'missingXi' } });
     expect(onSelectGame).toHaveBeenCalledWith('missingXi');
 
-    // Open "What we need": helper status is inside drawer with plain state, Missing XI is orderable, and confirmation is inline (not a toast)
-    fireEvent.click(screen.getByRole('button', { name: /What we need/i }));
-    expect(screen.getByTestId('needs-helper-status').textContent).toBe('Waiting for an account');
-    expect((screen.getByRole('button', { name: 'Ordered for tonight (5/5)' }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Make 5 line-ups' }));
-    await waitFor(() => expect(screen.getByTestId('order-inline-notice').textContent).toContain('Order saved: Georgia · 5 line-ups.'));
-
     // Switch page to Georgian -> card question immediately switches to Georgian too
     fireEvent.click(pageIn('ქართული'));
     expect(screen.getByText('რომელმა კლუბმა მოიგო 1998 წლის ტარნვიკის ფარი?')).not.toBeNull();
     expect(screen.getByText('წყაროს ბმული ჯერ არ არის')).not.toBeNull();
-    expect(screen.getByTestId('needs-helper-status').textContent).toBe('ელოდება ანგარიშს');
     if (typeof window.localStorage?.removeItem === 'function') {
       window.localStorage.removeItem('quizball_local_desk_lang');
     }
   });
 
-  it('Part A & B: shows "Working" (never "Done") while an order is queued, and renders "From our match records, no public page" cleanly in EN & KA', () => {
+  it('renders "From our match records, no public page" cleanly in EN & KA', () => {
     const data = makeData({
       agent: {
         name: "Tato's Scout",
@@ -561,23 +513,6 @@ describe('LocalDesk Decisions 1-7', () => {
         weeklyLimit: 80,
         resetsAt: null,
       },
-      orders: [
-        {
-          id: 'ord-queued-1',
-          name: 'Georgia · 5 questions',
-          game: 'moneyDrop',
-          gameName: 'Money Drop',
-          gameNameKa: 'ფულის წვეთი',
-          market: 'ge',
-          wanted: 5,
-          difficulty: 'easy',
-          topic: 'Tarnwick Cup',
-          state: 'queued',
-          nightDay: '2026-12-30',
-          by: 'Tato',
-          createdAt: '2026-12-30T10:00:00Z',
-        },
-      ],
       reviewQueue: [
         {
           ...makeData().reviewQueue[0]!,
@@ -592,13 +527,9 @@ describe('LocalDesk Decisions 1-7', () => {
 
     render(<LocalDesk data={data} filter="open" {...noopProps()} />);
     expect(screen.getByText('From our match records, no public page')).not.toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /What we need/i }));
-    // Honest helper line: queued order MUST show Working, NEVER Done!
-    expect(screen.getByTestId('needs-helper-status').textContent).toBe('Working');
 
     fireEvent.click(pageIn('ქართული'));
     expect(screen.getByText('ჩვენი მატჩის ჩანაწერებიდან, საჯარო გვერდი არ არის')).not.toBeNull();
-    expect(screen.getByTestId('needs-helper-status').textContent).toBe('მუშაობს');
     if (typeof window.localStorage?.removeItem === 'function') {
       window.localStorage.removeItem('quizball_local_desk_lang');
     }

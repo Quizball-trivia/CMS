@@ -3,8 +3,8 @@ export type DeskQueueFilter = 'open' | 'failed';
 
 export type LocalGameKey = 'missingXi' | 'countdown' | 'careerPath' | 'moneyDrop' | 'ticTacToe';
 export type ReviewableGameKey = 'moneyDrop' | 'careerPath' | 'missingXi' | 'countdown';
-export type OrderableGameKey = 'moneyDrop' | 'careerPath' | 'missingXi' | 'countdown' | 'ticTacToe';
-export type LocalHelperState = 'working' | 'waiting_for_account' | 'done';
+export type OrderableGameKey = 'moneyDrop';
+export type DeskLevel = 'easy' | 'medium' | 'hard' | 'mixed';
 
 export type CheckPointKey = 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g';
 export type CheckState = 'passed' | 'open' | 'failed';
@@ -80,6 +80,8 @@ export interface ReviewItem {
   madeBy: string;
   madeAt: string;
   madeAtKa: string;
+  /** Made for an order, not from the question bank. */
+  order?: { by: string; topic: string };
   blockedReason?: string;
   blockedReasonKa?: string;
   previewEn: PreviewText;
@@ -111,20 +113,42 @@ export interface MadeBatch {
   daysLabelKa: string;
 }
 
+/** From what is really there: 'making' only while an agent is at it, 'done' only with all that was ordered. */
+export type OrderStage = 'waiting' | 'making' | 'done' | 'short' | 'nothing' | 'trouble' | 'cancelled';
+
 export interface LocalDeskOrder {
   id: string;
-  name: string;
   game: OrderableGameKey;
-  gameName: string;
-  gameNameKa: string;
   market: string;
   wanted: number;
-  difficulty: string;
+  difficulty: DeskLevel;
   topic: string;
-  state: 'queued' | 'running' | 'done' | 'cancelled';
-  nightDay: string;
+  note: string;
+  stage: OrderStage;
+  ready: number;
+  /** 'trouble': it ended for a fault of ours, or because nobody was free for two days. */
+  endedBy: 'fault' | 'waited' | null;
+  /** What it waits for besides its turn. */
+  waitsFor: 'account' | 'login' | null;
+  /** Why questions were thrown away, with how many. */
+  refused: Record<string, number>;
+  canCancel: boolean;
   by: string;
   createdAt: string;
+}
+
+export interface DeskIdea {
+  id: string;
+  day: string;
+  country: string;
+  game: OrderableGameKey;
+  count: number;
+  difficulty: DeskLevel;
+  /** What the web will be searched for. */
+  topic: string;
+  title: Record<DeskLang, string>;
+  why: Record<DeskLang, string>;
+  examples: Array<Record<DeskLang, string>>;
 }
 
 export interface NightlyCapInfo {
@@ -143,7 +167,6 @@ export interface AgentInfo {
   seatLabelKa?: string;
   isOn: boolean;
   status: 'unconnected' | 'idle' | 'paused' | 'empty';
-  helperState?: LocalHelperState;
   weeklyUsed: number | null;
   weeklyLimit: number | null;
   resetsAt: string | null;
@@ -151,8 +174,13 @@ export interface AgentInfo {
 }
 
 export interface LocalDeskData {
-  /** Orders and own ideas are really built. Missing: the page only checks what is there. */
+  /** Who is reading, when orders are open for them. */
+  editorId?: string;
+  /** Ideas and orders are open. Missing: the page only checks what is there. */
   canOrder?: boolean;
+  /** The games something that runs now can make. */
+  makers?: OrderableGameKey[];
+  ideas?: DeskIdea[];
   takenAt: string;
   targetDays: number;
   alarmDays: number;
@@ -249,12 +277,29 @@ export interface LocalDeskConfirmIdeaResult {
 }
 
 export interface LocalDeskCreateOrderPayload {
-  game: LocalGameKey;
+  game: OrderableGameKey;
   market: string;
   count: number;
-  difficulty?: 'easy' | 'medium' | 'hard' | 'mixed';
-  name?: string;
-  topic?: string;
+  difficulty: DeskLevel;
+  /** The web is searched for it. */
+  topic: string;
+  /** For the question writer alone. */
+  note: string;
+  /** One for each press: the same one again is the same order. */
+  requestKey: string;
+}
+
+export interface LocalDeskIdeaChange { count?: number; difficulty?: DeskLevel; note?: string }
+
+export interface DeskOrderHandlers {
+  onCreateOrder: (body: LocalDeskCreateOrderPayload) => Promise<LocalDeskCreateOrderResult>;
+  /** What is known of a press whose answer has not come. It only looks: with neither, the press may still be on its way. */
+  onAskPress: (requestKey: string) => Promise<{ order: LocalDeskOrder | null; givenUp: boolean }>;
+  /** Only when a person says so: nothing will come of the press any more, or it had become an order already. */
+  onGiveUpPress: (requestKey: string) => Promise<{ order: LocalDeskOrder | null; givenUp: boolean }>;
+  onCancelOrder: (orderId: string) => Promise<LocalDeskCancelOrderResult>;
+  onConfirmIdea: (ideaId: string, change: LocalDeskIdeaChange) => Promise<LocalDeskConfirmIdeaResult>;
+  onDeclineIdea: (ideaId: string, reason?: string) => Promise<unknown>;
 }
 
 export interface LocalDeskEditorItem {
@@ -263,23 +308,4 @@ export interface LocalDeskEditorItem {
   name: string | null;
   addedAt: string;
   lastSignInAt: string | null;
-}
-
-export interface LocalDeskIdeaPlan {
-  country: string;
-  game: OrderableGameKey;
-  count: number;
-  difficulty: 'easy' | 'medium' | 'hard' | 'mixed';
-  examples: Array<{ en: string; ka: string }>;
-  question: string | null;
-}
-
-export interface LocalDeskIdeaResult {
-  id: string;
-  seatConnected: boolean;
-  status: 'no_seat' | 'planned';
-  message: string | null;
-  messageKa: string | null;
-  plan: LocalDeskIdeaPlan | null;
-  createdAt: string;
 }
