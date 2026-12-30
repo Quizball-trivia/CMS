@@ -189,7 +189,7 @@ export function Now({ data, diagram = false, picture, onPicture, agent, onAgent,
         <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
           <div>
             <h2 id="by-game" className="font-display text-lg font-semibold text-slate-950">The games today</h2>
-            <p className="text-sm text-slate-600">{lines && gamesToday(lines.games, made, desk, goals).needs.every((g) => g.days?.short) ? 'Games below our goal of 30 days ready.' : 'Games that need attention.'}{lines && desk && runningOut(lines.games, desk).some((g) => g.days.left < 14 || !g.days.filling) && <> <span className="whitespace-nowrap"><TriangleAlert className="mr-1 inline h-3.5 w-3.5 align-[-2px] text-amber-700" aria-hidden />means less than 14 days are left, or that nobody adds more.</span></>}</p>
+            <p className="text-sm text-slate-600">{lines && gamesToday(lines.games, made, desk, goals).needs.every((g) => g.days?.short) ? 'Games below our goal of 30 days ready.' : 'Games that need attention.'}{lines && desk && runningOut(lines.games, desk).some((g) => g.days.left < 14 || !g.days.filling) && <> <span><TriangleAlert className="mr-1 inline h-3.5 w-3.5 align-[-2px] text-amber-700" aria-hidden />means less than 14 days are left, or that nobody adds more.</span></>}</p>
           </div>
           <button type="button" onClick={() => onPage('questions')} className="flex min-h-9 items-center gap-1 rounded text-sm font-medium text-slate-950 underline decoration-slate-300 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">Read the new questions<ChevronRight className="h-4 w-4" aria-hidden /></button>
         </div>
