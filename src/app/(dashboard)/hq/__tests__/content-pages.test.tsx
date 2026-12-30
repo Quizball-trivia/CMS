@@ -14,6 +14,7 @@ const h = vi.hoisted(() => ({ texts: {} as Record<string, unknown>, textsOf: [] 
 vi.mock('next/navigation', () => import('./address'));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('../content/questions', async (load) => ({ ...(await load<object>()), NeedsYou: () => <p>Stuck questions</p> }));
+vi.mock('../content/take-out', async (load) => ({ ...(await load<object>()), TakeOut: () => null, useQuestionByHand: () => ({ data: undefined }) }));
 vi.mock('../content/marks', async (load) => ({ ...(await load<object>()), MarkItem: () => <input aria-label="Your note" /> }));
 vi.mock('../content/use-desk', async (load) => ({ ...(await load<object>()), useDesk: () => ({ data: undefined, error: null, refetch: vi.fn() }) }));
 vi.mock('@/hooks', async (importOriginal) => {

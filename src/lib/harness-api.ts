@@ -12,7 +12,7 @@ import type {
   LocalDeskUndoResult,
 } from '@/app/(dashboard)/hq/local/local-desk.types';
 import { apiClient } from '@/services';
-import type { HarnessHurtBoard, HarnessHurtDay, HarnessOutputBoard, HarnessReadsBoard, HarnessAgentLatest, HarnessAgentsWork, HarnessMade, HarnessMadeQuery, HarnessMadeText, HarnessGameLines, HarnessGameLineDetail, HarnessShelfPage, HarnessAnswerChecks, HarnessTransfers, HarnessTransferScout, HarnessTransfersQuery, HarnessTriedAnswer, HarnessFlow, HarnessFootball, HarnessFootballClubDetail, HarnessFootballPeople, HarnessMakers, HarnessRefused, HarnessRefusedAnswer, HarnessReportedPage, HarnessShowEmail, HarnessContentDay, HarnessContentMap, HarnessEngTask, HarnessEngTaskStatus, HarnessEngTasks, HarnessDayRound, HarnessDays, HarnessFeedback, HarnessFeedbackPastEmails, HarnessFeedbackRead, HarnessIdeaKind, HarnessMarket, HarnessGameChange, HarnessGameChanges, HarnessGames, HarnessReport, HarnessReports, HarnessCreateEvent, HarnessCreateRequest, HarnessItemAction, HarnessOverview, HarnessPriority, HarnessSettings, HarnessUpdateSettingsRequest, HarnessOutreach, HarnessOutreachMessage, HarnessOutreachSettings, HarnessOutreachUpdate, HarnessInvestorStatus, HarnessReplyDecision, HarnessItemMark, HarnessMarks, HarnessShelfItem, QuestionChecker, QuestionPutBack, HarnessAnswerFind, HarnessAnswerTester, HarnessTrial, HarnessTrialGame, HarnessTrialTitle, CountryGame, CountryLevel, CountryList, CountryView, AskCategory, AskContentBody, AskedContent, ContentDesk, CountryAsked, GoalBoards, GoalDecision, GoalState, HarnessDoubtChecker } from '@/types';
+import type { HarnessHurtBoard, HarnessHurtDay, HarnessOutputBoard, HarnessReadsBoard, HarnessAgentLatest, HarnessAgentsWork, HarnessMade, HarnessMadeQuery, HarnessMadeText, HarnessGameLines, HarnessGameLineDetail, HarnessShelfPage, HarnessAnswerChecks, HarnessTransfers, HarnessTransferScout, HarnessTransfersQuery, HarnessTriedAnswer, HarnessFlow, HarnessFootball, HarnessFootballClubDetail, HarnessFootballPeople, HarnessMakers, HarnessRefused, HarnessRefusedAnswer, HarnessReportedPage, HarnessShowEmail, HarnessContentDay, HarnessContentMap, HarnessEngTask, HarnessEngTaskStatus, HarnessEngTasks, HarnessDayRound, HarnessDays, HarnessFeedback, HarnessFeedbackPastEmails, HarnessFeedbackRead, HarnessIdeaKind, HarnessMarket, HarnessGameChange, HarnessGameChanges, HarnessGames, HarnessReport, HarnessReports, HarnessCreateEvent, HarnessCreateRequest, HarnessItemAction, HarnessOverview, HarnessPriority, HarnessSettings, HarnessUpdateSettingsRequest, HarnessOutreach, HarnessOutreachMessage, HarnessOutreachSettings, HarnessOutreachUpdate, HarnessInvestorStatus, HarnessReplyDecision, HarnessItemMark, HarnessMarks, HarnessShelfItem, QuestionChecker, QuestionByHand, QuestionPutBack, HarnessAnswerFind, HarnessAnswerTester, HarnessTrial, HarnessTrialGame, HarnessTrialTitle, CountryGame, CountryLevel, CountryList, CountryView, AskCategory, AskContentBody, AskedContent, ContentDesk, CountryAsked, GoalBoards, GoalDecision, GoalState, HarnessDoubtChecker } from '@/types';
 
 const BASE = '/admin/harness';
 
@@ -158,6 +158,17 @@ export const harnessApi = {
   },
   putQuestionBack(id: string) {
     return apiClient.post<QuestionPutBack>(`/admin/question-checker/questions/${encodeURIComponent(id)}/back`, {});
+  },
+  /** May a person take this question out here, and has one done it. */
+  questionByHand(id: string) {
+    return apiClient.get<QuestionByHand>(`/admin/question-checker/questions/${encodeURIComponent(id)}`);
+  },
+  /** `version`: the question as the person read it; one corrected since is not taken out. */
+  takeQuestionOut(id: string, version?: string) {
+    return apiClient.post<QuestionByHand>(`/admin/question-checker/questions/${encodeURIComponent(id)}/out`, version ? { version } : {});
+  },
+  undoTakeQuestionOut(id: string, removedAt: string) {
+    return apiClient.post<QuestionPutBack>(`/admin/question-checker/questions/${encodeURIComponent(id)}/undo-out`, { removedAt });
   },
   /** What the Quality Reader found untrue, looked up by two AIs: what waits for a person, and what they did. */
   doubtChecker(): Promise<HarnessDoubtChecker> {

@@ -13,6 +13,7 @@ const line = (key: string, name: string, today: number, over: Partial<HarnessGam
 }) as unknown as HarnessGameLine;
 
 const h = vi.hoisted(() => ({ made: undefined as unknown, lines: undefined as unknown, game: undefined as unknown, failed: null as unknown }));
+vi.mock('../content/take-out', async (load) => ({ ...(await load<object>()), TakeOut: () => null, useQuestionByHand: () => ({ data: undefined }) }));
 vi.mock('../content/marks', async (load) => ({ ...(await load<object>()), MarkItem: () => null }));
 vi.mock('@/hooks', async (load) => ({
   ...(await load<object>()),

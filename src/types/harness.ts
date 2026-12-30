@@ -1909,6 +1909,8 @@ export interface QuestionCheckerText {
   right: number;
 }
 /** `left`: what is still to do after a question was put back, as words to follow "but", or null. */
+/** One question as a person may take it out: `why` says why not, `taken` who did and when (the undo names that very removal). */
+export interface QuestionByHand { id: string; status: string; can: boolean; why: string | null; taken: { by: string; at: string } | null; version?: string }
 export interface QuestionPutBack {
   id: string;
   left: string | null;
