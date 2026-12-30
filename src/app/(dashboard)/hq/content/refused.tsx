@@ -231,7 +231,7 @@ const VERDICT: Record<HarnessRefusedAnswer['verdict'], { label: string; tone: st
 };
 const STATE: Record<HarnessRefusedAnswer['state'], string> = {
   found: 'Found',
-  ready: 'Accepted, waits for its repair',
+  ready: 'Accepted, waits for the nightly update',
   added: 'Fixed: the game accepts it now',
   held: 'Held until proven',
   rejected: 'Stays refused',
@@ -498,7 +498,7 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
 
       {lastDecision && (
         <p role="status" className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-800">
-          <b className="font-semibold text-slate-950">{lastDecision.answer}</b>: {lastDecision.choice === 'right' ? 'accepted. The games take it once its repair is proven and loaded.' : 'stays refused.'} <span className="text-slate-600">To change it, open Details below.</span>
+          <b className="font-semibold text-slate-950">{lastDecision.answer}</b>: {lastDecision.choice === 'right' ? 'accepted. The nightly update tries it on the games.' : 'stays refused.'} <span className="text-slate-600">To change it, open Details below.</span>
         </p>
       )}
 
@@ -507,7 +507,7 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
       {(looksRight.length > 0 || unsure.length === 0) && (
         <Section
           title={`Looks right (${countOf(waiting.looksRight, waiting.atLeast)})`}
-          description="Accept it: your yes is written down, and the games take the answer once its repair is proven and loaded. Keep refused: nothing changes."
+          description="Accept it: your yes is enough. The nightly update tries the answer on the games and puts it in, unless a wrong name would get in with it. Keep refused: it stays refused."
         >
           {looksRight.length === 0 ? (
             <EmptyState>
@@ -537,7 +537,7 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
       {unsure.length > 0 && (
         <Section
           title={`Not sure yet (${countOf(waiting.unsure, waiting.atLeast)})`}
-          description="Accept it: your yes is written down, and the games take the answer once its repair is proven and loaded. Keep refused: nothing changes."
+          description="Accept it: your yes is enough. The nightly update tries the answer on the games and puts it in, unless a wrong name would get in with it. Keep refused: it stays refused."
         >
           <Panel className="overflow-hidden">
             <ul className="divide-y divide-slate-100">
