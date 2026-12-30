@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { Loader2 } from 'lucide-react';
+import { Loader2, RotateCcw } from 'lucide-react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Button } from '@/components/ui/button';
 import { useContentFixes, useDecideRefused, useHarnessAnswerChecks, useHarnessRefused, useHarnessRefusedOf } from '@/hooks';
@@ -272,17 +272,42 @@ export function refusedWaitCounts(data: Pick<HarnessRefused, 'answers'>): { look
   return { looksRight: looksRight.length, unsure: unsure.length, total: looksRight.length + unsure.length, capped: capped.right || capped.unsure };
 }
 
-/** Pure: plain-English explanation for why an answer waits, keeping every factual caveat intact without AI jargon. */
-export function whyItWaits(a: Pick<HarnessRefusedAnswer, 'reason' | 'action'>): string {
+const normName = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+/** Pure: plain-English explanation for why an answer waits, keeping every factual caveat intact without AI jargon or false "1 letter away" text. */
+export function whyItWaits(a: Pick<HarnessRefusedAnswer, 'reason' | 'action'> & Partial<Pick<HarnessRefusedAnswer, 'answer'>>): string {
   const clean = (text: string) => text
     .trim()
     .replace(/Two AI readers of different makers must agree before it counts\./gi, 'Only one check confirmed this so far.')
     .replace(/A fact this answer needs was taken back earlier by a person or a check\./gi, 'A fact behind this answer was removed earlier.')
     .replace(/\s+/g, ' ')
     .trim();
-  const reason = clean(a.reason);
+  let reason = clean(a.reason);
   const action = clean(a.action);
-  const redundantAction = Boolean(reason && /^Accept\s+[“"'].+[”"']\s+as\s+/i.test(action) && /who is right/i.test(reason));
+  // Shorten verbose ambiguity phrasing to plain English.
+  const ambig = /^(.+?) is on the list of this question, and the name is his\. But (.+?) is better known under this name and does not fit\.$/i.exec(reason);
+  if (ambig) return `Could be ${ambig[1]} (right) or ${ambig[2]} (not on this list).`;
+  const shortName = /^(.+?) is on the list of this question, and the name is his\. But only one source gives him this short name\.$/i.exec(reason);
+  if (shortName) return `Could be ${shortName[1]} (right), but only one source confirms this short name.`;
+  const oneSource = /^(.+?) seems right, but one source is all we have(?: \(.+\))?\.$/i.exec(reason);
+  if (oneSource) return `${oneSource[1]} may be right, but only one source says so.`;
+  // Fix misleading "N letter(s) away" when the player typed a first name, partial name, or different script.
+  const away = /^(\d+) letters? away from (.+?), who is right\.(.*)$/i.exec(reason);
+  if (away && a.answer) {
+    const claimed = Number(away[1]);
+    const expected = away[2]!.trim();
+    const tail = away[3]!.trim();
+    const typedN = normName(a.answer);
+    const expN = normName(expected);
+    const words = expN.split(/\s+/).filter(Boolean);
+    if (words.length > 1 && typedN === words[0]) {
+      reason = [`First name only of ${expected} (right).`, tail].filter(Boolean).join(' ');
+    } else if (words.length > 1 && words.slice(1).includes(typedN)) {
+      reason = [`Part of the name ${expected} (right).`, tail].filter(Boolean).join(' ');
+    } else if (Math.abs(typedN.length - expN.length) > claimed) {
+      reason = [`Close to ${expected} (right).`, tail].filter(Boolean).join(' ');
+    }
+  }
+  const redundantAction = Boolean(reason && /^Accept\s+[“"'].+[”"']\s+as\s+/i.test(action) && /(who is right|\(right\))/i.test(reason));
   if (reason && action && !redundantAction && !reason.includes(action)) return `${reason} ${action}`;
   return reason || action || 'No explanation sent by the server.';
 }
@@ -301,11 +326,7 @@ export function refusedBreakdown(data: Pick<HarnessRefused, 'answers' | 'totals'
   const parts: string[] = [];
   if (open > 0) {
     if (looksRight.length === 0 && onHold === 0 && auto > 0) {
-      parts.push(
-        capped.right && auto >= LIST_FULL
-          ? `${n(open)} confirmed right ${open === 1 ? 'answer is' : 'answers are'} being fixed automatically (more than ${n(LIST_FULL)} in the newest batch).`
-          : `${n(open)} confirmed right ${open === 1 ? 'answer is' : 'answers are'} being fixed automatically.`,
-      );
+      parts.push(`${n(open)} other confirmed right ${open === 1 ? 'answer is' : 'answers are'} being fixed automatically.`);
     } else {
       const rightParts = [
         auto > 0 && `${capped.right && auto >= LIST_FULL ? `More than ${n(LIST_FULL)}` : n(auto)} ${are(auto)} being fixed automatically.`,
@@ -443,6 +464,28 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
   const [unsureShown, setUnsureShown] = useState(3);
   const [allDays, setAllDays] = useState(false);
   const [progOpen, setProgOpen] = useState(false);
+  const [reopened, setReopened] = useState<ReadonlySet<string>>(() => new Set());
+  const [lastDecision, setLastDecision] = useState<{ id: string; answer: string; choice: 'right' | 'wrong' } | null>(null);
+  const effectiveAnswers = useMemo(
+    () => (reopened.size === 0 ? data.answers : data.answers.map((a) => (reopened.has(a.id) ? { ...a, state: 'held' as const, stateBy: null } : a))),
+    [data.answers, reopened],
+  );
+  const effectiveData = useMemo(
+    () => (reopened.size === 0 ? data : { ...data, answers: effectiveAnswers }),
+    [data, effectiveAnswers, reopened.size],
+  );
+  const decideCard = (a: HarnessRefusedAnswer, choice: 'right' | 'wrong') => {
+    setReopened((prev) => { if (!prev.has(a.id)) return prev; const next = new Set(prev); next.delete(a.id); return next; });
+    setLastDecision({ id: a.id, answer: a.answer, choice });
+    onDecide(a.id, choice === 'right' ? 'ready' : 'held');
+  };
+  const undoDecision = () => {
+    if (!lastDecision) return;
+    const { id, choice } = lastDecision;
+    setReopened((prev) => new Set(prev).add(id));
+    setLastDecision(null);
+    if (choice === 'right') onDecide(id, 'held');
+  };
   const weeks = useMemo(() => weeksOf(data.days), [data.days]);
   const days = useMemo(() => byDay(data.days.filter((d) => !game || d.game === game)), [data.days, game]);
   const games = useMemo(() => byGame(weeks.now).filter((g) => g.refused > 0 || g.judged > 0), [weeks]);
@@ -474,9 +517,9 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
   const why = new Map(last.map((d) => [d.game, d.notRead ?? '']));
   const open = data.totals.open ?? data.answers.filter(SHOWS[0].fits).length;
   const faults = useMemo(() => checkFaults(data.checks?.[0]), [data.checks]);
-  const truth = useMemo(() => refusedTruth(data, nameOf, extraAttention, liveCheckDown, faults), [data, nameOf, extraAttention, liveCheckDown, faults]);
+  const truth = useMemo(() => refusedTruth(effectiveData, nameOf, extraAttention, liveCheckDown, faults), [effectiveData, nameOf, extraAttention, liveCheckDown, faults]);
   const redMark = liveCheckDown ? whoFixes(liveCheckDown, undefined, /login/i.test(liveCheckDown) ? 'you' : 'nobody') : null;
-  const { looksRight, unsure, capped } = useMemo(() => splitPersonAnswers(data.answers), [data.answers]);
+  const { looksRight, unsure, capped } = useMemo(() => splitPersonAnswers(effectiveAnswers), [effectiveAnswers]);
   const topThree = useMemo(() => topRefusedGames(data, nameOf), [data, nameOf]);
   const allGamesOpenCount = byGameOpen ? Object.values(byGameOpen).filter((c) => c > 0).length : games.filter((g) => (g.open ?? g.likely) > 0).length;
   const answerRow = (a: HarnessRefusedAnswer) => (
@@ -501,11 +544,11 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
         </dl>
       </div>
       <div className="flex shrink-0 items-center gap-2">
-        <Button size="sm" variant="outline" disabled={busy !== null} aria-label={`Right: ${a.answer}`} onClick={() => onDecide(a.id, 'ready')}>
+        <Button size="sm" variant="outline" className="hover:border-emerald-500 hover:bg-emerald-50 hover:text-emerald-900" disabled={busy !== null} aria-label={`Right: ${a.answer}`} onClick={() => decideCard(a, 'right')}>
           {busy === a.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
           Right
         </Button>
-        <Button size="sm" variant="outline" disabled={busy !== null} aria-label={`Wrong: ${a.answer}`} onClick={() => onDecide(a.id, 'held')}>
+        <Button size="sm" variant="outline" disabled={busy !== null} aria-label={`Wrong: ${a.answer}`} onClick={() => decideCard(a, 'wrong')}>
           Wrong
         </Button>
       </div>
@@ -521,6 +564,19 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
           </p>
         )}
       </PageTop>
+
+      {lastDecision && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-800">
+          <span>
+            {lastDecision.choice === 'right'
+              ? <>Marked right: <b className="font-semibold text-slate-950">{lastDecision.answer}</b> (adds tonight).</>
+              : <>Marked wrong: <b className="font-semibold text-slate-950">{lastDecision.answer}</b> (kept refused).</>}
+          </span>
+          <Button size="sm" variant="outline" disabled={busy !== null} onClick={undoDecision}>
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden />Undo
+          </Button>
+        </div>
+      )}
 
       {beforeTasks}
 
@@ -604,8 +660,8 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
 
       <Panel className="overflow-hidden">
         <Fold
-          title="For the programmer"
-          says="Charts, random check, costs, logs, checker tables and all answers"
+          title="Details"
+          says="Charts, logs, costs, and all answers"
           open={progOpen}
           onOpen={setProgOpen}
         >
