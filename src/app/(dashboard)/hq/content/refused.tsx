@@ -479,12 +479,12 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
       <div className="flex flex-wrap items-center gap-2 max-sm:[&>button]:flex-auto max-sm:[&>button]:px-3">
         <Button size="sm" variant="outline" className="max-sm:h-10 max-sm:px-4 border-emerald-600 text-emerald-900 hover:border-emerald-700 hover:bg-emerald-50 hover:text-emerald-900" disabled={busy !== null} aria-label={`Approve answer: ${a.answer}`} onClick={() => decideCard(a, 'right')}>
           {busy === a.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-          <Check className="h-3.5 w-3.5" aria-hidden />Approve<span className="max-sm:hidden"> answer</span>
+          <Check className="h-3.5 w-3.5" aria-hidden /><span>Approve<span className="max-sm:hidden"> answer</span></span>
         </Button>
         <Button size="sm" variant="outline" className="max-sm:h-10 max-sm:px-4" disabled={busy !== null} aria-label={`Keep refused: ${a.answer}`} onClick={() => decideCard(a, 'wrong')}>
           Keep refused
         </Button>
-        <Button size="sm" variant="ghost" className="max-sm:h-10" aria-label={`Skip for now: ${a.answer}`} onClick={() => setLater([...later.filter((x) => x !== a.id), a.id])}>Skip<span className="max-sm:hidden"> for now</span></Button>
+        <Button size="sm" variant="ghost" className="max-sm:h-10" aria-label={`Skip for now: ${a.answer}`} onClick={() => setLater([...later.filter((x) => x !== a.id), a.id])}><span>Skip<span className="max-sm:hidden"> for now</span></span></Button>
       </div>
     </li>
   );
