@@ -45,7 +45,7 @@ export function StandWord({ days }: { days: Days }) {
     return <span className="inline-flex flex-wrap items-center gap-1.5 text-slate-700"><b className="rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[12px] font-semibold text-amber-950">Short</b><FixBadge mark={{ owner: 'nobody', label: 'Nobody yet', note: '' }} /></span>;
   }
   if (word === 'Short') {
-    return <span className="text-slate-700">Refilling tonight</span>;
+    return <span className="text-slate-700">Fills up by itself</span>;
   }
   const more = stopsEarly(days) ? rest.replace(/^.*?\. /, '') : '';
   return <span className="text-slate-700">{[word, more].filter(Boolean).join(': ')}</span>;
@@ -153,7 +153,7 @@ export function Calendars({ games, desk, few = false, onOpen, onPoint }: { games
             : days.short && !days.filling
               ? 'Short · Nobody yet'
               : days.short
-                ? 'Refilling tonight'
+                ? 'Fills up by itself'
                 : '';
           return (
             <li key={key} onPointerEnter={() => onPoint?.(key)} onFocus={() => onPoint?.(key)} className={cn('relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-5 gap-y-1 border-b border-slate-100 px-4 py-2 min-h-12 last:border-b-0 hover:bg-slate-50', CALENDAR)}>

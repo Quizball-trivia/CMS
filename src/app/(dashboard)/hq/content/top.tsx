@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { ArrowRight, Check, Minus, TriangleAlert, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import type { FixMark, FixOwner } from './who-fixes';
+import { shortDated, type FixMark, type FixOwner } from './who-fixes';
 
 // The top of every page of HQ → Content, always the same three answers in the first screen: is it good or bad (the
 // title, with the number it rests on), what is this page, and what do I have to do.
@@ -32,7 +32,7 @@ export function FixBadge({ mark, className }: { mark: FixMark; className?: strin
   return (
     <span className={cn('inline-flex flex-wrap items-center gap-1.5 text-[12px] leading-snug', className)}>
       <span className={cn('inline-flex items-center rounded border px-1.5 py-0.5 font-semibold whitespace-nowrap', FIX_LOOK[mark.owner])}>{mark.label}</span>
-      {mark.note && <span className="text-slate-600">{mark.note}</span>}
+      {(mark.note || (mark.owner === 'fixing' && mark.dated)) && <span className="text-slate-600">{[mark.note, mark.owner === 'fixing' && mark.dated && `checked ${shortDated(mark.dated)}`].filter(Boolean).join(', ')}</span>}
     </span>
   );
 }

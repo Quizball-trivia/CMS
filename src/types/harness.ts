@@ -1620,12 +1620,13 @@ export interface HarnessPlayerReports {
   spentCents: number;
   dayCents: number;
 }
+export interface HarnessRefusedBuckets { needsPerson: number; needsPersonRight: number; needsPersonUnsure: number; /** Approved, for the next update. */ forMachine: number; beingTried: number; keptRefused: number }
 export interface HarnessRefused {
   days: HarnessRefusedDay[];
   answers: HarnessRefusedAnswer[];
   causes?: HarnessRefusedCause[];
   checks?: HarnessRefusedChecks[];
-  totals: { refused: number; judged: number; right: number; unsure: number; spentCents: number; /** Wrong refusals a game still refuses: all, and by game. */ open?: number; openByGame?: Record<string, number>; states: Partial<Record<HarnessRefusedAnswer['state'], number>> };
+  totals: { refused: number; judged: number; right: number; unsure: number; spentCents: number; /** Wrong refusals a game still refuses: all, and by game. */ open?: number; openByGame?: Record<string, number>; states: Partial<Record<HarnessRefusedAnswer['state'], number>>; /** Exact counts, never cut off like the list. Missing on an older server. */ buckets?: HarnessRefusedBuckets };
   /** Missing on a server that does not take reports yet. */
   reports?: HarnessPlayerReports | null;
 }
@@ -1707,7 +1708,14 @@ export interface HarnessMadeStep {
   at: string | null;
   says: string;
 }
+/** What the server knows of a question a person took out of the games. */
+export interface HarnessQuestionRemoval { removedAt: string; removedBy: string; prevStatus: 'published' | 'draft'; removedFrom: string[]; mayRemainIn: string[]; canUndo: boolean }
 export interface HarnessMadeItem {
+  /** The question itself, not the agents' work on it. An older server does not send it, and then nothing can be taken out here. */
+  questionId?: string | null;
+  canTakeOut?: boolean;
+  takeOutReason?: string;
+  removal?: HarnessQuestionRemoval | null;
   id: string;
   game: string;
   gameName: string;

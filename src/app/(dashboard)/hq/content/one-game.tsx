@@ -137,14 +137,15 @@ function Items({ game, shelf, start }: { game: HarnessGameLineDetail; shelf: Har
 /** Pure: is one game all right, with the number it rests on, and what a person has to do about it. */
 export function gameTop({ name, unit, live, today, days, missing = 0, broken }: { name: string; unit: readonly [string, string]; live: number | null; today: number; days: Days | null; /** Right answers it still refuses. */ missing?: number; /** The step that is broken. */ broken: string | null }): { tone: Tone; title: TitlePart[]; todo: string | null; note: string | null } {
   const empty = days ? days.left < 0 : live === 0;
-  const holds = days ? `${days.left < 0 ? 'no day is ready' : `${some(days.left, 'day')} ready`}${days.to && days.left > 0 ? `, to ${days.to}` : ''}` : live === null ? `${unit[1]} are ready` : `${n(live)} live ${unit[live === 1 ? 0 : 1]}`;
+  const holds = days ? `${days.left < 0 ? 'no day is ready' : `${some(days.left, 'day')} ready`}${days.to && days.left > 0 ? `, to ${days.to}` : ''}` : live === null ? 'we do not know how much is ready' : `${n(live)} live ${unit[live === 1 ? 0 : 1]}`;
   const lone = days !== null && days.urgent && !days.filling;
   const bad = empty || lone || broken !== null;
+  const unknown = !days && live === null;
   return {
-    tone: bad ? 'bad' : missing > 0 ? 'soon' : days?.short ? 'none' : 'good',
+    tone: bad ? 'bad' : missing > 0 ? 'soon' : unknown ? 'off' : days?.short ? 'none' : 'good',
     title: [{ text: bad ? `${name} needs you:` : missing > 0 ? `${name} has` : `${name} ·` }, { text: `${holds}${!days && today > 0 ? ` (${n(today)} new today)` : ''}`, bad: empty || lone }, ...(missing > 0 ? [{ text: `${n(missing)} right answers are missing.` }] : []), ...(broken ? [{ text: `“${broken}” is broken.`, bad: true }] : [])],
     todo: empty || lone ? 'press “Ask for content”: nobody adds days by itself.' : broken ? 'open the red step and read why.' : null,
-    note: bad ? null : days?.short ? 'Refilling tonight.' : missing > 0 ? 'A player who types a missing answer can be told it is wrong.' : null,
+    note: bad ? null : days?.short ? (days.filling ? 'Fills up by itself.' : 'Nothing adds days by itself.') : missing > 0 ? 'A player who types a missing answer can be told it is wrong.' : null,
   };
 }
 

@@ -40,7 +40,7 @@ export interface NeedsInput {
   /** Doubts about a question that two AIs could not settle. */
   doubts?: number;
   /** Refused answers waiting for a person to judge. */
-  refused?: { looksRight: number; unsure: number; total: number; capped: boolean } | null;
+  refused?: { looksRight: number; unsure: number; total: number; atLeast: boolean } | null;
   /** What the server says stands still. */
   alarms?: readonly Alarm[];
   now: number;
@@ -60,8 +60,8 @@ export function needsList({ data, team, games, checker, check, makers = [], goal
   const person = checker?.counts.person ?? 0;
   const them = (v: number, one: string, many: string) => (v === 1 ? one : many);
   const refusedTotal = refused?.total ?? 0;
-  const refusedCount = refusedTotal > 0 ? (refused?.capped && refusedTotal >= 400 ? 'more than 400' : num(refusedTotal)) : '';
-  const refusedOne = Boolean(refusedTotal === 1 && !refused?.capped);
+  const refusedCount = refusedTotal > 0 ? `${refused?.atLeast ? 'at least ' : ''}${num(refusedTotal)}` : '';
+  const refusedOne = Boolean(refusedTotal === 1 && !refused?.atLeast);
   const own: Need[] = [
     ...low.map((g): Need => ({ key: `low-${g.key}`, kind: 'broken', n: 1, text: g.daysLeft === 0 ? `${g.name} has nothing after today` : `${g.name} runs out in ${some(g.daysLeft!, 'day')}`, detail: 'After that players find an empty game', to: 'games', more: { game: g.key }, act: 'Review game' })),
     ...(logins.length ? [{ key: 'login', kind: 'broken' as const, n: logins.length, text: `${some(logins.length, 'AI account needs', 'AI accounts need')} a new login`, detail: names(logins.map((a) => ({ name: a.label }))), to: 'engine' as const, act: 'Review accounts' }] : []),
@@ -74,7 +74,7 @@ export function needsList({ data, team, games, checker, check, makers = [], goal
     ...(answered ? [{ key: 'asks', kind: 'decide' as const, n: 1, what: `${some(answered, 'answer')} from the assistant`, text: `${some(answered, 'answer', 'answers')} from the assistant`, detail: 'It does only what you tick', to: 'orders' as const, act: them(answered, 'Review answer', 'Review answers') }] : []),
     ...(person ? [{ key: 'person', kind: 'decide' as const, n: 1, what: some(person, 'wrong question'), text: `${some(person, 'wrong question', 'wrong questions')} could not be repaired`, detail: `${them(person, 'It is', 'They are')} out of the games. You decide what goes back`, to: 'checker' as const, act: them(person, 'Review 1 question', `Review ${num(person)} questions`) }] : []),
     ...(goals ? [{ key: 'goals', kind: 'decide' as const, n: 1, what: some(goals, 'goal'), text: `${some(goals, 'goal needs', 'goals need')} approval`, detail: 'Approved goals go into Guess the Goal', to: 'goals' as const, act: them(goals, 'Review 1 goal', `Review ${num(goals)} goals`) }] : []),
-    ...(refusedCount ? [{ key: 'refused', kind: 'decide' as const, n: 1, what: `${refusedCount} refused ${refusedOne ? 'answer' : 'answers'}`, text: `${refusedCount} refused ${refusedOne ? 'answer needs' : 'answers need'} your decision`, detail: 'Right adds it tonight. Wrong keeps it refused', to: 'refused' as const, act: refusedOne ? 'Review 1 answer' : `Review ${refusedCount} answers` }] : []),
+    ...(refusedCount ? [{ key: 'refused', kind: 'decide' as const, n: 1, what: `${refusedCount} refused ${refusedOne ? 'answer' : 'answers'}`, text: `${refusedCount.replace(/^a/, 'A')} refused ${refusedOne ? 'answer needs' : 'answers need'} your decision`, detail: 'Right approves it for the next update. Wrong keeps it refused', to: 'refused' as const, act: refusedOne ? 'Review 1 answer' : `Review ${refusedCount} answers` }] : []),
     ...(doubts ? [{ key: 'doubts', kind: 'decide' as const, n: 1, what: some(doubts, 'doubt'), text: `${some(doubts, 'question looks', 'questions look')} untrue`, detail: `Two AIs looked ${them(doubts, 'it', 'them')} up and could not settle it`, to: 'doubts' as const, act: them(doubts, 'Review 1 question', `Review ${num(doubts)} questions`) }] : []),
     ...(waits.length ? [{ key: 'waits', kind: 'decide' as const, n: 1, what: some(waits.length, 'new automatic tool'), text: `${some(waits.length, 'new automatic tool needs', 'new automatic tools need')} approval`, detail: `${names(waits)}. Ready to turn on, has not run yet`, to: 'agents' as const, more: { state: 'yes' }, act: waits.length === 1 ? 'Review tool' : `Review ${num(waits.length)} tools` }] : []),
     ...(ideas ? [{ key: 'ideas', kind: 'decide' as const, n: 1, what: some(ideas, 'idea'), text: `${some(ideas, 'idea needs', 'ideas need')} a decision`, detail: 'From the agents and the team', to: 'ideas' as const, act: them(ideas, 'Review idea', 'Review ideas') }] : []),

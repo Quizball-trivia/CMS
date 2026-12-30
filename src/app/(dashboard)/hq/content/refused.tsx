@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Loader2, RotateCcw } from 'lucide-react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Button } from '@/components/ui/button';
-import { useContentFixes, useDecideRefused, useHarnessAnswerChecks, useHarnessRefused, useHarnessRefusedOf } from '@/hooks';
+import { useContentFixes, useDecideRefused, useHarnessAnswerChecks, useHarnessRefused, useHarnessRefusedOf, useUndoRefused } from '@/hooks';
 import { formatTbilisi } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
 import type { HarnessOverview, HarnessRefused, HarnessRefusedAnswer, HarnessRefusedChecks, HarnessRefusedDay, HarnessRefusedLoads } from '@/types';
@@ -266,80 +266,34 @@ export function splitPersonAnswers(answers: readonly HarnessRefusedAnswer[]): { 
   };
 }
 
-/** Pure: counts of refused answers waiting for a person (for Today and Refused answers), with truncation honesty. */
-export function refusedWaitCounts(data: Pick<HarnessRefused, 'answers'>): { looksRight: number; unsure: number; total: number; capped: boolean } {
+/** Pure: how many refused answers wait for a person (for Today and Refused answers). The server counts them all; from the list of an older server `atLeast` says that there may be more. */
+export function refusedWaitCounts(data: Pick<HarnessRefused, 'answers'> & { totals?: Pick<HarnessRefused['totals'], 'buckets'> }): { looksRight: number; unsure: number; total: number; atLeast: boolean } {
+  const known = data.totals?.buckets;
+  if (known) return { looksRight: known.needsPersonRight, unsure: known.needsPersonUnsure, total: known.needsPerson, atLeast: false };
   const { looksRight, unsure, capped } = splitPersonAnswers(data.answers);
-  return { looksRight: looksRight.length, unsure: unsure.length, total: looksRight.length + unsure.length, capped: capped.right || capped.unsure };
+  return { looksRight: looksRight.length, unsure: unsure.length, total: looksRight.length + unsure.length, atLeast: capped.right || capped.unsure };
 }
 
-const normName = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-/** Pure: plain-English explanation for why an answer waits, keeping every factual caveat intact without AI jargon or false "1 letter away" text. */
-export function whyItWaits(a: Pick<HarnessRefusedAnswer, 'reason' | 'action'> & Partial<Pick<HarnessRefusedAnswer, 'answer'>>): string {
-  const clean = (text: string) => text
-    .trim()
-    .replace(/Two AI readers of different makers must agree before it counts\./gi, 'Only one check confirmed this so far.')
-    .replace(/A fact this answer needs was taken back earlier by a person or a check\./gi, 'A fact behind this answer was removed earlier.')
-    .replace(/\s+/g, ' ')
-    .trim();
-  let reason = clean(a.reason);
-  const action = clean(a.action);
-  // Shorten verbose ambiguity phrasing to plain English.
-  const ambig = /^(.+?) is on the list of this question, and the name is his\. But (.+?) is better known under this name and does not fit\.$/i.exec(reason);
-  if (ambig) return `Could be ${ambig[1]} (right) or ${ambig[2]} (not on this list).`;
-  const shortName = /^(.+?) is on the list of this question, and the name is his\. But only one source gives him this short name\.$/i.exec(reason);
-  if (shortName) return `Could be ${shortName[1]} (right), but only one source confirms this short name.`;
-  const oneSource = /^(.+?) seems right, but one source is all we have(?: \(.+\))?\.$/i.exec(reason);
-  if (oneSource) return `${oneSource[1]} may be right, but only one source says so.`;
-  // Fix misleading "N letter(s) away" when the player typed a first name, partial name, or different script.
-  const away = /^(\d+) letters? away from (.+?), who is right\.(.*)$/i.exec(reason);
-  if (away && a.answer) {
-    const claimed = Number(away[1]);
-    const expected = away[2]!.trim();
-    const tail = away[3]!.trim();
-    const typedN = normName(a.answer);
-    const expN = normName(expected);
-    const words = expN.split(/\s+/).filter(Boolean);
-    if (words.length > 1 && typedN === words[0]) {
-      reason = [`First name only of ${expected} (right).`, tail].filter(Boolean).join(' ');
-    } else if (words.length > 1 && words.slice(1).includes(typedN)) {
-      reason = [`Part of the name ${expected} (right).`, tail].filter(Boolean).join(' ');
-    } else if (Math.abs(typedN.length - expN.length) > claimed) {
-      reason = [`Close to ${expected} (right).`, tail].filter(Boolean).join(' ');
-    }
-  }
-  const redundantAction = Boolean(reason && /^Accept\s+[“"'].+[”"']\s+as\s+/i.test(action) && /(who is right|\(right\))/i.test(reason));
-  if (reason && action && !redundantAction && !reason.includes(action)) return `${reason} ${action}`;
-  return reason || action || 'No explanation sent by the server.';
+/** Pure: the server's own explanation, whole. Only one long sentence is said shorter, with nothing lost. */
+export function whyItWaits(a: Pick<HarnessRefusedAnswer, 'reason' | 'action'>): string {
+  const [reason, action] = [a.reason, a.action].map((text) => text.replace(/\s+/g, ' ').trim()) as [string, string];
+  const two = /^(.+?) is on the list of this question, and the name is his\. But (.+?) is better known under this name and does not fit\.$/i.exec(reason);
+  const why = two ? `Could be ${two[1]} (right) or ${two[2]} (better known, but not on this list).` : reason;
+  return [why, action && !reason.includes(action) && action].filter(Boolean).join(' ') || 'The server did not say why.';
 }
 
-/** Pure: plain count without "+" — says "more than 400" only when hitting the 400-row cap. */
-const plainCount = (v: number, isCapped: boolean) => (isCapped && v >= LIST_FULL ? `more than ${n(LIST_FULL)}` : n(v));
+const countOf = (v: number, atLeast: boolean) => `${atLeast ? 'at least ' : ''}${n(v)}`;
+const Count = (v: number, atLeast: boolean) => `${atLeast ? 'At least ' : ''}${n(v)}`;
 
-/** Pure: connects confirmed right answers (open) and separate unclear answers (unsure) in one plain sentence. */
+/** Pure: where the other right answers stand, in one line. Only what the server counted. */
 export function refusedBreakdown(data: Pick<HarnessRefused, 'answers' | 'totals'>): string {
-  const open = data.totals.open ?? data.answers.filter(SHOWS[0].fits).length;
-  const { looksRight, unsure, capped } = splitPersonAnswers(data.answers);
-  const onHold = data.answers.filter((a) => a.verdict === 'right' && a.state === 'held' && Boolean(a.stateBy)).length;
-  const autoInList = data.answers.filter((a) => a.verdict === 'right' && (a.state === 'ready' || ((a.state === 'found' || a.state === 'held') && !a.stateBy && !/^(|person|owner|human)$/i.test((a.owner ?? '').trim())))).length;
-  const auto = capped.right ? autoInList : Math.max(0, open - looksRight.length - onHold);
-  const are = (v: number) => (v === 1 ? 'is' : 'are');
-  const parts: string[] = [];
-  if (open > 0) {
-    if (looksRight.length === 0 && onHold === 0 && auto > 0) {
-      parts.push(`${n(open)} other confirmed right ${open === 1 ? 'answer is' : 'answers are'} being fixed automatically.`);
-    } else {
-      const rightParts = [
-        auto > 0 && `${capped.right && auto >= LIST_FULL ? `More than ${n(LIST_FULL)}` : n(auto)} ${are(auto)} being fixed automatically.`,
-        looksRight.length > 0 && `${plainCount(looksRight.length, capped.right)} ${looksRight.length === 1 ? 'needs' : 'need'} your decision.`,
-        onHold > 0 && `${n(onHold)} ${are(onHold)} kept refused.`,
-      ].filter(Boolean);
-      if (rightParts.length) parts.push(rightParts.join(' '));
-    }
-  }
-  if (unsure.length > 0 && looksRight.length > 0) {
-    parts.push(`${plainCount(unsure.length, capped.unsure)} more ${unsure.length === 1 ? 'is' : 'are'} unclear.`);
-  }
-  return parts.join(' ');
+  const b = data.totals.buckets;
+  if (!b) return '';
+  return [
+    b.forMachine > 0 && `${n(b.forMachine)} approved, for the next update.`,
+    b.beingTried > 0 && `${n(b.beingTried)} still being looked at by the agents.`,
+    b.keptRefused > 0 && `${n(b.keptRefused)} kept refused by a person.`,
+  ].filter(Boolean).join(' ');
 }
 
 /** Pure: whether the live answer checker is down (login, limit, or unresponsive). Null when working or absent. */
@@ -388,10 +342,9 @@ export function refusedTruth(data: Pick<HarnessRefused, 'days' | 'answers' | 'to
     : unreadPrev.length > 0 && prev
       ? ' Earlier days did not read every game, so we cannot compare with them yet.'
       : '';
-  const breakdown = open > 0 || looksRight.length > 0 || unsure.length > 0 ? refusedBreakdown(data) : '';
+  const breakdown = refusedBreakdown(data);
   const allFaultNotes = faults.map((f) => f.text);
-  const decisionTotal = looksRight.length + unsure.length;
-  const decisionCap = (capped.right && looksRight.length >= LIST_FULL) || (capped.unsure && unsure.length >= LIST_FULL);
+  const { total: decisionTotal, atLeast } = refusedWaitCounts(data);
   if (now.judged === 0) {
     const title: TitlePart[] = [
       ...(liveCheckDown ? [{ text: `${liveCheckDown}.`, bad: true }] : []),
@@ -422,7 +375,7 @@ export function refusedTruth(data: Pick<HarnessRefused, 'days' | 'answers' | 'to
     }
   }
   const head = decisionTotal > 0
-    ? `${decisionCap ? `More than ${n(LIST_FULL)}` : n(decisionTotal)} ${decisionTotal === 1 && !decisionCap ? 'answer needs' : 'answers need'} your decision.`
+    ? `${Count(decisionTotal, atLeast)} ${decisionTotal === 1 && !atLeast ? 'answer needs' : 'answers need'} your decision.`
     : open > 0
       ? `${n(open)} right ${open === 1 ? 'answer is' : 'answers are'} still refused.`
       : 'No right answers are still refused.';
@@ -434,14 +387,16 @@ export function refusedTruth(data: Pick<HarnessRefused, 'days' | 'answers' | 'to
   const notes = [...allFaultNotes, `${n(now.right)} right ${now.right === 1 ? 'answer was' : 'answers were'} refused in the last ${span}${trendDetail}.`, coverageNote.trim()].filter(Boolean);
   const tone: Tone = liveCheckDown || trendKind === 'worse'
     ? 'bad'
-    : decisionTotal === 0 && open === 0 && unreadNow.length === 0 && !extraAttention && !(data.totals.open === undefined && capped.right)
+    : decisionTotal === 0 && open === 0 && unreadNow.length === 0 && !extraAttention && !atLeast
       ? 'good'
       : 'none';
   return { tone, title, about, notes };
 }
 
 interface ViewProps {
-  data: HarnessRefused; nameOf: (game: string) => string; busy: string | null; onDecide: (id: string, state: 'ready' | 'held') => void;
+  data: HarnessRefused; nameOf: (game: string) => string; busy: string | null; /** `then` runs with the server's answer, never before it. */
+  onDecide: (answer: HarnessRefusedAnswer, state: 'ready' | 'held', then?: (saved: HarnessRefusedAnswer) => void) => void;
+  onUndo: (saved: HarnessRefusedAnswer, then: () => void) => void;
   game: string; onGame: (game: string) => void;
   /** The answers of the chosen game: null while they load, or when they could not be loaded. */
   ofGame?: HarnessRefused | null;
@@ -456,7 +411,7 @@ interface ViewProps {
   /** Technical details placed inside the closed For the programmer fold. */
   programmerExtra?: ReactNode;
 }
-export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame = null, failed = false, onRetryGame, extraAttention = false, liveCheckDown = null, beforeTasks, programmerExtra }: ViewProps) {
+export function RefusedView({ data, nameOf, busy, onDecide, onUndo, game, onGame, ofGame = null, failed = false, onRetryGame, extraAttention = false, liveCheckDown = null, beforeTasks, programmerExtra }: ViewProps) {
   const [show, setShow] = useState(() => SHOWS.find((s) => s.key && data.answers.some(s.fits))?.key ?? '');
   const [cause, setCause] = useState('');
   const [shown, setShown] = useState(40);
@@ -464,28 +419,9 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
   const [unsureShown, setUnsureShown] = useState(3);
   const [allDays, setAllDays] = useState(false);
   const [progOpen, setProgOpen] = useState(false);
-  const [reopened, setReopened] = useState<ReadonlySet<string>>(() => new Set());
-  const [lastDecision, setLastDecision] = useState<{ id: string; answer: string; choice: 'right' | 'wrong' } | null>(null);
-  const effectiveAnswers = useMemo(
-    () => (reopened.size === 0 ? data.answers : data.answers.map((a) => (reopened.has(a.id) ? { ...a, state: 'held' as const, stateBy: null } : a))),
-    [data.answers, reopened],
-  );
-  const effectiveData = useMemo(
-    () => (reopened.size === 0 ? data : { ...data, answers: effectiveAnswers }),
-    [data, effectiveAnswers, reopened.size],
-  );
-  const decideCard = (a: HarnessRefusedAnswer, choice: 'right' | 'wrong') => {
-    setReopened((prev) => { if (!prev.has(a.id)) return prev; const next = new Set(prev); next.delete(a.id); return next; });
-    setLastDecision({ id: a.id, answer: a.answer, choice });
-    onDecide(a.id, choice === 'right' ? 'ready' : 'held');
-  };
-  const undoDecision = () => {
-    if (!lastDecision) return;
-    const { id, choice } = lastDecision;
-    setReopened((prev) => new Set(prev).add(id));
-    setLastDecision(null);
-    if (choice === 'right') onDecide(id, 'held');
-  };
+  const [lastDecision, setLastDecision] = useState<{ answer: string; choice: 'right' | 'wrong'; saved: HarnessRefusedAnswer } | null>(null);
+  // Said only after the server has it.
+  const decideCard = (a: HarnessRefusedAnswer, choice: 'right' | 'wrong') => onDecide(a, choice === 'right' ? 'ready' : 'held', (saved) => setLastDecision({ answer: a.answer, choice, saved }));
   const weeks = useMemo(() => weeksOf(data.days), [data.days]);
   const days = useMemo(() => byDay(data.days.filter((d) => !game || d.game === game)), [data.days, game]);
   const games = useMemo(() => byGame(weeks.now).filter((g) => g.refused > 0 || g.judged > 0), [weeks]);
@@ -517,9 +453,10 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
   const why = new Map(last.map((d) => [d.game, d.notRead ?? '']));
   const open = data.totals.open ?? data.answers.filter(SHOWS[0].fits).length;
   const faults = useMemo(() => checkFaults(data.checks?.[0]), [data.checks]);
-  const truth = useMemo(() => refusedTruth(effectiveData, nameOf, extraAttention, liveCheckDown, faults), [effectiveData, nameOf, extraAttention, liveCheckDown, faults]);
+  const truth = useMemo(() => refusedTruth(data, nameOf, extraAttention, liveCheckDown, faults), [data, nameOf, extraAttention, liveCheckDown, faults]);
   const redMark = liveCheckDown ? whoFixes(liveCheckDown, undefined, /login/i.test(liveCheckDown) ? 'you' : 'nobody') : null;
-  const { looksRight, unsure, capped } = useMemo(() => splitPersonAnswers(effectiveAnswers), [effectiveAnswers]);
+  const { looksRight, unsure, capped } = useMemo(() => splitPersonAnswers(data.answers), [data.answers]);
+  const waiting = refusedWaitCounts(data);
   const topThree = useMemo(() => topRefusedGames(data, nameOf), [data, nameOf]);
   const allGamesOpenCount = byGameOpen ? Object.values(byGameOpen).filter((c) => c > 0).length : games.filter((g) => (g.open ?? g.likely) > 0).length;
   const answerRow = (a: HarnessRefusedAnswer) => (
@@ -544,11 +481,11 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
         </dl>
       </div>
       <div className="flex shrink-0 items-center gap-2">
-        <Button size="sm" variant="outline" className="hover:border-emerald-500 hover:bg-emerald-50 hover:text-emerald-900" disabled={busy !== null} aria-label={`Right: ${a.answer}`} onClick={() => decideCard(a, 'right')}>
+        <Button size="sm" variant="outline" className="max-sm:h-10 max-sm:px-4 hover:border-emerald-500 hover:bg-emerald-50 hover:text-emerald-900" disabled={busy !== null} aria-label={`Right: ${a.answer}`} onClick={() => decideCard(a, 'right')}>
           {busy === a.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
           Right
         </Button>
-        <Button size="sm" variant="outline" disabled={busy !== null} aria-label={`Wrong: ${a.answer}`} onClick={() => decideCard(a, 'wrong')}>
+        <Button size="sm" variant="outline" className="max-sm:h-10 max-sm:px-4" disabled={busy !== null} aria-label={`Wrong: ${a.answer}`} onClick={() => decideCard(a, 'wrong')}>
           Wrong
         </Button>
       </div>
@@ -566,13 +503,9 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
       </PageTop>
 
       {lastDecision && (
-        <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-800">
-          <span>
-            {lastDecision.choice === 'right'
-              ? <>Marked right: <b className="font-semibold text-slate-950">{lastDecision.answer}</b> (adds tonight).</>
-              : <>Marked wrong: <b className="font-semibold text-slate-950">{lastDecision.answer}</b> (kept refused).</>}
-          </span>
-          <Button size="sm" variant="outline" disabled={busy !== null} onClick={undoDecision}>
+        <div role="status" className="sticky top-2 z-10 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-800 shadow-sm">
+          <span><b className="font-semibold text-slate-950">{lastDecision.answer}</b>: {lastDecision.choice === 'right' ? 'approved for the next update.' : 'stays refused.'}</span>
+          <Button size="sm" variant="outline" className="max-sm:h-10" disabled={busy !== null} onClick={() => onUndo(lastDecision.saved, () => setLastDecision(null))}>
             <RotateCcw className="h-3.5 w-3.5" aria-hidden />Undo
           </Button>
         </div>
@@ -582,8 +515,8 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
 
       {(looksRight.length > 0 || unsure.length === 0) && (
         <Section
-          title={`Looks right (${plainCount(looksRight.length, capped.right)})`}
-          description="Right adds it tonight. Wrong keeps it refused."
+          title={`Looks right (${countOf(waiting.looksRight, waiting.atLeast)})`}
+          description="Right approves it for the next update. Wrong keeps it refused."
         >
           {looksRight.length === 0 ? (
             <EmptyState>
@@ -612,8 +545,8 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
 
       {unsure.length > 0 && (
         <Section
-          title={`You decide (${plainCount(unsure.length, capped.unsure)})`}
-          description="Right adds it tonight. Wrong keeps it refused."
+          title={`You decide (${countOf(waiting.unsure, waiting.atLeast)})`}
+          description="Right approves it for the next update. Wrong keeps it refused."
         >
           <Panel className="overflow-hidden">
             <ul className="divide-y divide-slate-100">
@@ -775,8 +708,8 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
                         {a.stateBy && <p>By {a.stateBy}, {formatTbilisi(a.stateAt)}</p>}
                       </div>
                       <div className="flex w-32 shrink-0 justify-end gap-2 max-md:w-auto">
-                        {a.verdict !== 'wrong' && a.state !== 'added' && a.state !== 'ready' && <Button size="sm" disabled={busy !== null} onClick={() => onDecide(a.id, 'ready')}>{busy === a.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Accept it</Button>}
-                        {a.state === 'ready' && <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => onDecide(a.id, 'held')}>{busy === a.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Hold</Button>}
+                        {a.verdict !== 'wrong' && a.state !== 'added' && a.state !== 'ready' && <Button size="sm" disabled={busy !== null} onClick={() => onDecide(a, 'ready')}>{busy === a.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Accept it</Button>}
+                        {a.state === 'ready' && <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => onDecide(a, 'held')}>{busy === a.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Hold</Button>}
                       </div>
                     </div>
                   ))}
@@ -837,6 +770,7 @@ export function Refused({ overview }: { overview?: Pick<HarnessOverview, 'accoun
   const ofGame = useHarnessRefusedOf(game);
   const checks = useHarnessAnswerChecks();
   const decide = useDecideRefused();
+  const undo = useUndoRefused();
   const heldUrgent = Boolean(heldFixes.error || (heldFixes.data?.length ?? 0) > 0);
   const olderLine = (
     <OlderFixes
@@ -865,8 +799,9 @@ export function Refused({ overview }: { overview?: Pick<HarnessOverview, 'accoun
         extraAttention={Boolean(heldUrgent || (data.reports?.states.person ?? 0) > 0)}
         liveCheckDown={liveDown}
         nameOf={nameOf}
-        busy={decide.isPending ? decide.variables.id : null}
-        onDecide={(id, state) => decide.mutate({ id, state })}
+        busy={decide.isPending ? decide.variables.id : undo.isPending ? undo.variables.id : null}
+        onDecide={(a, state, then) => decide.mutate({ id: a.id, state, seen: { state: a.state, stateBy: a.stateBy } }, { onSuccess: then })}
+        onUndo={(saved, then) => undo.mutate({ id: saved.id, decided: saved }, { onSuccess: then })}
         beforeTasks={(
           <>
             {heldUrgent && olderLine}

@@ -434,7 +434,7 @@ export function FootballView({ data, now, onOpen, onPrograms, onTransfers, trans
           <Section
             title="What is missing"
             description={BEHIND}
-            actions={allBeingFixed ? <FixBadge mark={{ owner: 'fixing', label: 'Being fixed', note: marks.length === 1 ? '' : `All ${marks.length}` }} /> : undefined}
+            actions={allBeingFixed ? <FixBadge mark={{ owner: 'fixing', label: 'Being fixed', note: marks.length === 1 ? '' : `All ${marks.length}`, dated: marks.map((m) => m.dated ?? '').sort()[0] || undefined }} /> : undefined}
           >
             <Panel>
               <dl className="divide-y divide-slate-100">

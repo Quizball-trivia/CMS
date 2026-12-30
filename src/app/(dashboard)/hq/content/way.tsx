@@ -292,7 +292,7 @@ export function stepStands(s: Pick<WayStep, 'key' | 'light' | 'says' | 'workers'
   const yes = s.workers.filter(waitsForYes).length;
   const all = some(s.workers.length, 'tool');
   const off = s.workers.filter((w) => placeOf(w) === 'off').length;
-  const good = s.behind ? 'Mostly.' : s.key === 'game' ? `Yes. ${[s.number, s.words].filter(Boolean).join(' ')}. ${s.says}.` : s.workers.length === 0 ? `Yes. ${s.says}.` : `All ${s.workers.length} ${s.workers.length === 1 ? 'tool is' : 'tools are'} working.${off ? ` ${off} switched off.` : ''}`;
+  const good = s.behind ? 'Mostly.' : s.key === 'game' ? `Yes. ${[s.number, s.words].filter(Boolean).join(' ')}. ${s.says}.` : s.workers.length === 0 ? `Yes. ${s.says}.` : `No problems found in ${all}.${off ? ` ${off} switched off.` : ''}`;
   return [
     ['Status', s.light === 'needs' ? (broken > 0 ? `${broken} of ${all} ${broken === 1 ? 'is' : 'are'} broken.` : `${s.says}.`) : s.light === 'off' ? `${s.says}.` : good, s.light],
     ...(broken + yes > 0 ? [['For you', broken > 0 ? 'Press the red name and read why.' : `Review ${some(yes, 'new automatic tool')}: ${listed(s.workers.filter(waitsForYes).map((w) => w.name))}.`] as [string, string]] : []),

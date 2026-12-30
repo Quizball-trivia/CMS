@@ -225,11 +225,11 @@ describe('the headline', () => {
     expect(standOf({ ...input, staff: 60 }).rows.map((r) => [r.tone, r.text])).toEqual([['good', 'All 2 games have questions for today.'], ['good', 'None of our 60 agents and programs.']]);
     const empty = { ...input, lines: [game(), game({ key: 'krill', name: 'Krill Days', daysLeft: -1 })] };
     expect([standOf(empty).tone, said(empty), standOf(empty).rows[0]!.tone]).toEqual(['bad', 'Krill Days has nothing for players today.', 'bad']);
-    expect([standOf({ ...input, broken: 1, decide: 2 }).tone, said({ ...input, broken: 1, decide: 2 })]).toEqual(['bad', '3 things need you today.']);
+    expect([standOf({ ...input, broken: 1, decide: 2 }).tone, said({ ...input, broken: 1, decide: 2 })]).toEqual(['bad', '3 areas need you today.']);
     expect([standOf({ ...input, broken: 1, decide: 0 }).tone, said({ ...input, broken: 1, decide: 0 })]).toEqual(['bad', '1 thing is broken.']);
     const needsYou = standOf({ ...input, decide: 3, jobs: [{ state: 'known', id: 'source-last_match', detail: 'Played on 6 Jul, 174 days ago; the matches since then are missing.' }] });
     expect([needsYou.tone, said({ ...input, decide: 3, jobs: [{ state: 'known', id: 'source-last_match', detail: 'Played on 6 Jul, 174 days ago; the matches since then are missing.' }] }), needsYou.subline]).toEqual([
-      'soon', '3 things need you today.', 'All 2 games are live. Line-ups and goals since 6 July are missing.',
+      'soon', '3 areas need you today.', 'All 2 games are live. Line-ups and goals since 6 July are missing.',
     ]);
     expect([standOf({ ...input, paused: true }).tone, said({ ...input, paused: true }), standOf({ ...input, known: false }).tone, said({ ...input, known: false }), said({ ...input, silent: 'No news since noon' })]).toEqual(['off', 'All agents are paused.', 'off', 'Not everything could be loaded.', 'No news since noon.']);
     expect(standOf({ ...input, lines: null, known: false }).rows[0]).toMatchObject({ key: 'players', tone: 'off', text: 'The games could not be loaded.' });
@@ -271,7 +271,7 @@ describe('the week of an AI', () => {
     expect(limitTime('2031-01-02T22:24:00Z')).toBe('Fri 3 Jan, 02:24');
     expect(said.then).toBe('4 agents use GPT. 1 of them goes on with Claude. The other 3 wait for the new week, Sun 9 Mar, 12:00: new goals and Krill Reader GPT. The games go on with what is in them.');
     const stand = standOf({ lines: [game()], broken: 0, decide: 1, known: true, paused: false, silent: null, jobs: [], failed: 0, limited: 0, limits: [said] });
-    expect(stand).toMatchObject({ tone: 'none', title: [{ text: '1 thing needs you today.' }], subline: 'The game is live.' });
+    expect(stand).toMatchObject({ tone: 'none', title: [{ text: '1 area needs you today.' }], subline: 'The game is live.' });
     // Not a thing to do, and as easy to see as one.
     expect(standLine(stand.rows)).toMatchObject({ tone: 'soon', lines: [{ head: 'GPT, one of our two AIs, runs out tomorrow at 07:12.', text: expect.stringMatching(/The games go on\./) }] });
   });
@@ -287,13 +287,13 @@ it('says over one game whether it is all right, and what to do', () => {
   const days = (left: number, over: object = {}) => ({ left, to: '9 Jan', wants: 30, keeps: 30, short: left < 30, urgent: left < 7, filling: true, ...over });
   const of = (over: Partial<Parameters<typeof gameTop>[0]>) => { const t = gameTop({ name: 'Krill', unit: ['question', 'questions'], live: 900, today: 9, days: null, broken: null, ...over }); return [t.tone, t.title.map((p) => p.text).join(' '), t.todo ?? t.note]; };
   expect(of({})).toEqual(['good', 'Krill · 900 live questions (9 new today)', null]);
-  expect(of({ days: days(20) })).toEqual(['none', 'Krill · 20 days ready, to 9 Jan', 'Refilling tonight.']);
+  expect(of({ days: days(20) })).toEqual(['none', 'Krill · 20 days ready, to 9 Jan', 'Fills up by itself.']);
   expect(of({ days: days(3, { filling: false }) })).toEqual(['bad', 'Krill needs you: 3 days ready, to 9 Jan', 'press “Ask for content”: nobody adds days by itself.']);
   expect(of({ broken: '3. Checked' })).toEqual(['bad', 'Krill needs you: 900 live questions (9 new today) “3. Checked” is broken.', 'open the red step and read why.']);
 });
 it('says of a step what happens there, whether it is all right and what to do', () => {
   const step = (...workers: Worker[]) => stepStands({ key: 'make', light: workers.some((w) => w.state === 'failed') ? 'needs' : 'fine', says: '', number: null, words: '', workers }).map(([, text]) => text);
-  expect(step(worker('a', 'writes'), worker('b', 'writes', { state: 'off' }))).toEqual(['All 2 tools are working. 1 switched off.']);
+  expect(step(worker('a', 'writes'), worker('b', 'writes', { state: 'off' }))).toEqual(['No problems found in 2 tools. 1 switched off.']);
   expect(step(worker('a', 'writes'), worker('b', 'writes', { state: 'failed' }))).toEqual(['1 of 2 tools is broken.', 'Press the red name and read why.']);
   expect(step(worker('a', 'writes', { program: { waits: 'yes', connected: false, state: 'silent' } as never }))[1]).toBe('Review 1 new automatic tool: a.');
   expect(stepStands({ key: 'source', light: 'fine', says: '', number: null, words: '', workers: [worker('a', 'facts')], behind: true })[0]![1]).toBe('Mostly.');
@@ -373,7 +373,7 @@ describe('the list of agents', () => {
     expect(within(screen.getByRole('region', { name: /^Needs you/ })).getByText('Ready to turn on. Needs approval')).toBeTruthy();
     // No warning sign on a good headline when nothing is broken and a tool only awaits approval, and single headline without "agents and programs".
     const calm = teamSays([worker('a', 'writes', { program: { waits: 'yes', connected: false, state: 'silent' } as never })]);
-    expect([calm.tone, calm.title[0]?.text]).toEqual(['none', 'All 1 automatic tools are working.']);
+    expect([calm.tone, calm.title[0]?.text]).toEqual(['none', 'No problems found in 1 automatic tool.']);
     fireEvent.click(screen.getByRole('button', { name: /^Other tools: 1/ }));
     expect(screen.getByText('Translator')).toBeTruthy();
     const all = [worker('a', 'writes', { state: 'failed' }), worker('b', 'writes', { state: 'working' }), worker('c', 'writes', { state: 'hand' }), worker('d', 'writes')];

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { HarnessRefused, HarnessAgent, HarnessAnswerCheck, HarnessFootball, HarnessFootballClub, HarnessFootballClubDetail, HarnessMaker, HarnessTriedAnswer } from '@/types';
 import { AnswerChecksView, changeOf, foundOf, totalsOf } from '../content/answer-checks';
 import { TrialResult, TryInGame, trialWords } from '../content/try-in-game';
@@ -8,7 +8,7 @@ import { ClubList, ClubView, filterClubs, FaultRow, Fixer, FootballView, PeopleL
 import { Jobs } from '../content/jobs';
 import { kickOffWaiting } from '../content/numbers';
 import { playName } from '../content/play';
-import { byDay, byGame, checkFaults, liveCheckProblem, needsPersonAnswers, notCollected, OlderFixes, range, refusedBreakdown, RefusedView, refusedTruth, loadLine, splitPersonAnswers, sumOf, topRefusedGames, unread, weeksOf, whyItWaits } from '../content/refused';
+import { byDay, byGame, checkFaults, liveCheckProblem, needsPersonAnswers, notCollected, OlderFixes, range, refusedBreakdown, RefusedView, refusedTruth, refusedWaitCounts, loadLine, splitPersonAnswers, sumOf, topRefusedGames, unread, weeksOf, whyItWaits } from '../content/refused';
 import { MakersView, needLook, OffDialog, stateOf } from '../content/makers';
 
 // The search asks through react-query; these tests render without a client.
@@ -369,7 +369,7 @@ describe('refused answers', () => {
     expect(byDay(days).map((d) => d.missing)).toEqual([[], []]);
     expect(notCollected({ days })).toEqual([{ game: 'fern-show', why: 'Judged live.' }]);
     expect(notCollected({ days, checks: [{ notCollected: [{ game: 'moss-show', why: 'Only on Mondays.' }] }] as never })).toEqual([{ game: 'moss-show', why: 'Only on Mondays.' }]);
-    render(<RefusedView game="" onGame={vi.fn()} data={{ ...data, days }} nameOf={(g) => g} busy={null} onDecide={vi.fn()} />);
+    render(<RefusedView game="" onGame={vi.fn()} data={{ ...data, days }} nameOf={(g) => g} busy={null} onDecide={vi.fn()} onUndo={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: /^Details/ }));
     expect(screen.getByText('Not collected yet: fern-show (Judged live).')).toBeTruthy();
     expect(screen.getByText('1 of 1')).toBeTruthy();
@@ -378,6 +378,7 @@ describe('refused answers', () => {
 
   it('sorts strictly by server verdict, keeps full caveats, says Yes accept it, flags unsure items, and surfaces live checker failure in headline', () => {
     const onDecide = vi.fn();
+    const onUndo = vi.fn();
     const rightOne = { ...answer, id: 'p'.repeat(16), verdict: 'right' as const, state: 'held' as const, owner: '', question: 'Which river club?', answer: 'Zorb', reason: '1 letter away from Zorb Pellin, who is right. Two AI readers of different makers must agree before it counts.', action: 'Check and approve.' };
     const rightTwo = { ...answer, id: 'r'.repeat(16), verdict: 'right' as const, state: 'found' as const, owner: '', question: 'Which wing?', answer: 'Brind', reason: 'Two sources confirm Ollo Brindle.', action: '' };
     const rightThree = { ...answer, id: 's'.repeat(16), verdict: 'right' as const, state: 'held' as const, owner: '', question: 'Which keeper?', answer: 'Kaim', reason: 'Kai Marsh is on the list.', action: '' };
@@ -389,15 +390,15 @@ describe('refused answers', () => {
       answers: [rightOne, rightTwo, rightThree, rightFour, unsureSeemsRight, autoItem],
       totals: { ...data.totals, open: 200, openByGame: { 'pebble-toss': 115, 'gravel-run': 80, 'moss-run': 40, 'sand-cup': 5 } },
     } as HarnessRefused;
-    render(<RefusedView game="" onGame={vi.fn()} data={rich} nameOf={(g) => g} busy={null} onDecide={onDecide} />);
+    render(<RefusedView game="" onGame={vi.fn()} data={rich} nameOf={(g) => g} busy={null} onDecide={onDecide} onUndo={onUndo} />);
     expect(screen.getByText('5 answers need your decision.')).toBeTruthy();
-    expect(screen.getByText(/196 are being fixed automatically\. 4 need your decision\. 1 more is unclear\./)).toBeTruthy();
-    expect(screen.getAllByText(/^Right adds it tonight\. Wrong keeps it refused\./).length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText(/being fixed automatically/)).toBeNull();
+    expect(screen.getAllByText(/^Right approves it for the next update\. Wrong keeps it refused\./).length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText(/probably wrong/i)).toBeNull();
-    // Only 3 verdict==='right' items visible initially, with Show more (1); AI-reader jargon translated and misleading "1 letter away" for first names fixed truthfully.
-    expect(screen.getByText('First name only of Zorb Pellin (right). Only one check confirmed this so far. Check and approve.')).toBeTruthy();
-    expect(whyItWaits({ answer: 'Zorb', reason: '1 letter away from Zorb Pellin, who is right. Two AI readers of different makers must agree before it counts.', action: 'Accept “Zorb” as Zorb Pellin.' })).toBe('First name only of Zorb Pellin (right). Only one check confirmed this so far.');
-    expect(whyItWaits({ answer: 'dovarel', reason: 'Pim Dovarel is on the list of this question, and the name is his. But Olo Dovarel is better known under this name and does not fit.', action: '' })).toBe('Could be Pim Dovarel (right) or Olo Dovarel (not on this list).');
+    // The server's reason stays whole; only the sentence about two men of one name is said shorter.
+    expect(screen.getByText(`${rightOne.reason} ${rightOne.action}`)).toBeTruthy();
+    expect(whyItWaits({ reason: 'Pim Dovarel is on the list of this question, and the name is his. But Olo Dovarel is better known under this name and does not fit.', action: 'Accept it for him.' })).toBe('Could be Pim Dovarel (right) or Olo Dovarel (better known, but not on this list). Accept it for him.');
+    expect(whyItWaits({ reason: ' ', action: '' })).toBe('The server did not say why.');
     expect(screen.getByRole('heading', { name: /^Looks right/ })).toBeTruthy();
     expect(screen.queryByText('Vorn')).toBeNull();
     expect(screen.getByRole('button', { name: 'Show more (1)' })).toBeTruthy();
@@ -407,15 +408,20 @@ describe('refused answers', () => {
     expect(screen.queryByText('Auto Ans')).toBeNull();
     expect(screen.queryByText(/Works on it:/)).toBeNull();
     expect(screen.queryByText('Wrongly refused')).toBeNull();
-    // Both Right and Wrong buttons work and show Undo right after deciding.
+    // The page says what was decided, and offers Undo, only when the server has it.
     fireEvent.click(screen.getAllByRole('button', { name: /^Right:/ })[0]!);
-    expect(onDecide).toHaveBeenCalledWith('p'.repeat(16), 'ready');
-    expect(screen.getByRole('button', { name: 'Undo' })).toBeTruthy();
+    expect(onDecide).toHaveBeenCalledWith(expect.objectContaining({ id: 'p'.repeat(16) }), 'ready', expect.any(Function));
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    const saved = { ...rightOne, state: 'ready' as const, stateBy: 'Milo' };
+    act(() => onDecide.mock.calls.at(-1)![2](saved));
+    expect(screen.getByText(/approved for the next update/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
-    expect(onDecide).toHaveBeenCalledWith('p'.repeat(16), 'held');
-    fireEvent.click(screen.getAllByRole('button', { name: /^Wrong:/ })[0]!);
-    expect(onDecide).toHaveBeenCalledWith('p'.repeat(16), 'held');
+    expect(onUndo).toHaveBeenCalledWith(saved, expect.any(Function));
     expect(screen.getByRole('button', { name: 'Undo' })).toBeTruthy();
+    act(() => onUndo.mock.calls.at(-1)![1]());
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    fireEvent.click(screen.getAllByRole('button', { name: /^Wrong:/ })[0]!);
+    expect(onDecide).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'p'.repeat(16) }), 'held', expect.any(Function));
     // One canonical name per game across all of HQ.
     expect([
       playName({ key: 'tenable', name: 'Football Tenable' }),
@@ -429,8 +435,12 @@ describe('refused answers', () => {
     expect(needsPersonAnswers(rich.answers)).toHaveLength(5);
     expect(splitPersonAnswers(rich.answers).looksRight.map((a) => a.id)).toEqual(['p'.repeat(16), 'r'.repeat(16), 's'.repeat(16), 't'.repeat(16)]);
     expect(splitPersonAnswers(rich.answers).unsure.map((a) => a.id)).toEqual(['u'.repeat(16)]);
-    expect(whyItWaits(unsureSeemsRight)).toBe('Pim Dovarel may be right, but only one source says so.');
-    expect(refusedBreakdown(rich)).toBe('196 are being fixed automatically. 4 need your decision. 1 more is unclear.');
+    expect(whyItWaits(unsureSeemsRight)).toBe(unsureSeemsRight.reason);
+    expect(refusedBreakdown(rich)).toBe('');
+    // The server's own counts win over the list, which is cut off at 400.
+    const counted = { ...rich, totals: { ...rich.totals, buckets: { needsPerson: 412, needsPersonRight: 402, needsPersonUnsure: 10, forMachine: 3, beingTried: 5, keptRefused: 0 } } } as HarnessRefused;
+    expect(refusedBreakdown(counted)).toBe('3 approved, for the next update. 5 still being looked at by the agents.');
+    expect(refusedWaitCounts(counted)).toEqual({ looksRight: 402, unsure: 10, total: 412, atLeast: false });
     // Truth tone is never green when open refusals remain, older fixes wait/fail, nothing was read, or live checker is down.
     expect(refusedTruth({ days: [day('2030-01-08', 'pebble-toss', 100, 0, 0)], answers: [], totals: { refused: 100, judged: 0, right: 0, unsure: 0, spentCents: 0, open: 0, states: {} } }, (g) => g).tone).toBe('off');
     expect(refusedTruth(rich, (g) => g).tone).toBe('none');
@@ -451,9 +461,9 @@ describe('refused answers', () => {
     expect(checkFaults(fine)).toEqual([]);
     expect(checkFaults({ ...fine, wrongMenIn: 2 })[0]).toMatchObject({ bad: true, text: 'Games accepted 2 wrong footballers in the last test.' });
     expect(refusedTruth(clean, (g) => g, false, null).tone).toBe('good');
-    // An answer a person put on hold is not "being fixed".
+    // Without the server's counts nothing is said about where the others stand.
     const hold = { ...answer, id: 'h'.repeat(16), verdict: 'right' as const, state: 'held' as const, stateBy: 'Pim' };
-    expect(refusedBreakdown({ answers: [hold], totals: { refused: 0, judged: 0, right: 0, unsure: 0, spentCents: 0, open: 3, states: {} } })).toBe('2 are being fixed automatically. 1 is kept refused.');
+    expect(refusedBreakdown({ answers: [hold], totals: { refused: 0, judged: 0, right: 0, unsure: 0, spentCents: 0, open: 3, states: {} } })).toBe('');
     // Never claims Getting better when either compared period has incomplete coverage.
     const partialDays = [
       ...Array.from({ length: 7 }, (_, i) => ({ ...day(`2030-02-${String(8 + i).padStart(2, '0')}`, 'pebble-toss', 100, 100, 2), fixed: 2, open: 0 })),
@@ -470,7 +480,7 @@ describe('refused answers', () => {
 
   it('counts what is open in a game from the server, and shows that game\'s own answers inside For the programmer', () => {
     const mine = { ...data, answers: [{ ...answer, id: 'd'.repeat(16), answer: 'Kai Orlen', verdict: 'right', state: 'found' }] } as HarnessRefused;
-    render(<RefusedView game="pebble-toss" onGame={vi.fn()} ofGame={mine} data={{ ...data, totals: { ...data.totals, open: 700, openByGame: { 'pebble-toss': 512 } } }} nameOf={(g) => g} busy={null} onDecide={vi.fn()} />);
+    render(<RefusedView game="pebble-toss" onGame={vi.fn()} ofGame={mine} data={{ ...data, totals: { ...data.totals, open: 700, openByGame: { 'pebble-toss': 512 } } }} nameOf={(g) => g} busy={null} onDecide={vi.fn()} onUndo={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: /^Details/ }));
     const answersSection = within(screen.getByRole('heading', { name: 'The answers' }).closest('section')!);
     expect(answersSection.getByRole('button', { name: /still open/ }).textContent).toBe('Wrongly refused, still open512');
@@ -480,7 +490,7 @@ describe('refused answers', () => {
 
   it('never calls a game empty while its own answers are not here, and calls a cut-off list no count', () => {
     const view = (over: object) => {
-      render(<RefusedView game="pebble-toss" onGame={vi.fn()} data={data} nameOf={(g) => g} busy={null} onDecide={vi.fn()} {...over} />);
+      render(<RefusedView game="pebble-toss" onGame={vi.fn()} data={data} nameOf={(g) => g} busy={null} onDecide={vi.fn()} onUndo={vi.fn()} {...over} />);
       fireEvent.click(screen.getByRole('button', { name: /^Details/ }));
     };
     view({});
@@ -512,7 +522,7 @@ describe('refused answers', () => {
     render(<RefusedView game="" onGame={vi.fn()} data={{ ...data,
       days: [{ ...day('2030-01-08', 'pebble-toss', 100, 100, 5), fixed: 3, open: 2, sampled: 100, sampleRight: 10, readOnce: 30, readTwice: 20, notRead: '' }, { ...day('2030-01-08', 'moss-run', 40, 0, 0), notRead: 'It keeps no text.' }],
       checks: [{ day: '2030-01-08', wrongMen: 1200, wrongMenIn: 1, tests: 800, testsBroken: 0, skipped: 100, skippedRight: 0, late: 0, sample: { days: 14, read: 2100, wrong: { share: 3.66, low: 2.44, high: 4.89 }, open: { share: 2.32, low: 1.31, high: 3.33 } } }],
-      totals: { ...data.totals, open: 17 } } as HarnessRefused} nameOf={(g) => g} busy={null} onDecide={vi.fn()} />);
+      totals: { ...data.totals, open: 17 } } as HarnessRefused} nameOf={(g) => g} busy={null} onDecide={vi.fn()} onUndo={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: /^Details/ }));
     expect(screen.getByText('17', { selector: 'div' })).toBeTruthy();
     expect(screen.getByText('1 of 2')).toBeTruthy();
@@ -532,7 +542,7 @@ describe('refused answers', () => {
     expect(loadLine({ ...loads, spellings: 0, facts: 0, undone: 0, waiting: 0 })).toBe('Nothing went in.');
     expect(loadLine({ ...loads, spellings: 0, facts: 0, undone: 2, waiting: 1 })).toBe('Nothing stayed in. 2 were taken back automatically. 1 more waits for the next night.');
     expect(loadLine({ ...loads, spellings: 2, facts: 1, undone: 0, waiting: 0 })).toBe('2 spellings and 1 Tic Tac Toe fact went in.');
-    render(<RefusedView game="" onGame={vi.fn()} data={{ ...data, checks: [{ day: '2030-01-08', wrongMen: 1, wrongMenIn: 0, tests: 1, testsBroken: 0, skipped: 0, skippedRight: 0, late: 0, loads }] } as HarnessRefused} nameOf={(g) => g} busy={null} onDecide={vi.fn()} />);
+    render(<RefusedView game="" onGame={vi.fn()} data={{ ...data, checks: [{ day: '2030-01-08', wrongMen: 1, wrongMenIn: 0, tests: 1, testsBroken: 0, skipped: 0, skippedRight: 0, late: 0, loads }] } as HarnessRefused} nameOf={(g) => g} busy={null} onDecide={vi.fn()} onUndo={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: /^Details/ }));
     expect(screen.getByText('Taken back')).toBeTruthy();
     expect(screen.getByText('Show 2 fixes')).toBeTruthy();
@@ -541,22 +551,22 @@ describe('refused answers', () => {
 
   it('opens on what is wrongly refused and says who works on it; a person decides about the unsure ones', () => {
     const onDecide = vi.fn();
-    render(<RefusedView game="" onGame={vi.fn()} data={{ ...data, answers: data.answers.map((a) => ({ ...a, owner: 'Spelling list' })) }} nameOf={(g) => g} busy={null} onDecide={onDecide} />);
+    render(<RefusedView game="" onGame={vi.fn()} data={{ ...data, answers: data.answers.map((a) => ({ ...a, owner: 'Spelling list' })) }} nameOf={(g) => g} busy={null} onDecide={onDecide} onUndo={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: /^Details/ }));
     expect(screen.getByText('Ollo Brindle')).toBeTruthy();
     expect(screen.getByText('Works on it: Spelling list')).toBeTruthy();
     expect(screen.queryByText('Zorb Pellin')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Hold' }));
-    expect(onDecide).toHaveBeenCalledWith('b'.repeat(16), 'held');
+    expect(onDecide).toHaveBeenCalledWith(expect.objectContaining({ id: 'b'.repeat(16) }), 'held');
     fireEvent.click(screen.getByRole('button', { name: /Not sure yet/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Accept it' }));
-    expect(onDecide).toHaveBeenCalledWith('a'.repeat(16), 'ready');
+    expect(onDecide).toHaveBeenCalledWith(expect.objectContaining({ id: 'a'.repeat(16) }), 'ready');
     fireEvent.click(screen.getByRole('button', { name: /Really wrong/ }));
     expect(screen.queryByRole('button', { name: 'Accept it' })).toBeNull();
   });
 
   it('a reason leads to its answers, held or not', () => {
-    render(<RefusedView game="" onGame={vi.fn()} data={{ ...data, causes: [{ cause: 'Not in the list', answers: 9, typed: 12, added: 4, ready: 2 }, { cause: 'Small typing mistake', answers: 1, typed: 1, added: 0, ready: 0 }] }} nameOf={(g) => g} busy={null} onDecide={vi.fn()} />);
+    render(<RefusedView game="" onGame={vi.fn()} data={{ ...data, causes: [{ cause: 'Not in the list', answers: 9, typed: 12, added: 4, ready: 2 }, { cause: 'Small typing mistake', answers: 1, typed: 1, added: 0, ready: 0 }] }} nameOf={(g) => g} busy={null} onDecide={vi.fn()} onUndo={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: /^Details/ }));
     fireEvent.click(screen.getByRole('button', { name: /Small typing mistake/ }));
     expect(screen.getByText('None here.')).toBeTruthy();

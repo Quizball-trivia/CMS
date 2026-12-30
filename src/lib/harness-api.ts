@@ -84,8 +84,20 @@ export const harnessApi = {
   refused(game = ''): Promise<HarnessRefused> {
     return apiClient.get<HarnessRefused>(`${BASE}/refused${game ? `?game=${encodeURIComponent(game)}` : ''}`);
   },
-  decideRefused(id: string, state: 'ready' | 'held'): Promise<HarnessRefusedAnswer> {
-    return apiClient.put<HarnessRefusedAnswer>(`${BASE}/refused/${encodeURIComponent(id)}/state`, { state });
+  /** `seen`: the answer as this page showed it. The server refuses when somebody decided meanwhile. */
+  decideRefused(id: string, state: 'ready' | 'held', seen?: Pick<HarnessRefusedAnswer, 'state' | 'stateBy'>): Promise<HarnessRefusedAnswer> {
+    return apiClient.put<HarnessRefusedAnswer>(`${BASE}/refused/${encodeURIComponent(id)}/state`, { state, ...(seen && { expectedState: seen.state, expectedStateBy: seen.stateBy }) });
+  },
+  /** Back to undecided. `decided`: what the server answered to the decision. */
+  undoRefused(id: string, decided: Pick<HarnessRefusedAnswer, 'state' | 'stateAt'>): Promise<HarnessRefusedAnswer> {
+    return apiClient.post<HarnessRefusedAnswer>(`${BASE}/refused/${encodeURIComponent(id)}/undo`, { expectedState: decided.state, expectedStateAt: decided.stateAt });
+  },
+  /** Out of the bank, Kick Off and the partner games. The answer says where it was and where it may still be seen today. */
+  takeOutQuestion(id: string): Promise<{ message: string }> {
+    return apiClient.post<{ message: string }>(`${BASE}/questions/${encodeURIComponent(id)}/take-out`, {});
+  },
+  restoreQuestion(id: string): Promise<{ message: string }> {
+    return apiClient.post<{ message: string }>(`${BASE}/questions/${encodeURIComponent(id)}/restore`, {});
   },
   /** What players reported in the games, a page at a time: what waits for a person first. */
   playerReports(page: number): Promise<HarnessReportedPage> {

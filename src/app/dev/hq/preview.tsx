@@ -22,8 +22,7 @@ import { contentGapsApi } from '@/lib/content-gaps-api';
 import { harnessApi } from '@/lib/harness-api';
 import { hqApi } from '@/lib/hq-api';
 import { AuthContext } from '@/providers/auth-provider';
-import { questionsService } from '@/services';
-import type { AskContentBody, AskedContent, ContentDesk, CountryGame, CountryLevel, CountryList, CountryView, HarnessAgentLatest, HarnessMade, HarnessMadeQuery, HarnessContentDay, HarnessContentMap, HarnessEngTask, HarnessFeedback, HarnessGameChange, HarnessGameLineDetail, HarnessGameLines, HarnessGames, HarnessShelfPage, HarnessMaker, HarnessMakers, HarnessTransfers, HarnessTransferScout, HarnessOverview, HarnessRefused, HarnessRefusedAnswer, HarnessReports, HqAnalytics, HqMainNumbers, HqMoney, HqPurchase, HqStripeMoney, HqTableDerby, GoalBoards, GoalCard, GoalDecision } from '@/types';
+import type { AskContentBody, AskedContent, ContentDesk, CountryGame, CountryLevel, CountryList, CountryView, HarnessAgentLatest, HarnessMade, HarnessMadeItem, HarnessMadeQuery, HarnessQuestionRemoval, HarnessContentDay, HarnessContentMap, HarnessEngTask, HarnessFeedback, HarnessGameChange, HarnessGameLineDetail, HarnessGameLines, HarnessGames, HarnessShelfPage, HarnessMaker, HarnessMakers, HarnessTransfers, HarnessTransferScout, HarnessOverview, HarnessRefused, HarnessRefusedAnswer, HarnessReports, HqAnalytics, HqMainNumbers, HqMoney, HqPurchase, HqStripeMoney, HqTableDerby, GoalBoards, GoalCard, GoalDecision } from '@/types';
 
 export interface HqSnapshot {
   takenAt: string;
@@ -75,6 +74,16 @@ const notThere = () => Promise.reject(Object.assign(new Error('Not in the previe
 const offline = () => Promise.reject(new Error('Not in the preview snapshot'));
 const moved = new Map<string, Partial<HarnessMaker>>();
 const decided = new Map<string, Partial<HarnessRefusedAnswer>>();
+/** Taken out in this preview, by the id of the question. */
+const takenOut = new Map<string, HarnessQuestionRemoval>();
+/** The saved copy is older than the question ids: a finished one of the bank gets an invented one, so the button can be tried. */
+const previewQuestion = (i: HarnessMadeItem): string | null => i.questionId ?? (i.id.startsWith('bank:') && i.item.live ? `question-of-${i.id.slice(5)}` : null);
+const withRemoval = (i: HarnessMadeItem): HarnessMadeItem => {
+  const questionId = previewQuestion(i);
+  const removal = questionId ? takenOut.get(questionId) ?? null : null;
+  return { ...i, questionId, removal, canTakeOut: Boolean(questionId) && !removal };
+};
+const mine = (a: HarnessRefusedAnswer) => (a.state === 'held' || a.state === 'found') && !a.stateBy && (!a.owner || /^(person|owner|human)$/i.test(a.owner.trim()));
 interface SavedCountries { list: CountryList; views: Record<string, CountryView>; games: Record<string, CountryGame> }
 const goals = new Map<string, Partial<GoalCard>>();
 const levels = new Map<string, CountryLevel>();
@@ -97,9 +106,6 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
     Object.assign(target, over);
     undo.push(() => Object.assign(target, original));
   };
-  patch(questionsService, {
-    updateStatus: async (id: unknown, body: unknown) => ({ id: String(id), status: (body as { status: string }).status }),
-  });
   const previewEditors = [
     {
       userId: '00000000-0000-4000-8000-00000000p101',
@@ -162,11 +168,33 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
     footballSummary: () => saved('football'),
     refused: async () => {
       const list = (await saved('refused')) as HarnessRefused;
-      return { ...list, answers: list.answers.map((a) => ({ ...a, ...decided.get(a.id) })) };
+      const answers = list.answers.map((a) => ({ ...a, ...decided.get(a.id) }));
+      const count = (fits: (a: HarnessRefusedAnswer) => boolean) => answers.filter((a) => a.verdict !== 'wrong' && fits(a)).length;
+      const buckets = {
+        needsPerson: count(mine), needsPersonRight: count((a) => mine(a) && a.verdict === 'right'), needsPersonUnsure: count((a) => mine(a) && a.verdict === 'unsure'),
+        forMachine: count((a) => a.verdict === 'right' && a.state === 'ready'), beingTried: count((a) => !mine(a) && !a.stateBy && (a.state === 'found' || a.state === 'held')), keptRefused: count((a) => a.state === 'held' && Boolean(a.stateBy)),
+      };
+      return { ...list, answers, totals: { ...list.totals, buckets } };
     },
     decideRefused: async (id: unknown, state: unknown) => {
+      const was = ((await saved('refused')) as HarnessRefused).answers.find((a) => a.id === id);
+      if (!was) throw new Error('Answer not found');
       decided.set(String(id), { state: state as 'ready' | 'held', stateBy: 'You, in the preview', stateAt: new Date().toISOString() });
-      return { id, state };
+      return { ...was, ...decided.get(String(id)) };
+    },
+    undoRefused: async (id: unknown) => {
+      if (!decided.delete(String(id))) throw new Error('There is no decision to undo on this answer.');
+      return ((await saved('refused')) as HarnessRefused).answers.find((a) => a.id === id);
+    },
+    takeOutQuestion: async (id: unknown) => {
+      const known = ((await saved('made')) as HarnessMade).items.some((i) => previewQuestion(i) === id);
+      if (!known) throw new Error('Question not found.');
+      takenOut.set(String(id), { removedAt: new Date().toISOString(), removedBy: 'You, in the preview,', prevStatus: 'published', removedFrom: ['the question bank', 'Kick Off'], mayRemainIn: ['games already in progress', "today's daily games"], canUndo: true });
+      return { message: 'Taken out of the question bank and Kick Off.' };
+    },
+    restoreQuestion: async (id: unknown) => {
+      if (!takenOut.delete(String(id))) throw new Error('No removal to undo for this question.');
+      return { message: 'Put back in the question bank and Kick Off.' };
     },
     playerReports: async (page: unknown) => ({ total: 0, page: Number(page) || 0, pageSize: 25, items: [] }),
     playerReportFine: async () => ({ state: 'fine', said: 'Closed in preview' }),
@@ -432,7 +460,7 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
       const items = ofGame.filter((i) => !state || i.state === state);
       const of = (st: string) => ofGame.filter((i) => i.state === st).length;
       const games = all.games.map((g) => { const mine = all.items.filter((i) => (i.game === 'ranked' ? 'zone-match' : i.game) === g.key); const has = (st: string) => mine.filter((i) => i.state === st).length; return mine.length === g.n ? { ...g, moving: has('moving') + has('person'), out: has('out'), ...(g.key === 'zone-match' && { taken: takenOf(mine) }) } : g; });
-      return { ...all, games, ...(game && { counts: { all: ofGame.length, live: of('live'), out: of('out'), moving: of('moving'), person: of('person') } }), day: day ?? all.day, page, total: items.length, items: items.slice(page * 50, page * 50 + 50) };
+      return { ...all, games, ...(game && { counts: { all: ofGame.length, live: of('live'), out: of('out'), moving: of('moving'), person: of('person') } }), day: day ?? all.day, page, total: items.length, items: items.slice(page * 50, page * 50 + 50).map(withRemoval) };
     },
     madeTexts: async (id: unknown) => ({ texts: ((await saved('made-texts')) as Record<string, unknown>)[String(id)] ?? {} }),
     questionChecker: () => saved('question-checker'),

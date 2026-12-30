@@ -74,7 +74,7 @@ function ByGame({ rows, goals = 0, stale = false, now, onGame }: { rows: ReturnT
         <span className="min-w-0 max-md:flex-1">
           <button type="button" onClick={() => onGame(r.key)} className="block min-w-0 rounded text-left text-sm font-semibold text-slate-950 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-brand">{r.name}</button>
           {needsMark && needsMark.owner !== 'you' && <FixBadge mark={needsMark} className="mt-0.5" />}
-          {!needsMark && r.days?.filling && (r.days.short || r.days.urgent) && <span className="block text-[12px] text-slate-600">Refilling tonight</span>}
+          {!needsMark && r.days?.filling && (r.days.short || r.days.urgent) && <span className="block text-[12px] text-slate-600">Fills up by itself</span>}
         </span>
         <span className="text-[13px] tabular-nums text-slate-700">{r.fresh.n > 0 ? <b className="font-semibold text-slate-950">{n(r.fresh.n)} new {r.unit[r.fresh.n === 1 ? 0 : 1]}</b> : r.key === 'guess-the-goal' && goals === null ? 'Could not check waiting goals' : moving > 0 ? `${n(moving)} on the way` : <span className="max-md:hidden">nothing new</span>}</span>
         <span className={cn('shrink-0 text-right text-[13px] tabular-nums whitespace-nowrap md:text-left', r.days?.urgent ? 'font-semibold text-red-700' : unknown ? 'text-slate-600' : 'text-slate-700')}>{r.days ? <>{showLowWarn && <TriangleAlert className="mr-1 inline h-3.5 w-3.5 align-[-2px] text-amber-700" role="img" aria-label="Under 14 days ready:" />}{n(r.days.left)} {r.days.left === 1 ? 'day' : 'days'}<span className="max-md:hidden"> ready</span></> : unknown ? 'We do not know how much is left' : <>{n(r.live!)}<span className={cn(r.fresh.n > 0 && 'max-md:hidden')}> {r.unit[r.live === 1 ? 0 : 1]}</span>{r.fresh.n > 0 && <span className="md:hidden"> in all</span>}</>}</span>
@@ -159,7 +159,7 @@ export function Now({ data, diagram = false, picture, onPicture, agent, onAgent,
   const paused = data.settings.paused;
   // "Nothing" may only be said when everybody was asked.
   const lost = [output, doubts].some((q) => q.error && !tooOld(q.error)) || Boolean(linesQuery.error) || Boolean(drawnQuery.error) || Boolean(refusedQuery.error);
-  const known = fresh && !lost && Boolean(lines && makers.data && flow.data && football && checker && drawn);
+  const known = fresh && !lost && Boolean(lines && makers.data && flow.data && football && checker && drawn && refused && [output, doubts].every((q) => q.data || (q.error && tooOld(q.error))));
   const alarms = output.data?.alarms ?? [];
   const goals = drawn ? drawn.cards.filter((c) => c.state === 'waiting').length : null;
   const refusedWaiting = refused ? refusedWaitCounts(refused) : null;

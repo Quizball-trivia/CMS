@@ -56,10 +56,10 @@ const show = async (page: React.ReactElement, until: () => unknown) => {
   await waitFor(() => { expect(until()).toBeTruthy(); });
   return document.body.textContent!.replace(/\s+/g, ' ');
 };
-const today = () => show(<Now data={data} picture="steps" onPicture={vi.fn()} agent={null} onAgent={vi.fn()} onPage={vi.fn()} />, () => screen.queryByText(/things need you today|thing needs you today|thing is broken|things are broken/));
+const today = () => show(<Now data={data} picture="steps" onPicture={vi.fn()} agent={null} onAgent={vi.fn()} onPage={vi.fn()} />, () => screen.queryByText(/areas need you today|area needs you today|thing is broken|things are broken/));
 const how = () => show(<Now data={data} diagram picture="steps" onPicture={vi.fn()} agent={null} onAgent={vi.fn()} onPage={vi.fn()} />, () => screen.queryByRole('button', { name: /^2\. Written/ }));
-const list = () => show(<AllGames now={NOW} onOpen={vi.fn()} />, () => screen.queryAllByText(/Refilling tonight/)[0] ?? null);
-const days = () => show(<DaysReady rows={[]} onOpen={vi.fn()} />, () => screen.queryAllByText(/Refilling tonight/)[0] ?? null);
+const list = () => show(<AllGames now={NOW} onOpen={vi.fn()} />, () => screen.queryAllByText(/Fills up by itself/)[0] ?? null);
+const days = () => show(<DaysReady rows={[]} onOpen={vi.fn()} />, () => screen.queryAllByText(/Fills up by itself/)[0] ?? null);
 const one = (game: string) => show(<GamePage data={data} game={game} agent={null} onAgent={vi.fn()} onBack={vi.fn()} onQuestions={vi.fn()} />, () => screen.queryByRole('button', { name: /^5\. In the games/ }));
 const agents = (who: 'all' | 'needs' = 'all') => show(<AgentsList data={data} who={who} onWho={vi.fn()} game={null} onGame={vi.fn()} open={null} onOpen={vi.fn()} />, () => screen.queryByText('Job lost'));
 const step = (name: RegExp) => screen.getByRole('button', { name }).textContent!;
@@ -69,7 +69,7 @@ it('says the same days left, with the same last day, on every page', async () =>
   for (const page of [b, c]) expect(page).toMatch(/Pebble Shot.*?13 days, to 15 Jan.*Krill Days.*?23 days, to 25 Jan/);
   expect(b).toMatch(/All \d+ games are live\. 2 daily games are filling up\./);
   expect(c).toContain('Every daily game has 13 days or more ready. 2 of 2 are short.');
-  for (const page of [b, c]) expect(page).toMatch(/Pebble Shot.*?Refilling tonight.*?Krill Days/);
+  for (const page of [b, c]) expect(page).toMatch(/Pebble Shot.*?Fills up by itself.*?Krill Days/);
   await one('sky-shot');
   expect(step(/^5\. In the games/)).toMatch(/13days ready, to 15 Jan.*Short: 13 of 30 days\. For now it is filled only up to 13 days/);
   await one('krill');
@@ -99,7 +99,7 @@ it('says the same number of what is in a game, without what is only stored', asy
 });
 it('counts the same broken things on Today, in the picture and on Agents, and nobody twice', async () => {
   await today();
-  expect(screen.getByRole('status').textContent).toBe('3 things need you today.');
+  expect(screen.getByRole('status').textContent).toBe('3 areas need you today.');
   expect(screen.getByRole('heading', { name: /^What you have to do/ }).textContent).toBe('What you have to do: 3 1 broken, 2 decisions');
   await how();
   expect(step(/^1\. Football data/)).toContain('1 broken');

@@ -71,15 +71,15 @@ export function standOf({ lines, broken, brokenNames = [], decide, known, paused
   let subline: string;
   if (empty.length > 0 || silent !== null) {
     title = [...(empty.length > 0 ? [{ text: hollow, bad: true }] : []), ...(silent !== null ? [{ text: `${silent}.`, bad: true }] : [])];
-    subline = [broken + decide > 0 ? `${some(broken + decide, 'thing needs', 'things need')} you today.` : '', missingText].filter(Boolean).join(' ') || 'How the questions in our games are doing today, and who makes them.';
+    subline = [broken + decide > 0 ? `${some(broken + decide, 'area needs', 'areas need')} you today.` : '', missingText].filter(Boolean).join(' ') || 'How the questions in our games are doing today, and who makes them.';
   } else if (paused) {
     title = [{ text: 'All agents are paused.' }];
     subline = [liveLine, missingText].filter(Boolean).join(' ');
   } else if (broken > 0) {
-    title = [{ text: decide > 0 ? `${some(broken + decide, 'thing needs', 'things need')} you today.` : `${some(broken, 'thing is', 'things are')} broken.`, bad: true }];
+    title = [{ text: decide > 0 ? `${some(broken + decide, 'area needs', 'areas need')} you today.` : `${some(broken, 'thing is', 'things are')} broken.`, bad: true }];
     subline = [liveLine, missingText].filter(Boolean).join(' ');
   } else if (decide > 0) {
-    title = [{ text: `${some(decide, 'thing needs', 'things need')} you today.` }];
+    title = [{ text: `${some(decide, 'area needs', 'areas need')} you today.` }];
     subline = [liveLine, missingText].filter(Boolean).join(' ');
   } else if (!known) {
     title = [{ text: lines === null ? 'The games could not be loaded.' : 'Not everything could be loaded.' }];
@@ -89,7 +89,7 @@ export function standOf({ lines, broken, brokenNames = [], decide, known, paused
     subline = 'How the questions in our games are doing today, and who makes them.';
   } else if (unknown.length > 0) {
     title = [{ text: `${knownCount} of ${all} games are live. ${unknownText}` }];
-    subline = [missingText, 'Nothing waits for you.'].filter(Boolean).join(' ');
+    subline = [missingText, known ? 'Nothing waits for you.' : 'Not everything could be loaded.'].filter(Boolean).join(' ');
   } else if (old > 0) {
     title = [{ text: missingText }];
     subline = `${liveLine} Nothing waits for you.`;
