@@ -18,18 +18,24 @@ export const REJECTION_REASONS: readonly RejectionReason[] = [
 
 export const CHECK_STATE_LABELS: Record<'passed' | 'open' | 'failed', { en: string; ka: string }> = {
   passed: { en: 'Passed', ka: 'გავლილია' },
-  open: { en: 'Not done yet', ka: 'ჯერ არ დასრულებულა' },
-  failed: { en: 'Failed', ka: 'ჩავარდა' },
+  open: { en: 'Not checked yet', ka: 'ჯერ არ შემოწმებულა' },
+  failed: { en: 'Did not pass', ka: 'ვერ გაიარა' },
+};
+
+export const HELPER_STATE_LABELS: Record<'working' | 'waiting_for_account' | 'done', { en: string; ka: string }> = {
+  working: { en: 'Working', ka: 'მუშაობს' },
+  waiting_for_account: { en: 'Waiting for an account', ka: 'ელოდება ანგარიშს' },
+  done: { en: 'Done', ka: 'მზადაა' },
 };
 
 export const CHECK_LABELS: Record<CheckPointKey, { en: string; ka: string }> = {
   a: { en: 'Source page', ka: 'წყაროს გვერდი' },
-  b: { en: 'Second AI reader', ka: 'მეორე AI წამკითხველი' },
-  c: { en: 'Local & stays true', ka: 'ადგილობრივი და მყარი' },
-  d: { en: 'No repeat in bank', ka: 'ბაზაში არ მეორდება' },
-  e: { en: 'Right level', ka: 'სწორი სირთულე' },
+  b: { en: 'Second reader', ka: 'მეორე წამკითხველი' },
+  c: { en: 'Fits this country', ka: 'ამ ქვეყანას შეესაბამება' },
+  d: { en: 'Not already in the game', ka: 'თამაშში არ მეორდება' },
+  e: { en: 'Difficulty', ka: 'სირთულე' },
   f: { en: 'All 12 languages', ka: 'ყველა 12 ენა' },
-  g: { en: 'Typed answers work', ka: 'აკრეფილი პასუხები მუშაობს' },
+  g: { en: 'Typed answers', ka: 'აკრეფილი პასუხები' },
 };
 
 /** Short plain-language reason shown on top of a failed card and beside the disabled Good button. */
@@ -78,8 +84,11 @@ export const COPY = {
     sourceCheckLabel: 'Source check',
     noSourceLinkYet: 'No source link yet',
     checkedInDb: 'Checked against football database',
-    allChecksPassed: 'All automatic checks a–g passed.',
-    checksAttention: 'Checks not green yet',
+    allChecksPassed: 'All automatic checks passed.',
+    checksAttention: 'Still to check',
+    helperStatusLabel: 'Helper',
+    dismissLabel: 'Dismiss',
+    gameFilterLabel: 'Game',
     blockedBannerTitle: (reason: string) => `Did not pass a check: ${reason}`,
     blockedBannerFallback: 'Did not pass a check',
     blockedBannerHint: 'Good is off. You can mark "This fact is wrong", pick another reason, or leave a Change note for the team.',
@@ -125,15 +134,15 @@ export const COPY = {
     ideaTitle: 'My own idea',
     ideaPlaceholder: 'Any language, also Georgian — e.g. "5 easy questions about the Turkish league"',
     ideaSubmit: 'Make plan',
-    ideaNoSeat: 'Your agent has no AI account yet',
-    ideaNoSeatHint: 'When the owner connects an AI seat in HQ, your agent will answer here with a plan, 2 examples and at most one question.',
+    ideaNoSeat: 'Waiting for an account',
+    ideaNoSeatHint: 'When an account is free, the helper will answer here with a plan and 2 examples.',
     ideaConfirm: 'Yes, make them',
     ideaCancel: 'Cancel',
     ideaExamples: '2 examples',
     madeTitle: 'What is made',
     madeSummary: (live: number, builtOff: number, open: number, failed: number) =>
       `${live} live · ${builtOff} built & switched off · ${open} open questions · ${failed} failed`,
-    agentNoAccount: 'Your agent has no AI account yet',
+    agentNoAccount: 'Waiting for an account',
     usageNotKnown: 'not known',
     show: 'Show',
     hide: 'Hide',
@@ -157,8 +166,11 @@ export const COPY = {
     sourceCheckLabel: 'წყაროს შემოწმება',
     noSourceLinkYet: 'წყაროს ბმული ჯერ არ არის',
     checkedInDb: 'შემოწმებულია ფეხბურთის ბაზასთან',
-    allChecksPassed: 'ყველა ავტომატური შემოწმება (a–g) გავლილია.',
-    checksAttention: 'შემოწმებები, რომლებიც ჯერ მწვანე არ არის',
+    allChecksPassed: 'ყველა ავტომატური შემოწმება გავლილია.',
+    checksAttention: 'ჯერ კიდევ შესამოწმებელია',
+    helperStatusLabel: 'დამხმარე',
+    dismissLabel: 'დახურვა',
+    gameFilterLabel: 'თამაში',
     blockedBannerTitle: (reason: string) => `შემოწმება ვერ გაიარა: ${reason}`,
     blockedBannerFallback: 'შემოწმება ვერ გაიარა',
     blockedBannerHint: '„კარგია“ გამორთულია. შეგიძლია მონიშნო „ეს ფაქტი არასწორია“, სხვა მიზეზი, ან დაუტოვო შენიშვნა გუნდს.',
@@ -204,15 +216,15 @@ export const COPY = {
     ideaTitle: 'ჩემი იდეა',
     ideaPlaceholder: 'ნებისმიერ ენაზე, მათ შორის ქართულად — მაგ. „5 მარტივი კითხვა თურქეთის ლიგაზე“',
     ideaSubmit: 'გეგმის ნახვა',
-    ideaNoSeat: 'შენს აგენტს AI ანგარიში ჯერ არ აქვს',
-    ideaNoSeatHint: 'როცა მფლობელი HQ-ში AI ანგარიშს მიაბამს, აგენტი აქ გეგმით, 2 ნიმუშითა და მაქსიმუმ ერთი კითხვით გიპასუხებს.',
+    ideaNoSeat: 'ელოდება ანგარიშს',
+    ideaNoSeatHint: 'როცა ანგარიში თავისუფალი იქნება, დამხმარე აქ გეგმით და 2 ნიმუშით გიპასუხებს.',
     ideaConfirm: 'კი, გააკეთე',
     ideaCancel: 'გაუქმება',
     ideaExamples: '2 ნიმუში',
     madeTitle: 'რა არის გაკეთებული',
     madeSummary: (live: number, builtOff: number, open: number, failed: number) =>
       `${live} ლაივში · ${builtOff} აწყობილია (გამორთული) · ${open} ღია კითხვა · ${failed} ჩავარდნილი`,
-    agentNoAccount: 'შენს აგენტს AI ანგარიში ჯერ არ აქვს',
+    agentNoAccount: 'ელოდება ანგარიშს',
     usageNotKnown: 'უცნობია',
     show: 'ნახვა',
     hide: 'დამალვა',
@@ -239,12 +251,20 @@ export function formatCheckDetail(
   ) {
     return null;
   }
-  if (lang === 'en') return trimmed;
+  if (lang === 'en') {
+    if (lower.includes('under 20 plays') || lower.includes('is a guess')) {
+      return 'not tested by players yet';
+    }
+    return trimmed;
+  }
   if (lower.startsWith('almost the same question:')) {
     return `თითქმის იგივე კითხვა: ${trimmed.slice('almost the same question:'.length).trim()}`;
   }
+  if (lower.startsWith('almost the same list:')) {
+    return `თითქმის იგივე სია: ${trimmed.slice('almost the same list:'.length).trim()}`;
+  }
   if (lower.includes('under 20 plays') || lower.includes('is a guess')) {
-    return 'სირთულე სავარაუდოა (20-ზე ნაკლები თამაში)';
+    return 'მოთამაშეებზე ჯერ არ გამოცდილა';
   }
   if (lower === 'a sentence of a page, found there by code') {
     return 'წყაროს გვერდის ციტატა (კოდით ნაპოვნი)';

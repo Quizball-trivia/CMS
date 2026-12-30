@@ -52,21 +52,20 @@ export function PlayerPreviewCard({
   const displayHeading = isLegacyCountdownHeading ? gameTitle : view.heading;
   const displayPrompt = isLegacyCountdownHeading ? view.heading : view.prompt;
 
-  // Avoid repeating all 11 Missing XI names in the bottom "Answer:" footer when already shown on the pitch.
+  // Hide redundant bottom "Answer:" footer when the answer is already shown inline (Money Drop green option, Missing XI pitch, Countdown list).
   const hideRedundantExpected =
-    (item.game === 'missingXi' && Boolean(view.slots?.length) && view.expected === view.slots?.join(', ')) ||
+    (item.game === 'moneyDrop' && Boolean(view.options?.length) && view.options!.includes(view.expected)) ||
+    (item.game === 'missingXi' && Boolean(view.slots?.length)) ||
     (item.game === 'countdown' && Boolean(view.listSample?.length));
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-3">
+    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 sm:p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-2.5 sm:pb-3">
         <div className="min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-600">
-            {t.playerViewLabel} · {gameTitle} · {countryLabel}
+          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-600">
+            {gameTitle} · {countryLabel} · <span className="text-slate-900">{levelText}</span>
           </p>
-          <p className="mt-0.5 text-[13px] text-slate-600">
-            {whereText} · <span className="font-medium text-slate-800">{levelText}</span>
-          </p>
+          <p className="mt-0.5 hidden text-xs text-slate-600 sm:block">{whereText}</p>
         </div>
         <div role="group" aria-label="Preview item language" className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-xs font-medium">
           {(['en', 'ka'] as const).map((code) => (
@@ -87,7 +86,7 @@ export function PlayerPreviewCard({
       </div>
 
       {/* Simulated in-game surface — clean, flat dark-slate phone card mirroring Season 3 */}
-      <div className="mt-3 rounded-xl bg-slate-950 p-4 text-white">
+      <div className="mt-2.5 rounded-xl bg-slate-950 p-3.5 text-white sm:mt-3 sm:p-4">
         <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-white/60">{displayHeading}</p>
         {view.subheading && <p className="mt-0.5 text-xs text-white/75">{view.subheading}</p>}
         {displayPrompt && <p className="mt-2.5 text-[15px] font-medium leading-snug text-white">{displayPrompt}</p>}

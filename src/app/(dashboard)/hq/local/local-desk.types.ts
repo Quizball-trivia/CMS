@@ -3,7 +3,8 @@ export type DeskQueueFilter = 'open' | 'failed';
 
 export type LocalGameKey = 'missingXi' | 'countdown' | 'careerPath' | 'moneyDrop' | 'ticTacToe';
 export type ReviewableGameKey = 'moneyDrop' | 'careerPath' | 'missingXi' | 'countdown';
-export type OrderableGameKey = 'moneyDrop' | 'careerPath' | 'countdown';
+export type OrderableGameKey = 'moneyDrop' | 'careerPath' | 'missingXi' | 'countdown' | 'ticTacToe';
+export type LocalHelperState = 'working' | 'waiting_for_account' | 'done';
 
 export type CheckPointKey = 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g';
 export type CheckState = 'passed' | 'open' | 'failed';
@@ -142,6 +143,7 @@ export interface AgentInfo {
   seatLabelKa?: string;
   isOn: boolean;
   status: 'unconnected' | 'idle' | 'paused' | 'empty';
+  helperState?: LocalHelperState;
   weeklyUsed: number | null;
   weeklyLimit: number | null;
   resetsAt: string | null;

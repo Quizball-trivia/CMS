@@ -312,21 +312,21 @@ describe('LocalDesk Decisions 1-7', () => {
 
     render(<LocalDesk data={data} {...noopProps()} onReview={onReview} />);
 
-    // Unknown seat utilization says "not known", never "0%"
-    expect(screen.getByText(/Tato Claude seat · not known/i)).not.toBeNull();
-    expect(screen.queryByText(/0%/)).toBeNull();
+    // Helper status is NOT shown in page header; appears inside drawers with only 3 plain states ("Working" / "Waiting for an account" / "Done")
+    expect(screen.queryByText(/Tato Claude seat/i)).toBeNull();
+    expect(screen.queryByText(/Checks not green yet/i)).toBeNull();
+    expect(screen.queryByText(/Your agent has no AI account yet/i)).toBeNull();
     // Says "open questions", never "open checks"
     expect(screen.getByText(/0 live · 12 built & switched off · 53 open questions · 17 failed/i)).not.toBeNull();
 
     // Red card Good disabled WITH plain reason beside it + plain reason banner on top
-    const goodBtn = screen.getByRole('button', { name: /^good/i }) as HTMLButtonElement;
+    const goodBtn = screen.getByRole('button', { name: /^good$/i }) as HTMLButtonElement;
     expect(goodBtn.disabled).toBe(true);
-    expect(goodBtn.textContent).toContain('Repeat');
     expect(screen.getByTestId('failed-reason-banner').textContent).toContain('Did not pass a check: Repeat');
     expect(screen.getByTestId('good-off-reason').textContent).toContain('Good is off: Repeat');
 
     // Switch UI language to Georgian -> plain reason & Good-off reason both render in Georgian
-    fireEvent.click(screen.getByRole('button', { name: 'ქართული' }));
+    fireEvent.click(screen.getByRole('button', { name: /ქართული/i }));
     expect(screen.getByTestId('failed-reason-banner').textContent).toContain('შემოწმება ვერ გაიარა: განმეორება');
     expect(screen.getByTestId('good-off-reason').textContent).toContain('გამორთულია: განმეორება');
 
@@ -356,13 +356,29 @@ describe('LocalDesk Decisions 1-7', () => {
     expect(onSelectFilter).toHaveBeenCalledWith('failed');
 
     // Georgian labels
-    fireEvent.click(screen.getByRole('button', { name: 'ქართული' }));
+    fireEvent.click(screen.getByRole('button', { name: /ქართული/i }));
     expect(screen.getByRole('button', { name: 'სანახავი (84)' })).not.toBeNull();
     expect(screen.getByRole('button', { name: 'შემოწმება ვერ გაიარა (22)' })).not.toBeNull();
   });
 
-  it('Day-1 UX: Georgian toggle updates card preview, drops duplicate "Not done yet", labels local tags honestly, filters by game, and shows clear 5/5 order limit label', () => {
+  it('UX polish: plain language (no a./e. letters), Money Drop shows right answer once, single-row Game select, inline drawer order confirmation, and Georgian card sync', async () => {
     const onSelectGame = vi.fn();
+    const onCreateOrder = vi.fn().mockResolvedValue({
+      id: 'ord-1',
+      name: 'Georgia · 5 line-ups',
+      game: 'missingXi',
+      gameName: 'Missing XI',
+      gameNameKa: 'გამოტოვებული XI',
+      market: 'ge',
+      wanted: 5,
+      difficulty: 'mixed',
+      topic: '',
+      state: 'queued',
+      nightDay: '2026-12-29',
+      by: 'Tato',
+      createdAt: '2026-12-29T18:00:00Z',
+      desk: null,
+    });
     const base = makeData({
       openTotal: 84,
       failedTotal: 22,
@@ -376,6 +392,10 @@ describe('LocalDesk Decisions 1-7', () => {
         maxPerGameCountry: 5,
         usedByGameCountry: { 'countdown:ge': 5 },
       },
+      needs: [
+        makeData().needs[0]!,
+        { ...makeData().needs[1]!, makerAvailable: true, makerNote: null, makerNoteKa: null },
+      ],
       reviewQueue: [
         {
           ...makeData().reviewQueue[0]!,
@@ -391,27 +411,37 @@ describe('LocalDesk Decisions 1-7', () => {
       window.localStorage.removeItem('quizball_local_desk_lang');
     }
 
-    render(<LocalDesk data={base} filter="open" {...noopProps()} onSelectGame={onSelectGame} />);
+    render(<LocalDesk data={base} filter="open" {...noopProps()} onSelectGame={onSelectGame} onCreateOrder={onCreateOrder} />);
 
-    // English: unlinked local tag is labeled "Local topic" (not "Proof") and no duplicate "Not done yet: Not done yet"
+    // Plain language: NO internal letters ("a. Source page") or jargon ("Checks not green yet")
+    expect(screen.getByText('Still to check')).not.toBeNull();
+    expect(screen.queryByText(/a\. Source page/i)).toBeNull();
+    expect(screen.getByText('Source page')).not.toBeNull();
+    // Money Drop shows right answer ONCE (inside the green option tile, NOT duplicated in a bottom "Answer:" line)
+    expect(screen.queryByText(/^Answer:$/)).toBeNull();
+    expect(screen.getAllByText('FC Tarnwick')).toHaveLength(1);
+
+    // Unlinked local tag is labeled "Local topic" (not "Proof")
     expect(screen.getByText(/Local topic:/i)).not.toBeNull();
     expect(screen.getByText('No source link yet')).not.toBeNull();
-    expect(screen.queryByText(/Not done yet.*Not done yet/i)).toBeNull();
 
-    // Game filter chips appear when >1 game has cards
-    const xiChip = screen.getByRole('button', { name: 'Missing XI (14)' });
-    fireEvent.click(xiChip);
+    // Game filter dropdown sits cleanly on the same row
+    const gameSelect = screen.getByLabelText('Game filter') as HTMLSelectElement;
+    fireEvent.change(gameSelect, { target: { value: 'missingXi' } });
     expect(onSelectGame).toHaveBeenCalledWith('missingXi');
 
-    // Open "What we need": Countdown 5/5 limit shows clear label instead of grayed "Make 5 lists"
+    // Open "What we need": helper status is inside drawer with plain state, Missing XI is orderable, and confirmation is inline (not a toast)
     fireEvent.click(screen.getByRole('button', { name: /What we need/i }));
+    expect(screen.getByTestId('needs-helper-status').textContent).toBe('Waiting for an account');
     expect((screen.getByRole('button', { name: 'Ordered for tonight (5/5)' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Make 5 line-ups' }));
+    await waitFor(() => expect(screen.getByTestId('order-inline-notice').textContent).toContain('Order saved: Georgia · 5 line-ups.'));
 
-    // Switch page to Georgian -> card question immediately switches to Georgian too (not stuck in English!)
-    fireEvent.click(screen.getByRole('button', { name: 'ქართული' }));
+    // Switch page to Georgian -> card question immediately switches to Georgian too
+    fireEvent.click(screen.getByRole('button', { name: /ქართული/i }));
     expect(screen.getByText('რომელმა კლუბმა მოიგო 1998 წლის ტარნვიკის ფარი?')).not.toBeNull();
     expect(screen.getByText('წყაროს ბმული ჯერ არ არის')).not.toBeNull();
-    expect(screen.queryByText(/Not done yet/i)).toBeNull();
+    expect(screen.getByTestId('needs-helper-status').textContent).toBe('ელოდება ანგარიშს');
     if (typeof window.localStorage?.removeItem === 'function') {
       window.localStorage.removeItem('quizball_local_desk_lang');
     }
