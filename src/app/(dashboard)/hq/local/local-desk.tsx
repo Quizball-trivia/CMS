@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -27,6 +27,8 @@ import {
   PLAIN_FAIL_REASONS,
   REJECTION_REASONS,
   countryName,
+  formatCheckDetail,
+  formatProofBox,
 } from './local-desk.copy';
 import type {
   DeskLang,
@@ -44,6 +46,7 @@ import type {
   LocalNeed,
   MadeBatch,
   ReviewItem,
+  ReviewableGameKey,
 } from './local-desk.types';
 import { PlayerPreviewCard } from './player-preview';
 
@@ -67,12 +70,17 @@ function batchTone(status: MadeBatch['status']): Tone {
   return 'off';
 }
 
+const DESK_LANG_STORAGE_KEY = 'quizball_local_desk_lang';
+const REVIEWABLE_GAME_ORDER: readonly ReviewableGameKey[] = ['moneyDrop', 'careerPath', 'missingXi', 'countdown'];
+
 export function LocalDesk({
   data,
   filter = 'open',
+  selectedGame,
   isFetchingCountry = false,
   onSelectCountry,
   onSelectFilter,
+  onSelectGame,
   onReview,
   onUndoDecision,
   onCreateOrder,
@@ -83,9 +91,11 @@ export function LocalDesk({
 }: {
   data: LocalDeskData;
   filter?: DeskQueueFilter;
+  selectedGame?: ReviewableGameKey;
   isFetchingCountry?: boolean;
   onSelectCountry: (country: string) => void;
   onSelectFilter?: (filter: DeskQueueFilter) => void;
+  onSelectGame?: (game: ReviewableGameKey | undefined) => void;
   onReview: (itemId: string, body: LocalDeskReviewPayload) => Promise<LocalDeskReviewResult>;
   onUndoDecision: (decisionId: string) => Promise<LocalDeskUndoResult>;
   onCreateOrder: (body: LocalDeskCreateOrderPayload) => Promise<LocalDeskCreateOrderResult>;
@@ -95,7 +105,27 @@ export function LocalDesk({
   onCancelIdea: (ideaId: string) => Promise<{ ideaId: string; status: 'cancelled' }>;
 }) {
   const [lang, setLang] = useState<DeskLang>('en');
+  const cardTopRef = useRef<HTMLDivElement | null>(null);
   const t = COPY[lang];
+
+  // Restore user's last chosen desk language (EN / KA) across reloads
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(DESK_LANG_STORAGE_KEY);
+      if (saved === 'en' || saved === 'ka') setLang(saved);
+    } catch {
+      // ignore private browsing storage restriction
+    }
+  }, []);
+
+  const chooseLang = useCallback((next: DeskLang) => {
+    setLang(next);
+    try {
+      window.localStorage.setItem(DESK_LANG_STORAGE_KEY, next);
+    } catch {
+      // ignore
+    }
+  }, []);
 
   // Rule 2: ZERO copies of counts, queue, needs, orders, or caps in state.
   // Everything is rendered directly from `data` (the last server answer).
@@ -143,11 +173,23 @@ export function LocalDesk({
   const activeCountryName = activeCountry ? countryName(activeCountry, lang) : data.selectedCountry.toUpperCase();
 
   // Strictly from server `data` — zero local copies or local arithmetic
-  const openCount = data.openTotal ?? (filter === 'open' ? data.reviewTotal : 0);
-  const failedCount = data.failedTotal ?? (filter === 'failed' ? data.reviewTotal : 0);
+  const countryOpenTotal = data.openCountsByCountry?.[data.selectedCountry] ?? data.openTotal ?? (filter === 'open' ? data.reviewTotal : 0);
+  const countryFailedTotal = data.failedCountsByCountry?.[data.selectedCountry] ?? data.failedTotal ?? (filter === 'failed' ? data.reviewTotal : 0);
+  const openCount = data.openTotal ?? countryOpenTotal;
+  const failedCount = data.failedTotal ?? countryFailedTotal;
   const leftCount = openCount;
   const doneTodayCount = data.reviewedToday;
   const currentItem = data.reviewQueue[0] ?? null;
+
+  const gameCounts = filter === 'failed' ? data.failedCountsByGame : data.openCountsByGame;
+  const gameFilterChoices = useMemo(() => {
+    if (!gameCounts) return [];
+    return REVIEWABLE_GAME_ORDER.filter((g) => (gameCounts[g] ?? 0) > 0 || g === selectedGame).map((g) => ({
+      key: g,
+      count: gameCounts[g] ?? 0,
+    }));
+  }, [gameCounts, selectedGame]);
+  const allGamesCountForFilter = filter === 'failed' ? countryFailedTotal : countryOpenTotal;
   const failedChecks = useMemo(
     () => (currentItem ? currentItem.checks.filter((ck) => ck.state === 'failed') : []),
     [currentItem],
@@ -212,9 +254,8 @@ export function LocalDesk({
         });
         setReviewAction('none');
         setChangeNote('');
-        if (res.hardStop) toast.error(label);
-        else if (action === 'good') toast.success(label);
-        else toast(label);
+        // Bring the inline Undo confirmation bar and next card cleanly into view (no overlapping toast pile-up)
+        cardTopRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
       } catch (err) {
         const msg = (err as { message?: string } | null)?.message;
         toast.error(msg || t.saveFailed);
@@ -234,7 +275,7 @@ export function LocalDesk({
       setConfirmed(null);
       setReviewAction('none');
       setChangeNote('');
-      toast.success(t.undoDone);
+      cardTopRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
     } catch (err) {
       const msg = (err as { message?: string } | null)?.message;
       toast.error(msg || t.undoFailed);
@@ -406,7 +447,7 @@ export function LocalDesk({
                 key={code}
                 type="button"
                 aria-pressed={lang === code}
-                onClick={() => setLang(code)}
+                onClick={() => chooseLang(code)}
                 className={cn(
                   'inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 transition-colors',
                   lang === code ? 'bg-slate-950 text-white' : 'text-slate-600 hover:text-slate-950',
@@ -420,8 +461,12 @@ export function LocalDesk({
         </div>
       </div>
 
-      {/* Rules 1-3: One country at a time; badges strictly from server `data`, disabled during mutations */}
-      <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Country">
+      {/* Rules 1-3: One country at a time; single-row scroll strip on phone so the first card fits above the fold */}
+      <div
+        className="-mx-1 flex flex-nowrap items-center gap-1.5 overflow-x-auto px-1 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0"
+        role="tablist"
+        aria-label="Country"
+      >
         {data.countries.map((c) => {
           const selected = c.code === data.selectedCountry;
           const badgeMap = data.openCountsByCountry ?? data.reviewCountsByCountry;
@@ -439,7 +484,7 @@ export function LocalDesk({
                 onSelectCountry(c.code);
               }}
               className={cn(
-                'inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50',
+                'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50',
                 selected
                   ? 'border-slate-950 bg-slate-950 text-white'
                   : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:text-slate-950',
@@ -460,41 +505,88 @@ export function LocalDesk({
         })}
       </div>
 
-      {/* Queue switch: open items first ("To look at (84)"), failed items behind filter ("Did not pass a check (22)") */}
-      {onSelectFilter && (
-        <div
-          role="group"
-          aria-label="Queue filter"
-          className="inline-flex flex-wrap items-center gap-1.5"
-        >
-          <button
-            type="button"
-            aria-pressed={filter === 'open'}
-            disabled={busy}
-            onClick={() => onSelectFilter('open')}
-            className={cn(
-              'rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50',
-              filter === 'open'
-                ? 'border-slate-950 bg-slate-950 text-white'
-                : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:text-slate-950',
-            )}
-          >
-            {t.tabOpen(openCount)}
-          </button>
-          <button
-            type="button"
-            aria-pressed={filter === 'failed'}
-            disabled={busy}
-            onClick={() => onSelectFilter('failed')}
-            className={cn(
-              'rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50',
-              filter === 'failed'
-                ? 'border-red-700 bg-red-700 text-white'
-                : 'border-slate-200 bg-white text-slate-700 hover:border-red-300 hover:text-red-800',
-            )}
-          >
-            {t.tabFailed(failedCount)}
-          </button>
+      {/* Queue switch + optional game filter chips (jump straight to Career Path, Missing XI, Countdown) */}
+      {(onSelectFilter || (onSelectGame && gameFilterChoices.length > 1)) && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {onSelectFilter && (
+            <div
+              role="group"
+              aria-label="Queue filter"
+              className="inline-flex flex-wrap items-center gap-1.5"
+            >
+              <button
+                type="button"
+                aria-pressed={filter === 'open'}
+                disabled={busy}
+                onClick={() => onSelectFilter('open')}
+                className={cn(
+                  'rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50',
+                  filter === 'open'
+                    ? 'border-slate-950 bg-slate-950 text-white'
+                    : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:text-slate-950',
+                )}
+              >
+                {t.tabOpen(openCount)}
+              </button>
+              <button
+                type="button"
+                aria-pressed={filter === 'failed'}
+                disabled={busy}
+                onClick={() => onSelectFilter('failed')}
+                className={cn(
+                  'rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50',
+                  filter === 'failed'
+                    ? 'border-red-700 bg-red-700 text-white'
+                    : 'border-slate-200 bg-white text-slate-700 hover:border-red-300 hover:text-red-800',
+                )}
+              >
+                {t.tabFailed(failedCount)}
+              </button>
+            </div>
+          )}
+
+          {onSelectGame && gameFilterChoices.length > 1 && (
+            <div
+              role="group"
+              aria-label="Game filter"
+              className="-mx-1 flex flex-nowrap items-center gap-1.5 overflow-x-auto px-1 pb-0.5 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0"
+            >
+              <button
+                type="button"
+                aria-pressed={!selectedGame}
+                disabled={busy}
+                onClick={() => onSelectGame(undefined)}
+                className={cn(
+                  'shrink-0 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-50',
+                  !selectedGame
+                    ? 'border-slate-800 bg-slate-800 text-white'
+                    : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300',
+                )}
+              >
+                {t.allGames(allGamesCountForFilter)}
+              </button>
+              {gameFilterChoices.map((g) => {
+                const active = selectedGame === g.key;
+                return (
+                  <button
+                    key={g.key}
+                    type="button"
+                    aria-pressed={active}
+                    disabled={busy}
+                    onClick={() => onSelectGame(g.key)}
+                    className={cn(
+                      'shrink-0 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-50',
+                      active
+                        ? 'border-slate-800 bg-slate-800 text-white'
+                        : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300',
+                    )}
+                  >
+                    {GAME_LABELS[g.key][lang]} ({g.count})
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
@@ -505,6 +597,9 @@ export function LocalDesk({
           {t.ownerOffOne(activeCountryName)}
         </p>
       )}
+
+      {/* Anchor for scrolling Undo bar + next card cleanly into view */}
+      <div ref={cardTopRef} className="scroll-mt-16" />
 
       {/* B3 & B4: Undo bar appears ONLY after server confirms a decision on the active country */}
       {lastConfirmed && (
@@ -556,11 +651,15 @@ export function LocalDesk({
                 <p className="font-semibold">{t.blockedBannerTitle(plainFailSummary)}</p>
                 {failedChecks.length > 0 ? (
                   <ul className="mt-1 space-y-0.5 text-xs text-red-900">
-                    {failedChecks.map((ck) => (
-                      <li key={ck.key}>
-                        <span className="font-medium">{PLAIN_FAIL_REASONS[ck.key][lang]}:</span> {ck.detail}
-                      </li>
-                    ))}
+                    {failedChecks.map((ck) => {
+                      const cleanDetail = formatCheckDetail(ck.detail, ck.state, lang);
+                      return (
+                        <li key={ck.key}>
+                          <span className="font-medium">{PLAIN_FAIL_REASONS[ck.key][lang]}</span>
+                          {cleanDetail ? `: ${cleanDetail}` : ''}
+                        </li>
+                      );
+                    })}
                   </ul>
                 ) : (
                   <p className="mt-0.5 text-xs text-red-900">
@@ -580,43 +679,52 @@ export function LocalDesk({
             countryLabel={activeCountryName}
           />
 
-          {/* Proof: full-width text on phone with source link cleanly underneath so text is never squeezed */}
-          <div className="flex flex-col gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-700 sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">
-            <p className="min-w-0 flex-1 leading-relaxed">
-              <span className="font-semibold text-slate-900">{t.proofLabel}: </span>
-              {currentItem.proof.quote}
-            </p>
-            {currentItem.proof.sourceUrl ? (
-              <a
-                href={currentItem.proof.sourceUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex shrink-0 items-center gap-1 self-start font-medium text-slate-900 underline underline-offset-2 hover:text-slate-700 sm:self-auto"
-              >
-                {currentItem.proof.sourceTitle}
-                <ExternalLink className="h-3 w-3" aria-hidden />
-              </a>
-            ) : (
-              <span className="shrink-0 text-slate-500">{currentItem.proof.sourceTitle}</span>
-            )}
-          </div>
+          {/* Proof / Local topic strip: honest label, localized status, never calls an unlinked topic tag a proof */}
+          {(() => {
+            const box = formatProofBox(currentItem.proof, lang);
+            return (
+              <div className="flex flex-col gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-700 sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">
+                <p className="min-w-0 flex-1 leading-relaxed">
+                  <span className="font-semibold text-slate-900">{box.label}: </span>
+                  {box.text}
+                </p>
+                {box.url ? (
+                  <a
+                    href={box.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex shrink-0 items-center gap-1 self-start font-medium text-slate-900 underline underline-offset-2 hover:text-slate-700 sm:self-auto"
+                  >
+                    {box.meta}
+                    <ExternalLink className="h-3 w-3" aria-hidden />
+                  </a>
+                ) : (
+                  <span className="shrink-0 text-slate-500">{box.meta}</span>
+                )}
+              </div>
+            );
+          })()}
 
-          {/* Non-green automatic checks only */}
+          {/* Non-green automatic checks only (no duplicate "Not done yet: Not done yet") */}
           {nonGreenChecks.length > 0 ? (
             <div className="space-y-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-xs">
               <p className="font-semibold text-slate-800">{t.checksAttention}</p>
               <ul className="space-y-1">
-                {nonGreenChecks.map((ck) => (
-                  <li key={ck.key} className="flex items-start gap-2 text-slate-700">
-                    <ToneMark tone={checkTone(ck.state)} />
-                    <span>
-                      <span className="font-medium text-slate-900">
-                        {ck.key}. {CHECK_LABELS[ck.key][lang]}
-                      </span>{' '}
-                      ({CHECK_STATE_LABELS[ck.state][lang]}): {ck.detail}
-                    </span>
-                  </li>
-                ))}
+                {nonGreenChecks.map((ck) => {
+                  const cleanDetail = formatCheckDetail(ck.detail, ck.state, lang);
+                  return (
+                    <li key={ck.key} className="flex items-start gap-2 text-slate-700">
+                      <ToneMark tone={checkTone(ck.state)} />
+                      <span>
+                        <span className="font-medium text-slate-900">
+                          {ck.key}. {CHECK_LABELS[ck.key][lang]}
+                        </span>{' '}
+                        — {CHECK_STATE_LABELS[ck.state][lang]}
+                        {cleanDetail ? `: ${cleanDetail}` : ''}
+                      </span>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           ) : (
@@ -815,10 +923,14 @@ export function LocalDesk({
                           size="sm"
                           disabled={busy || availBatch <= 0}
                           onClick={() => void handleMakeNeed(need)}
-                          className="shrink-0 bg-slate-950 text-white hover:bg-slate-800 disabled:opacity-50"
+                          className="shrink-0 bg-slate-950 text-white hover:bg-slate-800 disabled:opacity-60"
                         >
                           {isOrdering ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden /> : null}
-                          {t.makeBatch(Math.max(1, availBatch || need.orderBatchMax), lang === 'ka' ? need.unitKa : need.unit)}
+                          {availBatch <= 0
+                            ? usedPair >= data.nightlyCap.maxPerGameCountry
+                              ? t.orderedPairLimit(usedPair, data.nightlyCap.maxPerGameCountry)
+                              : t.orderedNightLimit
+                            : t.makeBatch(availBatch, lang === 'ka' ? need.unitKa : need.unit)}
                         </Button>
                       ) : (
                         <span className="shrink-0 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-500">
@@ -844,13 +956,18 @@ export function LocalDesk({
                           : o.state === 'done'
                             ? t.orderStateDone
                             : t.orderStateCancelled;
+                    const orderCountry = countryByCode.get(o.market);
+                    const orderTitle =
+                      lang === 'ka'
+                        ? `${orderCountry ? countryName(orderCountry, 'ka') : o.market.toUpperCase()} · ${o.wanted} ${GAME_LABELS[o.game].unitKa}`
+                        : o.name;
                     return (
                       <li
                         key={o.id}
                         className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
                       >
                         <div className="min-w-0 flex-1">
-                          <span className="font-medium text-slate-900">{o.name}</span>{' '}
+                          <span className="font-medium text-slate-900">{orderTitle}</span>{' '}
                           <span className="text-slate-600">
                             · {lang === 'ka' ? o.gameNameKa : o.gameName} ({o.wanted}) · {stateText}
                           </span>
@@ -899,37 +1016,37 @@ export function LocalDesk({
 
         {ideaOpen && (
           <div className="space-y-3 border-t border-slate-200 px-4 py-3">
-            {!data.agent.seatConnected && (
+            {!data.agent.seatConnected ? (
               <div className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-700">
                 <p className="font-semibold text-slate-900">{t.ideaNoSeat}</p>
                 <p className="mt-0.5 text-slate-600">{t.ideaNoSeatHint}</p>
               </div>
-            )}
-
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void handleSubmitIdea();
-              }}
-              className="flex flex-col gap-2 sm:flex-row"
-            >
-              <input
-                type="text"
-                value={ideaText}
-                onChange={(e) => setIdeaText(e.target.value)}
-                placeholder={t.ideaPlaceholder}
-                disabled={mutating}
-                className="h-10 flex-1 rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-slate-950 focus:outline-none"
-              />
-              <Button
-                type="submit"
-                disabled={mutating || ideaText.trim().length < 3}
-                className="h-10 bg-slate-950 text-white hover:bg-slate-800"
+            ) : (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void handleSubmitIdea();
+                }}
+                className="flex flex-col gap-2 sm:flex-row"
               >
-                {ideaSubmitting ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden /> : null}
-                {t.ideaSubmit}
-              </Button>
-            </form>
+                <input
+                  type="text"
+                  value={ideaText}
+                  onChange={(e) => setIdeaText(e.target.value)}
+                  placeholder={t.ideaPlaceholder}
+                  disabled={mutating}
+                  className="h-10 flex-1 rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-slate-950 focus:outline-none"
+                />
+                <Button
+                  type="submit"
+                  disabled={mutating || ideaText.trim().length < 3}
+                  className="h-10 bg-slate-950 text-white hover:bg-slate-800"
+                >
+                  {ideaSubmitting ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden /> : null}
+                  {t.ideaSubmit}
+                </Button>
+              </form>
+            )}
 
             {ideaResult && !ideaResult.seatConnected && (
               <p className="text-xs font-medium text-slate-700" role="status">

@@ -153,6 +153,7 @@ export interface LocalDeskData {
   targetDays: number;
   alarmDays: number;
   selectedCountry: string;
+  selectedGame?: ReviewableGameKey | null;
   filter?: 'open' | 'failed' | 'all';
   pageSize: number;
   reviewTotal: number;
@@ -162,6 +163,8 @@ export interface LocalDeskData {
   reviewCountsByCountry: Record<string, number>;
   openCountsByCountry?: Record<string, number>;
   failedCountsByCountry?: Record<string, number>;
+  openCountsByGame?: Partial<Record<ReviewableGameKey, number>>;
+  failedCountsByGame?: Partial<Record<ReviewableGameKey, number>>;
   reviewedToday: number;
   agent: AgentInfo;
   countries: DeskCountry[];

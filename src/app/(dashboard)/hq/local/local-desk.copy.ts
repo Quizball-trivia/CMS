@@ -65,6 +65,7 @@ export const COPY = {
     leftToday: (left: number, done: number) => `${left} left to look at · ${done} done today`,
     tabOpen: (n: number) => `To look at (${n})`,
     tabFailed: (n: number) => `Did not pass a check (${n})`,
+    allGames: (n: number) => `All games (${n})`,
     loadingCountry: 'Loading country…',
     reviewEmptyTitle: 'Nothing left to look at for this country.',
     reviewEmptyBody: 'Pick another country above, or open What we need below.',
@@ -73,6 +74,10 @@ export const COPY = {
     playerViewLabel: 'What the player sees',
     expectedLabel: 'Answer',
     proofLabel: 'Proof',
+    topicLabel: 'Local topic',
+    sourceCheckLabel: 'Source check',
+    noSourceLinkYet: 'No source link yet',
+    checkedInDb: 'Checked against football database',
     allChecksPassed: 'All automatic checks a–g passed.',
     checksAttention: 'Checks not green yet',
     blockedBannerTitle: (reason: string) => `Did not pass a check: ${reason}`,
@@ -103,6 +108,8 @@ export const COPY = {
     needsTitle: 'What we need',
     needsEmpty: 'No shortages right now for this country.',
     makeBatch: (n: number, unit: string) => `Make ${n} ${unit}`,
+    orderedPairLimit: (used: number, max: number) => `Ordered for tonight (${used}/${max})`,
+    orderedNightLimit: "Tonight's limit reached",
     cannotStartFromHq: 'Cannot start from HQ yet',
     nightlyCapLine: (used: number, max: number, perPair: number) =>
       `Tonight's limit: ${used} of ${max} ordered (max ${perPair} per game & country).`,
@@ -137,6 +144,7 @@ export const COPY = {
     leftToday: (left: number, done: number) => `დარჩა ${left} · დღეს გაკეთებული: ${done}`,
     tabOpen: (n: number) => `სანახავი (${n})`,
     tabFailed: (n: number) => `შემოწმება ვერ გაიარა (${n})`,
+    allGames: (n: number) => `ყველა თამაში (${n})`,
     loadingCountry: 'ქვეყნის ჩატვირთვა…',
     reviewEmptyTitle: 'ამ ქვეყანაში სანახავი აღარ დარჩა.',
     reviewEmptyBody: 'აირჩიე სხვა ქვეყანა ზემოთ, ან გახსენი „რა გვჭირდება“ ქვემოთ.',
@@ -145,6 +153,10 @@ export const COPY = {
     playerViewLabel: 'რას ხედავს მოთამაშე',
     expectedLabel: 'პასუხი',
     proofLabel: 'წყარო',
+    topicLabel: 'ადგილობრივი თემა',
+    sourceCheckLabel: 'წყაროს შემოწმება',
+    noSourceLinkYet: 'წყაროს ბმული ჯერ არ არის',
+    checkedInDb: 'შემოწმებულია ფეხბურთის ბაზასთან',
     allChecksPassed: 'ყველა ავტომატური შემოწმება (a–g) გავლილია.',
     checksAttention: 'შემოწმებები, რომლებიც ჯერ მწვანე არ არის',
     blockedBannerTitle: (reason: string) => `შემოწმება ვერ გაიარა: ${reason}`,
@@ -175,6 +187,8 @@ export const COPY = {
     needsTitle: 'რა გვჭირდება',
     needsEmpty: 'ამ ქვეყანაში დეფიციტი ახლა არ არის.',
     makeBatch: (n: number, unit: string) => `შეკვეთა: ${n} ${unit}`,
+    orderedPairLimit: (used: number, max: number) => `დღეს შეკვეთილია (${used}/${max})`,
+    orderedNightLimit: 'ღამის ლიმიტი ამოიწურა',
     cannotStartFromHq: 'HQ-დან ჯერ ვერ იწყება',
     nightlyCapLine: (used: number, max: number, perPair: number) =>
       `ღამის ლიმიტი: ${used} / ${max} შეკვეთილია (მაქს. ${perPair} თამაშსა და ქვეყანაზე).`,
@@ -207,4 +221,78 @@ export const COPY = {
 
 export function countryName(c: DeskCountry, lang: DeskLang): string {
   return lang === 'ka' ? c.nameKa : c.name;
+}
+
+/** Formats an automatic check detail cleanly: drops generic duplicates like "Not done yet" and localizes common phrases in Georgian. */
+export function formatCheckDetail(
+  detail: string | null | undefined,
+  state: 'passed' | 'open' | 'failed',
+  lang: DeskLang,
+): string | null {
+  const trimmed = (detail ?? '').trim();
+  if (!trimmed) return null;
+  const lower = trimmed.toLowerCase();
+  if (
+    (state === 'open' && (lower === 'not done yet' || lower === 'not done')) ||
+    (state === 'passed' && lower === 'passed') ||
+    (state === 'failed' && lower === 'failed')
+  ) {
+    return null;
+  }
+  if (lang === 'en') return trimmed;
+  if (lower.startsWith('almost the same question:')) {
+    return `თითქმის იგივე კითხვა: ${trimmed.slice('almost the same question:'.length).trim()}`;
+  }
+  if (lower.includes('under 20 plays') || lower.includes('is a guess')) {
+    return 'სირთულე სავარაუდოა (20-ზე ნაკლები თამაში)';
+  }
+  if (lower === 'a sentence of a page, found there by code') {
+    return 'წყაროს გვერდის ციტატა (კოდით ნაპოვნი)';
+  }
+  if (lower === 'his career table, every club') {
+    return 'ფეხბურთელის კარიერის ცხრილი, ყველა კლუბი';
+  }
+  if (lower === 'the starting eleven of that very match') {
+    return 'ამ მატჩის ძირითადი თერთმეტეული';
+  }
+  return trimmed;
+}
+
+/** Formats the proof/topic strip honestly so unlinked local tags are never presented as a source proof or leaked in English into Georgian. */
+export function formatProofBox(
+  proof: { quote: string; sourceTitle: string; sourceUrl: string },
+  lang: DeskLang,
+): { label: string; text: string; meta: string; url: string } {
+  const t = COPY[lang];
+  if (proof.sourceUrl) {
+    return {
+      label: t.proofLabel,
+      text: proof.quote,
+      meta: proof.sourceTitle,
+      url: proof.sourceUrl,
+    };
+  }
+  const titleLower = proof.sourceTitle.toLowerCase();
+  const isLocalTag = titleLower.startsWith('local tag');
+  const quoteLower = proof.quote.trim().toLowerCase();
+  const localizedQuote =
+    lang === 'ka' && quoteLower === 'the starting eleven of that very match'
+      ? 'ამ მატჩის ძირითადი თერთმეტეული'
+      : lang === 'ka' && quoteLower === 'his career table, every club'
+        ? 'ფეხბურთელის კარიერის ცხრილი, ყველა კლუბი'
+        : proof.quote;
+  if (isLocalTag) {
+    return {
+      label: t.topicLabel,
+      text: localizedQuote,
+      meta: t.noSourceLinkYet,
+      url: '',
+    };
+  }
+  return {
+    label: t.sourceCheckLabel,
+    text: localizedQuote,
+    meta: titleLower === 'local check record' ? t.checkedInDb : proof.sourceTitle,
+    url: '',
+  };
 }

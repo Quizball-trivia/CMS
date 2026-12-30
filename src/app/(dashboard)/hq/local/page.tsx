@@ -9,7 +9,7 @@ import { AuthContext } from '@/providers/auth-provider';
 import { EmptyState, LoadErrorState } from '../hq-ui';
 import { LocalDesk } from './local-desk';
 import { LocalDeskEditorsBox } from './local-desk-editors-box';
-import type { DeskQueueFilter, LocalDeskData } from './local-desk.types';
+import type { DeskQueueFilter, LocalDeskData, ReviewableGameKey } from './local-desk.types';
 
 const statusOf = (error: unknown) => (error as { status?: number } | null)?.status;
 
@@ -18,18 +18,19 @@ export default function HqLocalDeskPage() {
   const auth = useContext(AuthContext);
   const isAdmin = cmsRole(auth?.user?.role) === 'admin';
   const [selectedCountry, setSelectedCountry] = useState<string | undefined>(undefined);
+  const [selectedGame, setSelectedGame] = useState<ReviewableGameKey | undefined>(undefined);
   const [filter, setFilter] = useState<DeskQueueFilter>('open');
   const [lastData, setLastData] = useState<LocalDeskData | null>(null);
 
   const queryKey = useMemo(
-    () => ['hq', 'local-desk', selectedCountry ?? 'default', filter] as const,
-    [selectedCountry, filter],
+    () => ['hq', 'local-desk', selectedCountry ?? 'default', filter, selectedGame ?? 'all'] as const,
+    [selectedCountry, filter, selectedGame],
   );
 
-  // Rule 1: NO cache on the desk query (staleTime 0, gcTime 0, always refetch on country/filter change).
+  // Rule 1: NO cache on the desk query (staleTime 0, gcTime 0, always refetch on country/filter/game change).
   const { data, error, isFetching, refetch } = useQuery({
     queryKey,
-    queryFn: () => harnessApi.localDesk(selectedCountry, filter),
+    queryFn: () => harnessApi.localDesk(selectedCountry, filter, selectedGame),
     staleTime: 0,
     gcTime: 0,
     refetchOnMount: 'always',
@@ -43,39 +44,49 @@ export default function HqLocalDeskPage() {
 
   const effectiveData = data ?? lastData;
 
-  // Track the LIVE open country, filter, and query key in refs so delayed mutation responses
-  // never overwrite a different country's or filter's view.
+  // Track the LIVE open country, filter, game, and query key in refs so delayed mutation responses
+  // never overwrite a different country's, filter's, or game's view.
   const openCountryRef = useRef<string | undefined>(selectedCountry ?? effectiveData?.selectedCountry);
   const activeFilterRef = useRef<DeskQueueFilter>(filter);
-  const activeKeyRef = useRef<readonly [string, string, string, DeskQueueFilter]>(queryKey);
+  const activeGameRef = useRef<ReviewableGameKey | undefined>(selectedGame);
+  const activeKeyRef = useRef<readonly [string, string, string, DeskQueueFilter, string]>(queryKey);
   useEffect(() => {
     openCountryRef.current = selectedCountry ?? effectiveData?.selectedCountry;
     activeFilterRef.current = filter;
+    activeGameRef.current = selectedGame;
     activeKeyRef.current = queryKey;
-  }, [selectedCountry, effectiveData?.selectedCountry, filter, queryKey]);
+  }, [selectedCountry, effectiveData?.selectedCountry, filter, selectedGame, queryKey]);
 
   const handleSelectCountry = useCallback((country: string) => {
     openCountryRef.current = country;
-    activeKeyRef.current = ['hq', 'local-desk', country, activeFilterRef.current];
+    activeGameRef.current = undefined;
+    activeKeyRef.current = ['hq', 'local-desk', country, activeFilterRef.current, 'all'];
     setSelectedCountry(country);
+    setSelectedGame(undefined);
   }, []);
 
   const handleSelectFilter = useCallback((nextFilter: DeskQueueFilter) => {
     activeFilterRef.current = nextFilter;
-    activeKeyRef.current = ['hq', 'local-desk', selectedCountry ?? 'default', nextFilter];
+    activeKeyRef.current = ['hq', 'local-desk', selectedCountry ?? 'default', nextFilter, activeGameRef.current ?? 'all'];
     setFilter(nextFilter);
   }, [selectedCountry]);
 
+  const handleSelectGame = useCallback((nextGame: ReviewableGameKey | undefined) => {
+    activeGameRef.current = nextGame;
+    activeKeyRef.current = ['hq', 'local-desk', selectedCountry ?? 'default', activeFilterRef.current, nextGame ?? 'all'];
+    setSelectedGame(nextGame);
+  }, [selectedCountry]);
+
   // Rule 2 & post-commit refresh resilience:
-  // If the mutation saved cleanly (`desk` present) AND matches the currently open country & filter,
-  // apply it directly; if `desk` is null (saved, but fresh view could not be read) or country/filter
-  // changed, NEVER fail — simply trigger a fresh read of the active view.
+  // If the mutation saved cleanly (`desk` present) AND matches the currently open country, filter & game,
+  // apply it directly; otherwise trigger a fresh read of the active view.
   const applyMutationDesk = useCallback(
     (desk: LocalDeskData | null | undefined) => {
       if (
         desk &&
         desk.selectedCountry === openCountryRef.current &&
-        (desk.filter ?? 'open') === activeFilterRef.current
+        (desk.filter ?? 'open') === activeFilterRef.current &&
+        (desk.selectedGame ?? undefined) === activeGameRef.current
       ) {
         queryClient.setQueryData(activeKeyRef.current, desk);
         setLastData(desk);
@@ -126,9 +137,11 @@ export default function HqLocalDeskPage() {
       <LocalDesk
         data={effectiveData}
         filter={filter}
+        selectedGame={selectedGame}
         isFetchingCountry={isFetching && !data}
         onSelectCountry={handleSelectCountry}
         onSelectFilter={handleSelectFilter}
+        onSelectGame={handleSelectGame}
         onReview={async (itemId, body) => {
           await queryClient.cancelQueries({ queryKey: ['hq', 'local-desk'] });
           const res = await harnessApi.localDeskReview(itemId, body);

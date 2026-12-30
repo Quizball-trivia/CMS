@@ -360,4 +360,60 @@ describe('LocalDesk Decisions 1-7', () => {
     expect(screen.getByRole('button', { name: 'სანახავი (84)' })).not.toBeNull();
     expect(screen.getByRole('button', { name: 'შემოწმება ვერ გაიარა (22)' })).not.toBeNull();
   });
+
+  it('Day-1 UX: Georgian toggle updates card preview, drops duplicate "Not done yet", labels local tags honestly, filters by game, and shows clear 5/5 order limit label', () => {
+    const onSelectGame = vi.fn();
+    const base = makeData({
+      openTotal: 84,
+      failedTotal: 22,
+      openCountsByCountry: { ge: 84, tr: 1 },
+      openCountsByGame: { moneyDrop: 53, careerPath: 17, missingXi: 14, countdown: 0 },
+      nightlyCap: {
+        nightDay: '2026-12-29',
+        maxTotal: 20,
+        usedTotal: 5,
+        remainingTotal: 15,
+        maxPerGameCountry: 5,
+        usedByGameCountry: { 'countdown:ge': 5 },
+      },
+      reviewQueue: [
+        {
+          ...makeData().reviewQueue[0]!,
+          proof: {
+            quote: 'About Tarnwick Club Football',
+            sourceTitle: 'Local tag (source check not done yet)',
+            sourceUrl: '',
+          },
+        },
+      ],
+    });
+    if (typeof window.localStorage?.removeItem === 'function') {
+      window.localStorage.removeItem('quizball_local_desk_lang');
+    }
+
+    render(<LocalDesk data={base} filter="open" {...noopProps()} onSelectGame={onSelectGame} />);
+
+    // English: unlinked local tag is labeled "Local topic" (not "Proof") and no duplicate "Not done yet: Not done yet"
+    expect(screen.getByText(/Local topic:/i)).not.toBeNull();
+    expect(screen.getByText('No source link yet')).not.toBeNull();
+    expect(screen.queryByText(/Not done yet.*Not done yet/i)).toBeNull();
+
+    // Game filter chips appear when >1 game has cards
+    const xiChip = screen.getByRole('button', { name: 'Missing XI (14)' });
+    fireEvent.click(xiChip);
+    expect(onSelectGame).toHaveBeenCalledWith('missingXi');
+
+    // Open "What we need": Countdown 5/5 limit shows clear label instead of grayed "Make 5 lists"
+    fireEvent.click(screen.getByRole('button', { name: /What we need/i }));
+    expect((screen.getByRole('button', { name: 'Ordered for tonight (5/5)' }) as HTMLButtonElement).disabled).toBe(true);
+
+    // Switch page to Georgian -> card question immediately switches to Georgian too (not stuck in English!)
+    fireEvent.click(screen.getByRole('button', { name: 'ქართული' }));
+    expect(screen.getByText('რომელმა კლუბმა მოიგო 1998 წლის ტარნვიკის ფარი?')).not.toBeNull();
+    expect(screen.getByText('წყაროს ბმული ჯერ არ არის')).not.toBeNull();
+    expect(screen.queryByText(/Not done yet/i)).toBeNull();
+    if (typeof window.localStorage?.removeItem === 'function') {
+      window.localStorage.removeItem('quizball_local_desk_lang');
+    }
+  });
 });
