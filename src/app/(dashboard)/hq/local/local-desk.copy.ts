@@ -1,26 +1,18 @@
-import type { CheckPointKey, DeskCountry, DeskLang, LocalGameKey } from './local-desk.types';
+import type { CheckPointKey, DeskCountry, DeskLang, LocalGameKey, ReviewableGameKey } from './local-desk.types';
 
 export interface RejectionReason {
-  id: 'fact_wrong' | 'too_hard' | 'too_obvious' | 'weak_options' | 'bad_wording' | 'not_local';
+  id: 'too_hard' | 'too_obvious' | 'weak_options' | 'not_local';
   label: string;
   labelKa: string;
-  hardStop?: boolean;
 }
 
+/** Bad wording is none of them: that is what an edit is for. */
 export const REJECTION_REASONS: readonly RejectionReason[] = [
-  { id: 'fact_wrong', label: 'This fact is wrong', labelKa: 'ეს ფაქტი არასწორია', hardStop: true },
-  { id: 'too_hard', label: 'Too hard or obscure', labelKa: 'ზედმეტად რთულია ან უცნობია' },
-  { id: 'too_obvious', label: 'Too obvious or boring', labelKa: 'ზედმეტად მარტივია ან მოსაწყენია' },
-  { id: 'weak_options', label: 'Weak wrong options', labelKa: 'სუსტი არასწორი ვარიანტებია' },
-  { id: 'bad_wording', label: 'Bad wording or Georgian', labelKa: 'ცუდი ტექსტი ან ქართულია' },
-  { id: 'not_local', label: 'Not really local', labelKa: 'არ არის ადგილობრივი' },
+  { id: 'too_hard', label: 'Too hard', labelKa: 'ძალიან რთულია' },
+  { id: 'too_obvious', label: 'Too easy or boring', labelKa: 'ძალიან მარტივი ან მოსაწყენია' },
+  { id: 'weak_options', label: 'The wrong options are too weak', labelKa: 'არასწორი პასუხები ზედმეტად აშკარაა' },
+  { id: 'not_local', label: 'Not about this country', labelKa: 'ამ ქვეყანას არ ეხება' },
 ];
-
-export const CHECK_STATE_LABELS: Record<'passed' | 'open' | 'failed', { en: string; ka: string }> = {
-  passed: { en: 'Passed', ka: 'გავლილია' },
-  open: { en: 'Not checked yet', ka: 'ჯერ არ შემოწმებულა' },
-  failed: { en: 'Did not pass', ka: 'ვერ გაიარა' },
-};
 
 export const HELPER_STATE_LABELS: Record<'working' | 'waiting_for_account' | 'done', { en: string; ka: string }> = {
   working: { en: 'Working', ka: 'მუშაობს' },
@@ -28,15 +20,44 @@ export const HELPER_STATE_LABELS: Record<'working' | 'waiting_for_account' | 'do
   done: { en: 'Done', ka: 'მზადაა' },
 };
 
-export const CHECK_LABELS: Record<CheckPointKey, { en: string; ka: string }> = {
-  a: { en: 'Source page', ka: 'წყაროს გვერდი' },
-  b: { en: 'Second reader', ka: 'მეორე წამკითხველი' },
-  c: { en: 'Fits this country', ka: 'ამ ქვეყანას შეესაბამება' },
-  d: { en: 'Not already in the game', ka: 'თამაშში არ მეორდება' },
-  e: { en: 'Difficulty', ka: 'სირთულე' },
-  f: { en: 'All 12 languages', ka: 'ყველა 12 ენა' },
-  g: { en: 'Typed answers', ka: 'აკრეფილი პასუხები' },
+/** Only a question with options can have weak ones. */
+export const reasonsFor = (game: ReviewableGameKey) => REJECTION_REASONS.filter((r) => r.id !== 'weak_options' || game === 'moneyDrop');
+
+/** What nobody has checked yet, one plain sentence each. */
+export const CHECK_OPEN: Record<CheckPointKey, Record<DeskLang, () => string>> = {
+  a: { en: () => 'Source: nobody has compared the answer with a source page.', ka: () => 'წყარო: პასუხი წყაროსთან ჯერ არავის შეუდარებია.' },
+  b: { en: () => 'Answer: no second person or AI has checked it.', ka: () => 'პასუხი: მეორედ ჯერ არავის გადაუმოწმებია.' },
+  c: { en: () => 'Country: we have not checked that it fits this country.', ka: () => 'ქვეყანა: ჯერ არ შეგვიმოწმებია, ეხება თუ არა ამ ქვეყანას.' },
+  d: { en: () => 'Repeat: we have not checked that the game does not ask it already.', ka: () => 'გამეორება: ჯერ არ შეგვიმოწმებია, უკვე ხომ არ არის თამაშში.' },
+  e: { en: () => 'Difficulty: no player has tried it yet.', ka: () => 'სირთულე: მოთამაშეებს ჯერ არ უცდიათ.' },
+  f: { en: () => 'Languages: not all 12 have been checked.', ka: () => 'ენები: 12-ვე ჯერ არ შეგვიმოწმებია.' },
+  g: { en: () => 'Typed answers: we have not checked other ways to spell the answer.', ka: () => 'აკრეფილი პასუხი: სხვანაირად დაწერილი ვარიანტები ჯერ არ შეგვიმოწმებია.' },
 };
+
+/** What the player does in the game, for somebody who does not know it. */
+export const GAME_TASK: Record<ReviewableGameKey, Record<DeskLang, string>> = {
+  moneyDrop: { en: 'The player picks one answer.', ka: 'მოთამაშე ირჩევს ერთ პასუხს.' },
+  careerPath: { en: 'The player names the footballer.', ka: 'მოთამაშე ასახელებს ფეხბურთელს.' },
+  missingXi: { en: 'The player names who is missing.', ka: 'მოთამაშე ასახელებს, ვინ აკლია.' },
+  countdown: { en: 'The player names as many as possible before time runs out.', ka: 'მოთამაშე დროის ამოწურვამდე რაც შეიძლება მეტს ასახელებს.' },
+};
+
+const POSITIONS: ReadonlyArray<readonly [RegExp, string, string]> = [
+  [/\bright[- ]wing(er)?\b/i, 'Right wing', 'მარჯვენა ფლანგი'],
+  [/\bleft[- ]wing(er)?\b/i, 'Left wing', 'მარცხენა ფლანგი'],
+  [/\bright[- ]back\b/i, 'Right back', 'მარჯვენა მცველი'],
+  [/\bleft[- ]back\b/i, 'Left back', 'მარცხენა მცველი'],
+  [/\bcent(re|er)[- ]back\b/i, 'Centre back', 'ცენტრალური მცველი'],
+  [/\b(striker|cent(re|er)[- ]forward)\b/i, 'Striker', 'ცენტრფორვარდი'],
+  [/\bgoalkeeper\b|\bin goal\b/i, 'Goalkeeper', 'მეკარე'],
+  [/\bmidfield(er)?\b/i, 'Midfielder', 'ნახევარმცველი'],
+];
+/** The missing place, only when the question itself names it. */
+export function missingPlace(promptEn: string | undefined, lang: DeskLang): string {
+  const found = POSITIONS.find(([said]) => said.test(promptEn ?? ''));
+  if (!found) return lang === 'ka' ? 'ვინ აკლია?' : 'Who is missing?';
+  return lang === 'ka' ? found[2] : found[1];
+}
 
 /** Short plain-language reason shown on top of a failed card and beside the disabled Good button. */
 export const PLAIN_FAIL_REASONS: Record<CheckPointKey, { en: string; ka: string }> = {
@@ -64,22 +85,41 @@ export const LEVEL_LABELS: Record<'easy' | 'medium' | 'hard' | 'mixed', { en: st
   mixed: { en: 'Easy & medium', ka: 'მარტივი და საშუალო' },
 };
 
+/** „საქართველოსთვის“, „თურქეთისთვის“, „იტალიისთვის“. */
+const forKa = (name: string) => `${name.replace(/ია$/, 'იი')}სთვის`;
+
 export const COPY = {
   en: {
-    pageTitle: 'Local content',
-    ownerOffOne: (name: string) => `The owner has not switched on local content for ${name}.`,
-    leftToday: (left: number, done: number) => `${left} left to look at · ${done} done today`,
-    tabOpen: (n: number) => `To look at (${n})`,
-    tabFailed: (n: number) => `Did not pass a check (${n})`,
-    allGames: (n: number) => `All games (${n})`,
+    pageTitle: 'Local questions',
+    ownerOffOne: (name: string) => `${name} is not switched on yet. Approved questions wait until it is.`,
+    leftToday: (left: number, done: number) => `${left} to check · ${done} done today`,
+    guess: 'our guess',
+    tabCheck: 'Check questions',
+    tabManage: 'Manage',
+    pageLang: 'Page language',
+    questionLang: 'Question language',
+    tabOpen: (n: number) => `To check (${n})`,
+    tabFailed: (n: number) => `Failed our checks (${n})`,
+    allGames: 'All games',
     loadingCountry: 'Loading country…',
-    reviewEmptyTitle: 'Nothing left to look at for this country.',
-    reviewEmptyBody: 'Pick another country or game above.',
-    gameEmptyTitle: (game: string) => `Nothing left in ${game} for this country.`,
-    failedEmptyTitle: 'No failed items for this country.',
-    failedEmptyBody: 'Switch back to To look at above, or pick another country.',
-    playerViewLabel: 'What the player sees',
-    expectedLabel: 'Answer',
+    reviewEmptyTitle: (name: string) => `Nothing left to check for ${name}.`,
+    reviewEmptyBody: 'Choose another country above.',
+    gameEmptyTitle: (game: string, name: string) => `Nothing left in ${game} for ${name}.`,
+    gameEmptyBody: 'Choose another game or country above.',
+    failedEmptyTitle: (name: string) => `No failed questions left for ${name}.`,
+    failedEmptyBody: 'Go back to “To check”, or choose another country.',
+    expectedLabel: 'Expected answer',
+    expectedAll: (n: number) => `Expected answers (${n})`,
+    elevenTask: 'The player names all eleven.',
+    elevenAsk: (team: string) => `Name the eleven who started for ${team}`,
+    proofTitle: 'Proof',
+    noProof: 'What we have',
+    seeProof: 'See the proof and its source',
+    notNamed: (missing: number, all: number) => (all === 1 ? 'Our proof does not show this answer. Look it up before you approve.' : missing === all ? `Our proof does not show these ${all} names. Look them up before you approve.` : `Our proof does not show ${missing} of these ${all} names. Look them up before you approve.`),
+    searchWeb: 'Search the web',
+    lineUpWords: 'starting line-up',
+    openSource: (title: string) => `Open the source: ${title}`,
+    minuteNote: (said: string, minute: string) => `${said} means minute ${minute} of the match.`,
     proofLabel: 'Source',
     topicLabel: 'Local topic',
     sourceCheckLabel: 'Source check',
@@ -94,36 +134,43 @@ export const COPY = {
     refreshFailed: 'The newest list could not be loaded. The buttons are off until it is here.',
     tryAgain: 'Try again',
     alreadyDone: 'This question was decided on or changed meanwhile, so nothing new was saved.',
-    allChecksPassed: 'All automatic checks passed.',
-    checksAttention: 'Still to check',
+    allChecksPassed: 'Our automatic checks passed.',
+    onlyLevelOpen: 'Our automatic checks passed. The difficulty is only our guess.',
+    checksAttention: 'Not checked yet',
     helperStatusLabel: 'Helper',
     dismissLabel: 'Dismiss',
     gameFilterLabel: 'Game',
-    blockedBannerTitle: (reason: string) => `Did not pass a check: ${reason}`,
-    blockedBannerFallback: 'Did not pass a check',
-    blockedBannerHint: 'Good is off. You can mark "This fact is wrong", pick another reason, or leave a Change note for the team.',
-    goodOffReason: (reason: string) => `Good is off: ${reason}`,
-    btnGood: 'Good',
-    btnChange: 'Change',
-    btnNotGood: 'Not good',
-    btnFactWrong: 'This fact is wrong',
-    changePlaceholder: 'One line for the team: what should change?',
-    changeSend: 'Save note',
-    notGoodPick: 'Pick a reason:',
-    factWrongNote: 'Takes the question out of the local lists of every country. The team sees why.',
-    reviewKeys: 'Keys: G Good · C Change · N Not good · Z Undo',
+    blockedBannerTitle: (reason: string) => `Failed our checks: ${reason}`,
+    blockedBannerFallback: 'one of our checks said no',
+    blockedBannerHint: 'Players will not get it, so you do not have to decide. If an edit would fix it, ask for one.',
+    btnGood: 'Approve',
+    btnNotGood: 'Reject',
+    forCountry: (name: string) => `for ${name}`,
+    btnChange: 'Ask for an edit',
+    btnFactWrong: 'Wrong fact: remove in every country',
+    changeTitle: 'What should the team change?',
+    changeHint: 'The question leaves your list. If the fact is wrong, do not ask for an edit: use “Wrong fact” below.',
+    changePlaceholder: 'For example: make the question shorter',
+    changeSend: 'Send to the team',
+    notGoodPick: (name: string) => `Why reject it for ${name}?`,
+    notGoodHint: 'Would better wording fix it?',
+    notGoodEdit: 'Ask for an edit instead',
+    cancel: 'Cancel',
+    factWrongTitle: 'Remove this question in every country?',
+    factWrongBody: (name: string) => `It leaves the lists of all countries, not only ${name}, and the team sees that the fact is wrong. You can undo this decision.`,
+    factWrongYes: 'Yes, remove in every country',
+    factWrongSent: 'This fact is wrong',
+    reviewKeys: (approve: boolean) => `Keys: ${approve ? 'A approve · ' : ''}E ask for an edit · R reject · Z undo`,
     saving: 'Saving…',
-    undo: 'Undo',
+    undo: 'Undo last decision',
     undoing: 'Undoing…',
-    savedGood: 'Saved: marked Good.',
-    savedChange: 'Note saved for the team.',
-    savedFactWrongLive: 'Taken out of all local lists and reported for another check.',
-    savedFactWrongLocal: 'Taken out of all local lists and written down for the team.',
-    savedNotGood: (reason: string) => `Saved: refused (${reason}).`,
+    savedGood: (game: string, name: string) => `The ${game} question is approved for ${name}.`,
+    savedChange: (game: string) => `The ${game} question went to the team for an edit.`,
+    savedFactWrongLive: (game: string) => `The ${game} question is removed in every country and will be checked again.`,
+    savedFactWrongLocal: (game: string) => `The ${game} question is removed in every country. The team was told.`,
+    savedNotGood: (game: string, name: string, reason: string) => `The ${game} question is rejected for ${name}: ${reason.toLowerCase()}.`,
     saveFailed: 'We do not know whether this was saved. If the question is still here, decide again.',
-    undoDone: 'Undone — item restored.',
-    undoFailed: 'Could not undo decision — try again.',
-    loadingNextPage: 'Loading next cards…',
+    undoFailed: 'The decision could not be undone. Try again.',
     needsTitle: 'What we need',
     needsEmpty: 'No shortages right now for this country.',
     makeBatch: (n: number, unit: string) => `Make ${n} ${unit}`,
@@ -149,29 +196,47 @@ export const COPY = {
     ideaConfirm: 'Yes, make them',
     ideaCancel: 'Cancel',
     ideaExamples: '2 examples',
-    madeTitle: 'What is made',
-    madeSummary: (live: number, builtOff: number, open: number, failed: number) =>
-      `${live} live · ${builtOff} built & switched off · ${open} open questions · ${failed} failed`,
+    madeTitle: 'All countries together',
+    madeHere: (name: string) => `${name}, game by game`,
+    madeNone: 'Nothing is made for this country yet.',
+    madeQuestions: 'Questions',
+    madeWords: { live: 'days live', off: 'days ready, but switched off', open: 'questions not fully checked', failed: 'questions that failed our checks' },
     agentNoAccount: 'Waiting for an account',
     usageNotKnown: 'not known',
     show: 'Show',
     hide: 'Hide',
   },
   ka: {
-    pageTitle: 'ადგილობრივი კონტენტი',
-    ownerOffOne: (name: string) => `${name}: ადგილობრივი კონტენტი მფლობელს ჯერ არ ჩაურთავს.`,
-    leftToday: (left: number, done: number) => `დარჩა ${left} · დღეს გაკეთებული: ${done}`,
-    tabOpen: (n: number) => `სანახავი (${n})`,
+    pageTitle: 'ადგილობრივი კითხვები',
+    ownerOffOne: (name: string) => `${name} ჯერ არ არის ჩართული. დამტკიცებული კითხვები ჩართვას დაელოდება.`,
+    leftToday: (left: number, done: number) => `დარჩა ${left} · დღეს უკვე: ${done}`,
+    guess: 'ჩვენი ვარაუდით',
+    tabCheck: 'კითხვების შემოწმება',
+    tabManage: 'მართვა',
+    pageLang: 'გვერდის ენა',
+    questionLang: 'კითხვის ენა',
+    tabOpen: (n: number) => `შესამოწმებელი (${n})`,
     tabFailed: (n: number) => `შემოწმება ვერ გაიარა (${n})`,
-    allGames: (n: number) => `ყველა თამაში (${n})`,
+    allGames: 'ყველა თამაში',
     loadingCountry: 'ქვეყნის ჩატვირთვა…',
-    reviewEmptyTitle: 'ამ ქვეყანაში სანახავი აღარ დარჩა.',
-    reviewEmptyBody: 'აირჩიე სხვა ქვეყანა ან თამაში ზემოთ.',
-    gameEmptyTitle: (game: string) => `${game}: ამ ქვეყანაში აღარაფერი დარჩა.`,
-    failedEmptyTitle: 'ამ ქვეყანაში ჩავარდნილი ელემენტები არ არის.',
-    failedEmptyBody: 'დაბრუნდი „სანახავი“-ზე ზემოთ ან აირჩიე სხვა ქვეყანა.',
-    playerViewLabel: 'რას ხედავს მოთამაშე',
-    expectedLabel: 'პასუხი',
+    reviewEmptyTitle: (name: string) => `${name}: შესამოწმებელი აღარაფერია.`,
+    reviewEmptyBody: 'აირჩიე სხვა ქვეყანა ზემოთ.',
+    gameEmptyTitle: (game: string, name: string) => `${name}, „${game}“: აღარაფერი დარჩა.`,
+    gameEmptyBody: 'აირჩიე სხვა თამაში ან ქვეყანა ზემოთ.',
+    failedEmptyTitle: (name: string) => `${name}: ჩაჭრილი კითხვები აღარ დარჩა.`,
+    failedEmptyBody: 'დაბრუნდი „შესამოწმებელზე“ ან აირჩიე სხვა ქვეყანა.',
+    expectedLabel: 'სწორი პასუხი',
+    expectedAll: (n: number) => `სწორი პასუხები (${n})`,
+    elevenTask: 'მოთამაშე თერთმეტივეს ასახელებს.',
+    elevenAsk: (team: string) => `დაასახელე სასტარტო თერთმეტეული: ${team}`,
+    proofTitle: 'დადასტურება (წყაროს სიტყვები უცვლელად)',
+    noProof: 'რა გვაქვს',
+    seeProof: 'დადასტურებისა და წყაროს ნახვა',
+    notNamed: (missing: number, all: number) => (missing === all ? (all === 1 ? 'ჩვენს წყაროში ეს პასუხი არ ჩანს. დამტკიცებამდე თავად გადაამოწმე.' : 'ჩვენს წყაროში ეს გვარები არ ჩანს. დამტკიცებამდე თავად გადაამოწმე.') : `${all}-დან ${missing} გვარი ჩვენს წყაროში არ ჩანს. დამტკიცებამდე თავად გადაამოწმე.`),
+    searchWeb: 'ინტერნეტში მოძებნა',
+    lineUpWords: 'starting line-up',
+    openSource: (title: string) => `წყაროს ნახვა: ${title}`,
+    minuteNote: (said: string, minute: string) => `${said} არის მატჩის წუთი: ${minute}.`,
     proofLabel: 'წყარო',
     topicLabel: 'ადგილობრივი თემა',
     sourceCheckLabel: 'წყაროს შემოწმება',
@@ -186,36 +251,43 @@ export const COPY = {
     refreshFailed: 'ახალი სია ვერ ჩაიტვირთა. ღილაკები გამორთულია, სანამ ჩაიტვირთება.',
     tryAgain: 'სცადე თავიდან',
     alreadyDone: 'ეს კითხვა ამასობაში გადაწყდა ან შეიცვალა, ამიტომ ახალი არაფერი შენახულა.',
-    allChecksPassed: 'ყველა ავტომატური შემოწმება გავლილია.',
-    checksAttention: 'ჯერ კიდევ შესამოწმებელია',
+    allChecksPassed: 'ავტომატური შემოწმება გაიარა.',
+    onlyLevelOpen: 'ავტომატური შემოწმება გაიარა. სირთულე მხოლოდ ჩვენი ვარაუდია.',
+    checksAttention: 'ჯერ არ შემოწმებულა',
     helperStatusLabel: 'დამხმარე',
     dismissLabel: 'დახურვა',
     gameFilterLabel: 'თამაში',
     blockedBannerTitle: (reason: string) => `შემოწმება ვერ გაიარა: ${reason}`,
-    blockedBannerFallback: 'შემოწმება ვერ გაიარა',
-    blockedBannerHint: '„კარგია“ გამორთულია. შეგიძლია მონიშნო „ეს ფაქტი არასწორია“, სხვა მიზეზი, ან დაუტოვო შენიშვნა გუნდს.',
-    goodOffReason: (reason: string) => `გამორთულია: ${reason}`,
-    btnGood: 'კარგია',
-    btnChange: 'შეცვლა',
-    btnNotGood: 'არ ვარგა',
-    btnFactWrong: 'ეს ფაქტი არასწორია',
-    changePlaceholder: 'ერთი ხაზი გუნდისთვის: რა უნდა შეიცვალოს?',
-    changeSend: 'შენახვა',
-    notGoodPick: 'აირჩიე მიზეზი:',
-    factWrongNote: 'კითხვა ამოვა ყველა ქვეყნის ადგილობრივი სიიდან. გუნდი დაინახავს, რატომ.',
-    reviewKeys: 'კლავიშები: G კარგია · C შეცვლა · N არ ვარგა · Z დაბრუნება',
+    blockedBannerFallback: 'ერთ-ერთმა შემოწმებამ დაიწუნა',
+    blockedBannerHint: 'მოთამაშეებთან ვერ მოხვდება, ამიტომ გადაწყვეტილება საჭირო არ არის. თუ შესწორება უშველის, მოითხოვე.',
+    btnGood: 'დამტკიცება',
+    btnNotGood: 'დაწუნება',
+    forCountry: forKa,
+    btnChange: 'შესწორების მოთხოვნა',
+    btnFactWrong: 'ფაქტი არასწორია: ამოღება ყველა ქვეყნიდან',
+    changeTitle: 'რა უნდა შეასწოროს გუნდმა?',
+    changeHint: 'კითხვა შენი სიიდან გავა. თუ ფაქტია არასწორი, შესწორებას ნუ მოითხოვ: გამოიყენე ღილაკი „ფაქტი არასწორია“ ქვემოთ.',
+    changePlaceholder: 'მაგალითად: კითხვა უფრო მოკლე იყოს',
+    changeSend: 'გუნდისთვის გაგზავნა',
+    notGoodPick: (name: string) => `რატომ იწუნებ? (${name})`,
+    notGoodHint: 'უკეთესი ტექსტი უშველის?',
+    notGoodEdit: 'სჯობს შესწორება მოითხოვო',
+    cancel: 'გაუქმება',
+    factWrongTitle: 'ამოვიღოთ ეს კითხვა ყველა ქვეყნიდან?',
+    factWrongBody: (name: string) => `კითხვა ყველა ქვეყნის სიიდან ამოვა (${name} მხოლოდ ერთ-ერთია) და გუნდი დაინახავს, რომ ფაქტი არასწორია. ამ გადაწყვეტილების გაუქმება შეგიძლია.`,
+    factWrongYes: 'დიახ, ამოღება ყველა ქვეყნიდან',
+    factWrongSent: 'ეს ფაქტი არასწორია',
+    reviewKeys: (approve: boolean) => `კლავიშები: ${approve ? 'A დამტკიცება · ' : ''}E შესწორება · R დაწუნება · Z გაუქმება`,
     saving: 'ინახება…',
-    undo: 'დაბრუნება',
-    undoing: 'ბრუნდება…',
-    savedGood: 'შენახულია: კარგია.',
-    savedChange: 'შენიშვნა შენახულია გუნდისთვის.',
-    savedFactWrongLive: 'ამოღებულია ყველა ადგილობრივი სიიდან და გადაგზავნილია ხელახლა შესამოწმებლად.',
-    savedFactWrongLocal: 'ამოღებულია ყველა ადგილობრივი სიიდან და ჩაწერილია გუნდისთვის.',
-    savedNotGood: (reason: string) => `შენახულია: უარყოფილია (${reason}).`,
+    undo: 'ბოლო ნაბიჯის გაუქმება',
+    undoing: 'უქმდება…',
+    savedGood: (game: string, name: string) => `„${game}“: კითხვა დამტკიცდა ${forKa(name)}.`,
+    savedChange: (game: string) => `„${game}“: კითხვა გუნდს გაეგზავნა შესასწორებლად.`,
+    savedFactWrongLive: (game: string) => `„${game}“: კითხვა ამოღებულია ყველა ქვეყნიდან და ხელახლა შემოწმდება.`,
+    savedFactWrongLocal: (game: string) => `„${game}“: კითხვა ამოღებულია ყველა ქვეყნიდან. გუნდმა იცის.`,
+    savedNotGood: (game: string, name: string, reason: string) => `„${game}“: კითხვა დაწუნებულია ${forKa(name)}: ${reason}.`,
     saveFailed: 'არ ვიცით, შეინახა თუ არა. თუ კითხვა ისევ აქ არის, აირჩიე თავიდან.',
-    undoDone: 'გაუქმდა — ელემენტი დაბრუნდა.',
-    undoFailed: 'დაბრუნება ვერ მოხერხდა — სცადე თავიდან.',
-    loadingNextPage: 'შემდეგი ბარათების ჩატვირთვა…',
+    undoFailed: 'გადაწყვეტილება ვერ გაუქმდა. სცადე თავიდან.',
     needsTitle: 'რა გვჭირდება',
     needsEmpty: 'ამ ქვეყანაში დეფიციტი ახლა არ არის.',
     makeBatch: (n: number, unit: string) => `შეკვეთა: ${n} ${unit}`,
@@ -241,9 +313,11 @@ export const COPY = {
     ideaConfirm: 'კი, გააკეთე',
     ideaCancel: 'გაუქმება',
     ideaExamples: '2 ნიმუში',
-    madeTitle: 'რა არის გაკეთებული',
-    madeSummary: (live: number, builtOff: number, open: number, failed: number) =>
-      `${live} ლაივში · ${builtOff} აწყობილია (გამორთული) · ${open} ღია კითხვა · ${failed} ჩავარდნილი`,
+    madeTitle: 'ყველა ქვეყანა ერთად',
+    madeHere: (name: string) => `${name}, თამაშების მიხედვით`,
+    madeNone: 'ამ ქვეყნისთვის ჯერ არაფერია გაკეთებული.',
+    madeQuestions: 'კითხვები',
+    madeWords: { live: 'დღე ჩართულია', off: 'დღე მზადაა, მაგრამ გამორთულია', open: 'კითხვა ბოლომდე არ შემოწმებულა', failed: 'კითხვამ შემოწმება ვერ გაიარა' },
     agentNoAccount: 'ელოდება ანგარიშს',
     usageNotKnown: 'უცნობია',
     show: 'ნახვა',
@@ -253,6 +327,40 @@ export const COPY = {
 
 export function countryName(c: DeskCountry, lang: DeskLang): string {
   return lang === 'ka' ? c.nameKa : c.name;
+}
+
+/** The country inside a sentence. */
+export const nameInText = (name: string, lang: DeskLang) => (lang === 'en' && name === 'UK' ? 'the UK' : name);
+
+/** Dates like 1998-05-02 as people write them. */
+export const plainDates = (text: string, lang: DeskLang): string =>
+  text.replace(/\b((?:18|19|20)\d\d)-(\d\d)-(\d\d)\b/g, (all, y, m, d) => {
+    const day = new Date(Date.UTC(Number(y), Number(m) - 1, Number(d)));
+    return Number(m) >= 1 && Number(m) <= 12 && day.getUTCDate() === Number(d) ? day.toLocaleDateString(lang === 'ka' ? 'ka-GE' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : all;
+  });
+
+/** Minutes in a source's words, like 78' or 90+2'. */
+export function minutesIn(text: string): Array<{ said: string; minute: string }> {
+  const seen = new Map<string, string>();
+  for (const m of text.matchAll(/(?<![\d.])(\d{1,3}(?:\+\d{1,2})?)['’′](?![\p{L}\d])/gu)) {
+    if (Number.parseInt(m[1]!, 10) <= 120) seen.set(m[0], m[1]!);
+  }
+  return [...seen].map(([said, minute]) => ({ said, minute }));
+}
+
+/** How the answer stands in a source's words: whole, or else its last word (a surname). Null: not at all. */
+export function saidAs(quote: string, answer: string): string | null {
+  // Half the clubs end with these: the word alone names nobody.
+  const last = answer.split(/\s+/).at(-1) ?? '';
+  // In a Georgian sentence a name loses its last „ი“: ხუციშვილი, ხუციშვილმა.
+  const stem = /^[ა-ჰ]{4,}ი$/.test(last) ? last.slice(0, -1) : '';
+  return [answer, /^(united|city|town|rovers|club|sport|sk|fc|cf|ac|sc)$/i.test(last) ? '' : last, stem].find((word) => word.length > 2 && quote.includes(word)) ?? null;
+}
+/** A source's words with the answer marked, so the eye finds it. */
+export function withAnswer(quote: string, answers: readonly string[]): Array<{ text: string; hit: boolean }> {
+  const word = answers.map((a) => saidAs(quote, a)).find((w) => w !== null);
+  if (!word) return [{ text: quote, hit: false }];
+  return quote.split(word).flatMap((text, i) => [...(i ? [{ text: word, hit: true }] : []), ...(text ? [{ text, hit: false }] : [])]);
 }
 
 /** Formats an automatic check detail cleanly: drops generic duplicates like "Not done yet" and localizes common phrases in Georgian. */

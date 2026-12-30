@@ -249,21 +249,21 @@ describe('HqLocalDeskPage stateless server-driven view (local-desk-4.md cases 1-
     fireEvent.click(screen.getByRole('tab', { name: /turkey/i }));
     await waitFor(() => expect(screen.getByText('TR Card One: FC Mirek 2005')).not.toBeNull());
     expect(screen.getByRole('tab', { name: /georgia/i }).textContent).toContain('1');
-    expect(screen.getByTestId('left-today-line').textContent).toContain('1 left to look at · 0 done today');
+    expect(screen.getByTestId('left-today-line').textContent).toContain('1 to check · 0 done today');
 
     // Return to Georgia and finish Georgia's final card
     fireEvent.click(screen.getByRole('tab', { name: /georgia/i }));
     await waitFor(() => expect(screen.getByText('GE Card One: FC Tarnwick 1998')).not.toBeNull());
-    fireEvent.click(screen.getByRole('button', { name: /^good$/i }));
-    await waitFor(() => expect(screen.getByText(/nothing left to look at/i)).not.toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: /^approve for/i }));
+    await waitFor(() => expect(screen.getByText(/nothing left to check/i)).not.toBeNull());
     expect(screen.getByRole('tab', { name: /georgia/i }).textContent).toContain('0');
-    expect(screen.getByTestId('left-today-line').textContent).toContain('0 left to look at · 1 done today');
+    expect(screen.getByTestId('left-today-line').textContent).toContain('0 to check · 1 done today');
 
     // Revisit Turkey immediately -> MUST fetch fresh (staleTime 0, gcTime 0) and show Georgia 0 + 1 done today!
     fireEvent.click(screen.getByRole('tab', { name: /turkey/i }));
     await waitFor(() => expect(screen.getByText('TR Card One: FC Mirek 2005')).not.toBeNull());
     expect(screen.getByRole('tab', { name: /georgia/i }).textContent).toContain('0');
-    expect(screen.getByTestId('left-today-line').textContent).toContain('1 left to look at · 1 done today');
+    expect(screen.getByTestId('left-today-line').textContent).toContain('1 to check · 1 done today');
   });
 
   it('Blocker 2: Delayed Undo locks all country & review buttons while running, AND a mismatched-country mutation desk is discarded and re-reads the open country', async () => {
@@ -274,11 +274,11 @@ describe('HqLocalDeskPage stateless server-driven view (local-desk-4.md cases 1-
     renderPage();
     await waitFor(() => expect(screen.getByText('GE Card One: FC Tarnwick 1998')).not.toBeNull());
 
-    fireEvent.click(screen.getByRole('button', { name: /^good$/i }));
-    await waitFor(() => expect(screen.getByRole('button', { name: /^undo$/i })).not.toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: /^approve for/i }));
+    await waitFor(() => expect(screen.getByRole('button', { name: /^undo last decision$/i })).not.toBeNull());
 
     // Start delayed Undo
-    fireEvent.click(screen.getByRole('button', { name: /^undo$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^undo last decision$/i }));
     await waitFor(() => expect((screen.getByRole('tab', { name: /turkey/i }) as HTMLButtonElement).disabled).toBe(true));
     expect((screen.getByRole('tab', { name: /georgia/i }) as HTMLButtonElement).disabled).toBe(true);
 
@@ -339,9 +339,12 @@ describe('HqLocalDeskPage stateless server-driven view (local-desk-4.md cases 1-
     fireEvent.click(screen.getByRole('button', { name: /what we need · georgia \(0\)/i }));
     expect(screen.getByText(/no shortages right now for this country/i)).not.toBeNull();
 
-    // Press "This fact is wrong" -> delayed server response returns fresh desk with shortage = 1 (29 of 30)
-    fireEvent.click(screen.getByRole('button', { name: /this fact is wrong/i }));
-    await waitFor(() => expect((screen.getByRole('tab', { name: /turkey/i }) as HTMLButtonElement).disabled).toBe(true));
+    // "Wrong fact" asks first -> delayed server response returns fresh desk with shortage = 1 (29 of 30)
+    fireEvent.click(screen.getByRole('button', { name: /^wrong fact/i }));
+    expect(apiMocks.localDeskReview).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /^yes, remove/i }));
+    // The page behind the window that asked is out of reach of roles until it closes.
+    await waitFor(() => expect((screen.getByRole('tab', { name: /turkey/i, hidden: true }) as HTMLButtonElement).disabled).toBe(true));
 
     fwGate.resolve(
       commitReview(G1.id, { game: 'moneyDrop', market: 'ge', action: 'not_good', reason: 'fact_wrong', note: 'Wrong year' }),
@@ -352,7 +355,7 @@ describe('HqLocalDeskPage stateless server-driven view (local-desk-4.md cases 1-
     expect(screen.getByText(/Georgia has 29 questions in Money Drop, 30 are needed for 30 days/i)).not.toBeNull();
 
     // Undo immediately removes the shortage back to 0
-    fireEvent.click(screen.getByRole('button', { name: /^undo$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^undo last decision$/i }));
     await waitFor(() => expect(screen.getByText(/what we need · georgia \(0\)/i)).not.toBeNull());
     expect(screen.getByText(/no shortages right now for this country/i)).not.toBeNull();
   });
@@ -375,13 +378,13 @@ describe('HqLocalDeskPage stateless server-driven view (local-desk-4.md cases 1-
       };
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /^good$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^approve for/i }));
 
     // Page MUST say "Saved" (Undo banner shows saved label, NEVER "Could not save decision") AND re-read fresh view!
-    await waitFor(() => expect(screen.getByText(/saved: marked good/i)).not.toBeNull());
+    await waitFor(() => expect(screen.getByText(/question is approved for/i)).not.toBeNull());
     expect(screen.queryByText(/could not save/i)).toBeNull();
     await waitFor(() => expect(apiMocks.localDesk.mock.calls.length).toBeGreaterThan(readsBefore));
-    await waitFor(() => expect(screen.getByText(/nothing left to look at/i)).not.toBeNull());
+    await waitFor(() => expect(screen.getByText(/nothing left to check/i)).not.toBeNull());
   });
 
   it('keeps the buttons shut from a failed reload until the retry has really brought the new list', async () => {
@@ -392,10 +395,10 @@ describe('HqLocalDeskPage stateless server-driven view (local-desk-4.md cases 1-
     apiMocks.localDeskReview.mockImplementationOnce(async (itemId: string, body: LocalDeskReviewPayload) => ({ ...commitReview(itemId, body), desk: null, refreshFailed: true }));
     // The page tries a second time by itself.
     apiMocks.localDesk.mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new Error('offline'));
-    fireEvent.click(screen.getByRole('button', { name: /^good$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^approve for/i }));
     await waitFor(() => expect(screen.getByText(/the newest list could not be loaded/i)).not.toBeNull(), { timeout: 4000 });
-    expect(screen.getByText(/saved: marked good/i)).not.toBeNull();
-    const good = () => screen.getByRole('button', { name: /^good$/i }) as HTMLButtonElement;
+    expect(screen.getByText(/question is approved for/i)).not.toBeNull();
+    const good = () => screen.getByRole('button', { name: /^approve for/i }) as HTMLButtonElement;
     expect(good().disabled).toBe(true);
     apiMocks.localDesk.mockImplementationOnce((...args: unknown[]) => new Promise((done) => { bring = () => done((read as (...a: unknown[]) => unknown)(...args)); }));
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
@@ -405,6 +408,6 @@ describe('HqLocalDeskPage stateless server-driven view (local-desk-4.md cases 1-
     fireEvent.keyDown(window, { key: 'g' });
     expect(apiMocks.localDeskReview).toHaveBeenCalledTimes(1);
     bring();
-    await waitFor(() => expect(screen.getByText(/nothing left to look at/i)).not.toBeNull());
+    await waitFor(() => expect(screen.getByText(/nothing left to check/i)).not.toBeNull());
   });
 });

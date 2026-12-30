@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { DESK_LANG_STORAGE_KEY, LocalDesk } from '../local/local-desk';
-import { formatProofBox } from '../local/local-desk.copy';
-import type { LocalDeskData, LocalDeskReviewResult } from '../local/local-desk.types';
+import { LocalDesk } from '../local/local-desk';
+import { COPY, REJECTION_REASONS, formatProofBox, minutesIn, plainDates, reasonsFor, saidAs } from '../local/local-desk.copy';
+import { lineUpRows } from '../local/player-preview';
+import { DESK_LANG_STORAGE_KEY } from '@/lib/local-desk-lang';
+import type { LocalDeskData, LocalDeskReviewResult, ReviewItem } from '../local/local-desk.types';
 import { canAccessPath, cmsRole, guardRedirect, homeForRole } from '@/lib/freecroco/access';
 
 afterEach(() => {
@@ -176,6 +178,8 @@ function makeData(overrides: Partial<LocalDeskData> = {}): LocalDeskData {
   };
 }
 
+const pageIn = (name: 'English' | 'ქართული') => within(screen.getByRole('group', { name: /^(page language|გვერდის ენა)$/i })).getByRole('button', { name });
+
 function noopProps() {
   return {
     onSelectCountry: vi.fn(),
@@ -235,15 +239,15 @@ describe('LocalDesk Decisions 1-7', () => {
       />,
     );
 
-    expect(screen.getByTestId('left-today-line').textContent).toContain('25 left to look at · 3 done today');
-    fireEvent.click(screen.getByRole('button', { name: /^good$/i }));
+    expect(screen.getByTestId('left-today-line').textContent).toContain('25 to check · 3 done today');
+    fireEvent.click(screen.getByRole('button', { name: /^approve for georgia$/i }));
 
     // Rule 3: While in flight, ALL country tabs and ALL three review buttons are disabled, and Undo is NOT shown
     expect((screen.getByRole('tab', { name: /georgia/i }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole('tab', { name: /turkey/i }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole('button', { name: /saving/i }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole('button', { name: /^change$/i }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole('button', { name: /^not good$/i }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: /^ask for an edit$/i }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: /^reject for georgia$/i }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText('Which club won the 1998 Tarnwick Shield?')).not.toBeNull();
     expect(screen.queryByRole('button', { name: /undo/i })).toBeNull();
 
@@ -275,16 +279,16 @@ describe('LocalDesk Decisions 1-7', () => {
       />,
     );
 
-    await waitFor(() => expect(screen.getByRole('button', { name: /^undo$/i })).not.toBeNull());
-    expect(screen.getByTestId('left-today-line').textContent).toContain('24 left to look at · 4 done today');
+    await waitFor(() => expect(screen.getByRole('button', { name: /^undo last decision$/i })).not.toBeNull());
+    expect(screen.getByTestId('left-today-line').textContent).toContain('24 to check · 4 done today');
 
     // Decision 7: Undo fails with 409 -> item must NOT be restored
-    fireEvent.click(screen.getByRole('button', { name: /^undo$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^undo last decision$/i }));
     await waitFor(() => expect(onUndoDecision).toHaveBeenCalledWith('dec-1'));
     expect(screen.queryByText('Which club won the 1998 Tarnwick Shield?')).toBeNull();
   });
 
-  it('Decision 5 & 6 copy: says "open questions" (not "checks"), local flag log when report_live is OFF, and "not known" for unknown seat utilization', async () => {
+  it('Decision 5 & 6 copy: local flag log when report_live is OFF, and "not known" for unknown seat utilization', async () => {
     const data = makeData({
       reviewQueue: [makeData().reviewQueue[1]!],
       agent: {
@@ -322,28 +326,28 @@ describe('LocalDesk Decisions 1-7', () => {
     expect(screen.queryByText(/Tato Claude seat/i)).toBeNull();
     expect(screen.queryByText(/Checks not green yet/i)).toBeNull();
     expect(screen.queryByText(/Your agent has no AI account yet/i)).toBeNull();
-    // Says "open questions", never "open checks"
-    expect(screen.getByText(/0 live · 12 built & switched off · 53 open questions · 17 failed/i)).not.toBeNull();
+    // A failed question says why on top and offers no Approve, neither as a button nor by its key.
+    expect(screen.queryByRole('button', { name: /approve/i })).toBeNull();
+    expect(screen.queryByText(/A approve/)).toBeNull();
+    fireEvent.keyDown(window, { key: 'a' });
+    fireEvent.keyDown(window, { key: 'g' });
+    expect(onReview).not.toHaveBeenCalled();
+    expect(screen.getByTestId('failed-reason-banner').textContent).toContain('Failed our checks: Repeat');
+    expect(screen.getByTestId('failed-reason-banner').textContent).toContain('you do not have to decide');
 
-    // Red card Good disabled WITH plain reason beside it + plain reason banner on top
-    const goodBtn = screen.getByRole('button', { name: /^good$/i }) as HTMLButtonElement;
-    expect(goodBtn.disabled).toBe(true);
-    expect(screen.getByTestId('failed-reason-banner').textContent).toContain('Did not pass a check: Repeat');
-    expect(screen.getByTestId('good-off-reason').textContent).toContain('Good is off: Repeat');
-
-    // Switch UI language to Georgian -> plain reason & Good-off reason both render in Georgian
-    fireEvent.click(screen.getByRole('button', { name: /ქართული/i }));
+    fireEvent.click(pageIn('ქართული'));
     expect(screen.getByTestId('failed-reason-banner').textContent).toContain('შემოწმება ვერ გაიარა: განმეორება');
-    expect(screen.getByTestId('good-off-reason').textContent).toContain('გამორთულია: განმეორება');
 
-    // Switch back to English and verify "This fact is wrong" calls server -> honest local flag log message
-    fireEvent.click(screen.getByRole('button', { name: /english/i }));
-    fireEvent.click(screen.getByRole('button', { name: /this fact is wrong/i }));
-    await waitFor(() => expect(onReview).toHaveBeenCalled());
-    expect(screen.getByText(/taken out of all local lists and written down for the team/i)).not.toBeNull();
+    // Back to English: "Wrong fact" asks first, then calls the server -> honest local flag log message
+    fireEvent.click(pageIn('English'));
+    fireEvent.click(screen.getByRole('button', { name: /^wrong fact/i }));
+    expect(onReview).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /^yes, remove/i }));
+    await waitFor(() => expect(onReview).toHaveBeenCalledWith('22222222-2222-4222-8222-222222222222', { game: 'moneyDrop', market: 'ge', action: 'not_good', reason: 'fact_wrong', note: 'This fact is wrong' }));
+    expect(await screen.findByText('The Money Drop question is removed in every country. The team was told.')).not.toBeNull();
   });
 
-  it('Queue switch shows "To look at (84)" and "Did not pass a check (22)" in EN and KA and calls onSelectFilter', () => {
+  it('Queue switch shows "To check (84)" and "Failed our checks (22)" in EN and KA and calls onSelectFilter', () => {
     const onSelectFilter = vi.fn();
     const data = makeData({
       openTotal: 84,
@@ -353,8 +357,8 @@ describe('LocalDesk Decisions 1-7', () => {
     });
     render(<LocalDesk data={data} filter="open" {...noopProps()} onSelectFilter={onSelectFilter} />);
 
-    const openBtn = screen.getByRole('button', { name: 'To look at (84)' });
-    const failedBtn = screen.getByRole('button', { name: 'Did not pass a check (22)' });
+    const openBtn = screen.getByRole('button', { name: 'To check (84)' });
+    const failedBtn = screen.getByRole('button', { name: 'Failed our checks (22)' });
     expect(openBtn.getAttribute('aria-pressed')).toBe('true');
     expect(failedBtn.getAttribute('aria-pressed')).toBe('false');
 
@@ -362,8 +366,8 @@ describe('LocalDesk Decisions 1-7', () => {
     expect(onSelectFilter).toHaveBeenCalledWith('failed');
 
     // Georgian labels
-    fireEvent.click(screen.getByRole('button', { name: /ქართული/i }));
-    expect(screen.getByRole('button', { name: 'სანახავი (84)' })).not.toBeNull();
+    fireEvent.click(pageIn('ქართული'));
+    expect(screen.getByRole('button', { name: 'შესამოწმებელი (84)' })).not.toBeNull();
     expect(screen.getByRole('button', { name: 'შემოწმება ვერ გაიარა (22)' })).not.toBeNull();
   });
 
@@ -371,30 +375,30 @@ describe('LocalDesk Decisions 1-7', () => {
     const [onSelectGame, onReview, onRefresh] = [vi.fn(), vi.fn(), vi.fn()];
     render(<LocalDesk data={makeData({ openCountsByGame: undefined, failedCountsByGame: undefined })} refreshFailed onRefresh={onRefresh} onSelectGame={onSelectGame} onSelectCountry={vi.fn()} onReview={onReview} onUndoDecision={vi.fn()} onCreateOrder={vi.fn()} onCancelOrder={vi.fn()} onCreateIdea={vi.fn()} onConfirmIdea={vi.fn()} onCancelIdea={vi.fn()} />);
     expect(within(screen.getByLabelText('Game filter')).getAllByRole('option').slice(1).map((o) => o.textContent)).toEqual(['Money Drop', 'Career Path', 'Missing XI', 'Countdown']);
-    fireEvent.click(screen.getByRole('button', { name: /^Good$/ }));
-    fireEvent.click(screen.getByRole('button', { name: /this fact is wrong/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Approve/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^wrong fact/i }));
     fireEvent.keyDown(window, { key: 'g' });
     expect(onReview).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(onRefresh).toHaveBeenCalledTimes(1);
   });
 
-  it('counts all games together also while one is chosen, and says of an empty list which game it is', () => {
+  it('keeps all games in the list while one is chosen, and says of an empty list which game it is', () => {
     render(<LocalDesk data={makeData({ reviewQueue: [], openTotal: 0, openCountsByGame: { moneyDrop: 0, careerPath: 10 } })} selectedGame="moneyDrop" onSelectGame={vi.fn()} onSelectCountry={vi.fn()} onReview={vi.fn()} onUndoDecision={vi.fn()} onCreateOrder={vi.fn()} onCancelOrder={vi.fn()} onCreateIdea={vi.fn()} onConfirmIdea={vi.fn()} onCancelIdea={vi.fn()} />);
-    expect(within(screen.getByLabelText('Game filter')).getAllByRole('option').map((o) => o.textContent)).toEqual(['All games (10)', 'Money Drop (0)', 'Career Path (10)']);
-    expect(screen.getByText('Nothing left in Money Drop for this country.')).toBeTruthy();
+    expect(within(screen.getByLabelText('Game filter')).getAllByRole('option').map((o) => o.textContent)).toEqual(['All games', 'Money Drop (0)', 'Career Path (10)']);
+    expect(screen.getByText('Nothing left in Money Drop for Georgia.')).toBeTruthy();
   });
 
   it('never carries a note over to another question, and calls nothing empty that did not load', () => {
     const page = (over: Partial<LocalDeskData>, failed = false) => <LocalDesk data={makeData(over)} refreshFailed={failed} onSelectCountry={vi.fn()} onReview={vi.fn()} onUndoDecision={vi.fn()} onCreateOrder={vi.fn()} onCancelOrder={vi.fn()} onCreateIdea={vi.fn()} onConfirmIdea={vi.fn()} onCancelIdea={vi.fn()} />;
     const { rerender } = render(page({}));
     const [first] = makeData().reviewQueue;
-    fireEvent.click(screen.getByRole('button', { name: /^Change$/ }));
-    fireEvent.change(screen.getByPlaceholderText(/one line for the team/i), { target: { value: 'Wrong year' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Ask for an edit$/ }));
+    fireEvent.change(screen.getByLabelText(/what should the team change/i), { target: { value: 'Wrong year' } });
     rerender(page({ reviewQueue: [{ ...first!, id: 'another-question' }] }));
-    expect(screen.queryByPlaceholderText(/one line for the team/i)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /^Change$/ }));
-    expect((screen.getByPlaceholderText(/one line for the team/i) as HTMLInputElement).value).toBe('');
+    expect(screen.queryByLabelText(/what should the team change/i)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^Ask for an edit$/ }));
+    expect((screen.getByLabelText(/what should the team change/i) as HTMLInputElement).value).toBe('');
     rerender(page({ reviewQueue: [] }, true));
     expect(screen.queryByText(/nothing left/i)).toBeNull();
     rerender(page({ reviewQueue: [] }));
@@ -416,10 +420,10 @@ describe('LocalDesk Decisions 1-7', () => {
     });
     const page = (refreshing: boolean) => <LocalDesk data={makeData({ canOrder: true, agent: { ...makeData().agent, helperState: 'done' } })} refreshing={refreshing} {...props} />;
     const { rerender } = render(page(false));
-    fireEvent.click(screen.getByRole('button', { name: /^Change$/ }));
-    fireEvent.change(screen.getByPlaceholderText(/one line for the team/i), { target: { value: 'Wrong year' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Ask for an edit$/ }));
+    fireEvent.change(screen.getByLabelText(/what should the team change/i), { target: { value: 'Wrong year' } });
     rerender(page(true));
-    const save = screen.getByRole('button', { name: 'Save note' }) as HTMLButtonElement;
+    const save = screen.getByRole('button', { name: 'Send to the team' }) as HTMLButtonElement;
     expect(save.disabled).toBe(true);
     fireEvent.submit(save.closest('form')!);
     expect(props.onReview).not.toHaveBeenCalled();
@@ -444,9 +448,9 @@ describe('LocalDesk Decisions 1-7', () => {
     let fail: (reason: Error) => void = () => {};
     props.onReview.mockReturnValue(new Promise((_, reject) => { fail = reject; }));
     render(<LocalDesk data={makeData()} {...props} />);
-    const georgian = () => screen.getByRole('button', { name: /ქართული/ }) as HTMLButtonElement;
+    const georgian = () => pageIn('ქართული') as HTMLButtonElement;
     expect(georgian().disabled).toBe(false);
-    fireEvent.click(screen.getByRole('button', { name: /^Good$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Approve/ }));
     expect(georgian().disabled).toBe(true);
     fail(new Error('no connection'));
     await waitFor(() => expect(georgian().disabled).toBe(false));
@@ -456,7 +460,7 @@ describe('LocalDesk Decisions 1-7', () => {
     render(<LocalDesk data={makeData({ canOrder: undefined })} onSelectCountry={vi.fn()} onReview={vi.fn()} onUndoDecision={vi.fn()} onCreateOrder={vi.fn()} onCancelOrder={vi.fn()} onCreateIdea={vi.fn()} onConfirmIdea={vi.fn()} onCancelIdea={vi.fn()} />);
     expect(screen.queryByRole('button', { name: /what we need/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /my own idea/i })).toBeNull();
-    expect(screen.getByRole('button', { name: /^Good$/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Approve/ })).toBeTruthy();
   });
 
   it('UX polish: plain language (no a./e. letters), Money Drop shows right answer once, single-row Game select, inline drawer order confirmation, and Georgian card sync', async () => {
@@ -512,12 +516,12 @@ describe('LocalDesk Decisions 1-7', () => {
     render(<LocalDesk data={base} filter="open" {...noopProps()} onSelectGame={onSelectGame} onCreateOrder={onCreateOrder} />);
 
     // Plain language: NO internal letters ("a. Source page") or jargon ("Checks not green yet")
-    expect(screen.getByText('Still to check')).not.toBeNull();
-    expect(screen.queryByText(/a\. Source page/i)).toBeNull();
-    expect(screen.getByText('Source page')).not.toBeNull();
-    // Money Drop shows right answer ONCE (inside the green option tile, NOT duplicated in a bottom "Answer:" line)
-    expect(screen.queryByText(/^Answer:$/)).toBeNull();
-    expect(screen.getAllByText('FC Tarnwick')).toHaveLength(1);
+    expect(screen.getByText('Not checked yet')).not.toBeNull();
+    expect(screen.queryByText(/a\. Source/i)).toBeNull();
+    expect(screen.getByText('Source: nobody has compared the answer with a source page.')).not.toBeNull();
+    // The player's view does not give the answer away; it stands under it, once.
+    expect(within(screen.getByTestId('player-view')).getByText('FC Tarnwick').className).toBe(within(screen.getByTestId('player-view')).getByText('FC Orvel').className);
+    expect(screen.getByTestId('expected-answer').textContent).toContain('Expected answerFC Tarnwick');
 
     // Unlinked local tag is labeled "Local topic" (not "Proof")
     expect(screen.getByText(/Local topic:/i)).not.toBeNull();
@@ -536,7 +540,7 @@ describe('LocalDesk Decisions 1-7', () => {
     await waitFor(() => expect(screen.getByTestId('order-inline-notice').textContent).toContain('Order saved: Georgia · 5 line-ups.'));
 
     // Switch page to Georgian -> card question immediately switches to Georgian too
-    fireEvent.click(screen.getByRole('button', { name: /ქართული/i }));
+    fireEvent.click(pageIn('ქართული'));
     expect(screen.getByText('რომელმა კლუბმა მოიგო 1998 წლის ტარნვიკის ფარი?')).not.toBeNull();
     expect(screen.getByText('წყაროს ბმული ჯერ არ არის')).not.toBeNull();
     expect(screen.getByTestId('needs-helper-status').textContent).toBe('ელოდება ანგარიშს');
@@ -592,11 +596,130 @@ describe('LocalDesk Decisions 1-7', () => {
     // Honest helper line: queued order MUST show Working, NEVER Done!
     expect(screen.getByTestId('needs-helper-status').textContent).toBe('Working');
 
-    fireEvent.click(screen.getByRole('button', { name: /ქართული/i }));
+    fireEvent.click(pageIn('ქართული'));
     expect(screen.getByText('ჩვენი მატჩის ჩანაწერებიდან, საჯარო გვერდი არ არის')).not.toBeNull();
     expect(screen.getByTestId('needs-helper-status').textContent).toBe('მუშაობს');
     if (typeof window.localStorage?.removeItem === 'function') {
       window.localStorage.removeItem('quizball_local_desk_lang');
     }
+  });
+});
+
+describe('one question, read from top to bottom', () => {
+  const [first] = makeData().reviewQueue;
+  const show = (item: Partial<ReviewItem> = {}, over: Partial<LocalDeskData> = {}, props: Partial<ReturnType<typeof noopProps>> = {}) => {
+    const all = { ...noopProps(), ...props };
+    render(<LocalDesk data={makeData({ canOrder: false, reviewQueue: [{ ...first!, ...item }], ...over })} {...all} />);
+    return all;
+  };
+  const eleven = ['G. Orn', 'A. Bask', 'B. Cole', 'C. Dorn', 'D. Eik', 'E. Fahl', 'F. Gant', 'G. Holt', 'H. Ives', 'I. Jarn'];
+  const lineUp = (slots: string[], subheading: string, prompt = 'Who started at right wing for FC Orvel?') => {
+    const text = { heading: 'FC Orvel v FC Tarnwick', subheading, prompt, slots, expected: 'Luka Marsh' };
+    return { game: 'missingXi' as const, gameName: 'Missing XI', previewEn: text, previewKa: text };
+  };
+
+  it('the country, the player\'s view, the answer, the proof, what is not checked, and only then the decision', () => {
+    show();
+    const order = [screen.getByTestId('not-switched-on'), screen.getByTestId('player-view'), screen.getByTestId('expected-answer'), screen.getByTestId('proof'), screen.getByTestId('not-checked'), screen.getByRole('button', { name: 'Approve for Georgia' }), screen.getByRole('button', { name: 'Wrong fact: remove in every country' })];
+    for (let i = 1; i < order.length; i += 1) expect(order[i - 1]!.compareDocumentPosition(order[i]!) & Node.DOCUMENT_POSITION_FOLLOWING, String(i)).toBeTruthy();
+    expect(order[0]!.textContent).toBe('Georgia is not switched on yet. Approved questions wait until it is.');
+  });
+
+  it('says nothing about switching on once the country is on', () => {
+    show({}, { countries: makeData().countries.map((c) => ({ ...c, ownerLive: true })) });
+    expect(screen.queryByTestId('not-switched-on')).toBeNull();
+  });
+
+  it('a line-up keeps its rows and names the missing place, in both languages', () => {
+    show(lineUp([...eleven, '??? (Missing)'], 'Cup final · 4-3-3'));
+    const rows = () => screen.getAllByTestId('line-up-row').map((r) => [...r.children].map((c) => c.textContent));
+    expect(rows()).toEqual([['H. Ives', 'I. Jarn', 'Right wing'], ['E. Fahl', 'F. Gant', 'G. Holt'], ['A. Bask', 'B. Cole', 'C. Dorn', 'D. Eik'], ['G. Orn']]);
+    expect(screen.getAllByTestId('line-up-row')[2]!.style.gridTemplateColumns).toBe('repeat(4, minmax(0, 1fr))');
+    fireEvent.click(pageIn('ქართული'));
+    expect(rows()[0]![2]).toBe('მარჯვენა ფლანგი');
+  });
+
+  it('draws no formation that the card does not name', () => {
+    expect(lineUpRows([...eleven, 'x'], 'Cup final')).toBeNull();
+    expect(lineUpRows([...eleven, 'x'], '5-5-5')).toBeNull();
+    expect(lineUpRows([...eleven, 'x'], '4-2-3-1')!.map((r) => r.length)).toEqual([1, 3, 2, 4, 1]);
+    // Nor a place that the question does not name.
+    show(lineUp([...eleven, '??? (Missing)'], 'Cup final · 4-3-3', 'Name the missing starter'));
+    expect(screen.getByTestId('player-view').textContent).toContain('Who is missing?');
+  });
+
+  it('a line-up with every name in it: the player sees empty shirts, and the names are the answer', () => {
+    show({ ...lineUp([...eleven, 'J. Kvist'], 'Cup final', 'Name the missing starter'), proof: { quote: 'From our match records, no public page — FC Orvel 2-1 FC Tarnwick, 1998-05-02.', sourceTitle: 'From our match records, no public page', sourceUrl: '' } });
+    expect(screen.getByTestId('player-view').textContent).toBe('FC Orvel v FC TarnwickCup finalName the eleven who started for FC Orvel');
+    expect(within(screen.getByTestId('expected-answer')).getAllByRole('listitem').map((li) => li.textContent)).toEqual([...eleven, 'J. Kvist']);
+    // The proof has no names, so it is not said that all is well.
+    expect(screen.getByTestId('not-named').textContent).toContain('Our proof does not show these 11 names. Look them up before you approve.');
+    expect(within(screen.getByTestId('not-named')).getByRole('link').getAttribute('href')).toContain(encodeURIComponent('FC Orvel v FC Tarnwick Cup final starting line-up'));
+    expect(screen.getByTestId('proof').textContent).toContain('2 May 1998');
+    expect(screen.queryByText(/automatic checks passed/)).toBeNull();
+  });
+
+  it('marks the answer in the proof, and tells what a minute is', () => {
+    show({ ...lineUp([...eleven, '??? (Missing)'], 'Cup final · 4-3-3'), proof: { quote: "Ives, Jarn, Marsh (78').", sourceTitle: 'Orvel archive', sourceUrl: 'https://orvel.example/final' }, checks: [{ key: 'a', state: 'passed', detail: '' }, { key: 'e', state: 'open', detail: 'Medium is a guess (under 20 plays)' }], level: 'medium' });
+    expect(screen.getByTestId('proof').querySelector('mark')!.textContent).toBe('Marsh');
+    expect(screen.queryByTestId('not-named')).toBeNull();
+    expect(screen.getByText("78' means minute 78 of the match.")).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Open the source: Orvel archive' }).getAttribute('href')).toBe('https://orvel.example/final');
+    // A guessed level is called one, and does not stand against "checked".
+    expect(screen.getByText(/^Medium \(our guess\)/)).toBeTruthy();
+    expect(screen.getByTestId('not-checked').textContent).toBe('Our automatic checks passed. The difficulty is only our guess.');
+  });
+
+  it('reads minutes, dates and answers in a source, and nothing that only looks like them', () => {
+    expect(minutesIn("Marsh (78'), Ives 90+2’")).toEqual([{ said: "78'", minute: '78' }, { said: '90+2’', minute: '90+2' }]);
+    expect(minutesIn("the class of 1998's best, O'Hara, 250'")).toEqual([]);
+    expect([plainDates('on 1998-05-02', 'en'), plainDates('seasons 1998-99-00, 1998-13-40', 'en')]).toEqual(['on 2 May 1998', 'seasons 1998-99-00, 1998-13-40']);
+    expect([saidAs('Marsh scored', 'Luka Marsh'), saidAs('Orvel United won', 'Tarnwick United'), saidAs('He won', 'Luka Marsh'), saidAs('გოლი მარშვილმა გაიტანა', 'ლუკა მარშვილი')]).toEqual(['Marsh', null, null, 'მარშვილ']);
+  });
+
+  it('a wrong fact is asked about first, with the question and its answer, and no key goes past the question', () => {
+    const { onReview } = show();
+    fireEvent.click(screen.getByRole('button', { name: 'Wrong fact: remove in every country' }));
+    const asked = screen.getByRole('dialog').textContent!;
+    for (const said of ['Which club won the 1998 Tarnwick Shield?', 'FC Tarnwick', 'not only Georgia']) expect(asked).toContain(said);
+    for (const key of ['a', 'g', 'e', 'r', '1', 'z']) fireEvent.keyDown(window, { key });
+    expect(onReview).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(onReview).not.toHaveBeenCalled();
+  });
+
+  it('a rejection is for one country and has a reason of its own; a wrong fact is none of them, nor is bad wording', async () => {
+    const { onReview } = show({}, {}, { onReview: vi.fn().mockResolvedValue({ decisionId: 'd', market: 'ge', hardStop: false }) });
+    expect(REJECTION_REASONS.map((r) => r.id)).toEqual(['too_hard', 'too_obvious', 'weak_options', 'not_local']);
+    expect(reasonsFor('careerPath').map((r) => r.id)).toEqual(['too_hard', 'too_obvious', 'not_local']);
+    fireEvent.keyDown(window, { key: 'r' });
+    expect(screen.getByText('Why reject it for Georgia?')).toBeTruthy();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByText('Why reject it for Georgia?')).toBeNull();
+    // The first name of the key still works.
+    fireEvent.keyDown(window, { key: 'n' });
+    fireEvent.keyDown(window, { key: '1' });
+    await waitFor(() => expect(onReview).toHaveBeenCalledWith(first!.id, { game: 'moneyDrop', market: 'ge', action: 'not_good', reason: 'too_hard', note: 'Too hard' }));
+    expect(await screen.findByText('The Money Drop question is rejected for Georgia: too hard.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Undo last decision' })).toBeTruthy();
+  });
+
+  it('names the country as people say it, in every language', () => {
+    const uk = { code: 'uk', name: 'UK', nameKa: 'დიდი ბრიტანეთი', flag: '', ownerLive: false, shortGames: 0, firstWave: false, reviewCount: 1 };
+    show({ country: 'uk' }, { selectedCountry: 'uk', countries: [uk] });
+    expect(screen.getByRole('button', { name: 'Approve for the UK' })).toBeTruthy();
+    expect(screen.getByTestId('not-switched-on').textContent).toMatch(/^The UK is not/);
+    expect(['საქართველო', 'თურქეთი', 'იტალია', 'დიდი ბრიტანეთი'].map(COPY.ka.forCountry)).toEqual(['საქართველოსთვის', 'თურქეთისთვის', 'იტალიისთვის', 'დიდი ბრიტანეთისთვის']);
+  });
+
+  it('two switches, each with its name: the question\'s own language leaves the page as it is', () => {
+    show();
+    fireEvent.click(within(screen.getByRole('group', { name: 'Question language' })).getByRole('button', { name: 'ქართული' }));
+    expect(screen.getByText('რომელმა კლუბმა მოიგო 1998 წლის ტარნვიკის ფარი?')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Approve for Georgia' })).toBeTruthy();
+    fireEvent.click(pageIn('ქართული'));
+    expect(screen.getByRole('button', { name: 'დამტკიცება საქართველოსთვის' })).toBeTruthy();
+    expect(Object.keys(COPY.ka).sort()).toEqual(Object.keys(COPY.en).sort());
   });
 });

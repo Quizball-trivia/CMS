@@ -5,22 +5,16 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
 import { cmsRole } from '@/lib/freecroco/access';
 import { harnessApi } from '@/lib/harness-api';
+import { readDeskLang } from '@/lib/local-desk-lang';
 import { AuthContext } from '@/providers/auth-provider';
 import { EmptyState, LoadErrorState } from '../hq-ui';
-import { DESK_LANG_STORAGE_KEY, LocalDesk } from './local-desk';
+import { LocalDesk } from './local-desk';
 import { COPY } from './local-desk.copy';
 import { LocalDeskEditorsBox } from './local-desk-editors-box';
-import type { DeskLang, DeskQueueFilter, LocalDeskData, ReviewableGameKey } from './local-desk.types';
+import type { DeskQueueFilter, LocalDeskData, ReviewableGameKey } from './local-desk.types';
 
 /** The language chosen on the page, for what is said before the page itself is there. */
 const noChange = () => () => {};
-const savedLang = (): DeskLang => {
-  try {
-    return window.localStorage.getItem(DESK_LANG_STORAGE_KEY) === 'ka' ? 'ka' : 'en';
-  } catch {
-    return 'en';
-  }
-};
 const statusOf = (error: unknown) => (error as { status?: number } | null)?.status;
 
 export default function HqLocalDeskPage() {
@@ -31,7 +25,7 @@ export default function HqLocalDeskPage() {
   const [selectedGame, setSelectedGame] = useState<ReviewableGameKey | undefined>(undefined);
   const [filter, setFilter] = useState<DeskQueueFilter>('open');
   const [lastData, setLastData] = useState<LocalDeskData | null>(null);
-  const lang = useSyncExternalStore(noChange, savedLang, () => 'en' as const);
+  const lang = useSyncExternalStore(noChange, readDeskLang, () => 'en' as const);
 
   const queryKey = useMemo(
     () => ['hq', 'local-desk', selectedCountry ?? 'default', filter, selectedGame ?? 'all'] as const,
@@ -194,12 +188,8 @@ export default function HqLocalDeskPage() {
           return res;
         }}
         onCancelIdea={(ideaId) => harnessApi.localDeskCancelIdea(ideaId)}
+        manage={isAdmin ? <LocalDeskEditorsBox /> : undefined}
       />
-      {isAdmin && (
-        <div className="mx-auto max-w-3xl">
-          <LocalDeskEditorsBox />
-        </div>
-      )}
     </div>
   );
 }
