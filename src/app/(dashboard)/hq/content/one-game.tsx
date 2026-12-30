@@ -16,7 +16,7 @@ import { Fold } from './fold';
 import { GameSwitches } from './game-switches';
 import { TeamMarks } from './marks';
 import { fillWord, daysOf, inGame, n, newLately, newToday, some, type Days } from './numbers';
-import { playName } from './play';
+import { listed, playName } from './play';
 import { QualityPanel, shareText } from './quality';
 import { useSwitches } from './switches';
 import { PageTop, type Tone, type TitlePart } from './top';
@@ -194,7 +194,7 @@ function OneGame({ data, game, waiting, failed: missing, back, agent, onAgent, o
           <PageTop tone={failed > 0 && top.tone === 'good' ? 'none' : top.tone} title={top.title} todo={top.todo} note={[top.note, q && `An AI reader has read ${n(q.read)} of them: ${shareText(q.good, q.read)} good, ${shareText(q.bad, q.read)} weak, the rest in between.`].filter(Boolean).join(' ') || null} />
           {days?.short && days.filling && <Button variant="outline" className="h-9" disabled={fill.isPending} onClick={() => fill.mutate({ key: game.key, name: playName(game) })}>{fill.isPending && <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden />}Add days sooner</Button>}
         </div>
-        {failed > 0 && <p className="mt-3 flex flex-wrap items-center gap-x-3 rounded-xl border border-slate-200 bg-white px-4 py-2 text-[13px] text-slate-800"><span><b className="font-semibold text-slate-950">{failed >= 500 ? '500 or more agent tasks' : some(failed, 'agent task')} failed</b> in the last 24 hours.{live ? ` Players still have ${n(live)} ${game.unit[live === 1 ? 0 : 1]}.` : ''}</span><button type="button" onClick={() => { setWhy(true); document.getElementById('what-failed')?.scrollIntoView({ block: 'center' }); }} className="min-h-8 rounded font-medium text-slate-950 underline decoration-slate-400 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-brand">See what failed</button></p>}
+        {failed > 0 && <p className="mt-3 flex flex-wrap items-center gap-x-3 rounded-xl border border-slate-200 bg-white px-4 py-2 text-[13px] text-slate-800"><span><b className="font-semibold text-slate-950">{failed >= 500 ? '500 or more agent tasks' : some(failed, 'agent task')} failed</b> in the last 24 hours.{` It was: ${listed([...new Set(game.problems.map((p) => p.step.toLowerCase()))])}.`}{days ? ` Days ready for players: ${n(days.left)}.` : live ? ` Players still have ${n(live)} ${game.unit[live === 1 ? 0 : 1]}.` : ''}</span><button type="button" onClick={() => { setWhy(true); document.getElementById('what-failed')?.scrollIntoView({ block: 'center' }); }} className="min-h-8 rounded font-medium text-slate-950 underline decoration-slate-400 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-brand">See what failed</button></p>}
       </div>
 
       <section ref={reading} aria-label={days ? 'What players get' : `The ${game.unit[1]} in the game`} className="scroll-mt-4 space-y-3">

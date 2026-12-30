@@ -273,8 +273,8 @@ export interface WayProps {
 export function Way({ steps, game, open, onStep, games, now, onWorker, onQuestions, onFacts, children }: WayProps) {
   const ago = (iso: string) => formatRelative(iso, now);
   const at = steps.findIndex((s) => s.key === open);
-  // Null: nobody touched it, so it is open only when somebody in the step is broken.
-  const [who, setWho] = useState<boolean | null>(null);
+  // Which list of agents a person opened or closed. Untouched, it is open only when somebody in the step is broken.
+  const [who, setWho] = useState<{ step: WayKey; open: boolean } | null>(null);
   return (
     <section className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 sm:p-5" aria-label="From source to player">
       {children}
@@ -314,13 +314,13 @@ export function Way({ steps, game, open, onStep, games, now, onWorker, onQuestio
                 <span aria-hidden className="absolute -top-1.5 hidden h-3 w-3 rotate-45 border-l border-t border-slate-200 bg-white xl:block" style={{ left: `calc(${((at + 0.5) / steps.length) * 100}% - 6px)` }} />
                 <dl className="grid gap-x-4 gap-y-1.5 border-b border-slate-200 px-4 py-3 text-sm leading-snug text-slate-800 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
                   <dt className="font-semibold text-slate-950 max-sm:-mb-1">What happens here</dt><dd>{s.skipped ? `Nothing. ${s.says}: every language shows the same.` : WAY[i]!.note}</dd>
-                  {!s.skipped && stepStands(s).map(([label, text, light]) => [<dt key={label} className="font-semibold text-slate-950 max-sm:-mb-1 max-sm:mt-1">{label}</dt>, <dd key={`${label}-text`} className={cn(light && 'flex gap-2.5', light === 'needs' && 'font-semibold text-red-700')}>{light && (s.behind && light !== 'needs' ? <ToneMark tone="soon" /> : <span className="mt-1.5 flex h-2 shrink-0 items-center"><LightDot light={light} /></span>)}<span>{text}{light && s.key === 'source' && s.note && <> {s.note}{onFacts && <> <button type="button" onClick={onFacts} className="rounded font-medium text-slate-950 underline decoration-slate-400 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">See which</button></>}</>}{label === 'For you' && first && <> <button type="button" onClick={() => onWorker(first.id)} className="rounded font-medium text-slate-950 underline decoration-slate-400 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">Review agent</button></>}</span></dd>])}
+                  {!s.skipped && stepStands(s).map(([label, text, light]) => [<dt key={label} className="font-semibold text-slate-950 max-sm:-mb-1 max-sm:mt-1">{label}</dt>, <dd key={`${label}-text`} className={cn(light && 'flex gap-2.5', light === 'needs' && 'font-semibold text-red-700')}>{light && (s.behind && light !== 'needs' ? <ToneMark tone="soon" /> : <span className="mt-1.5 flex h-2 shrink-0 items-center"><LightDot light={light} /></span>)}<span>{text}{light && s.key === 'source' && s.note && <> {s.note}{onFacts && <> <button type="button" onClick={onFacts} className="rounded font-medium text-slate-950 underline decoration-slate-400 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">See which</button></>}</>}{label === 'For you' && first && <> <button type="button" onClick={() => { setWho({ step: s.key, open: true }); onWorker(first.id); }} className="rounded font-medium text-slate-950 underline decoration-slate-400 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">Review agent</button></>}</span></dd>])}
                 </dl>
                 {s.note && s.key !== 'source' && <p className="border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-800">{s.note}</p>}
                 {!s.skipped && s.key !== 'game' && (
                   <>
-                    {s.workers.length > 0 && <><h3 className="px-4 pt-3 text-sm font-semibold text-slate-950">The last {LAST}, and where each one is now</h3><LastWork step={s} game={game} games={games} ago={ago} /></>}
-                    {s.workers.length ? <div className="border-t border-slate-200"><Fold flat open={who ?? s.light === 'needs'} onOpen={setWho} title={`Who does it: ${some(s.workers.length, 'agent')}`} says="What each one does, and its switch"><WorkerList workers={s.workers} games={games} ago={ago} onOpen={onWorker} wide /></Fold></div> : <p className="px-4 py-3 text-sm text-slate-700">{s.says}. No tool of HQ works here.</p>}
+                    {s.workers.length > 0 && <><h3 className="px-4 pt-3 text-sm font-semibold text-slate-950">Recent work, and where each one is now</h3><LastWork step={s} game={game} games={games} ago={ago} /></>}
+                    {s.workers.length ? <div className="border-t border-slate-200"><Fold flat open={who?.step === s.key ? who.open : s.workers.some((w) => lightOf(w) === 'needs')} onOpen={(on) => setWho({ step: s.key, open: on })} title={`Who does it: ${some(s.workers.length, 'agent')}`} says="What each one does, and its switch"><WorkerList workers={s.workers} games={games} ago={ago} onOpen={onWorker} wide /></Fold></div> : <p className="px-4 py-3 text-sm text-slate-700">{s.says}. No tool of HQ works here.</p>}
                   </>
                 )}
                 {s.key === 'game' && (

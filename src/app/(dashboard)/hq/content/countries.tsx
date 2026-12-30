@@ -299,7 +299,9 @@ function Country({ askAbove, list, code, days, onDays, game, onGame, onCountry }
   const picks = kickOff.error ? undefined : kickOff.data;
   // Until the desk has answered, the buttons would come in later and move the page.
   const about = v && (desk || deskError) ? aboutRows(v, desk ? { ...desk, old: Boolean(deskError) } : null, picks, asked) : [];
-  const dark = about.filter((r) => r.much === 'unknown' || r.much === 'unread').map((r) => r.name);
+  const namesOf = (much: string) => about.filter((r) => r.much === much).map((r) => r.name);
+  const [unread, uncounted] = [namesOf('unread'), namesOf('unknown')];
+  const dark = [...unread, ...uncounted];
   // An idea says what is missing or liked now, so nothing comes from a read that failed or is old.
   const sure = !deskError && !wish.error;
   const ideas = v && desk && wish.data && sure ? ideasFor(view.error && v.local ? { ...v, local: { ...v.local, old: true } } : v, desk, picks, wish.data, now) : [];
@@ -365,7 +367,7 @@ function Country({ askAbove, list, code, days, onDays, game, onGame, onCountry }
               <PageTop
                 tone={Boolean(v.local && partUnread(v.local)) || Boolean(deskError) || Boolean(wish.error) ? 'soon' : visibleBare + begun === 0 && dark.length === 0 ? 'good' : 'none'}
                 title={ready === countedRows && dark.length === 0 ? `All ${countedRows} games ready.` : `${ready} of ${countedRows} games ready.`}
-                about={[visibleBare > 0 ? `${visibleBare} ${visibleBare === 1 ? 'needs' : 'need'} content.` : '', begun > 0 ? `${begun} ${begun === 1 ? 'has' : 'have'} new questions waiting to go live.` : '', dark.length === 0 ? '' : v.local && partUnread(v.local) ? `Could not read ${names(dark)}.` : `Not counted: ${names(dark)}.`].filter(Boolean).join(' ')}
+                about={[visibleBare > 0 ? `${visibleBare} ${visibleBare === 1 ? 'needs' : 'need'} content.` : '', begun > 0 ? `${begun} ${begun === 1 ? 'has' : 'have'} new questions waiting to go live.` : '', unread.length > 0 ? `Could not read ${names(unread)}.` : '', uncounted.length > 0 ? `Not counted: ${names(uncounted)}.` : ''].filter(Boolean).join(' ')}
               />
             )}
 

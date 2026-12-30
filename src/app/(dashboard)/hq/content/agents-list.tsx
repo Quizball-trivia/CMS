@@ -41,7 +41,7 @@ export function teamSays(workers: readonly Worker[], paused = false, /** False: 
   const aside = [silent > 0 && `${silent} ${silent === 1 ? 'does' : 'do'} not tell HQ how it went`, off > 0 && `${off} ${off === 1 ? 'is' : 'are'} switched off`].filter(Boolean).join(', ');
   return {
     tone: broken > 0 ? 'bad' : paused || !known || workers.length === 0 ? 'off' : yes > 0 ? 'none' : 'good', who,
-    title: [...(yes > 0 && broken === 0 && !paused && known ? [{ text: `${some(yes, 'agent')} ${yes === 1 ? 'waits' : 'wait'} for your approval.` }] : []), broken > 0 ? { text: workers.length === 1 ? 'This agent is broken.' : `${broken} of ${workers.length} agents ${broken === 1 ? 'is' : 'are'} broken.`, bad: true } : { text: paused ? 'Paused: agents that use AI start nothing new. The others may go on.' : workers.length === 0 ? 'No agents were returned.' : !known ? 'Not everything about the agents could be loaded.' : workers.length === silent + off + yes ? 'No problems found.' : `No problems found in ${n(workers.length - silent - off - yes)}${yes > 0 ? ' others' : workers.length - silent - off === 1 ? ' agent' : ' agents'}.` }, ...(broken === 0 && !paused && known && aside ? [{ text: `${aside}.` }] : [])],
+    title: [...(yes > 0 && broken === 0 && !paused && known ? [{ text: `${some(yes, 'agent')} ${yes === 1 ? 'waits' : 'wait'} for your approval.` }] : []), broken > 0 ? { text: workers.length === 1 ? 'This agent is broken.' : `${broken} of ${workers.length} agents ${broken === 1 ? 'is' : 'are'} broken.`, bad: true } : { text: paused ? 'Paused: agents that use AI start nothing new. The others may go on.' : workers.length === 0 ? 'No agents were returned.' : !known ? 'Not everything about the agents could be loaded.' : workers.length === silent + off + yes ? 'No problems found.' : `No problems found in ${n(workers.length - silent - off - yes)}${yes > 0 ? (workers.length - silent - off - yes === 1 ? ' other' : ' others') : workers.length - silent - off === 1 ? ' agent' : ' agents'}.` }, ...(broken === 0 && !paused && known && aside ? [{ text: `${aside}.` }] : [])],
     todo: broken > 0 ? `look at the ${broken} that ${broken === 1 ? 'is' : 'are'} broken.` : null,
     go: broken > 0 ? 'needs' : yes > 0 ? 'yes' : null,
   };
@@ -113,8 +113,8 @@ export function AgentsList({ data, who, onWho, game, onGame, open, onOpen }: Age
             <Panel className="overflow-hidden">
               <Fold
                 flat
-                title={<>Other agents: <span className="tabular-nums">{otherMain}</span></>}
-                says={[rest.length > 0 && `Waiting for work or started by a person: ${rest.length}`, off.length > 0 && `Switched off: ${off.length}`, hidden.length > 0 && `${hidden.length} more for upcoming games`].filter(Boolean).join(' · ')}
+                title={<>Other agents: <span className="tabular-nums">{otherMain || otherTotal}</span></>}
+                says={[rest.length > 0 && `Waiting for work or started by a person: ${rest.length}`, off.length > 0 && `Switched off: ${off.length}`].filter(Boolean).join(' · ')}
               >
                 {rest.length > 0 && (
                   <div>

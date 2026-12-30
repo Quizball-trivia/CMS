@@ -115,7 +115,7 @@ export const fillWord = (d: Pick<Days, 'left' | 'wants' | 'keeps'>): string => (
 /** Pure: is a game full or short, in one word, and what that means. */
 export function daysStand(d: Days): { word: 'Runs out' | 'Short' | 'Full'; more: string } {
   if (d.urgent && !d.filling) return { word: 'Runs out', more: 'nobody adds more' };
-  if (d.short) return { word: 'Short', more: `${d.left} of ${d.wants} days${stopsEarly(d) ? `. It refills by itself, but only up to ${some(d.keeps!, 'day')}` : d.filling ? ', more are added by themselves' : ''}` };
+  if (d.short) return { word: 'Short', more: `${d.left} of ${d.wants} days${d.filling && stopsEarly(d) ? `. It refills by itself, but only up to ${some(d.keeps!, 'day')}` : d.filling ? ', more are added by themselves' : ''}` };
   return { word: 'Full', more: `we want ${some(d.wants, 'day')}` };
 }
 export const daysSay = (d: Days): string => { const { word, more } = daysStand(d); return more ? `${word}: ${more}` : word; };
