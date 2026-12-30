@@ -394,8 +394,9 @@ describe('refused answers', () => {
     expect(screen.queryByText(/being fixed automatically/)).toBeNull();
     expect(screen.getAllByText(/^Accept it: after the next nightly update/).length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText(/probably wrong/i)).toBeNull();
-    // The server's reason stays whole; nothing is rewritten.
-    expect(screen.getByText(`${rightOne.reason} ${rightOne.action}`)).toBeTruthy();
+    // The server's words stay whole: why it waits, and what accepting does, each on its own line.
+    expect(screen.getByText(rightOne.reason)).toBeTruthy();
+    expect(screen.getByText(rightOne.action)).toBeTruthy();
     expect(whyItWaits({ reason: ' ', action: '' })).toBe('The server did not say why.');
     expect(screen.getByRole('heading', { name: /^Looks right/ })).toBeTruthy();
     expect(screen.queryByText('Vorn')).toBeNull();
