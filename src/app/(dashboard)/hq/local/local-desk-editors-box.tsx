@@ -59,7 +59,7 @@ export function LocalDeskEditorsBox() {
       await harnessApi.localDeskEditorsDisable(userId);
       await queryClient.refetchQueries({ queryKey: QUERY_KEY, exact: true });
     } catch (err) {
-      setActionError(errorMessage(err, 'Could not switch off this person.'));
+      setActionError(errorMessage(err, 'Could not remove this person.'));
     } finally {
       setDisablingId(null);
     }
@@ -68,6 +68,7 @@ export function LocalDeskEditorsBox() {
   return (
     <Panel className="space-y-3 p-4">
       <h2 className="text-sm font-semibold text-slate-950">People who can work here</h2>
+      <p className="text-xs text-slate-600">They check questions for every country and see no other page of HQ. Only admins see this tab.</p>
 
       <form onSubmit={(e) => void handleAdd(e)} className="flex flex-col gap-2 sm:flex-row">
         <Input
@@ -133,7 +134,7 @@ export function LocalDeskEditorsBox() {
                 onClick={() => void handleSwitchOff(person.userId)}
                 className="h-8 shrink-0 text-xs"
               >
-                {disablingId === person.userId ? 'Switching off…' : 'Switch off'}
+                {disablingId === person.userId ? 'Removing…' : 'Remove access'}
               </Button>
             </li>
           ))}

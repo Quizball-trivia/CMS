@@ -89,6 +89,8 @@ function renderWithRole(role: string) {
   );
 }
 
+const openManage = async () => fireEvent.click(await screen.findByRole('tab', { name: 'Manage' }));
+
 describe('LocalDeskEditorsBox (admin-only)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -100,8 +102,23 @@ describe('LocalDeskEditorsBox (admin-only)', () => {
   it('is hidden for local editors and never calls /local-desk-editors', async () => {
     renderWithRole('local_editor');
     await waitFor(() => expect(apiMocks.localDesk).toHaveBeenCalledTimes(1));
+    expect(await screen.findByTestId('left-today-line')).toBeTruthy();
+    expect(screen.queryByText('People who can work here')).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Manage' })).toBeNull();
+    expect(screen.queryByText('All countries together')).toBeNull();
+    expect(apiMocks.localDeskEditors).not.toHaveBeenCalled();
+  });
+
+  it('is on a tab of its own with what is made, out of the way of checking questions', async () => {
+    apiMocks.localDeskEditors.mockResolvedValue({ items: [] });
+    renderWithRole('admin');
+    expect(await screen.findByTestId('left-today-line')).toBeTruthy();
     expect(screen.queryByText('People who can work here')).toBeNull();
     expect(apiMocks.localDeskEditors).not.toHaveBeenCalled();
+    await openManage();
+    expect(screen.getByText('People who can work here')).toBeTruthy();
+    expect(screen.getByText('All countries together')).toBeTruthy();
+    expect(screen.queryByTestId('left-today-line')).toBeNull();
   });
 
   it('shows Retry (never "None") when the list fails, and shows "None" only after a successful empty answer', async () => {
@@ -110,6 +127,7 @@ describe('LocalDeskEditorsBox (admin-only)', () => {
       .mockResolvedValueOnce({ items: [] });
 
     renderWithRole('admin');
+    await openManage();
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Server unreachable'));
     expect(screen.queryByText('None')).toBeNull();
 
@@ -117,7 +135,7 @@ describe('LocalDeskEditorsBox (admin-only)', () => {
     await waitFor(() => expect(screen.getByText('None')).toBeTruthy());
   });
 
-  it('disables ALL "Switch off" buttons while one runs, shows verified email, and passes through unknown-person wording', async () => {
+  it('disables ALL "Remove access" buttons while one runs, shows verified email, and passes through unknown-person wording', async () => {
     let list: LocalDeskEditorItem[] = [
       {
         userId: 'ed-1',
@@ -150,6 +168,7 @@ describe('LocalDeskEditorsBox (admin-only)', () => {
     );
 
     renderWithRole('admin');
+    await openManage();
     await waitFor(() => expect(screen.getByText('tato@alazani.invalid')).toBeTruthy());
     expect(screen.getByText('nino@kura.invalid')).toBeTruthy();
 
@@ -160,14 +179,14 @@ describe('LocalDeskEditorsBox (admin-only)', () => {
       expect(screen.getByRole('alert').textContent).toContain('Ask this person to sign in to Quizball once, then try again.'),
     );
 
-    // Start switching off first person -> ALL "Switch off" buttons become disabled while pending
-    const offButtons = screen.getAllByRole('button', { name: 'Switch off' });
+    // Start switching off first person -> ALL "Remove access" buttons become disabled while pending
+    const offButtons = screen.getAllByRole('button', { name: 'Remove access' });
     expect(offButtons).toHaveLength(2);
     fireEvent.click(offButtons[0]!);
 
     await waitFor(() => {
-      const pendingBtn = screen.getByRole('button', { name: 'Switching off…' }) as HTMLButtonElement;
-      const otherBtn = screen.getByRole('button', { name: 'Switch off' }) as HTMLButtonElement;
+      const pendingBtn = screen.getByRole('button', { name: 'Removing…' }) as HTMLButtonElement;
+      const otherBtn = screen.getByRole('button', { name: 'Remove access' }) as HTMLButtonElement;
       expect(pendingBtn.disabled).toBe(true);
       expect(otherBtn.disabled).toBe(true);
     });

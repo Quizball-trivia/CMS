@@ -76,6 +76,8 @@ const moved = new Map<string, Partial<HarnessMaker>>();
 const decided = new Map<string, Partial<HarnessRefusedAnswer>>();
 interface SavedCountries { list: CountryList; views: Record<string, CountryView>; games: Record<string, CountryGame> }
 const goals = new Map<string, Partial<GoalCard>>();
+/** Decisions on the local desk, until a reload: decision → question. */
+const deskDecided = new Map<string, string>();
 const levels = new Map<string, CountryLevel>();
 const asked: AskedContent[] = [];
 const CHANCE: Record<CountryLevel, number> = { never: 0, less: 0.4, normal: 1, more: 1.8, most: 2.6 };
@@ -220,8 +222,9 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
       const raw = (await saved('local-desk')) as Record<string, unknown>;
       const chosen = typeof country === 'string' && country ? country : 'ge';
       const activeFilter = filter === 'failed' ? 'failed' : 'open';
+      const decided = new Set(deskDecided.values());
       const allQueue = Array.isArray(raw.reviewQueue)
-        ? (raw.reviewQueue as Array<{ country: string; blockedReason?: string; checks?: Array<{ state: string }> }>)
+        ? (raw.reviewQueue as Array<{ id: string; game: string; country: string; blockedReason?: string; checks?: Array<{ state: string }> }>).filter((i) => i.game !== 'ticTacToe' && !decided.has(i.id))
         : [];
       const isFailed = (item: { blockedReason?: string; checks?: Array<{ state: string }> }) =>
         Boolean(item.blockedReason || item.checks?.some((c) => c.state === 'failed'));
@@ -267,7 +270,7 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
         reviewCountsByCountry: activeCounts,
         openCountsByCountry: openCounts,
         failedCountsByCountry: failedCounts,
-        reviewedToday: 0,
+        reviewedToday: deskDecided.size,
         countries,
         needs,
         reviewQueue: filtered,
@@ -302,9 +305,11 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
     },
     localDeskReview: async (itemId: unknown, body: unknown) => {
       const b = body as { game: string; market: string; action: string; reason?: string };
+      const decisionId = `preview-dec-${Date.now()}`;
+      deskDecided.set(decisionId, String(itemId));
       const desk = await harnessApi.localDesk(b.market);
       return {
-        decisionId: `preview-dec-${Date.now()}`,
+        decisionId,
         itemId: String(itemId),
         game: b.game,
         market: b.market,
@@ -317,11 +322,12 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
         by: 'Preview editor',
         reviewTotal: desk.reviewTotal,
         reviewCountsByCountry: desk.reviewCountsByCountry,
-        reviewedToday: 1,
-        desk: { ...desk, reviewedToday: 1 },
+        reviewedToday: desk.reviewedToday,
+        desk,
       };
     },
     localDeskUndoDecision: async (decisionId: unknown) => {
+      deskDecided.delete(String(decisionId));
       const desk = await harnessApi.localDesk('ge');
       return {
         decisionId: String(decisionId),
@@ -536,6 +542,8 @@ const PAGES = {
   investors: HqDepartmentPage,
 } as const;
 const ADMIN = { id: 'preview', email: 'preview@quizball.io', role: 'admin', nickname: 'Preview' };
+/** /dev/hq/local?as=editor: what a local editor sees, who is no admin. */
+const EDITOR = { id: 'preview-editor', email: 'editor@quizball.io', role: 'local_editor', nickname: 'Tato' };
 
 function Frame() {
   // The page is in the path (/dev/hq/content), so a page's own tabs, which rewrite the query, stay on that page.
@@ -572,7 +580,7 @@ export function HqPreview({ snapshot }: { snapshot: HqSnapshot }) {
   }, [snapshot]);
   if (!ready) return null;
   return (
-    <AuthContext.Provider value={{ user: ADMIN as never, isLoading: false, isAuthenticated: true, login: async () => undefined, logout: async () => undefined }}>
+    <AuthContext.Provider value={{ user: (new URLSearchParams(window.location.search).get('as') === 'editor' ? EDITOR : ADMIN) as never, isLoading: false, isAuthenticated: true, login: async () => undefined, logout: async () => undefined }}>
       <QueryClientProvider client={client}>
         <Suspense fallback={null}>
           <Frame />

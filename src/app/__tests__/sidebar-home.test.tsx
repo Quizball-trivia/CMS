@@ -22,7 +22,7 @@ it('points partner staff at the Freecroco section', () => {
   expect(logoHref()).toBe('/freecroco');
 });
 
-it('B1: shows ONLY Local content (/hq/local) for local_editor, nothing else in HQ or CMS', () => {
+it('B1: shows ONLY Local questions (/hq/local) for local_editor, nothing else in HQ or CMS', () => {
   h.role = 'local_editor';
   render(<Sidebar />);
   expect(logoHref()).toBe('/hq/local');
