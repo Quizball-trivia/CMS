@@ -9,7 +9,7 @@ import { agentName } from './each-game';
 const NOT_AGAIN: ReadonlySet<string> = new Set(['shared-player', 'dato-falso', 'conexiones', 'buscaminas', 'tenable']);
 export const BY_PROGRAM = /^code\b|\bscripts?\b|\bprogram\b/i;
 
-export interface Marked { game: string; shelf: string; /** "question", "board" */ word: string; madeBy: string; /** A number is the answer, and no option is wrong. */ number?: boolean }
+export interface Marked { game: string; shelf: string; /** "question", "board" */ word: string; madeBy: string; /** A number is the answer, and no option is wrong. */ number?: boolean; /** It has passed and is not in the game yet. */ waits?: boolean }
 /** Pure: what a Bad mark does to it. */
 export function badDoes({ game, shelf, word, number }: Marked): string {
   if (game === 'guess-the-goal') return 'Bad takes a goal out of the game by itself when an agent drew it from its clip. An older goal stays in.';
@@ -21,6 +21,8 @@ export function badDoes({ game, shelf, word, number }: Marked): string {
   if (shelf === 'days' && NOT_AGAIN.has(game)) return `Bad does not take this ${word} out of its day. The program does not use it again in a new day.`;
   return `Bad does not take this ${word} out of the game.`;
 }
+/** Pure: a mark changes nothing in the game: it is a note for the agents. */
+export const onlyNote = (m: Marked): boolean => !BY_PROGRAM.test(m.madeBy) && /^Bad does not take this .* out of the game\.$/.test(badDoes(m));
 /** Pure: who learns from the mark. */
 export const markTeaches = ({ word, madeBy }: Pick<Marked, 'word' | 'madeBy'>): string =>
   (BY_PROGRAM.test(madeBy) ? `A program made this ${word}: your reasons tell the team which rule to change.` : 'The agents learn from it.');
@@ -31,8 +33,8 @@ export function marksDo(m: Marked): { good: string; bad: string } {
   const does = badDoes(m);
   const stays = does.startsWith('Bad does not take this') && does.endsWith('out of the game.');
   return {
-    good: `${learns ? 'The agents make more like it.' : 'The team sees that you like it.'}`,
-    bad: stays && learns ? `This ${m.word} stays in the game, but the agents learn from it.` : `${stays ? `This ${m.word} stays in the game.` : does.replace(/^Bad (.)/, (_, c: string) => `It ${c}`)} ${markTeaches(m)}`,
+    good: `${learns ? 'A note to the team and the agents: more like this.' : 'The team sees that you like it.'}`,
+    bad: stays && learns ? (m.waits ? `A note to the team and the agents. It does not stop this ${m.word}: it can still go into the game.` : `A note to the team and the agents. It does not stop this ${m.word}: it stays in the game.`) : `${stays ? `This ${m.word} stays in the game.` : does.replace(/^Bad (.)/, (_, c: string) => `It ${c}`)} ${markTeaches(m)}`,
   };
 }
 /** Pure: who wrote it and who checked it, in words; also when HQ does not know. */

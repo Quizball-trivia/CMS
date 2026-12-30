@@ -44,10 +44,10 @@ export function FootballTop({ data, onSources, onYes, onBack }: { data: HarnessO
     <PageTop
       tone={broken ? 'bad' : old || yes ? 'soon' : jobs.length === 0 ? 'off' : 'good'}
       title={[
-        ...(!onBack && totals.people ? [{ text: `We know ${some(totals.people, 'footballer')}.` }] : []),
         ...(broken ? [{ text: `${some(broken, 'thing is', 'things are')} broken.`, bad: true }] : []),
         ...(old ? [{ text: onBack ? `${sourcesBehind(jobs)}.` : missingSince(jobs) }] : broken ? [] : [{ text: jobs.length === 0 ? 'Sources were not checked.' : 'Nothing is broken.' }]),
       ]}
+      about={!onBack && totals.people ? `Our games know ${some(totals.people, 'footballer')}.` : undefined}
       todo={broken ? 'look at what is broken.' : yes ? `review ${some(yes, 'new agent')} for the football data.` : null}
       act={onSources && broken > 0 ? { label: 'See what is broken', onClick: onSources } : !broken && yes ? { label: yes === 1 ? 'Review agent' : 'Review agents', onClick: onYes } : undefined}
     />

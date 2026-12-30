@@ -4,19 +4,20 @@ import { useState, type ReactNode } from 'react';
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Loader2, TriangleAlert, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { useHarnessGameLines, useHarnessMade, useHarnessMadeTexts } from '@/hooks';
+import { useHarnessMade, useHarnessMadeTexts } from '@/hooks';
 import { formatRelative, formatTbilisi, HQ_TIMEZONE } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
 import type { HarnessMade, HarnessMadeItem, HarnessMadeState, HarnessMadeStep, HarnessMadeStepKey } from '@/types';
 import { EmptyState, errorMessage, LoadErrorState, Panel, RefreshErrorBanner } from '../hq-ui';
 import { agentName, aiName } from './agents-team';
 import { FilledGameList, FilledStrip, Loading, useOtherGames, type OtherGames } from './filled';
-import { MarkWords } from './mark-words';
+import { host } from './each-game';
+import { MarkWords, NoteOnly } from './mark-words';
 import { MarkItem } from './marks';
 import { Fold } from './fold';
 import { LANGUAGES } from './plain';
 import { playName } from './play';
-import { kickOffWaiting, newToday, shortDay, some, takenIn, writtenIn, writtenWord } from './numbers';
+import { kickOffWaiting, shortDay, some, takenIn, writtenIn, writtenWord } from './numbers';
 import { sayMatch } from './say-match';
 import { TakeOut, isQuestionId, useQuestionByHand } from './take-out';
 import { FixBadge } from './top';
@@ -214,7 +215,7 @@ export function MadeWindow({ item, now, place, lang, onLang, onBack, onNext, onC
             <div className="flex shrink-0 items-center gap-1 border-b border-slate-200 py-2 pl-5 pr-3 sm:pl-6">
               <p className="mr-auto flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-slate-600">
                 <span className={cn('rounded px-1.5 py-0.5 text-[12px] font-semibold', ROW_STATE[gone ? 'out' : i.state][1])}>
-                  {gone ? (hand?.taken ? 'Taken out' : 'Removed') : i.state === 'live' && i.steps.some((s) => s.key === 'game' && s.state !== 'done') ? 'Passed, not in the game yet' : ROW_STATE[i.state][0]}
+                  {gone ? (hand?.taken ? 'Taken out' : 'Removed') : i.state === 'live' && i.steps.some((s) => s.key === 'game' && s.state !== 'done') ? 'Waiting for the final check' : ROW_STATE[i.state][0]}
                 </span>
                 {gameTitle}
               </p>
@@ -265,16 +266,17 @@ export function MadeWindow({ item, now, place, lang, onLang, onBack, onNext, onC
                 </div>
                 {i.item.sources.length > 0 && (
                   <p className="mt-3 text-[13px] text-slate-600">
-                    Proof: {i.item.sources.slice(0, 3).map((s, k) => (/^https?:\/\//.test(s) ? <a key={s} href={s} target="_blank" rel="noreferrer" className="mr-2 text-sky-700 underline underline-offset-2">page {k + 1}</a> : <span key={s} className="mr-2">{s}</span>))}
+                    <b className="font-semibold text-slate-900">Proof:</b> {i.item.sources.slice(0, 3).map((s, k) => (/^https?:\/\//.test(s) ? <a key={s} href={s} target="_blank" rel="noreferrer" className="mr-2 text-sky-700 underline underline-offset-2">{host(s)}</a> : <span key={s} className="mr-2">{s}</span>))}
                   </p>
                 )}
                 {i.shelf && (
                   <div className="mt-3 space-y-2">
+                    {handId && <TakeOut key={handId} id={handId} lang={text ? lang : 'en'} waits={i.steps.some((s) => s.key === 'game' && s.state !== 'done')} shown={{ title, options: boxes.map((l) => ({ text: l.text, right: l.mark === 'right' })) }} />}
+                    {i.item.marks && !gone && <NoteOnly game={i.game} shelf={i.shelf} word={i.game === 'guess-the-goal' ? 'goal' : 'question'} madeBy={i.item.madeBy || (i.steps[0]?.who ?? '')} number={!i.item.lines.some((l) => l.mark === 'wrong')} waits={i.state === 'live' && i.steps.some((s) => s.key === 'game' && s.state !== 'done')} />}
                     <div className="flex flex-wrap items-center gap-2">
                       <div className="[&>div]:mt-0"><MarkItem game={i.game} shelf={i.shelf} item={i.item} maker={i.steps[0]?.who ?? ''} /></div>
                     </div>
-                    {i.item.marks && <MarkWords game={i.game} shelf={i.shelf} word={i.game === 'guess-the-goal' ? 'goal' : 'question'} madeBy={i.item.madeBy || (i.steps[0]?.who ?? '')} number={!i.item.lines.some((l) => l.mark === 'wrong')} />}
-                    {handId && <TakeOut key={handId} id={handId} lang={text ? lang : 'en'} shown={{ title, options: boxes.map((l) => ({ text: l.text, right: l.mark === 'right' })) }} />}
+                    {i.item.marks && !gone && <MarkWords game={i.game} shelf={i.shelf} word={i.game === 'guess-the-goal' ? 'goal' : 'question'} madeBy={i.item.madeBy || (i.steps[0]?.who ?? '')} number={!i.item.lines.some((l) => l.mark === 'wrong')} waits={i.state === 'live' && i.steps.some((s) => s.key === 'game' && s.state !== 'done')} />}
                   </div>
                 )}
               </div>
@@ -363,8 +365,6 @@ function OverLine({ name, many, says, warning, mark, action, onOpen }: { name: s
 /** A day, one line for each game, and under it the days before. A press opens the questions. */
 export function MadeOverview({ data, today, goals, onGoals, onRetryGoals, onFilter }: { data: HarnessMade; today: string; /** Waiting goals for Guess the Goal; null when failed to load. */ goals?: number | null; onGoals?: () => void; onRetryGoals?: () => void; onFilter: (next: MadeFilter) => void }) {
   const others = useOtherGames(data);
-  const kickOffLine = useHarnessGameLines().data?.games.find((g) => g.key === 'zone-match');
-  const kickOffToday = data.day === today && kickOffLine ? newToday(kickOffLine).n : null;
   const day = data.day === today ? undefined : data.day;
   const days = data.days.filter((d) => d.day !== data.day);
   const stuckMap = new Map(stuckByAge(data.days, today).map((s) => [s.day, s]));
@@ -403,23 +403,20 @@ export function MadeOverview({ data, today, goals, onGoals, onRetryGoals, onFilt
             {orderedGames.map((g) => {
               const w = writtenIn(g);
               const isGoal = g.key === 'guess-the-goal' && data.day === today;
-              const useKickOff = g.key === 'zone-match' && kickOffToday !== null;
-              const kickOff = useKickOff ? kickOffWaiting(g.live, takenIn(g)) : null;
+              const kickOff = g.key === 'zone-match' && data.day === today ? kickOffWaiting(g.live, takenIn(g)) : null;
               const waits = takenIn(g)?.waits ?? 0;
               const waitsText = kickOff ? kickOff.says : waits ? `${n(waits)} not in the game yet` : '';
               const many = isGoal && goals === null
                 ? 'Could not check'
                 : isGoal && goals && goals > 0
                   ? `${n(goals)} ${goals === 1 ? 'needs' : 'need'} approval`
-                  : useKickOff
-                    ? (kickOffToday > 0 ? `${n(kickOffToday)} ${writtenWord(g.key, kickOffToday)}` : kickOff?.says ? '0 in the game' : 'none yet')
-                    : (g.live > 0 ? `${n(g.live)} ${ITEMS[g.key]?.[g.live === 1 ? 0 : 1] ?? writtenWord(g.key, g.live)}` : 'none yet');
+                  : (g.live > 0 ? `${n(g.live)} ${ITEMS[g.key]?.[g.live === 1 ? 0 : 1] ?? writtenWord(g.key, g.live)} passed` : 'none passed yet');
               return (
                 <OverLine
                   key={g.key}
                   name={playName(g)}
                   many={many}
-                  says={[wentSays(w?.out, w?.moving), waitsText].filter(Boolean).join(', ')}
+                  says={[waitsText, w?.out ? `${n(w.out)} others removed` : '', w?.moving ? `${n(w.moving)} still being made or checked` : ''].filter(Boolean).join('. ')}
                   warning={isGoal && goals === null ? 'Could not check waiting goals' : undefined}
                   action={isGoal ? goalAction : undefined}
                   onOpen={() => onFilter({ day, game: g.key })}

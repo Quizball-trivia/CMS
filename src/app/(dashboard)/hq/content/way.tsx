@@ -15,11 +15,12 @@ import { useFocusBack } from './focus-back';
 import { Fold } from './fold';
 import { rowSays } from './made';
 import { verdictWord, whoMade, whoOf } from './mark-does';
-import { MarkWords } from './mark-words';
+import { MarkWords, NoteOnly } from './mark-words';
 import { MarkItem } from './marks';
 import { some, writtenWord } from './numbers';
 import { listed, playName } from './play';
 import { sayMatch } from './say-match';
+import { TakeOut, isKickOffCopy, isQuestionId, useQuestionByHand } from './take-out';
 import { FixBadge, ToneMark } from './top';
 import { comesBack } from './trouble';
 import { lightOf, placeOf, waitsForYes, WAY, type Light, type Place, type WayKey, type WayStep } from './way-plan';
@@ -146,20 +147,30 @@ export function WorkWindow({ work, place, onBack, onNext, onClose }: { work: Wor
   if (work && work !== last) setLast(work);
   const w = work ?? last;
   const focusBack = useFocusBack();
+  const id = w?.item?.id;
+  const handId = isKickOffCopy(id) || (w?.shelf === 'bank' && isQuestionId(id)) ? id! : null;
+  // Taken out in this window: its title and what Good and Bad do say so at once, whatever the list behind still holds.
+  const out = Boolean(useQuestionByHand(work ? handId : null).data?.taken);
+  const [turned, setTurned] = useState<string | null>(null);
+  if (out && turned !== handId) setTurned(handId);
+  // Taken out, or put back, since the window opened: what the list said of it is over.
+  const over = handId !== null && turned === handId;
   return (
     <Dialog open={work !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent {...focusBack} className="max-h-[94dvh] gap-0 overflow-y-auto sm:max-h-[84dvh] bg-white p-0 sm:max-w-2xl">
         {w && (
           <>
             <div className="border-b border-slate-200 px-4 py-3 pr-12">
-              <DialogTitle className="font-display text-lg font-semibold text-slate-950">{[w.gameName, w.verdict].filter(Boolean).join(': ')}</DialogTitle>
+              <DialogTitle className="font-display text-lg font-semibold text-slate-950">{out ? 'Out of the games' : over ? 'Put back' : [w.gameName, w.verdict].filter(Boolean).join(': ')}</DialogTitle>
               <DialogDescription className={cn('text-[13px] text-slate-700', !w.why && 'sr-only')}>{w.why ? `${w.by}: ${w.why}` : `Who made this ${w.word}, and what Good and Bad do`}</DialogDescription>
             </div>
             {w.item && (
               <ul key={w.id}>
-                <ItemCard item={w.item} facts={factsOf(w)}>
+                <ItemCard item={over ? { ...w.item, note: '' } : w.item} facts={over ? factsOf(w).filter(([label]) => label !== 'In the game since') : factsOf(w)}>
+                  {handId && <TakeOut key={handId} id={handId} live={w.item.live} lang="en" shown={{ title: w.item.title, options: w.item.lines.map((l) => ({ text: l.text, right: l.mark === 'right' })) }} />}
+                  {w.item.marks && !out && w.game && w.shelf && <NoteOnly game={w.game} shelf={w.shelf} word={w.word} madeBy={w.item.madeBy || w.by} number={!w.item.lines.some((l) => l.mark === 'wrong')} />}
                   {w.game && w.shelf && <MarkItem game={w.game} shelf={w.shelf} item={w.item} maker={w.by} />}
-                  {w.item.marks && w.game && w.shelf && <MarkWords game={w.game} shelf={w.shelf} word={w.word} madeBy={w.item.madeBy || w.by} number={!w.item.lines.some((l) => l.mark === 'wrong')} />}
+                  {w.item.marks && !out && w.game && w.shelf && <MarkWords game={w.game} shelf={w.shelf} word={w.word} madeBy={w.item.madeBy || w.by} number={!w.item.lines.some((l) => l.mark === 'wrong')} />}
                 </ItemCard>
               </ul>
             )}
@@ -233,7 +244,7 @@ function LastWork({ step, game, games, ago }: { step: WayStep; game: HarnessGame
 export function stepStands(s: Pick<WayStep, 'key' | 'light' | 'says' | 'workers' | 'number' | 'words' | 'behind'>): Array<[string, string, Light?]> {
   const broken = s.workers.filter((w) => lightOf(w) === 'needs').length;
   const yes = s.workers.filter(waitsForYes).length;
-  const all = some(s.workers.length, 'tool');
+  const all = some(s.workers.length, 'agent');
   const off = s.workers.filter((w) => placeOf(w) === 'off').length;
   const good = s.behind ? 'Mostly.' : s.key === 'game' ? `Yes. ${[s.number, s.words].filter(Boolean).join(' ')}. ${s.says}.` : s.workers.length === 0 ? `Yes. ${s.says}.` : `No problems found in ${all}.${off ? ` ${off} switched off.` : ''}`;
   return [
@@ -270,7 +281,7 @@ export function Way({ steps, game, open, onStep, games, now, onWorker, onQuestio
           const on = s.key === open;
           const first = s.workers.some((w) => lightOf(w) === 'needs') ? undefined : s.workers.find(waitsForYes);
           const cardLight: Light | 'warn' = s.behind && s.light !== 'needs' ? 'warn' : s.light;
-          const cardStatus = s.behind && s.light !== 'needs' ? `Out of date · ${s.says}` : s.says;
+          const cardStatus = s.behind && s.light !== 'needs' ? `Some data is old · ${s.says}` : s.says;
           return [
             <li key={s.key} className="relative min-w-0 xl:row-start-1">
               <button

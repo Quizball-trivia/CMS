@@ -469,7 +469,7 @@ export function FootballView({ data, now, onOpen, onPrograms, onTransfers, trans
       </Section>
 
       <Panel className="overflow-hidden">
-        <Fold flat title="For the programmer" says={late ?? 'What is old, what is missing, and every club'} open={behind} onOpen={setBehind}>
+        <Fold flat title="All sources and clubs" says={late ?? 'What is old, what is missing, and every club'} open={behind} onOpen={setBehind}>
         {person.length > 0 && <Fold flat title="To compare by hand" says={`${toCompare(person)} that may be stored twice`}>{person.map(fault)}</Fold>}
         {(onPrograms || onTransfers) && (
           <div className="flex flex-wrap gap-2 border-b border-slate-200 px-4 py-3">
