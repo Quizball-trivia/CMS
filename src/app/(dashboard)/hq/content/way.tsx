@@ -161,7 +161,7 @@ export function WorkWindow({ work, place, onBack, onNext, onClose }: { work: Wor
         {w && (
           <>
             <div className="border-b border-slate-200 px-4 py-3 pr-12">
-              <DialogTitle className="font-display text-lg font-semibold text-slate-950">{out ? 'Out of the games' : over ? 'Back in the games' : [w.gameName, w.verdict].filter(Boolean).join(': ')}</DialogTitle>
+              <DialogTitle className="font-display text-lg font-semibold text-slate-950">{out ? 'Out of the games' : over ? 'Put back' : [w.gameName, w.verdict].filter(Boolean).join(': ')}</DialogTitle>
               <DialogDescription className={cn('text-[13px] text-slate-700', !w.why && 'sr-only')}>{w.why ? `${w.by}: ${w.why}` : `Who made this ${w.word}, and what Good and Bad do`}</DialogDescription>
             </div>
             {w.item && (

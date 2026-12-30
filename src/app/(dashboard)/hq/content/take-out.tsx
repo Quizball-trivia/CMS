@@ -75,7 +75,7 @@ export function TakeOut({ id, shown, lang, live = true, waits = false }: { /** N
   }, [acted, busy]);
   // A server from before the versions could take out a question that was corrected meanwhile: no button there.
   const copy = isKickOffCopy(id);
-  const can = Boolean(data?.can && data.version && (!copy || data.reads) && live);
+  const can = Boolean(data?.can && data.version && (!copy || (data.reads && data.copyOn)) && live);
   if (!data || (!can && !data.taken && !said)) return null;
   const spin = acting && <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden />;
   // Kick Off's players read its copy, everybody else the question.

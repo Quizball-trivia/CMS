@@ -202,7 +202,7 @@ export function wayOf({ team, game, desk, lines, made, football, refused, checke
       case 'again': {
         const after = 'Wrong ones are fixed or sent to you.';
         if (night && !game) return { ...base, number: null, words: checker?.on ? 'Older questions are checked at night' : 'The night check is switched off', more: `${n(night.asked)} on ${shortDay(night.day)}. ${after}` };
-        if (night && RECHECKED.has(game!.key)) return { ...base, number: null, words: 'Checked at night, a few each time', more: after };
+        if (night && RECHECKED.has(game!.key)) return { ...base, number: null, words: checker?.on ? 'Checked at night, a few each time' : 'The night check is switched off', more: checker?.on ? after : undefined };
         if (typed) return { ...base, number: n(typed.judged), words: `refused answers checked on ${shortDay(typed.day)}`, more: `${n(typed.right)} ${typed.right === 1 ? 'was' : 'were'} right after all` };
         return { ...base, number: null, words: workers.length ? 'Checks what players get' : 'Nobody rechecks this game yet', more: workers.length ? after : undefined };
       }

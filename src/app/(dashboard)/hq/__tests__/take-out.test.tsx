@@ -100,7 +100,7 @@ describe('taking a question out by hand', () => {
   });
 
   it('takes out the question behind a copy of Kick Off\'s list, and offers only the way back for one that is off there', async () => {
-    api.questionByHand.mockResolvedValue({ ...inGames, reads: shown }); api.takeQuestionOut.mockResolvedValue(taken);
+    api.questionByHand.mockResolvedValue({ ...inGames, reads: shown, copyOn: true }); api.takeQuestionOut.mockResolvedValue(taken);
     const copy = 'zq-0123456789abcdef';
     const at = (live: boolean) => <QueryClientProvider client={new QueryClient()}><TakeOut id={copy} live={live} shown={shown} lang="en" /></QueryClientProvider>;
     const { unmount } = render(at(true));
@@ -112,7 +112,7 @@ describe('taking a question out by hand', () => {
     await waitFor(() => expect(api.questionByHand).toHaveBeenCalledTimes(3)); expect(container.textContent).toBe('');
     cleanup();
     // The list was loaded before the copy was corrected: what players read now is said before anybody presses.
-    api.questionByHand.mockResolvedValue({ ...inGames, reads: { ...shown, title: 'Which moon club won twice?' } });
+    api.questionByHand.mockResolvedValue({ ...inGames, reads: { ...shown, title: 'Which moon club won twice?' }, copyOn: true });
     render(at(true));
     expect(await screen.findByText(/Players read now: Which moon club won twice\?/)).toBeTruthy();
     expect([isKickOffCopy(copy), isKickOffCopy(ID)]).toEqual([true, false]);

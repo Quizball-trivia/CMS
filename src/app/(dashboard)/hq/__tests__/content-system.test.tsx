@@ -392,7 +392,7 @@ describe('refused answers', () => {
     render(<RefusedView game="" onGame={vi.fn()} data={rich} nameOf={(g) => g} busy={null} onDecide={onDecide} />);
     expect(screen.getByText('5 answers need your decision.')).toBeTruthy();
     expect(screen.queryByText(/being fixed automatically/)).toBeNull();
-    expect(screen.getAllByText(/^Accept it: it counts as right once/).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/^Accept it: your yes is written down/).length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText(/probably wrong/i)).toBeNull();
     // The server's words stay whole: why it waits, and what accepting does, each on its own line.
     expect(screen.getByText(rightOne.reason)).toBeTruthy();
@@ -410,9 +410,9 @@ describe('refused answers', () => {
     // The page says what was decided only when the server has it.
     fireEvent.click(screen.getAllByRole('button', { name: /^Accept it:/ })[0]!);
     expect(onDecide).toHaveBeenCalledWith(expect.objectContaining({ id: 'p'.repeat(16) }), 'ready', expect.any(Function));
-    expect(screen.queryByText(/It waits for a nightly update/)).toBeNull();
+    expect(screen.queryByText(/The games take it once its repair is proven and loaded/)).toBeNull();
     act(() => onDecide.mock.calls.at(-1)![2]());
-    expect(screen.getByText(/It waits for a nightly update/)).toBeTruthy();
+    expect(screen.getByText(/The games take it once its repair is proven and loaded/)).toBeTruthy();
     fireEvent.click(screen.getAllByRole('button', { name: /^Keep refused:/ })[0]!);
     expect(onDecide).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'p'.repeat(16) }), 'held', expect.any(Function));
     // One canonical name per game across all of HQ.

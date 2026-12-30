@@ -231,7 +231,7 @@ const VERDICT: Record<HarnessRefusedAnswer['verdict'], { label: string; tone: st
 };
 const STATE: Record<HarnessRefusedAnswer['state'], string> = {
   found: 'Found',
-  ready: 'Waits for the next load',
+  ready: 'Accepted, waits for its repair',
   added: 'Fixed: the game accepts it now',
   held: 'Held until proven',
   rejected: 'Stays refused',
@@ -465,10 +465,12 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
             <dt className="text-[12px] text-slate-500 sm:text-[13px] sm:text-slate-600">Why we ask you</dt>
             <dd className="break-words text-slate-700">{a.action.trim() ? whyItWaits({ reason: a.reason.replace(a.action.trim(), '').trim(), action: '' }) : whyItWaits(a)}</dd>
           </div>
-          <div>
-              <dt className="text-[12px] text-slate-500 sm:text-[13px] sm:text-slate-600">If you accept</dt>
-              <dd className="break-words text-slate-900">{a.action.trim() || `“${a.answer}” counts as a right answer to this question.`}</dd>
-          </div>
+          {a.action.trim() && (
+            <div>
+              <dt className="text-[12px] text-slate-500 sm:text-[13px] sm:text-slate-600">To repair it</dt>
+              <dd className="break-words text-slate-900">{a.action.trim()}</dd>
+            </div>
+          )}
         </dl>
       </div>
       <div className="flex shrink-0 items-center gap-2 max-md:w-full max-md:[&>button]:flex-1">
@@ -496,7 +498,7 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
 
       {lastDecision && (
         <p role="status" className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-800">
-          <b className="font-semibold text-slate-950">{lastDecision.answer}</b>: {lastDecision.choice === 'right' ? 'accepted. It waits for a nightly update.' : 'stays refused.'} <span className="text-slate-600">To change it, open Details below.</span>
+          <b className="font-semibold text-slate-950">{lastDecision.answer}</b>: {lastDecision.choice === 'right' ? 'accepted. The games take it once its repair is proven and loaded.' : 'stays refused.'} <span className="text-slate-600">To change it, open Details below.</span>
         </p>
       )}
 
@@ -505,7 +507,7 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
       {(looksRight.length > 0 || unsure.length === 0) && (
         <Section
           title={`Looks right (${countOf(waiting.looksRight, waiting.atLeast)})`}
-          description="Accept it: it counts as right once a nightly update puts it into the games. Keep refused: nothing changes."
+          description="Accept it: your yes is written down, and the games take the answer once its repair is proven and loaded. Keep refused: nothing changes."
         >
           {looksRight.length === 0 ? (
             <EmptyState>
@@ -535,7 +537,7 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
       {unsure.length > 0 && (
         <Section
           title={`Not sure yet (${countOf(waiting.unsure, waiting.atLeast)})`}
-          description="Accept it: it counts as right once a nightly update puts it into the games. Keep refused: nothing changes."
+          description="Accept it: your yes is written down, and the games take the answer once its repair is proven and loaded. Keep refused: nothing changes."
         >
           <Panel className="overflow-hidden">
             <ul className="divide-y divide-slate-100">
