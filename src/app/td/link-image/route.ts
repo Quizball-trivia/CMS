@@ -23,6 +23,7 @@ async function signedIn(request: NextRequest): Promise<boolean> {
     NEXT_PUBLIC_TD_API_URL: process.env.NEXT_PUBLIC_TD_API_URL,
     NEXT_PUBLIC_TD_API_MOCK: process.env.NEXT_PUBLIC_TD_API_MOCK,
     VERCEL: process.env.VERCEL,
+    RAILWAY_PROJECT_ID: process.env.RAILWAY_PROJECT_ID,
   });
   const authorization = request.headers.get('authorization') ?? '';
   if (!/^Bearer \S{1,4096}$/.test(authorization)) return false;

@@ -32,6 +32,7 @@ describe('resolveTdConfig', () => {
     expect(() => resolveTdConfig({ ...TD, NEXT_PUBLIC_CMS_ENV: '', NEXT_PUBLIC_TD_API_MOCK: '1' })).toThrow(/local development only/);
     expect(() => resolveTdConfig({ ...TD, VERCEL: '', NEXT_PUBLIC_TD_API_MOCK: '1' })).toThrow(/must set NEXT_PUBLIC_CMS_ENV/);
     expect(() => resolveTdConfig({ ...TD, VERCEL: '', NEXT_PUBLIC_TD_API_URL: 'https://api.example.test' })).toThrow(/must set NEXT_PUBLIC_CMS_ENV/);
+    expect(() => resolveTdConfig({ ...TD, RAILWAY_PROJECT_ID: 'p1', NEXT_PUBLIC_TD_API_MOCK: '1' })).toThrow(/must set NEXT_PUBLIC_CMS_ENV/);
     // Unset is still local.
     expect(resolveTdConfig({ ...TD, NEXT_PUBLIC_CMS_ENV: undefined, VERCEL: undefined, NEXT_PUBLIC_TD_API_MOCK: '1' })).toMatchObject({ mock: true });
   });
