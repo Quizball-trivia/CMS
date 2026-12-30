@@ -7,7 +7,7 @@ const h = vi.hoisted(() => ({ contentFlow: vi.fn(), makers: vi.fn(), agentsWork:
 vi.mock('@/lib/harness-api', () => ({ harnessApi: h }));
 vi.mock('@/services', () => ({ apiClient: {}, ApiClientError: class extends Error {} }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
-const { AgentsList, groupsOf, isWho } = await import('../content/agents-list');
+const { AgentsList, groupsOf, isWho, teamSays } = await import('../content/agents-list');
 const { gamesToday, noneSays } = await import('../content/now');
 const { hiddenGames, isShown, listed, shownGames } = await import('../content/play');
 const { faultText, lineOf, stepStands } = await import('../content/way');
@@ -104,7 +104,7 @@ it('leaves out the games that are not on the Play page', () => {
   expect([shortLine([day('Moss', 40, null)]), shortLine([day('Moss', 3, null, false)])]).toEqual(['', 'Nobody adds days to Moss (3 of 30).']);
   render(<DaysTop id="d" list={[day('Krill', 23, 30)]} known about="Daily games" all={23} />);
   expect(screen.queryByRole('img', { name: 'Good' })).toBeNull();
-  expect(screen.getByRole('img', { name: 'Good to know' })).toBeTruthy();
+  expect(screen.queryByRole('img', { name: 'Good to know' })).toBeNull();
   cleanup();
   render(<DaysTop id="d" list={[day('Moss', 40, 30)]} known about="Daily games" all={23} />);
   expect(screen.getByRole('img', { name: 'Good' })).toBeTruthy();
@@ -286,7 +286,7 @@ it('says over one game whether it is all right, and what to do', () => {
   const days = (left: number, over: object = {}) => ({ left, to: '9 Jan', wants: 30, keeps: 30, short: left < 30, urgent: left < 7, filling: true, ...over });
   const of = (over: Partial<Parameters<typeof gameTop>[0]>) => { const t = gameTop({ name: 'Krill', unit: ['question', 'questions'], live: 900, today: 9, days: null, broken: null, ...over }); return [t.tone, t.title.map((p) => p.text).join(' '), t.todo ?? t.note]; };
   expect(of({})).toEqual(['good', 'Krill is all right: 900 questions, 9 new today.', null]);
-  expect(of({ days: days(20) })).toEqual(['good', 'Krill is all right: 20 days ready, to 9 Jan.', 'The missing days are added by themselves.']);
+  expect(of({ days: days(20) })).toEqual(['none', 'Krill is all right: 20 days ready, to 9 Jan.', 'More come tonight.']);
   expect(of({ days: days(3, { filling: false }) })).toEqual(['bad', 'Krill needs you: 3 days ready, to 9 Jan.', 'press “Ask for content”: nobody adds days by itself.']);
   expect(of({ broken: 'Checked by' })).toEqual(['bad', 'Krill needs you: 900 questions, 9 new today. “Checked by” is broken.', 'open the red step and read why.']);
 });
@@ -294,7 +294,7 @@ it('says of a step what happens there, whether it is all right and what to do', 
   const step = (...workers: Worker[]) => stepStands({ key: 'make', light: workers.some((w) => w.state === 'failed') ? 'needs' : 'fine', says: '', number: null, words: '', workers }).map(([, text]) => text);
   expect(step(worker('a', 'writes'), worker('b', 'writes', { state: 'off' }))).toEqual(['Yes. None of the 2 agents and programs here is broken. 1 is switched off.']);
   expect(step(worker('a', 'writes'), worker('b', 'writes', { state: 'failed' }))).toEqual(['No. 1 of 2 agents and programs is broken.', 'Press the red name and read why.']);
-  expect(step(worker('a', 'writes', { program: { waits: 'yes', connected: false, state: 'silent' } as never }))[1]).toBe('Say yes or no to 1 new automatic helper: a.');
+  expect(step(worker('a', 'writes', { program: { waits: 'yes', connected: false, state: 'silent' } as never }))[1]).toBe('Review 1 new automatic tool: a.');
   expect(stepStands({ key: 'source', light: 'fine', says: '', number: null, words: '', workers: [worker('a', 'facts')], behind: true })[0]![1]).toBe('Mostly.');
 });
 it('says who wrote a question, and what each button does', () => {
@@ -361,15 +361,17 @@ describe('the list of agents', () => {
     expect(screen.getByText('Broken: its last try failed 1h ago')).toBeTruthy();
     expect(screen.queryByText(/code 1/)).toBeNull();
     expect(screen.queryByText('Fact Checker')).toBeNull();
-    expect(screen.queryByText('Ready. Starts only after your yes')).toBeNull();
+    expect(screen.queryByText('Ready to turn on. Needs approval')).toBeNull();
   });
   it('puts everybody in one place, so the numbers add up', async () => {
     await open();
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('1 of 4 is broken.');
-    expect(screen.getByText(/look at the 1 that is broken, say yes or no to 1 new automatic helper/)).toBeTruthy();
+    expect(screen.getByText(/look at the 1 that is broken, review 1 new automatic tool/)).toBeTruthy();
     const heads = screen.getAllByRole('heading', { level: 3 }).map((x) => x.textContent);
     expect(heads).toEqual(['Needs you2', 'At work now1']);
-    expect(within(screen.getByRole('region', { name: /^Needs you/ })).getByText('Ready. Starts only after your yes')).toBeTruthy();
+    expect(within(screen.getByRole('region', { name: /^Needs you/ })).getByText('Ready to turn on. Needs approval')).toBeTruthy();
+    // No warning sign on a good headline when nothing is broken and a tool only awaits approval.
+    expect(teamSays([worker('a', 'writes', { program: { waits: 'yes', connected: false, state: 'silent' } as never })]).tone).toBe('none');
     fireEvent.click(screen.getByRole('button', { name: /^Switched off: 1/ }));
     expect(screen.getByText('Translator')).toBeTruthy();
     const all = [worker('a', 'writes', { state: 'failed' }), worker('b', 'writes', { state: 'working' }), worker('c', 'writes', { state: 'hand' }), worker('d', 'writes')];

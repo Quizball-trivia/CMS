@@ -48,9 +48,8 @@ export function FootballTop({ data, onSources, onYes, onBack }: { data: HarnessO
         ...(broken ? [{ text: `${some(broken, 'thing is', 'things are')} broken.`, bad: true }] : []),
         ...(old ? [{ text: onBack ? `${sourcesBehind(jobs)}.` : missingSince(jobs) }] : broken ? [] : [{ text: jobs.length === 0 ? 'Sources were not checked.' : 'Nothing is broken.' }]),
       ]}
-      about="Where our games take their right answers from: who played where, who won and who scored."
-      todo={broken ? 'look at what is broken.' : yes ? `say yes or no to ${some(yes, 'new automatic helper')}.` : null}
-      act={onSources && broken > 0 ? { label: 'See what is broken', onClick: onSources } : !broken && yes ? { label: 'Read what it does', onClick: onYes } : undefined}
+      todo={broken ? 'look at what is broken.' : yes ? `review ${some(yes, 'new automatic tool')}.` : null}
+      act={onSources && broken > 0 ? { label: 'See what is broken', onClick: onSources } : !broken && yes ? { label: 'Review tool', onClick: onYes } : undefined}
     />
     </>
   );

@@ -39,9 +39,9 @@ export function teamSays(workers: readonly Worker[], paused = false): { tone: To
   const who = `${some(agents, 'agent')} and ${some(workers.length - agents, 'program')}`;
   const [broken, yes] = [workers.filter((w) => isWho(w, 'needs')).length, workers.filter((w) => isWho(w, 'yes')).length];
   return {
-    tone: broken > 0 ? 'bad' : paused ? 'off' : yes > 0 ? 'soon' : 'good', who,
+    tone: broken > 0 ? 'bad' : paused ? 'off' : yes > 0 ? 'none' : 'good', who,
     title: [broken > 0 ? { text: `${broken} of ${workers.length} ${broken === 1 ? 'is' : 'are'} broken.`, bad: true } : { text: paused ? 'All agents are paused.' : `None of our ${who} is broken.` }],
-    todo: [broken > 0 && `look at the ${broken} that ${broken === 1 ? 'is' : 'are'} broken`, yes > 0 && `say yes or no to ${some(yes, 'new automatic helper')}`].filter(Boolean).join(', ').replace(/.$/, '$&.') || null,
+    todo: [broken > 0 && `look at the ${broken} that ${broken === 1 ? 'is' : 'are'} broken`, yes > 0 && `review ${some(yes, 'new automatic tool')}`].filter(Boolean).join(', ').replace(/.$/, '$&.') || null,
     go: broken > 0 ? 'needs' : yes > 0 ? 'yes' : null,
   };
 }
@@ -89,7 +89,6 @@ export function AgentsList({ data, who, onWho, game, onGame, open, onOpen }: Age
         : (flow.error || makers.error) && <RefreshErrorBanner />}
       <PageTop
         tone={says.tone} title={only ? [...says.title, { text: `For ${only.name}.` }] : says.title} todo={says.todo}
-        about="They write, check and translate the questions of our games. An agent is an AI that does one job. A program does the same steps every time, without thinking."
       />
       <div className="flex items-center gap-2">
         <select aria-label="Who works for" value={only?.key ?? ''} onChange={(e) => onGame(e.target.value || null)} className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-brand max-sm:w-32">

@@ -51,7 +51,7 @@ export function lineOf(w: Worker, games: HarnessFlow['games'], ago: (iso: string
   if (comesBack(w) && w.state === 'failed') return 'Its AI account is used up. It goes on by itself';
   // Why stands in its window: a code of the machine helps nobody here.
   if (w.state === 'failed') return `Broken: its last try failed${w.lastAt ? ` ${ago(w.lastAt)}` : ''}`;
-  if (waitsForYes(w)) return 'Ready. Starts only after your yes';
+  if (waitsForYes(w)) return 'Ready to turn on. Needs approval';
   if (w.state === 'off') return w.detail || 'Switched off';
   if (w.state === 'hand') return 'Works only when a person starts it';
   if (w.state === 'unknown') return 'It does not tell HQ how it went';
@@ -236,7 +236,7 @@ export function stepStands(s: Pick<WayStep, 'key' | 'light' | 'says' | 'workers'
   const good = s.behind ? 'Mostly.' : s.key === 'game' ? `Yes. ${[s.number, s.words].filter(Boolean).join(' ')}. ${s.says}.` : s.workers.length === 0 ? `Yes. ${s.says}.` : `Yes. None of the ${all} here is broken.${off ? ` ${off} ${off === 1 ? 'is' : 'are'} switched off.` : ''}`;
   return [
     ['Is it all right?', s.light === 'needs' ? (broken > 0 ? `No. ${broken} of ${all} ${broken === 1 ? 'is' : 'are'} broken.` : `No. ${s.says}.`) : s.light === 'off' ? `${s.says}.` : good, s.light],
-    ...(broken + yes > 0 ? [['You have to do', broken > 0 ? 'Press the red name and read why.' : `Say yes or no to ${some(yes, 'new automatic helper')}: ${listed(s.workers.filter(waitsForYes).map((w) => w.name))}.`] as [string, string]] : []),
+    ...(broken + yes > 0 ? [['For you', broken > 0 ? 'Press the red name and read why.' : `Review ${some(yes, 'new automatic tool')}: ${listed(s.workers.filter(waitsForYes).map((w) => w.name))}.`] as [string, string]] : []),
   ];
 }
 
@@ -299,7 +299,7 @@ export function Way({ steps, game, open, onStep, games, now, onWorker, onQuestio
                 <span aria-hidden className="absolute -top-1.5 hidden h-3 w-3 rotate-45 bg-white xl:block" style={{ left: `calc(${((at + 0.5) / steps.length) * 100}% - 6px)` }} />
                 <dl className="grid gap-x-4 gap-y-1.5 border-b border-slate-200 px-4 py-3 text-sm leading-snug text-slate-800 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
                   <dt className="font-semibold text-slate-950 max-sm:-mb-1">What happens here</dt><dd>{s.skipped ? `Nothing. ${s.says}: every language shows the same.` : WAY[i]!.note}</dd>
-                  {!s.skipped && stepStands(s).map(([label, text, light]) => [<dt key={label} className="font-semibold text-slate-950 max-sm:-mb-1 max-sm:mt-1">{label}</dt>, <dd key={`${label}-text`} className={cn(light && 'flex gap-2.5', light === 'needs' && 'font-semibold text-red-700')}>{light && (s.behind && light !== 'needs' ? <ToneMark tone="soon" /> : <span className="mt-1.5 flex h-2 shrink-0 items-center"><LightDot light={light} /></span>)}<span>{text}{light && s.key === 'source' && s.note && <> {s.note}{onFacts && <> <button type="button" onClick={onFacts} className="rounded font-medium text-slate-950 underline decoration-slate-400 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">See which</button></>}</>}{label === 'You have to do' && first && <> <button type="button" onClick={() => onWorker(first.id)} className="rounded font-medium text-slate-950 underline decoration-slate-400 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">Read what it does</button></>}</span></dd>])}
+                  {!s.skipped && stepStands(s).map(([label, text, light]) => [<dt key={label} className="font-semibold text-slate-950 max-sm:-mb-1 max-sm:mt-1">{label}</dt>, <dd key={`${label}-text`} className={cn(light && 'flex gap-2.5', light === 'needs' && 'font-semibold text-red-700')}>{light && (s.behind && light !== 'needs' ? <ToneMark tone="soon" /> : <span className="mt-1.5 flex h-2 shrink-0 items-center"><LightDot light={light} /></span>)}<span>{text}{light && s.key === 'source' && s.note && <> {s.note}{onFacts && <> <button type="button" onClick={onFacts} className="rounded font-medium text-slate-950 underline decoration-slate-400 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">See which</button></>}</>}{label === 'For you' && first && <> <button type="button" onClick={() => onWorker(first.id)} className="rounded font-medium text-slate-950 underline decoration-slate-400 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">Review tool</button></>}</span></dd>])}
                 </dl>
                 {s.note && s.key !== 'source' && <p className="border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-800">{s.note}</p>}
                 {!s.skipped && s.key !== 'game' && (

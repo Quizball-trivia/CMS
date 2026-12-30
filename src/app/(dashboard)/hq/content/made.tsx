@@ -394,7 +394,7 @@ export function MadeOverview({ data, today, goals, onGoals, onRetryGoals, onFilt
                   key={d.day}
                   name={dayName(d.day, today).replace('Yesterday', `Yesterday, ${shortDay(d.day)}`)}
                   many={some(d.live, 'question')}
-                  says={warning ? saysParts : d.person === undefined && d.n - d.live - d.out > 0 ? [saysParts, `${n(d.n - d.live - d.out)} not finished`].filter(Boolean).join(', ') : wentSays(d.out, Math.max(0, d.n - d.live - d.out - waitingPerson))}
+                  says={warning ? saysParts : d.person === undefined ? saysParts : wentSays(d.out, Math.max(0, d.n - d.live - d.out - waitingPerson))}
                   warning={warning}
                   mark={stuckInfo ? { owner: 'nobody', label: 'Nobody yet', note: '' } : waitingPerson > 0 ? { owner: 'you', label: 'You', note: '' } : undefined}
                   onOpen={() => onFilter({ day: d.day === today ? undefined : d.day })}
@@ -451,8 +451,8 @@ export function MadeFilters({ data, filter, over = false, onFilter }: { data: Ha
           if (over && (!f.key || f.key === 'live')) return null;
           if (f.key && !on && (f.key === 'person' ? !count : count === 0)) return null;
           return (
-            <button key={f.label} type="button" aria-pressed={on} onClick={() => onFilter({ ...filter, state: f.key ?? undefined })} className={cn('h-9 rounded-lg border px-1.5 text-[12px] font-medium sm:px-3 sm:text-[13px] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand', on ? 'border-slate-950 bg-slate-950 text-white' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-400')}>
-              {f.label}{count !== undefined && <span className={cn('ml-1 tabular-nums', on ? 'text-white/75' : 'text-slate-500')}>{n(count)}</span>}
+            <button key={f.label} type="button" aria-pressed={on} onClick={() => onFilter({ ...filter, state: f.key ?? undefined })} className={cn(over ? 'h-7 rounded-md px-2 text-[12px] font-normal text-slate-600 bg-slate-100/80 hover:bg-slate-200/70 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand' : 'h-9 rounded-lg border px-1.5 text-[12px] font-medium sm:px-3 sm:text-[13px] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand', !over && (on ? 'border-slate-950 bg-slate-950 text-white' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-400'))}>
+              {f.label}{count !== undefined && <span className={cn('ml-1 tabular-nums', !over && on ? 'text-white/75' : 'text-slate-500')}>{n(count)}</span>}
             </button>
           );
         })}

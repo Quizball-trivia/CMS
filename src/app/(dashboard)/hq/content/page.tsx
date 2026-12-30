@@ -243,7 +243,7 @@ function Questions({ data, filter: asked, every, onFilter, onOver, onGameDay, on
     stuckAges.length > 0 ? `Stuck: ${stuckAges.map((s) => s.label).join(', ')}` : '',
   ].filter(Boolean);
   const overAbout = needsOwnerNotes.length > 0 ? `${needsOwnerNotes.join('. ')}.` : '';
-  const topTone = stuck > 0 ? 'bad' : !made || list.error || linesQuery.error || goalsQuery.error ? 'off' : stuckAges.length > 0 || (goals ?? 0) > 0 ? 'soon' : 'good';
+  const topTone = stuck > 0 ? 'bad' : !made || list.error || linesQuery.error || goalsQuery.error ? 'off' : stuckAges.length > 0 || (goals ?? 0) > 0 ? 'none' : 'good';
   return (
     <div className="space-y-6">
       {linesQuery.error && <RefreshErrorBanner>Could not load every game’s live counts just now.</RefreshErrorBanner>}
@@ -271,7 +271,7 @@ function Questions({ data, filter: asked, every, onFilter, onOver, onGameDay, on
         </div>
         {over && made ? <MadeOverview data={made} today={today} goals={goals} onGoals={onGoals} onRetryGoals={() => void goalsQuery.refetch()} onFilter={(f) => (f.game ? onGameDay(f) : onOver(f.day))} /> : <MadeList filter={filter} onFilter={onFilter} now={now} onGame={onGame} />}
       </section>
-      <Panel className="overflow-hidden"><Fold title="Where a new question goes" says={releaseStatus(data) === 'published' ? 'Into the games once every check passed. Kick Off gives each one a last test first, and new goals wait for your yes' : 'To a waiting list, where a person reads it first'}><WhereNewGo data={data} /></Fold></Panel>
+      <Panel className="overflow-hidden"><Fold title="Where a new question goes" says={releaseStatus(data) === 'published' ? 'Into the games once every check passed. Kick Off gives each one a last test first, and new goals need approval' : 'To a waiting list, where a person reads it first'}><WhereNewGo data={data} /></Fold></Panel>
     </div>
   );
 }

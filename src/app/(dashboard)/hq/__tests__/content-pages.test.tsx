@@ -128,10 +128,10 @@ it('lists what only a person can settle, the most pressing first, and nothing wh
     ['broken', 1, 'The safety check stopped the new football database', 'Pebbles stay round. The games keep the old copy', 'football'],
     ['decide', 1, 'The Monday show is ready', 'It is played only after you approve its questions', 'show'],
     ['decide', 1, '1 wrong question could not be repaired', 'It is out of the games. You decide what goes back', 'checker'],
-    ['decide', 1, '2+ refused answers wait for your yes', 'They look right. Your yes lets them in with the next nightly run', 'refused'],
-    ['decide', 1, '1 new automatic helper waits for your yes', 'Pebble gate. Ready to turn on, has not run yet', 'agents'],
+    ['decide', 1, '2 refused answers need your decision', 'Right adds it tonight. Wrong keeps it refused', 'refused'],
+    ['decide', 1, '1 new automatic tool needs approval', 'Pebble gate. Ready to turn on, has not run yet', 'agents'],
   ]);
-  expect(todoSays(list)).toBe('look at 5 broken things, then decide on the Monday show, 1 wrong question, 2+ refused answers and 1 new automatic helper.');
+  expect(todoSays(list)).toBe('look at 5 broken things, then decide on the Monday show, 1 wrong question, 2 refused answers and 1 new automatic tool.');
   expect(todoSays([])).toBeNull();
 });
 
@@ -389,7 +389,7 @@ it('shows waiting Guess the Goal items with a button and marks work stuck for da
   expect(onGoals).toHaveBeenCalledTimes(1);
   expect(screen.getByText('4 stuck since yesterday')).toBeTruthy();
   expect(screen.getByText('8 stuck for 2 days')).toBeTruthy();
-  expect(screen.getByText(/5 not finished/)).toBeTruthy();
+  expect(screen.queryByText(/not finished/)).toBeNull();
   expect(screen.getAllByText('Nobody yet')).toHaveLength(2);
   expect(screen.queryByText(/hanging/i)).toBeNull();
   cleanup();
