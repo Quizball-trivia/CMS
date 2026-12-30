@@ -2,8 +2,18 @@
 // playCatalog.ts). A game that is not there keeps working by link, but nobody has to look after it here.
 
 const NAMES: Readonly<Record<string, string>> = {
-  'zone-match': 'Kick Off', 'football-grid': 'Tic Tac Toe', 'grid-daily': 'Daily Tic Tac Toe', tenable: 'Top 10', darts501: 'Darts 501', draft: 'Draft', conexiones: 'Connections',
-  codenames: 'Codenames', 'football-race': 'Horserace', orshabatoba: 'Monday show', 'partner-games': 'Partner games', 'party-quiz': 'Party quiz', 'daily-challenges': 'Daily challenges',
+  'zone-match': 'Kick Off', 'kick-off': 'Kick Off', ranked: 'Kick Off',
+  'football-grid': 'Tic Tac Toe', 'tic-tac-toe': 'Tic Tac Toe', 'grid-daily': 'Daily Tic Tac Toe', 'daily-tic-tac-toe': 'Daily Tic Tac Toe',
+  tenable: 'Top 10', darts501: 'Darts 501', darts: 'Darts 501', draft: 'Draft',
+  conexiones: 'Connections', connections: 'Connections', codenames: 'Codenames',
+  'football-race': 'Horserace', horserace: 'Horserace',
+  pistas: 'Who Am I?', 'who-am-i': 'Who Am I?', minuto: 'What Minute?', minute: 'What Minute?',
+  'shared-player': 'Played for Both', 'played-for-both': 'Played for Both',
+  'dato-falso': 'Odd One Out', 'odd-one-out': 'Odd One Out',
+  buscaminas: 'Minesweeper', minesweeper: 'Minesweeper',
+  aproximado: 'Closest Wins', ultimo: 'Last Answer Standing',
+  orshabatoba: 'Monday show', 'monday-show': 'Monday show',
+  'partner-games': 'Partner games', 'party-quiz': 'Party quiz', 'daily-challenges': 'Daily challenges',
 };
 const NOT_SHOWN: ReadonlySet<string> = new Set(['free-kicks', 'squad-spin', 'true-or-false', 'road-to-goal', 'trivia-mines', 'higher-or-lower', 'imposter', 'football-logic', 'ultimo', 'weekend-league', 'ranked']);
 

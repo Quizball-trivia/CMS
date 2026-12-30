@@ -6,16 +6,17 @@ import type { FixMark, FixOwner } from './who-fixes';
 // The top of every page of HQ → Content, always the same three answers in the first screen: is it good or bad (the
 // title, with the number it rests on), what is this page, and what do I have to do.
 
-/** good: as it should be. bad: a person has to look. soon: it goes on, but something will wait. off: switched off, or HQ cannot tell. */
-export type Tone = 'good' | 'bad' | 'soon' | 'off';
+/** good: as it should be. bad: a person has to look. soon: it goes on, but something will wait. off: switched off, or HQ cannot tell. none: calm headline with no sign. */
+export type Tone = 'good' | 'bad' | 'soon' | 'off' | 'none';
 export interface TitlePart { text: string; bad?: boolean; /** Set: it stands on a line of its own, with this sign. */ tone?: Tone }
 
-const MARK: Record<Tone, { icon: typeof Check; look: string; word: string }> = {
+const MARK: Record<Exclude<Tone, 'none'>, { icon: typeof Check; look: string; word: string }> = {
   good: { icon: Check, look: 'bg-emerald-600 text-white', word: 'Good' }, bad: { icon: X, look: 'bg-red-600 text-white', word: 'Look here' },
   soon: { icon: TriangleAlert, look: 'text-amber-700', word: 'Good to know' }, off: { icon: Minus, look: 'border border-slate-500 bg-white text-slate-600', word: 'Neither good nor bad' },
 };
 /** A sign and not only a colour: a tick, a cross or a dash; a triangle for what will wait. */
 export function ToneMark({ tone, className }: { tone: Tone; className?: string }) {
+  if (tone === 'none') return null;
   const { icon: Icon, look, word } = MARK[tone];
   return <span role="img" aria-label={word} className={cn('inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full', look, className)}><Icon className={tone === 'soon' ? 'h-5 w-5' : 'h-3.5 w-3.5'} strokeWidth={tone === 'soon' ? 2.25 : 3} aria-hidden /></span>;
 }
@@ -41,7 +42,7 @@ export interface PageTopProps {
   tone: Tone;
   title: string | readonly TitlePart[];
   /** What this page is, for somebody who never saw it. */
-  about: ReactNode;
+  about?: ReactNode;
   /** What a person has to do. Missing: nothing, and then the page does not speak of it. */
   todo?: ReactNode;
   /** Good to know, and nothing to do about it. */
@@ -68,7 +69,7 @@ export function PageTop({ id, tone, title, about, todo, note, act, children }: P
       {note && <p className="mt-1 max-w-4xl text-sm leading-snug text-slate-700">{note}</p>}
       {(todo || act) && (
         <p className="mt-2 flex max-w-4xl flex-wrap items-center gap-x-3 gap-y-1 text-[15px] leading-snug text-slate-800">
-          {todo && <span className="min-w-0"><b className="font-semibold text-slate-950">You have to do here:</b> {todo}</span>}
+          {todo && <span className="min-w-0"><b className="font-semibold text-slate-950">For you:</b> {todo}</span>}
           {act && <button type="button" onClick={act.onClick} className="inline-flex min-h-9 items-center gap-1 rounded text-sm font-medium text-slate-950 underline decoration-slate-400 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">{act.label}<ArrowRight className="h-4 w-4" aria-hidden /></button>}
         </p>
       )}
