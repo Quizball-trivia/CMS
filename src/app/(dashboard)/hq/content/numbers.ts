@@ -74,7 +74,7 @@ export function kickOffWaiting(passed: number, taken: ReturnType<typeof takenIn>
   if (taken) return { waits: taken.waits, says: waitingNote(taken.waits) };
   return passed > 0 ? { waits: null, says: `${n(passed)} passed today, HQ does not know how many of them wait` } : { waits: 0, says: '' };
 }
-export const waitingNote = (waits: number): string => (waits > 0 ? `${n(waits)} ${waits === 1 ? 'waits' : 'wait'} for an automatic test` : '');
+export const waitingNote = (waits: number): string => (waits > 0 ? `${n(waits)} waiting for final check` : '');
 
 // ── what players can get ──
 

@@ -22,6 +22,7 @@ import { contentGapsApi } from '@/lib/content-gaps-api';
 import { harnessApi } from '@/lib/harness-api';
 import { hqApi } from '@/lib/hq-api';
 import { AuthContext } from '@/providers/auth-provider';
+import { questionsService } from '@/services';
 import type { AskContentBody, AskedContent, ContentDesk, CountryGame, CountryLevel, CountryList, CountryView, HarnessAgentLatest, HarnessMade, HarnessMadeQuery, HarnessContentDay, HarnessContentMap, HarnessEngTask, HarnessFeedback, HarnessGameChange, HarnessGameLineDetail, HarnessGameLines, HarnessGames, HarnessShelfPage, HarnessMaker, HarnessMakers, HarnessTransfers, HarnessTransferScout, HarnessOverview, HarnessRefused, HarnessRefusedAnswer, HarnessReports, HqAnalytics, HqMainNumbers, HqMoney, HqPurchase, HqStripeMoney, HqTableDerby, GoalBoards, GoalCard, GoalDecision } from '@/types';
 
 export interface HqSnapshot {
@@ -96,6 +97,9 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
     Object.assign(target, over);
     undo.push(() => Object.assign(target, original));
   };
+  patch(questionsService, {
+    updateStatus: async (id: unknown, body: unknown) => ({ id: String(id), status: (body as { status: string }).status }),
+  });
   const previewEditors = [
     {
       userId: '00000000-0000-4000-8000-00000000p101',
