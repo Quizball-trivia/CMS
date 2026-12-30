@@ -18,7 +18,7 @@ import { LANGUAGES } from './plain';
 import { playName } from './play';
 import { kickOffWaiting, newToday, shortDay, some, takenIn, writtenIn, writtenWord } from './numbers';
 import { sayMatch } from './say-match';
-import { TakeOut, isQuestionId } from './take-out';
+import { TakeOut, isQuestionId, useQuestionByHand } from './take-out';
 import { FixBadge } from './top';
 import type { FixMark } from './who-fixes';
 
@@ -191,7 +191,10 @@ export function MadeWindow({ item, now, place, lang, onLang, onBack, onNext, onC
   const { title, lines } = text ?? i?.item ?? { title: '', lines: [] };
   const boxes = lines.filter((l) => l.mark);
   const gameTitle = i ? playName({ key: i.game, name: i.gameName }) : '';
-  const steps = i ? i.steps.filter((s) => s.state !== 'none') : [];
+  const handId = item && i?.shelf === 'bank' && i.state !== 'moving' && isQuestionId(i.item.id) ? i.item.id : null;
+  const taken = useQuestionByHand(handId).data?.taken ?? null;
+  // What a person took out is in no game, whatever its history says.
+  const steps = i ? i.steps.filter((s) => s.state !== 'none' && !(taken && s.key === 'game')) : [];
   const hasTechDetails = steps.some((s) => Boolean(s.who || s.model));
   return (
     <Dialog open={item !== null} onOpenChange={(open) => !open && onClose()}>
@@ -209,8 +212,8 @@ export function MadeWindow({ item, now, place, lang, onLang, onBack, onNext, onC
           <>
             <div className="flex shrink-0 items-center gap-1 border-b border-slate-200 py-2 pl-5 pr-3 sm:pl-6">
               <p className="mr-auto flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-slate-600">
-                <span className={cn('rounded px-1.5 py-0.5 text-[12px] font-semibold', ROW_STATE[i.state][1])}>
-                  {i.state === 'live' && i.steps.some((s) => s.key === 'game' && s.state !== 'done') ? 'Passed, not in the game yet' : ROW_STATE[i.state][0]}
+                <span className={cn('rounded px-1.5 py-0.5 text-[12px] font-semibold', ROW_STATE[taken ? 'out' : i.state][1])}>
+                  {taken ? 'Taken out' : i.state === 'live' && i.steps.some((s) => s.key === 'game' && s.state !== 'done') ? 'Passed, not in the game yet' : ROW_STATE[i.state][0]}
                 </span>
                 {gameTitle}
               </p>
@@ -270,7 +273,7 @@ export function MadeWindow({ item, now, place, lang, onLang, onBack, onNext, onC
                       <div className="[&>div]:mt-0"><MarkItem game={i.game} shelf={i.shelf} item={i.item} maker={i.steps[0]?.who ?? ''} /></div>
                     </div>
                     {i.item.marks && <MarkWords game={i.game} shelf={i.shelf} word={i.game === 'guess-the-goal' ? 'goal' : 'question'} madeBy={i.item.madeBy || (i.steps[0]?.who ?? '')} number={!i.item.lines.some((l) => l.mark === 'wrong')} />}
-                    {item && i.shelf === 'bank' && i.state !== 'moving' && isQuestionId(i.item.id) && <TakeOut id={i.item.id} />}
+                    {handId && <TakeOut key={handId} id={handId} shown={{ title: i.item.title, right: i.item.lines.find((l) => l.mark === 'right')?.text ?? '' }} />}
                   </div>
                 )}
               </div>

@@ -1,37 +1,83 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const api = vi.hoisted(() => ({ questionByHand: vi.fn(), takeQuestionOut: vi.fn(), undoTakeQuestionOut: vi.fn() }));
+const bank = vi.hoisted(() => ({ getById: vi.fn() }));
 vi.mock('@/lib/harness-api', () => ({ harnessApi: api }));
+vi.mock('@/services/questions.service', () => ({ questionsService: bank }));
 import { TakeOut, isQuestionId } from '../content/take-out';
 
 const ID = '7c7c7c7c-7777-4777-8777-7777777c7c7c';
 const inGames = { id: ID, status: 'published', can: true, why: null, taken: null };
 const taken = { id: ID, status: 'archived', can: false, why: 'It is not in the games', taken: { by: 'Ada', at: '2030-01-02T10:00:00.123Z' } };
-const show = () => render(<QueryClientProvider client={new QueryClient()}><TakeOut id={ID} /></QueryClientProvider>);
+const reads = (title: string, right: string) => ({ prompt: { en: title }, payload: { options: [{ text: { en: 'Orbit Town' } }, { text: { en: right }, is_correct: true }] } });
+const shown = { title: 'Which moon club won?', right: 'Rover FC' };
+const page = (client: QueryClient) => <QueryClientProvider client={client}><TakeOut id={ID} shown={shown} /></QueryClientProvider>;
+const show = (client = new QueryClient()) => ({ client, ...render(page(client)) });
+const press = async (name: string) => { const b = await screen.findByRole('button', { name }); await waitFor(() => expect((b as HTMLButtonElement).disabled).toBe(false)); b.focus(); fireEvent.click(b); return b; };
 
 describe('taking a question out by hand', () => {
-  afterEach(() => { cleanup(); vi.clearAllMocks(); });
-  it('takes it out, says who did, and puts back exactly that removal', async () => {
+  beforeEach(() => { bank.getById.mockResolvedValue(reads(shown.title, shown.right)); });
+  afterEach(() => { cleanup(); vi.resetAllMocks(); });
+
+  it('takes it out, says who did, puts back exactly that removal, and says both aloud', async () => {
     api.questionByHand.mockResolvedValueOnce(inGames).mockResolvedValueOnce(taken).mockResolvedValue(inGames);
     api.takeQuestionOut.mockResolvedValue(taken); api.undoTakeQuestionOut.mockResolvedValue({ id: ID, left: null });
     show();
-    fireEvent.click(await screen.findByRole('button', { name: 'Take it out' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Put it back' }));
+    await press('Take it out');
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('It is out of the games.'));
     expect(screen.getByText(/Taken out by Ada/)).toBeTruthy();
+    // The keyboard goes on from the button that took its place.
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('Put it back'));
+    await press('Put it back');
     await waitFor(() => expect(api.undoTakeQuestionOut).toHaveBeenCalledWith(ID, '2030-01-02T10:00:00.123Z'));
-    expect(await screen.findByText('It is back in the games.')).toBeTruthy();
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('It is back in the games.'));
     expect(await screen.findByRole('button', { name: 'Take it out' })).toBeTruthy();
   });
+
   it('says why it did not work and shows what is true now', async () => {
     api.questionByHand.mockResolvedValueOnce(inGames).mockResolvedValue(taken); api.takeQuestionOut.mockRejectedValue(new Error('It is not in the games'));
     show();
-    fireEvent.click(await screen.findByRole('button', { name: 'Take it out' }));
-    expect((await screen.findByRole('alert')).textContent).toBe('It is not in the games');
+    await press('Take it out');
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('It is not in the games'));
     expect(await screen.findByRole('button', { name: 'Put it back' })).toBeTruthy();
   });
+
+  it('offers no button from an old answer when reading it again fails', async () => {
+    api.questionByHand.mockResolvedValueOnce(inGames).mockRejectedValueOnce(new Error('no connection')).mockResolvedValue(taken); api.takeQuestionOut.mockResolvedValue(taken);
+    show();
+    await press('Take it out');
+    expect(await screen.findByText(/could not be loaded/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Take it out' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('button', { name: 'Put it back' })).toBeTruthy();
+  });
+
+  it('shows the words of today when the question was corrected since, and no button before they are known', async () => {
+    api.questionByHand.mockResolvedValue(inGames);
+    let come: (q: unknown) => void = () => {};
+    bank.getById.mockReturnValue(new Promise((r) => { come = r; }));
+    show();
+    await waitFor(() => expect(bank.getById).toHaveBeenCalled());
+    expect(screen.queryByRole('button', { name: 'Take it out' })).toBeNull();
+    come(reads('Which moon club won in 2041?', 'Dust United'));
+    expect(await screen.findByText(/It was corrected since/)).toBeTruthy();
+    expect(screen.getByText('Right answer: Dust United')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Take it out' })).toBeTruthy();
+  });
+
+  it('stays shut while a call for the question runs, also after walking away and back', async () => {
+    api.questionByHand.mockResolvedValue(inGames); api.takeQuestionOut.mockReturnValue(new Promise(() => {}));
+    const { client, unmount } = show();
+    await press('Take it out'); unmount(); show(client);
+    const again = await screen.findByRole('button', { name: 'Take it out' });
+    expect((again as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(again);
+    expect(api.takeQuestionOut).toHaveBeenCalledTimes(1);
+  });
+
   it('offers nothing while the server cannot do it, or for a question that is not in the games', async () => {
     api.questionByHand.mockRejectedValue(new Error('Not found'));
     const { container, unmount } = show(); await waitFor(() => expect(api.questionByHand).toHaveBeenCalled()); expect(container.textContent).toBe(''); unmount();
