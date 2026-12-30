@@ -11,6 +11,7 @@ import type { HarnessMade, HarnessMadeItem, HarnessMadeState, HarnessMadeStep, H
 import { EmptyState, errorMessage, LoadErrorState, Panel, RefreshErrorBanner } from '../hq-ui';
 import { agentName, aiName } from './agents-team';
 import { FilledGameList, FilledStrip, Loading, useOtherGames, type OtherGames } from './filled';
+import { host } from './each-game';
 import { MarkWords, NoteOnly } from './mark-words';
 import { MarkItem } from './marks';
 import { Fold } from './fold';
@@ -265,7 +266,7 @@ export function MadeWindow({ item, now, place, lang, onLang, onBack, onNext, onC
                 </div>
                 {i.item.sources.length > 0 && (
                   <p className="mt-3 text-[13px] text-slate-600">
-                    <b className="font-semibold text-slate-900">Proof:</b> {i.item.sources.slice(0, 3).map((s, k) => (/^https?:\/\//.test(s) ? <a key={s} href={s} target="_blank" rel="noreferrer" className="mr-2 text-sky-700 underline underline-offset-2">{new URL(s).hostname.replace(/^www\./, '')}</a> : <span key={s} className="mr-2">{s}</span>))}
+                    <b className="font-semibold text-slate-900">Proof:</b> {i.item.sources.slice(0, 3).map((s, k) => (/^https?:\/\//.test(s) ? <a key={s} href={s} target="_blank" rel="noreferrer" className="mr-2 text-sky-700 underline underline-offset-2">{host(s)}</a> : <span key={s} className="mr-2">{s}</span>))}
                   </p>
                 )}
                 {i.shelf && (

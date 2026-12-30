@@ -115,6 +115,12 @@ describe('taking a question out by hand', () => {
     api.questionByHand.mockResolvedValue({ ...inGames, reads: { ...shown, title: 'Which moon club won twice?' }, copyOn: true });
     render(at(true));
     expect(await screen.findByText(/Players read now: Which moon club won twice\?/)).toBeTruthy();
+    cleanup();
+    // The bank was corrected and Kick Off's copy was not: one press takes out both, so both are read first.
+    api.questionByHand.mockResolvedValue({ ...inGames, reads: shown, copyOn: true }); bank.getById.mockResolvedValue(reads(shown.title, 'Dust United'));
+    render(at(true));
+    expect(await screen.findByRole('button', { name: 'Take both out' })).toBeTruthy();
+    expect(screen.getByText(/The other games ask it differently/)).toBeTruthy();
     expect([isKickOffCopy(copy), isKickOffCopy(ID)]).toEqual([true, false]);
   });
 
