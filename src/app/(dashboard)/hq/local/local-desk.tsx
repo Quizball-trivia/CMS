@@ -326,6 +326,13 @@ export function LocalDesk({
           ))}
         </div>
       )}
+      {/* On every tab: its buttons are off until the list is here. */}
+      {refreshFailed && (
+        <div role="alert" className="flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-950">
+          <span className="min-w-0 flex-1">{t.refreshFailed}</span>
+          <button type="button" onClick={() => void onRefresh?.()} className="min-h-9 shrink-0 underline underline-offset-2">{t.tryAgain}</button>
+        </div>
+      )}
       {tab === 'orders' && (
         <DeskOrders data={data} lang={lang} busy={busy} onBusy={setOrdering} onRefresh={onRefresh} onCreateOrder={onCreateOrder} onAskPress={onAskPress} onGiveUpPress={onGiveUpPress} onCancelOrder={onCancelOrder} onConfirmIdea={onConfirmIdea} onDeclineIdea={onDeclineIdea} />
       )}
@@ -502,13 +509,6 @@ export function LocalDesk({
           >
             {t.dismissLabel}
           </button>
-        </div>
-      )}
-
-      {refreshFailed && (
-        <div role="alert" className="flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-950">
-          <span className="min-w-0 flex-1">{t.refreshFailed}</span>
-          <button type="button" onClick={() => void onRefresh?.()} className="min-h-9 shrink-0 underline underline-offset-2">{t.tryAgain}</button>
         </div>
       )}
 

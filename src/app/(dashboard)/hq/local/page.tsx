@@ -43,8 +43,12 @@ export default function HqLocalDeskPage() {
     gcTime: 0,
     refetchOnMount: 'always',
     refetchOnWindowFocus: false,
-    // While something is being made its state changes by itself.
-    refetchInterval: (query) => (query.state.data?.orders.some((o) => o.stage === 'waiting' || o.stage === 'making') ? 30_000 : false),
+    // While something is being made its state changes by itself. After a failure it is asked again until it answers: the buttons are off till then.
+    refetchInterval: (query) => {
+      const failed = statusOf(query.state.error);
+      if (query.state.error) return failed === 403 || failed === 404 ? false : 30_000;
+      return query.state.data?.orders.some((o) => o.stage === 'waiting' || o.stage === 'making') ? 30_000 : false;
+    },
     retry: (count, err) => statusOf(err) !== 404 && statusOf(err) !== 403 && count < 1,
   });
 

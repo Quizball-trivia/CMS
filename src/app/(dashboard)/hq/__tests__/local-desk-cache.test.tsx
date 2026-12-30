@@ -426,6 +426,34 @@ describe('HqLocalDeskPage stateless server-driven view (local-desk-4.md cases 1-
     await waitFor(() => expect(screen.getByText(/nothing left to check/i)).not.toBeNull());
   });
 
+  it('after a failed reload it is asked again by itself, also with no order on its way, and then the buttons are back', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      renderPage();
+      await waitFor(() => expect(screen.getByText('GE Card One: FC Tarnwick 1998')).not.toBeNull());
+      // Nothing is being made: a list that came is not asked for again.
+      const reads = apiMocks.localDesk.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(65_000);
+      expect(apiMocks.localDesk).toHaveBeenCalledTimes(reads);
+
+      apiMocks.localDeskReview.mockRejectedValueOnce(new Error('offline'));
+      const read = apiMocks.localDesk.getMockImplementation()!;
+      apiMocks.localDesk.mockRejectedValue(new Error('offline'));
+      fireEvent.click(screen.getByRole('button', { name: /^approve for/i }));
+      await vi.advanceTimersByTimeAsync(5_000);
+      await waitFor(() => expect(screen.getByText(/the newest list could not be loaded/i)).not.toBeNull());
+      const good = () => screen.getByRole('button', { name: /^approve for/i }) as HTMLButtonElement;
+      expect(good().disabled).toBe(true);
+      // Still gone, and asked again all the same.
+      await vi.advanceTimersByTimeAsync(40_000);
+      expect(screen.getByText(/the newest list could not be loaded/i)).not.toBeNull();
+      apiMocks.localDesk.mockImplementation(read);
+      await vi.advanceTimersByTimeAsync(40_000);
+      await waitFor(() => expect(screen.queryByText(/the newest list could not be loaded/i)).toBeNull());
+      expect(good().disabled).toBe(false);
+    } finally { vi.useRealTimers(); }
+  });
+
   it('the last question of a chosen game: the page stays in its country, with the way back', async () => {
     const other = { ...G1, id: '22222222-1111-4111-8111-111111111111', game: 'careerPath' as const };
     queues.ge = [G1, other];

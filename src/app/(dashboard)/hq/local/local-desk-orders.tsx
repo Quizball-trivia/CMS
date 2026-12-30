@@ -113,7 +113,7 @@ export function DeskOrders({ data, lang, busy, onBusy, onCreateOrder, onAskPress
   };
 
   const accept = (idea: DeskIdea, changed: boolean) => run(idea.id, async () => {
-    await onConfirmIdea(idea.id, changed ? { count: change.count, difficulty: change.difficulty, ...(change.note.trim() ? { note: change.note.trim() } : {}) } : {});
+    await onConfirmIdea(idea.id, changed ? { count: Math.min(change.count, Math.max(1, leftFor(idea.country))), difficulty: change.difficulty, ...(change.note.trim() ? { note: change.note.trim() } : {}) } : {});
     setChanging(null);
     return { bad: false, text: both('accepted') };
   });

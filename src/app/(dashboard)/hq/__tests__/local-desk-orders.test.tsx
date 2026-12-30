@@ -70,6 +70,31 @@ describe('ideas and orders', () => {
     await waitFor(() => expect(h.onConfirmIdea).toHaveBeenCalledWith('idea-1', { count: 2, difficulty: 'medium', note: 'მხოლოდ ფინალები' }));
   });
 
+  it('a changed idea is ordered with the number on the screen, also when the night has less left by then', async () => {
+    const h = handlers();
+    const { rerender } = render(<LocalDesk data={data()} {...h} />);
+    fireEvent.click(screen.getByRole('tab', { name: /ideas and orders/i }));
+    fireEvent.click(button('Change'));
+    const many = () => within(button('Order it like this').closest('form')!).getByLabelText('How many') as HTMLSelectElement;
+    expect(many().value).toBe('3');
+    // Somebody else has ordered two more.
+    rerender(<LocalDesk data={data({ nightlyCap: { ...data().nightlyCap, usedTotal: 4, remainingTotal: 16, usedByGameCountry: { 'moneyDrop:ge': 4 } } })} {...h} />);
+    expect(many().value).toBe('1');
+    fireEvent.click(button('Order it like this'));
+    await waitFor(() => expect(h.onConfirmIdea).toHaveBeenCalledWith('idea-1', { count: 1, difficulty: 'easy' }));
+  });
+
+  it('a list that did not come is said on every tab, once, with the way to ask again', () => {
+    const h = handlers();
+    render(<LocalDesk data={data()} refreshFailed manage={<p>editors</p>} {...h} />);
+    for (const tab of [/questions to check/i, /ideas and orders/i, /^manage$/i]) {
+      fireEvent.click(screen.getByRole('tab', { name: tab }));
+      expect(screen.getAllByText(/the newest list could not be loaded/i), String(tab)).toHaveLength(1);
+      fireEvent.click(button('Try again'));
+    }
+    expect(h.onRefresh).toHaveBeenCalledTimes(3);
+  });
+
   it('declines an idea, and takes the reason after it', async () => {
     const h = show();
     fireEvent.click(button('Decline'));
