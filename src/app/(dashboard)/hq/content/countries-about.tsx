@@ -49,13 +49,15 @@ export function AboutCountry({ place, rows, ideas, readAt, off, onAsk, steered, 
   const flip = (key: string) => setOpen((was) => { const now = new Set(was); if (!now.delete(key)) now.add(key); return now; });
   const counted = rows.filter((r) => r.much !== 'unknown');
   const unsure = rows.filter((r) => r.much === 'unknown');
+  const bothQuizEmpty = counted.some((r) => r.key === 'party-quiz' && r.much === 'nothing') && counted.some((r) => r.key === 'daily-challenges' && r.much === 'nothing');
+  const nothingRows = counted.filter((r) => r.much === 'nothing' && !(bothQuizEmpty && r.key === 'daily-challenges'));
   const line = (r: AboutRow) => {
     const on = open.has(r.key);
     const mine = ideas.filter((i) => rowOf(i) === r.key);
     const bare = r.much === 'nothing' || r.much === 'unknown';
     const act = r.button || 'Ask for content';
     // Without a button the line itself says how something gets in.
-    const short = r.short !== 'Nothing yet' ? r.short : r.ask ? 'No content yet' : (r.also[0] ?? '');
+    const short = r.short !== 'Nothing yet' ? r.short : (bothQuizEmpty && r.key === 'party-quiz' ? 'Also fills Daily challenges' : r.ask ? 'No content yet' : (r.also[0] ?? ''));
     return (
       <li key={r.key}>
         <div className="relative flex min-h-13 items-center gap-3 px-4 py-2 hover:bg-slate-50">
@@ -90,7 +92,7 @@ export function AboutCountry({ place, rows, ideas, readAt, off, onAsk, steered, 
   return (
     <div className="space-y-6">
       {readAt && <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-amber-900">Read {readAt}. It could not be read again since, so some of it may have changed.</p>}
-      {group('Nothing yet', counted.filter((r) => r.much === 'nothing'))}
+      {group('Nothing yet', nothingRows)}
       {group('Being made', counted.filter((r) => r.much === 'making'))}
       {group('Has something', counted.filter((r) => r.much === 'good' || r.much === 'little'))}
       {group('Could not be read', counted.filter((r) => r.much === 'unread'))}

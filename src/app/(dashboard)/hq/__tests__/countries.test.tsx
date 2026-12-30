@@ -868,6 +868,8 @@ describe('the page about a country', () => {
     render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Countries code="aa" game={null} onOpen={onOpen} askAbove /></QueryClientProvider>);
     expect(await screen.findByText('Waiting to go live')).toBeTruthy();
     expect(screen.queryByRole('img', { name: 'Good to know' })).toBeNull();
-    expect(screen.getByRole('img', { name: 'Neither good nor bad' })).toBeTruthy();
+    expect(screen.queryByRole('img', { name: 'Neither good nor bad' })).toBeNull();
+    // Country rail shows the orange/green status word for the loaded country.
+    expect(within(screen.getByRole('navigation', { name: 'Countries' })).getByText(/2 missing/)).toBeTruthy();
   });
 });

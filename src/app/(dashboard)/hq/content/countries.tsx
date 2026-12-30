@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, ChevronDown, Loader2, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -38,8 +39,9 @@ function Bar({ here, everyone, tone = 'bg-sky-500' }: { here: number; everyone: 
   );
 }
 
+type RailStatus = { label: string; tone: 'good' | 'warn' | 'quiet' };
 /** Every country, one line each; the list scrolls by itself. */
-function CountryRail({ list, code, onPick }: { list: CountryList; code: string; onPick: (code: string) => void }) {
+function CountryRail({ list, code, statuses, onPick }: { list: CountryList; code: string; statuses: ReadonlyMap<string, RailStatus>; onPick: (code: string) => void }) {
   const box = useRef<HTMLUListElement>(null);
   // The chosen one stays in view, also when the list gets shorter. Only the list moves, never the page.
   useEffect(() => {
@@ -64,11 +66,20 @@ function CountryRail({ list, code, onPick }: { list: CountryList; code: string; 
         <ul ref={box} className="relative min-h-0 overflow-y-auto overscroll-contain">
           {list.countries.map((c) => {
             const on = c.code === code;
+            const st = statuses.get(c.code) ?? (c.missing !== undefined ? (c.missing > 0 ? { label: `${c.missing} missing`, tone: 'warn' as const } : c.making && c.making > 0 ? { label: 'Waiting', tone: 'warn' as const } : { label: 'Fine', tone: 'good' as const }) : null);
+            const stTone = st ? (on ? (st.tone === 'good' ? 'text-emerald-300' : st.tone === 'warn' ? 'text-amber-300' : 'text-white/75') : (st.tone === 'good' ? 'text-emerald-700' : st.tone === 'warn' ? 'text-orange-600' : 'text-slate-600')) : '';
             return (
               <li key={c.code}>
                 <button type="button" aria-current={on ? 'true' : undefined} onClick={() => onPick(c.code)} className={cn('relative block w-full px-3 py-[5px] text-left text-[13px] leading-5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand', on ? 'bg-slate-950 text-white' : 'text-slate-900 hover:bg-slate-50')}>
-                  <span className="flex gap-2"><span aria-hidden>{countryFlag(c.countries.length === 1 ? c.countries[0] : null)}</span><span className="min-w-0 flex-1 font-medium">{c.name}</span></span>
-                  {(c.changed > 0 || c.orders > 0) && <span className={cn('block pl-7 text-[12px] leading-4', on ? 'text-white/75' : 'text-slate-600')}>{[c.changed > 0 && `${c.changed} changed`, c.orders > 0 && `${c.orders} ${c.orders === 1 ? 'order' : 'orders'} running`].filter(Boolean).join(', ')}</span>}
+                  <span className="flex items-baseline gap-2">
+                    <span aria-hidden>{countryFlag(c.countries.length === 1 ? c.countries[0] : null)}</span>
+                    <span className="min-w-0 flex-1 font-medium">{c.name}</span>
+                  </span>
+                  {(st || c.changed > 0 || c.orders > 0) && (
+                    <span className={cn('block pl-7 text-[11px] font-medium leading-4', st ? stTone : on ? 'text-white/75' : 'text-slate-600')}>
+                      {[st?.label, c.changed > 0 && `${c.changed} changed`, c.orders > 0 && `${c.orders} ${c.orders === 1 ? 'order' : 'orders'} running`].filter(Boolean).join(' · ')}
+                    </span>
+                  )}
                 </button>
               </li>
             );
@@ -311,13 +322,23 @@ function Country({ askAbove, list, code, days, onDays, game, onGame, onCountry }
   const steerable = (row: string) => v?.games.find((g) => g.key === (row === 'party-quiz' ? 'quiz' : row) && g.steer === 'category');
   const steered = new Set(about.map((r) => r.key).filter(steerable));
   const back = (to: string | null) => (to === null ? main : true) && <button type="button" onClick={() => show(to)} className={BACK}><ArrowLeft className="h-4 w-4" aria-hidden />{to === null ? `What our games have about ${place}` : `What people in ${place} play`}</button>;
+  const queryClient = useQueryClient();
   const scrolled = useScrolled();
+  const railStatuses = new Map<string, RailStatus>();
+  for (const [, cached] of queryClient.getQueriesData<CountryView>({ queryKey: ['harness', 'countries'] })) {
+    if (!cached?.code || !cached.local || cached.code === 'other') continue;
+    const rows = aboutRows(cached, desk ? { ...desk, old: Boolean(deskError) } : null, undefined, undefined);
+    const bareHere = rows.filter((r) => r.much === 'nothing' && !(r.key === 'daily-challenges' && rows.some((x) => x.key === 'party-quiz' && x.much === 'nothing'))).length;
+    const begunHere = rows.filter((r) => r.much === 'making').length;
+    railStatuses.set(cached.code, bareHere > 0 ? { label: `${bareHere} missing`, tone: 'warn' } : begunHere > 0 ? { label: 'Waiting', tone: 'warn' } : { label: 'Fine', tone: 'good' });
+  }
+  const visibleBare = about.filter((r) => r.much === 'nothing' && !(r.key === 'daily-challenges' && about.some((x) => x.key === 'party-quiz' && x.much === 'nothing'))).length;
   // Another country starts at its top, wherever the last one was left.
   const pick = (next: string) => { onCountry(next); if (top.current && top.current.getBoundingClientRect().top < 0) goTo(top.current, 'auto'); };
   return (
     <div ref={top} data-stays className="grid items-start gap-x-5 [--stays:8rem] md:[--stays:calc(var(--env-bar,0px)+4.5rem)] xl:[--stays:calc(var(--env-bar,0px)+4rem)] scroll-mt-18 md:scroll-mt-[calc(var(--env-bar,0px)+1rem)] xl:-mb-20 xl:grid-cols-[12.5rem_minmax(0,1fr)]">
       <aside className={cn('sticky top-[calc(var(--env-bar,0px)+1rem)] flex flex-col gap-3 max-xl:hidden', scrolled ? 'max-h-[calc(100dvh-var(--env-bar,0px)-2rem)]' : 'max-h-[calc(100dvh-var(--env-bar,0px)-9.5rem)]')}>
-        <CountryRail list={list} code={code} onPick={pick} />
+        <CountryRail list={list} code={code} statuses={railStatuses} onPick={pick} />
       </aside>
       {/* The empty end of the page is in here, so the side does not have to give way to it. */}
       <div className="min-w-0 xl:pb-20">
@@ -335,9 +356,9 @@ function Country({ askAbove, list, code, days, onDays, game, onGame, onCountry }
             {view.error && <RefreshErrorBanner />}
             {askAbove && here === WHERE.have && about.length > 0 && (
               <PageTop
-                tone={Boolean(v.local && partUnread(v.local)) || Boolean(deskError) || Boolean(wish.error) ? 'soon' : bare + begun === 0 && dark.length === 0 ? 'good' : 'off'}
-                title={bare + begun === 0 && dark.length === 0 ? `All ${gamesIn(about)} games cover ${place}.` : `${gamesIn(about) - bare - begun - dark.length} games cover ${place}${bare > 0 ? `, ${bare} ${bare === 1 ? 'has' : 'have'} nothing yet` : ''}.`}
-                about={[begun > 0 ? `${begun} more waiting to go live.` : '', v.local && partUnread(v.local) ? `Could not read ${names(dark)}.` : ''].filter(Boolean).join(' ')}
+                tone={Boolean(v.local && partUnread(v.local)) || Boolean(deskError) || Boolean(wish.error) ? 'soon' : visibleBare + begun === 0 && dark.length === 0 ? 'good' : 'none'}
+                title={visibleBare + begun === 0 && dark.length === 0 ? `All ${gamesIn(about)} games ready.` : `${gamesIn(about) - bare - begun - dark.length} games ready${visibleBare > 0 ? `, ${visibleBare} ${visibleBare === 1 ? 'needs' : 'need'} content` : ''}.`}
+                about={[begun > 0 ? `${begun} waiting to go live.` : '', v.local && partUnread(v.local) ? `Could not read ${names(dark)}.` : ''].filter(Boolean).join(' ')}
               />
             )}
 

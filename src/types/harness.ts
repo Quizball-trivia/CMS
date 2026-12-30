@@ -1751,8 +1751,8 @@ export interface CountryList {
   to: string | null;
   counted: number;
   days: number;
-  /** `share`: 0-1 of all people. `changed`: levels set. `orders`: still being made. The country "other" is everywhere else. */
-  countries: Array<{ code: string; name: string; countries: string[]; people: number; share: number; changed: number; orders: number }>;
+  /** `share`: 0-1 of all people. `changed`: levels set. `orders`: still being made. `missing`: games with nothing yet (optional). The country "other" is everywhere else. */
+  countries: Array<{ code: string; name: string; countries: string[]; people: number; share: number; changed: number; orders: number; missing?: number; making?: number }>;
 }
 export interface CountryOrder {
   id: string;
