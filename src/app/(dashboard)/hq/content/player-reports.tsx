@@ -20,7 +20,7 @@ const KIND: Record<string, string> = {
 /** What an AI made of the words. Another one of a newer server is shown by its sentence alone. */
 const ABOUT: Partial<Record<string, string>> = {
   fact_or_question_wrong: 'Something in the question is wrong', wrong_answer_accepted: 'A wrong answer was taken', answer_refused: 'A right answer was refused', translation: 'Bad translation',
-  picture_or_name: 'Wrong picture or name', app_fault: 'The app did not work', unclear: 'Not clear', not_about_content: 'Not about the question',
+  picture_or_name: 'Wrong picture or name', app_fault: 'The app did not work', unclear: 'Not clear', not_about_content: 'Not about the question', silent: 'Something else, and no words', unread: 'Not read by an AI', earlier: 'From before',
 };
 const STATE: Record<HarnessReportedItem['state'], { label: string; tone: string }> = {
   person: { label: 'Waits for you', tone: 'text-amber-800' },
@@ -31,25 +31,45 @@ const STATE: Record<HarnessReportedItem['state'], { label: string; tone: string 
   gone: { label: 'No longer in the game', tone: 'text-slate-600' },
 };
 
+/** Reports of one item on the screen before somebody asks for all of them. */
+const SHOWN = 5;
+function About({ c, answered = false }: { c: { class: string; english: string | null }; answered?: boolean }) {
+  return <p className={cn('mt-0.5 break-words', answered ? 'text-slate-500' : 'text-slate-900')}>{ABOUT[c.class] && <span className="font-medium">{ABOUT[c.class]}{c.english && ': '}</span>}{c.english}{answered && ' (answered)'}</p>;
+}
 function Reported({ item, name, onSettled }: { item: HarnessReportedItem; name: string; onSettled: () => void }) {
   const wrong = useSetHarnessMark(item.game, item.shelf);
   const fine = usePlayerReportFine();
   const busy = wrong.isPending || fine.isPending;
   const failed = (e: unknown) => void toast.error(errorMessage(e, 'Could not save it'));
   const said = item.kinds.filter((k) => k !== 'strange');
-  const callFine = () => fine.mutate({ game: item.game, shelf: item.shelf, itemId: item.itemId }, { onSuccess: onSettled });
+  // A person closes only what is on the screen. The rest is one press away, and stays open until it was shown.
+  const [all, setAll] = useState(false);
+  const open = item.outstanding ?? [];
+  const seen = all ? open : open.slice(0, SHOWN);
+  const covers = item.outstanding ? { reports: seen.map((o) => o.id) } : {};
+  const callFine = () => fine.mutate({ game: item.game, shelf: item.shelf, itemId: item.itemId, ...covers }, {
+    onSuccess: ({ left }) => { if (left) toast.message(`${left === 1 ? '1 report is' : `${left} reports are`} still open: you had not seen ${left === 1 ? 'it' : 'them'}.`); onSettled(); },
+  });
   return (
     <li className="flex items-start gap-4 px-4 py-3 max-md:flex-col max-md:gap-2">
       <div className="min-w-0 flex-1 text-[13px] text-slate-600">
         <p className="text-sm font-semibold text-slate-950">{item.title}</p>
         <p className="mt-0.5">{name}.{said.length > 0 && ` Players said: ${said.map((k) => KIND[k] ?? k).join(', ')}`}</p>
         {item.kinds.includes('strange') && <p className="mt-0.5">Players answer it as if it were wrong{item.picked ? `: ${item.picked.right} of ${item.picked.all} chose our answer, ${item.picked.wrong} the same other one` : ''}.</p>}
-        {(item.complaints ?? []).map((c, i) => (
-          <p key={`${c.class} ${i}`} className={cn('mt-0.5 break-words', c.open ? 'text-slate-900' : 'text-slate-500')}>
-            {ABOUT[c.class] && <span className="font-medium">{ABOUT[c.class]}{c.english && ': '}</span>}{c.english}{!c.open && ' (answered)'}
-          </p>
-        ))}
-        {item.comments.map((c, i) => <p key={i} className="mt-0.5 break-words text-slate-900">“{c}”</p>)}
+        {seen.length > 0 && (
+          <ul className="mt-1 space-y-1.5" aria-label="Not answered yet">
+            {seen.map((o) => (
+              <li key={o.id} className="break-words border-l-2 border-amber-300 pl-2 text-slate-900">
+                {o.comment && <p>“{o.comment}”</p>}
+                {o.complaints.map((c, i) => <About key={i} c={c} />)}
+                {o.complaints.length === 0 && <p className="text-slate-600">{o.comment ? 'Not read by the AI yet' : KIND[o.kind ?? ''] ?? 'Reported'}</p>}
+              </li>
+            ))}
+          </ul>
+        )}
+        {open.length > SHOWN && !all && <button type="button" className="mt-1 font-medium text-slate-900 underline underline-offset-2" onClick={() => setAll(true)}>Show all {open.length}. The buttons close only what you see.</button>}
+        {(item.complaints ?? []).filter((c) => !c.open).map((c, i) => <About key={i} c={c} answered />)}
+        {item.comments.filter((c) => !open.some((o) => o.comment === c)).map((c, i) => <p key={i} className="mt-0.5 break-words text-slate-900">“{c}”</p>)}
       </div>
       <div className="w-60 shrink-0 text-[13px] text-slate-600 max-md:w-auto">
         <p className={cn('font-medium', STATE[item.state].tone)}>{STATE[item.state].label}</p>
@@ -58,7 +78,7 @@ function Reported({ item, name, onSettled }: { item: HarnessReportedItem; name: 
       </div>
       <div className="flex w-48 shrink-0 justify-end gap-2 max-md:w-auto">
         {item.state !== 'fine' && <Button size="sm" variant="outline" disabled={busy} onClick={callFine}>{fine.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}{item.out ? 'Done, keep it out' : 'It is fine'}</Button>}
-        {item.canMark && item.state !== 'out' && !item.out && <Button size="sm" disabled={busy} onClick={() => wrong.mutate({ itemId: item.itemId, mark: 'bad', reasons: ['wrong'], title: item.title }, { onSuccess: onSettled, onError: failed })}>{wrong.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}It is wrong</Button>}
+        {item.canMark && item.state !== 'out' && !item.out && <Button size="sm" disabled={busy} onClick={() => wrong.mutate({ itemId: item.itemId, mark: 'bad', reasons: ['wrong'], title: item.title, ...covers }, { onSuccess: onSettled, onError: failed })}>{wrong.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}It is wrong</Button>}
       </div>
     </li>
   );
@@ -72,7 +92,7 @@ export function PlayerReportsView({ data, list, page, onPage, stale, failed, onR
     <Section title="Players say something is wrong" count={data.states.person ?? 0} countTone="attention"
       description="“It is wrong” marks it bad: some games then leave it out by themselves, in the others the team takes it out. “It is fine” closes it.">
       {data.on && data.words?.on && data.words.notAbout > 0 && <p className="text-[13px] text-slate-600">{data.words.notAbout === 1 ? '1 report' : `${data.words.notAbout} reports`} in 30 days {data.words.notAbout === 1 ? 'was' : 'were'} about luck, ratings or other players, not about a question. Two AIs agreed, and {data.words.notAbout === 1 ? 'it was' : 'they were'} closed.</p>}
-      {data.on && data.words?.on && <p className="text-[13px] text-slate-600">Reading what players write cost ${(data.words.spentCents / 100).toFixed(2)} today, of at most ${(data.words.dayCents / 100).toFixed(2)}. The two checkers have their own money: ${(data.spentCents / 100).toFixed(2)} of ${(data.dayCents / 100).toFixed(2)}.{data.words.unread > 0 && ` ${data.words.unread} ${data.words.unread === 1 ? 'comment waits' : 'comments wait'} to be read.`}</p>}
+      {data.on && data.words?.on && <p className="text-[13px] text-slate-600">Reading what players write: {data.words.since ? `only what was written since ${formatTbilisi(data.words.since)}` : 'no start time is set, so nothing is read'}. Today {data.words.reports} of at most {data.words.dayReports} reports, for an estimated ${(data.words.spentCents / 100).toFixed(2)}; at an estimated ${(data.words.dayCents / 100).toFixed(2)} no new reading starts. The two checkers have their own money: ${(data.spentCents / 100).toFixed(2)} of ${(data.dayCents / 100).toFixed(2)}.{data.words.unread > 0 && ` ${data.words.unread} ${data.words.unread === 1 ? 'comment waits' : 'comments wait'} to be read.`}</p>}
       {!data.on && <p className="text-[13px] text-amber-800">The Report Reader is switched off: new reports are kept, but nobody reads them.</p>}
       <Panel>
         {!list ? (
