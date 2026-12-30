@@ -96,6 +96,22 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
     Object.assign(target, over);
     undo.push(() => Object.assign(target, original));
   };
+  const previewEditors = [
+    {
+      userId: '00000000-0000-4000-8000-00000000p101',
+      email: 'tato@alazani.invalid',
+      name: 'Tato Alazani',
+      addedAt: '2026-12-29T10:00:00.000Z',
+      lastSignInAt: '2026-12-29T18:00:00.000Z',
+    },
+    {
+      userId: '00000000-0000-4000-8000-00000000p102',
+      email: 'nino@kura.invalid',
+      name: 'Nino Kura',
+      addedAt: '2026-12-29T11:00:00.000Z',
+      lastSignInAt: null,
+    },
+  ];
   patch(harnessApi, {
     overview: async () => structuredClone(snapshot.overview),
     games: async () => structuredClone(snapshot.games),
@@ -155,6 +171,26 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
     // Levels of the countries live here until a reload.
     countries: async () => ((await saved('countries')) as SavedCountries).list,
     localDeskMe: async () => ({ localEditor: true, role: 'local_editor' }),
+    localDeskEditors: async () => ({ items: [...previewEditors] }),
+    localDeskEditorsAdd: async (email: unknown) => {
+      const clean = String(email ?? '').trim().toLowerCase();
+      const existing = previewEditors.find((e) => e.email === clean);
+      if (existing) return { editor: existing, alreadyActive: true };
+      const added = {
+        userId: `preview-editor-${previewEditors.length + 1}`,
+        email: clean,
+        name: clean.split('@')[0] || 'Editor',
+        addedAt: new Date().toISOString(),
+        lastSignInAt: null,
+      };
+      previewEditors.push(added);
+      return { editor: added, alreadyActive: false };
+    },
+    localDeskEditorsDisable: async (userId: unknown) => {
+      const idx = previewEditors.findIndex((e) => e.userId === String(userId));
+      if (idx >= 0) previewEditors.splice(idx, 1);
+      return { userId: String(userId), active: false as const, changed: idx >= 0 };
+    },
     localDesk: async (country?: unknown, filter?: unknown) => {
       const raw = (await saved('local-desk')) as Record<string, unknown>;
       const chosen = typeof country === 'string' && country ? country : 'ge';

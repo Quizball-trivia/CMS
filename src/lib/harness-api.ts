@@ -5,6 +5,7 @@ import type {
   LocalDeskCreateOrderPayload,
   LocalDeskCreateOrderResult,
   LocalDeskData,
+  LocalDeskEditorItem,
   LocalDeskIdeaResult,
   LocalDeskReviewPayload,
   LocalDeskReviewResult,
@@ -200,6 +201,16 @@ export const harnessApi = {
   },
   localDeskCancelIdea(ideaId: string): Promise<{ ideaId: string; status: 'cancelled' }> {
     return apiClient.post(`${BASE}/local-desk/ideas/${encodeURIComponent(ideaId)}/cancel`, {});
+  },
+  /** Admin-only management of people who can work on /hq/local. */
+  localDeskEditors(): Promise<{ items: LocalDeskEditorItem[] }> {
+    return apiClient.get<{ items: LocalDeskEditorItem[] }>(`${BASE}/local-desk-editors`);
+  },
+  localDeskEditorsAdd(email: string): Promise<{ editor: LocalDeskEditorItem; alreadyActive: boolean }> {
+    return apiClient.post(`${BASE}/local-desk-editors`, { email });
+  },
+  localDeskEditorsDisable(userId: string): Promise<{ userId: string; active: false; changed: boolean }> {
+    return apiClient.delete(`${BASE}/local-desk-editors/${encodeURIComponent(userId)}`);
   },
   country(market: string, days: number): Promise<CountryView> {
     return apiClient.get<CountryView>(`${BASE}/countries/${market}?days=${days}`);
