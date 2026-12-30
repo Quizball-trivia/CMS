@@ -446,4 +446,59 @@ describe('LocalDesk Decisions 1-7', () => {
       window.localStorage.removeItem('quizball_local_desk_lang');
     }
   });
+
+  it('Part A & B: shows "Working" (never "Done") while an order is queued, and renders "From our match records, no public page" cleanly in EN & KA', () => {
+    const data = makeData({
+      agent: {
+        name: "Tato's Scout",
+        seatConnected: true,
+        seatLabel: 'Claude Premium 4',
+        isOn: true,
+        status: 'idle',
+        weeklyUsed: null,
+        weeklyLimit: 80,
+        resetsAt: null,
+      },
+      orders: [
+        {
+          id: 'ord-queued-1',
+          name: 'Georgia · 5 questions',
+          game: 'moneyDrop',
+          gameName: 'Money Drop',
+          gameNameKa: 'ფულის წვეთი',
+          market: 'ge',
+          wanted: 5,
+          difficulty: 'easy',
+          topic: 'Tarnwick Cup',
+          state: 'queued',
+          nightDay: '2026-12-30',
+          by: 'Tato',
+          createdAt: '2026-12-30T10:00:00Z',
+        },
+      ],
+      reviewQueue: [
+        {
+          ...makeData().reviewQueue[0]!,
+          proof: {
+            quote: 'From our match records, no public page — FC Tarnwick 2-1 FC Orvel, 2023-05-12, Tarnwick Cup.',
+            sourceTitle: 'From our match records, no public page',
+            sourceUrl: '',
+          },
+        },
+      ],
+    });
+
+    render(<LocalDesk data={data} filter="open" {...noopProps()} />);
+    expect(screen.getByText('From our match records, no public page')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /What we need/i }));
+    // Honest helper line: queued order MUST show Working, NEVER Done!
+    expect(screen.getByTestId('needs-helper-status').textContent).toBe('Working');
+
+    fireEvent.click(screen.getByRole('button', { name: /ქართული/i }));
+    expect(screen.getByText('ჩვენი მატჩის ჩანაწერებიდან, საჯარო გვერდი არ არის')).not.toBeNull();
+    expect(screen.getByTestId('needs-helper-status').textContent).toBe('მუშაობს');
+    if (typeof window.localStorage?.removeItem === 'function') {
+      window.localStorage.removeItem('quizball_local_desk_lang');
+    }
+  });
 });

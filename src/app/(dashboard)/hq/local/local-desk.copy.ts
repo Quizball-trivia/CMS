@@ -82,6 +82,8 @@ export const COPY = {
     proofLabel: 'Proof',
     topicLabel: 'Local topic',
     sourceCheckLabel: 'Source check',
+    ownRecordsLabel: 'Match records',
+    ownRecordsMeta: 'From our match records, no public page',
     noSourceLinkYet: 'No source link yet',
     checkedInDb: 'Checked against football database',
     allChecksPassed: 'All automatic checks passed.',
@@ -164,6 +166,8 @@ export const COPY = {
     proofLabel: 'წყარო',
     topicLabel: 'ადგილობრივი თემა',
     sourceCheckLabel: 'წყაროს შემოწმება',
+    ownRecordsLabel: 'მატჩის ჩანაწერები',
+    ownRecordsMeta: 'ჩვენი მატჩის ჩანაწერებიდან, საჯარო გვერდი არ არის',
     noSourceLinkYet: 'წყაროს ბმული ჯერ არ არის',
     checkedInDb: 'შემოწმებულია ფეხბურთის ბაზასთან',
     allChecksPassed: 'ყველა ავტომატური შემოწმება გავლილია.',
@@ -293,6 +297,15 @@ export function formatProofBox(
     };
   }
   const titleLower = proof.sourceTitle.toLowerCase();
+  const isOwnRecords = titleLower.includes('from our match records') || proof.quote.trim().toLowerCase().startsWith('from our match records');
+  if (isOwnRecords) {
+    return {
+      label: t.ownRecordsLabel,
+      text: proof.quote,
+      meta: t.ownRecordsMeta,
+      url: '',
+    };
+  }
   const isLocalTag = titleLower.startsWith('local tag');
   const quoteLower = proof.quote.trim().toLowerCase();
   const localizedQuote =

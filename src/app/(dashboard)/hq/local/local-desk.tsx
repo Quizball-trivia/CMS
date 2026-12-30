@@ -64,7 +64,9 @@ interface InlineNotice {
 
 function resolveHelperState(data: LocalDeskData): LocalHelperState {
   if (data.agent.helperState) return data.agent.helperState;
-  if (data.orders.some((o) => o.state === 'running')) return 'working';
+  if (data.orders.some((o) => o.state === 'running' || o.state === 'queued')) {
+    return data.agent.seatConnected && data.agent.status !== 'empty' ? 'working' : 'waiting_for_account';
+  }
   if (data.agent.seatConnected && data.agent.status === 'idle') return 'done';
   return 'waiting_for_account';
 }
