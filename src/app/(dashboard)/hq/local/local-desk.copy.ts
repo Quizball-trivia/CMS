@@ -63,12 +63,17 @@ export function missingPlace(promptEn: string | undefined, lang: DeskLang): stri
 export const PLAIN_FAIL_REASONS: Record<CheckPointKey, { en: string; ka: string }> = {
   a: { en: 'No source page', ka: 'წყაროს გვერდი აკლია' },
   b: { en: 'Fact not confirmed', ka: 'ფაქტი არ არის დადასტურებული' },
-  c: { en: 'Wrong country', ka: 'არასწორი ქვეყანა' },
+  c: { en: 'Does not fit this country', ka: 'ამ ქვეყანას არ შეესაბამება' },
   d: { en: 'Repeat', ka: 'განმეორება' },
-  e: { en: 'Level', ka: 'სირთულე' },
-  f: { en: 'A language is missing', ka: 'ენა აკლია' },
+  e: { en: 'Wrong level', ka: 'სირთულე არასწორია' },
+  f: { en: 'A translation is not right', ka: 'თარგმანი გასასწორებელია' },
   g: { en: 'Typed answer problem', ka: 'აკრეფილი პასუხის პრობლემა' },
 };
+
+/** The country check also asks whether the answer can still change: that is another reason than the country. */
+const STILL_GROWS = /can still grow|"as of" a date/i;
+export const failReason = (ck: { key: CheckPointKey; detail: string }, lang: DeskLang): string =>
+  ck.key === 'c' && STILL_GROWS.test(ck.detail) ? (lang === 'ka' ? 'პასუხი შეიძლება შეიცვალოს' : 'The answer can still change') : PLAIN_FAIL_REASONS[ck.key][lang];
 
 export const GAME_LABELS: Record<LocalGameKey, { en: string; ka: string; unitEn: string; unitKa: string }> = {
   missingXi: { en: 'Missing XI', ka: 'გამოტოვებული XI', unitEn: 'line-ups', unitKa: 'შემადგენლობა' },
@@ -85,8 +90,8 @@ export const LEVEL_LABELS: Record<'easy' | 'medium' | 'hard' | 'mixed', { en: st
   mixed: { en: 'Easy & medium', ka: 'მარტივი და საშუალო' },
 };
 
-/** „საქართველოსთვის“, „თურქეთისთვის“, „იტალიისთვის“. */
-const forKa = (name: string) => `${name.replace(/ია$/, 'იი')}სთვის`;
+/** „საქართველოსთვის“, „თურქეთისთვის“, „არგენტინისთვის“. */
+const forKa = (name: string) => `${name.replace(/ა$/, 'ი')}სთვის`;
 
 export const COPY = {
   en: {
@@ -115,7 +120,10 @@ export const COPY = {
     proofTitle: 'Proof',
     noProof: 'What we have',
     seeProof: 'See the proof and its source',
-    notNamed: (missing: number, all: number) => (all === 1 ? 'Our proof does not show this answer. Look it up before you approve.' : missing === all ? `Our proof does not show these ${all} names. Look them up before you approve.` : `Our proof does not show ${missing} of these ${all} names. Look them up before you approve.`),
+    notNamed: (missing: string, more: number) => `Our proof does not show: ${missing}${more ? ` and ${more} more` : ''}.`,
+    sourceOpen: 'Our source check is not finished.',
+    sourceFailed: 'Our source check did not confirm this.',
+    lookUp: 'Look it up before you approve.',
     searchWeb: 'Search the web',
     lineUpWords: 'starting line-up',
     openSource: (title: string) => `Open the source: ${title}`,
@@ -142,7 +150,7 @@ export const COPY = {
     gameFilterLabel: 'Game',
     blockedBannerTitle: (reason: string) => `Failed our checks: ${reason}`,
     blockedBannerFallback: 'one of our checks said no',
-    blockedBannerHint: 'It is blocked: players will never see it. You can leave it. If an edit would fix it, ask for one.',
+    blockedBannerHint: 'It is blocked from this country’s local questions. You can leave it. If an edit would fix it, ask for one.',
     btnGood: 'Approve',
     btnNotGood: 'Reject',
     forCountry: (name: string) => `for ${name}`,
@@ -233,7 +241,10 @@ export const COPY = {
     proofTitle: 'დადასტურება (წყაროს სიტყვები უცვლელად)',
     noProof: 'რა გვაქვს',
     seeProof: 'დადასტურებისა და წყაროს ნახვა',
-    notNamed: (missing: number, all: number) => (missing === all ? (all === 1 ? 'ჩვენს წყაროში ეს პასუხი არ ჩანს. დამტკიცებამდე თავად გადაამოწმე.' : 'ჩვენს წყაროში ეს გვარები არ ჩანს. დამტკიცებამდე თავად გადაამოწმე.') : `${all}-დან ${missing} გვარი ჩვენს წყაროში არ ჩანს. დამტკიცებამდე თავად გადაამოწმე.`),
+    notNamed: (missing: string, more: number) => `ჩვენს წყაროში არ ჩანს: ${missing}${more ? ` და კიდევ ${more}` : ''}.`,
+    sourceOpen: 'წყაროს შემოწმება არ დასრულებულა.',
+    sourceFailed: 'წყარომ ეს ვერ დაადასტურა.',
+    lookUp: 'დამტკიცებამდე თავად გადაამოწმე.',
     searchWeb: 'ინტერნეტში მოძებნა',
     lineUpWords: 'starting line-up',
     openSource: (title: string) => `წყაროს ნახვა: ${title}`,
@@ -260,7 +271,7 @@ export const COPY = {
     gameFilterLabel: 'თამაში',
     blockedBannerTitle: (reason: string) => `შემოწმება ვერ გაიარა: ${reason}`,
     blockedBannerFallback: 'ერთ-ერთმა შემოწმებამ დაიწუნა',
-    blockedBannerHint: 'დაბლოკილია: მოთამაშეები ვერასოდეს ნახავენ. შეგიძლია ასე დატოვო. თუ შესწორება უშველის, მოითხოვე.',
+    blockedBannerHint: 'ამ ქვეყნის ადგილობრივ კითხვებში დაბლოკილია. შეგიძლია ასე დატოვო. თუ შესწორება უშველის, მოითხოვე.',
     btnGood: 'დამტკიცება',
     btnNotGood: 'დაწუნება',
     forCountry: forKa,
@@ -327,18 +338,28 @@ export const COPY = {
   },
 } as const;
 
+/** Countries that the server knows by their code alone. */
+const NAMES: Record<string, { en: string; ka: string; flag: string }> = {
+  ar: { en: 'Argentina', ka: 'არგენტინა', flag: '🇦🇷' }, pt: { en: 'Portugal', ka: 'პორტუგალია', flag: '🇵🇹' }, nl: { en: 'Netherlands', ka: 'ნიდერლანდები', flag: '🇳🇱' }, be: { en: 'Belgium', ka: 'ბელგია', flag: '🇧🇪' }, us: { en: 'USA', ka: 'აშშ', flag: '🇺🇸' },
+};
+const onlyCode = (c: DeskCountry, name: string) => name.toLowerCase() === c.code && NAMES[c.code];
 export function countryName(c: DeskCountry, lang: DeskLang): string {
-  return lang === 'ka' ? c.nameKa : c.name;
+  const name = lang === 'ka' ? c.nameKa : c.name;
+  return (onlyCode(c, name) || null)?.[lang] ?? name;
 }
+export const countryFlag = (c: DeskCountry): string => (onlyCode(c, c.name) || null)?.flag ?? c.flag;
 
 /** The country inside a sentence. */
-export const nameInText = (name: string, lang: DeskLang) => (lang === 'en' && name === 'UK' ? 'the UK' : name);
+export const nameInText = (name: string, lang: DeskLang) => (lang === 'en' && ['UK', 'USA', 'Netherlands'].includes(name) ? `the ${name}` : name);
 
+/** Not every browser knows them. */
+const MONTHS_KA = ['იანვარი', 'თებერვალი', 'მარტი', 'აპრილი', 'მაისი', 'ივნისი', 'ივლისი', 'აგვისტო', 'სექტემბერი', 'ოქტომბერი', 'ნოემბერი', 'დეკემბერი'];
 /** Dates like 1998-05-02 as people write them. */
 export const plainDates = (text: string, lang: DeskLang): string =>
   text.replace(/\b((?:18|19|20)\d\d)-(\d\d)-(\d\d)\b/g, (all, y, m, d) => {
     const day = new Date(Date.UTC(Number(y), Number(m) - 1, Number(d)));
-    return Number(m) >= 1 && Number(m) <= 12 && day.getUTCDate() === Number(d) ? day.toLocaleDateString(lang === 'ka' ? 'ka-GE' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : all;
+    if (!(Number(m) >= 1 && Number(m) <= 12 && day.getUTCDate() === Number(d))) return all;
+    return lang === 'ka' ? `${Number(d)} ${MONTHS_KA[Number(m) - 1]} ${y}` : day.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
   });
 
 /** Minutes in a source's words, like 78' or 90+2'. */
@@ -348,21 +369,6 @@ export function minutesIn(text: string): Array<{ said: string; minute: string }>
     if (Number.parseInt(m[1]!, 10) <= 120) seen.set(m[0], m[1]!);
   }
   return [...seen].map(([said, minute]) => ({ said, minute }));
-}
-
-/** How the answer stands in a source's words: whole, or else its last word (a surname). Null: not at all. */
-export function saidAs(quote: string, answer: string): string | null {
-  // Half the clubs end with these: the word alone names nobody.
-  const last = answer.split(/\s+/).at(-1) ?? '';
-  // In a Georgian sentence a name loses its last „ი“: ხუციშვილი, ხუციშვილმა.
-  const stem = /^[ა-ჰ]{4,}ი$/.test(last) ? last.slice(0, -1) : '';
-  return [answer, /^(united|city|town|rovers|club|sport|sk|fc|cf|ac|sc)$/i.test(last) ? '' : last, stem].find((word) => word.length > 2 && quote.includes(word)) ?? null;
-}
-/** A source's words with the answer marked, so the eye finds it. */
-export function withAnswer(quote: string, answers: readonly string[]): Array<{ text: string; hit: boolean }> {
-  const word = answers.map((a) => saidAs(quote, a)).find((w) => w !== null);
-  if (!word) return [{ text: quote, hit: false }];
-  return quote.split(word).flatMap((text, i) => [...(i ? [{ text: word, hit: true }] : []), ...(text ? [{ text, hit: false }] : [])]);
 }
 
 /** Formats an automatic check detail cleanly: drops generic duplicates like "Not done yet" and localizes common phrases in Georgian. */
@@ -381,6 +387,16 @@ export function formatCheckDetail(
   ) {
     return null;
   }
+  const put = (words: Record<DeskLang, string>) => words[lang];
+  const about = /^(\d+) other questions? (?:is|are) about this (footballer|line-up)$/i.exec(trimmed);
+  const level = /^(\d+)% of (\d+) players right, but called (easy|medium|hard)$/i.exec(trimmed);
+  if (STILL_GROWS.test(trimmed)) return put({ en: 'The list can still grow. It needs a date: “as of …”.', ka: 'სია შეიძლება კიდევ გაიზარდოს. საჭიროა თარიღი.' });
+  if (about) return put({ en: trimmed, ka: about[2] === 'footballer' ? `ამ ფეხბურთელზე კიდევ ${about[1]} კითხვაა` : `ამ შემადგენლობაზე კიდევ ${about[1]} კითხვაა` });
+  if (level) return put({ en: `${level[1]}% of ${level[2]} players got it right, but we called it ${level[3]}`, ka: `სწორად უპასუხა ${level[2]} მოთამაშის ${level[1]}%-მა, ჩვენ კი „${LEVEL_LABELS[level[3] as 'easy'].ka}“ დავარქვით` });
+  if (/^second reader: unsure$/i.test(trimmed)) return put({ en: 'The second reader was not sure', ka: 'მეორე წამკითხველი დარწმუნებული არ იყო' });
+  if (/^(ka|ru|el|ar|tr|es|pt|de|fr|it|id|en): \S/.test(trimmed)) return put({ en: `Not in the letters of that language: ${trimmed}`, ka: `ამ ენის ასოებით არ წერია: ${trimmed}` });
+  const notShown = /^the page supports it, but one thing is not in the quote:\s*/i;
+  if (notShown.test(trimmed)) return put({ en: `The page does not show this: ${trimmed.replace(notShown, '')}`, ka: `გვერდზე ეს არ ჩანს (ინგლისურად): ${trimmed.replace(notShown, '')}` });
   if (lang === 'en') {
     if (lower.includes('under 20 plays') || lower.includes('is a guess')) {
       return 'not tested by players yet';
@@ -405,7 +421,8 @@ export function formatCheckDetail(
   if (lower === 'the starting eleven of that very match') {
     return 'ამ მატჩის ძირითადი თერთმეტეული';
   }
-  return trimmed;
+  // Written by a check, in English only.
+  return state === 'passed' ? trimmed : `შენიშვნა ინგლისურად: ${trimmed}`;
 }
 
 /** Formats the proof/topic strip honestly so unlinked local tags are never presented as a source proof or leaked in English into Georgian. */

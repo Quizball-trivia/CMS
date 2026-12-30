@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { LocalDesk } from '../local/local-desk';
-import { COPY, REJECTION_REASONS, formatProofBox, minutesIn, plainDates, reasonsFor, saidAs } from '../local/local-desk.copy';
-import { lineUpRows } from '../local/player-preview';
+import { COPY, REJECTION_REASONS, formatProofBox, minutesIn, countryName, formatCheckDetail, plainDates, reasonsFor } from '../local/local-desk.copy';
+import { lineUpRows, teamOf } from '../local/player-preview';
+import { markedText, shownIn } from '../local/proof-names';
 import { DESK_LANG_STORAGE_KEY } from '@/lib/local-desk-lang';
 import type { LocalDeskData, LocalDeskReviewResult, ReviewItem } from '../local/local-desk.types';
 import { canAccessPath, cmsRole, guardRedirect, homeForRole } from '@/lib/freecroco/access';
@@ -333,7 +334,7 @@ describe('LocalDesk Decisions 1-7', () => {
     fireEvent.keyDown(window, { key: 'g' });
     expect(onReview).not.toHaveBeenCalled();
     expect(screen.getByTestId('failed-reason-banner').textContent).toContain('Failed our checks: Repeat');
-    expect(screen.getByTestId('failed-reason-banner').textContent).toContain('players will never see it');
+    expect(screen.getByTestId('failed-reason-banner').textContent).toContain('It is blocked from this country’s local questions.');
 
     fireEvent.click(pageIn('ქართული'));
     expect(screen.getByTestId('failed-reason-banner').textContent).toContain('შემოწმება ვერ გაიარა: განმეორება');
@@ -516,9 +517,8 @@ describe('LocalDesk Decisions 1-7', () => {
     render(<LocalDesk data={base} filter="open" {...noopProps()} onSelectGame={onSelectGame} onCreateOrder={onCreateOrder} />);
 
     // Plain language: NO internal letters ("a. Source page") or jargon ("Checks not green yet")
-    expect(screen.getByText('Not checked yet')).not.toBeNull();
     expect(screen.queryByText(/a\. Source/i)).toBeNull();
-    expect(screen.getByText('Source: nobody has compared the answer with a source page.')).not.toBeNull();
+    expect(screen.getByTestId('not-proven').textContent).toContain('Our source check is not finished.');
     // The player's view does not give the answer away; it stands under it, once.
     expect(within(screen.getByTestId('player-view')).getByText('FC Tarnwick').className).toBe(within(screen.getByTestId('player-view')).getByText('FC Orvel').className);
     expect(screen.getByTestId('expected-answer').textContent).toContain('Expected answerFC Tarnwick');
@@ -619,7 +619,7 @@ describe('one question, read from top to bottom', () => {
   };
 
   it('the country, the player\'s view, the answer, the proof, what is not checked, and only then the decision', () => {
-    show();
+    show({ checks: [...first!.checks, { key: 'c', state: 'open', detail: 'Not done yet' }] });
     const order = [screen.getByTestId('not-switched-on'), screen.getByTestId('player-view'), screen.getByTestId('expected-answer'), screen.getByTestId('proof'), screen.getByTestId('not-checked'), screen.getByRole('button', { name: 'Approve for Georgia' }), screen.getByRole('button', { name: 'Wrong fact: remove in every country' })];
     for (let i = 1; i < order.length; i += 1) expect(order[i - 1]!.compareDocumentPosition(order[i]!) & Node.DOCUMENT_POSITION_FOLLOWING, String(i)).toBeTruthy();
     expect(order[0]!.textContent).toBe('Georgia is not switched on yet. Approved questions wait until it is.');
@@ -653,16 +653,16 @@ describe('one question, read from top to bottom', () => {
     expect(screen.getByTestId('player-view').textContent).toBe('FC Orvel v FC TarnwickCup finalName the eleven who started for FC Orvel');
     expect(within(screen.getByTestId('expected-answer')).getAllByRole('listitem').map((li) => li.textContent)).toEqual([...eleven, 'J. Kvist']);
     // The proof has no names, so it is not said that all is well.
-    expect(screen.getByTestId('not-named').textContent).toContain('Our proof does not show these 11 names. Look them up before you approve.');
-    expect(within(screen.getByTestId('not-named')).getByRole('link').getAttribute('href')).toContain(encodeURIComponent('FC Orvel v FC Tarnwick Cup final starting line-up'));
+    expect(screen.getByTestId('not-proven').textContent).toContain('Our proof does not show: G. Orn, A. Bask, B. Cole, C. Dorn, D. Eik and 6 more. Look it up before you approve.');
+    expect(within(screen.getByTestId('not-proven')).getByRole('link').getAttribute('href')).toContain(encodeURIComponent('FC Orvel v FC Tarnwick Cup final starting line-up'));
     expect(screen.getByTestId('proof').textContent).toContain('2 May 1998');
     expect(screen.queryByText(/automatic checks passed/)).toBeNull();
   });
 
   it('marks the answer in the proof, and tells what a minute is', () => {
-    show({ ...lineUp([...eleven, '??? (Missing)'], 'Cup final · 4-3-3'), proof: { quote: "Ives, Jarn, Marsh (78').", sourceTitle: 'Orvel archive', sourceUrl: 'https://orvel.example/final' }, checks: [{ key: 'a', state: 'passed', detail: '' }, { key: 'e', state: 'open', detail: 'Medium is a guess (under 20 plays)' }], level: 'medium' });
-    expect(screen.getByTestId('proof').querySelector('mark')!.textContent).toBe('Marsh');
-    expect(screen.queryByTestId('not-named')).toBeNull();
+    show({ ...lineUp([...eleven, '??? (Missing)'], 'Cup final · 4-3-3'), proof: { quote: "Ives, Jarn, Luka Marsh (78').", sourceTitle: 'Orvel archive', sourceUrl: 'https://orvel.example/final' }, checks: [{ key: 'a', state: 'passed', detail: '' }, { key: 'e', state: 'open', detail: 'Medium is a guess (under 20 plays)' }], level: 'medium' });
+    expect(screen.getByTestId('proof').querySelector('mark')!.textContent).toBe('Luka Marsh');
+    expect(screen.queryByTestId('not-proven')).toBeNull();
     expect(screen.getByText("78' means minute 78 of the match.")).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Open the source: Orvel archive' }).getAttribute('href')).toBe('https://orvel.example/final');
     // A guessed level is called one, and does not stand against "checked".
@@ -673,8 +673,8 @@ describe('one question, read from top to bottom', () => {
   it('reads minutes, dates and answers in a source, and nothing that only looks like them', () => {
     expect(minutesIn("Marsh (78'), Ives 90+2’")).toEqual([{ said: "78'", minute: '78' }, { said: '90+2’', minute: '90+2' }]);
     expect(minutesIn("the class of 1998's best, O'Hara, 250'")).toEqual([]);
+    expect(plainDates('1998-05-02', 'ka')).toBe('2 მაისი 1998');
     expect([plainDates('on 1998-05-02', 'en'), plainDates('seasons 1998-99-00, 1998-13-40', 'en')]).toEqual(['on 2 May 1998', 'seasons 1998-99-00, 1998-13-40']);
-    expect([saidAs('Marsh scored', 'Luka Marsh'), saidAs('Orvel United won', 'Tarnwick United'), saidAs('He won', 'Luka Marsh'), saidAs('გოლი მარშვილმა გაიტანა', 'ლუკა მარშვილი')]).toEqual(['Marsh', null, null, 'მარშვილ']);
   });
 
   it('a wrong fact is asked about first, with the question and its answer, and no key goes past the question', () => {
@@ -726,5 +726,128 @@ describe('one question, read from top to bottom', () => {
     fireEvent.click(pageIn('ქართული'));
     expect(screen.getByRole('button', { name: 'დამტკიცება საქართველოსთვის' })).toBeTruthy();
     expect(Object.keys(COPY.ka).sort()).toEqual(Object.keys(COPY.en).sort());
+  });
+
+  describe('green is for a proof that is whole', () => {
+    const of = (answer: string, quote: string, page = 'Encyclopedia: The final') => shownIn(quote, [{ shown: answer, en: answer }], page).missing;
+    it('the whole name, word for word, whatever its accents; one common word of it is none', () => {
+      expect(of('Kağan Türün', 'Kagan Turun scored twice')).toEqual([]);
+      expect(of('Harbour Stadium', 'Orvel | Mill Stadium | 9,000')).toEqual(['Harbour Stadium (Stadium ✓)']);
+      expect(of('Dave Marsh', "Marsh 83'")).toEqual(['Dave Marsh (Marsh ✓)']);
+      expect(of('Ann', 'Annual report')).toEqual(['Ann']);
+      expect(of('ლუკა მარშვილი', 'გოლი ლუკა მარშვილმა გაიტანა')).toEqual([]);
+      expect(of('The King (El Rey)', 'They called him the king')).toEqual([]);
+    });
+    it('of two answers in one both have to be there, and the one that is not is named', () => {
+      expect(of('Orvel, then Tarnwick', 'Tarnwick won 3-2 on penalties')).toEqual(['Orvel']);
+      expect(of('Orvel and Tarnwick', 'Orvel lost to Tarnwick')).toEqual([]);
+      expect(of('Orvel and Tarnwick', 'Mirek won')).toEqual(['Orvel and Tarnwick']);
+    });
+    it('on somebody\'s own page the surname is theirs; on another page, or without it, it is not', () => {
+      expect(of('Luka Marsh', 'Marsh began at Orvel', 'Encyclopedia: Luka Marsh')).toEqual([]);
+      expect(of('Luka Marsh', 'He began at Orvel', 'Encyclopedia: Luka Marsh (footballer)')).toEqual(['Luka Marsh']);
+      expect(shownIn('Orvel (1998-2001), Tarnwick', [{ shown: 'Luka Marsh', en: 'Luka Marsh' }], 'Encyclopedia: Luka Marsh', true).missing).toEqual([]);
+    });
+    it('every name of a list, also in the other language and behind its position, and each is marked once', () => {
+      const text = 'Orn; Bask, Cole. Orn again';
+      const { missing, marks } = shownIn(text, [{ shown: 'GK · ორნი', en: 'GK · Orn' }, { shown: 'ბასკი', en: 'Bask' }, { shown: 'ეიკი', en: 'Eik' }], '');
+      expect(missing).toEqual(['ეიკი']);
+      expect(markedText(text, marks)).toEqual([{ text: 'Orn', hit: true }, { text: '; ', hit: false }, { text: 'Bask', hit: true }, { text: ', Cole. ', hit: false }, { text: 'Orn', hit: true }, { text: ' again', hit: false }]);
+    });
+    it('a source check that is not finished keeps the card amber, says why, and nobody says all is well', () => {
+      show({ proof: { quote: 'FC Tarnwick won the Shield in 1998.', sourceTitle: 'Orvel archive', sourceUrl: 'https://orvel.example' }, checks: [{ key: 'a', state: 'open', detail: 'The page supports it, but one thing is not in the quote: that it was 1998' }] });
+      expect(screen.getByTestId('expected-answer').className).toContain('amber');
+      expect(screen.getByTestId('not-proven').textContent).toContain('Our source check is not finished. The page does not show this: that it was 1998 Look it up');
+      expect(screen.queryByText(/automatic checks passed/)).toBeNull();
+      cleanup();
+      show({ proof: { quote: 'FC Tarnwick won the Shield in 1998.', sourceTitle: 'Orvel archive', sourceUrl: 'https://orvel.example' }, checks: [{ key: 'a', state: 'passed', detail: '' }] });
+      expect(screen.getByTestId('expected-answer').className).toContain('emerald');
+      expect(screen.queryByTestId('not-proven')).toBeNull();
+      cleanup();
+      // A card that says nothing of its source at all is not proven either.
+      show({ proof: { quote: 'FC Tarnwick won the Shield in 1998.', sourceTitle: 'Orvel archive', sourceUrl: 'https://orvel.example' }, checks: [] });
+      expect(screen.getByTestId('expected-answer').className).toContain('amber');
+    });
+  });
+
+  it('says of a failed question what failed, in both languages', () => {
+    const grows = [{ key: 'c' as const, state: 'failed' as const, detail: 'the list can still grow; needs "as of" a date' }];
+    show({ checks: grows });
+    expect(screen.getByTestId('failed-reason-banner').textContent).toContain('Failed our checks: The answer can still change');
+    expect(screen.getByTestId('failed-reason-banner').textContent).not.toMatch(/country:|Wrong country/);
+    fireEvent.click(pageIn('ქართული'));
+    expect(screen.getByTestId('failed-reason-banner').textContent).toContain('პასუხი შეიძლება შეიცვალოს');
+    expect(screen.getByTestId('failed-reason-banner').textContent).toContain('საჭიროა თარიღი');
+    const ka = (detail: string) => formatCheckDetail(detail, 'failed', 'ka');
+    expect([ka('3 other questions are about this footballer'), ka('91% of 40 players right, but called medium'), ka('second reader: unsure'), ka('ka: Luka Marsh')].join(' ')).not.toMatch(/other|players|reader|called/);
+    expect(ka('Something only a check would say')).toBe('შენიშვნა ინგლისურად: Something only a check would say');
+  });
+
+  it('asks for the team, not for the match, and draws a formation of five lines', () => {
+    expect(['FC Orvel 1-1 SC Tarnwick', 'FC Orvel v SC Tarnwick', 'Orvel 04 2-1 Mirek', 'ორველი 2-1 ტარნვიკი'].map(teamOf)).toEqual(['FC Orvel', 'FC Orvel', 'Orvel 04', 'ორველი']);
+    expect(lineUpRows([...eleven, 'x'], 'Cup 1998/99 Final · 4-1-2-1-2')!.map((r) => r.length)).toEqual([2, 1, 2, 1, 4, 1]);
+    const slots = ['GK', 'LB', 'CB', 'CB', 'RB', 'LM', 'CM', 'RM', 'LW', 'CF', 'RW'].map((at, i) => `${at} · ${[...eleven, 'J. Kvist'][i]}`);
+    const text = { heading: 'FC Orvel 1-1 SC Tarnwick', subheading: 'Cup 1998/99 Final · 4-3-3', prompt: 'Name all 11 starting players', slots, expected: '11 starters' };
+    show({ game: 'missingXi', gameName: 'Missing XI', previewEn: text, previewKa: text });
+    expect(screen.getByText('Name the eleven who started for FC Orvel')).toBeTruthy();
+    expect([...screen.getAllByTestId('line-up-row')[0]!.children].map((c) => c.textContent)).toEqual(['LW', 'CF', 'RW']);
+    expect(screen.getByTestId('player-view').textContent).not.toContain('Kvist');
+  });
+
+  it('knows the countries that the server names by their code, in every case', () => {
+    const by = (code: string) => ({ code, name: code.toUpperCase(), nameKa: code.toUpperCase(), flag: '🏳️', ownerLive: false, shortGames: 0, firstWave: false, reviewCount: 1 });
+    expect(['ar', 'pt', 'nl'].map((c) => COPY.ka.forCountry(countryName(by(c), 'ka')))).toEqual(['არგენტინისთვის', 'პორტუგალიისთვის', 'ნიდერლანდებისთვის']);
+    show({ country: 'nl' }, { selectedCountry: 'nl', countries: [by('nl')] });
+    expect(screen.getByRole('button', { name: 'Approve for the Netherlands' })).toBeTruthy();
+    expect(countryName({ ...by('zz') }, 'en')).toBe('ZZ');
+  });
+});
+
+describe('no decision that nobody meant', () => {
+  const [a, b] = [makeData().reviewQueue[0]!, { ...makeData().reviewQueue[0]!, id: 'b'.repeat(8) }];
+  const at = (queue: ReviewItem[]) => makeData({ canOrder: false, reviewQueue: queue });
+  const saved = (decisionId: string) => ({ decisionId, market: 'ge', hardStop: false });
+  afterEach(() => vi.useRealTimers());
+
+  it('a key held down decides once, and no key or button acts on a card in its first moment', () => {
+    vi.useFakeTimers();
+    const props = { ...noopProps(), onReview: vi.fn().mockResolvedValue(saved('d1')) };
+    const { rerender } = render(<LocalDesk data={at([a, b])} {...props} />);
+    fireEvent.keyDown(window, { key: 'a', repeat: true });
+    expect(props.onReview).not.toHaveBeenCalled();
+    rerender(<LocalDesk data={at([b])} {...props} />);
+    vi.advanceTimersByTime(300);
+    for (const key of ['a', 'e', 'r', 'z']) fireEvent.keyDown(window, { key });
+    fireEvent.click(screen.getByRole('button', { name: /^Approve/ }));
+    expect(props.onReview).not.toHaveBeenCalled();
+    expect(screen.queryByText('Why reject it for Georgia?')).toBeNull();
+    vi.advanceTimersByTime(150);
+    fireEvent.keyDown(window, { key: 'a' });
+    expect(props.onReview).toHaveBeenCalledTimes(1);
+    expect(props.onReview.mock.calls[0]![0]).toBe(b.id);
+  });
+
+  it('after a save whose answer was lost there is no way back to the decision before it', async () => {
+    const props = { ...noopProps(), onRefresh: vi.fn(), onReview: vi.fn().mockResolvedValueOnce(saved('d1')).mockRejectedValueOnce(new Error('no connection')) };
+    render(<LocalDesk data={at([a, b])} {...props} />);
+    fireEvent.keyDown(window, { key: 'a' });
+    expect(await screen.findByRole('button', { name: 'Undo last decision' })).toBeTruthy();
+    fireEvent.keyDown(window, { key: 'a' });
+    expect((await screen.findByRole('alert')).textContent).toContain('We do not know whether this was saved');
+    expect(screen.queryByRole('button', { name: 'Undo last decision' })).toBeNull();
+    fireEvent.keyDown(window, { key: 'z' });
+    expect(props.onUndoDecision).not.toHaveBeenCalled();
+    expect(props.onRefresh).toHaveBeenCalled();
+  });
+
+  it('an undo without an answer can be asked for again, a refused one is over', async () => {
+    const props = { ...noopProps(), onRefresh: vi.fn(), onReview: vi.fn().mockResolvedValue(saved('d1')), onUndoDecision: vi.fn().mockRejectedValueOnce(new Error('no connection')).mockRejectedValueOnce(Object.assign(new Error('undone already'), { status: 400 })) };
+    render(<LocalDesk data={at([a])} {...props} />);
+    fireEvent.keyDown(window, { key: 'a' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo last decision' }));
+    await waitFor(() => expect(props.onRefresh).toHaveBeenCalledTimes(1));
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo last decision' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Undo last decision' })).toBeNull());
+    expect(props.onUndoDecision.mock.calls).toEqual([['d1'], ['d1']]);
   });
 });

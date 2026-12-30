@@ -14,6 +14,7 @@ import {
   LEVEL_LABELS,
   REJECTION_REASONS,
   reasonsFor,
+  countryFlag,
   countryName,
   nameInText,
 } from './local-desk.copy';
@@ -76,6 +77,9 @@ function batchTone(status: MadeBatch['status']): Tone {
 }
 
 const REVIEWABLE_GAME_ORDER: readonly ReviewableGameKey[] = ['moneyDrop', 'careerPath', 'missingXi', 'countdown'];
+
+/** Nobody has read a question in less. */
+const NEW_CARD_MS = 400;
 
 export function LocalDesk({
   data,
@@ -182,9 +186,13 @@ export function LocalDesk({
 
   // A note belongs to the question it was written for: with another question it is gone.
   const currentKey = data.reviewQueue[0] ? itemKey(data.reviewQueue[0]) : null;
+  // When another question took the place of the one before: what a hand does right then was meant for that one.
+  const cardShown = useRef<{ key: string | null; at: number } | null>(null);
   useEffect(() => {
     setReviewAction('none');
+    cardShown.current = { key: currentKey, at: cardShown.current ? Date.now() : 0 };
   }, [currentKey]);
+  const tooSoon = () => Date.now() - (cardShown.current?.at ?? 0) < NEW_CARD_MS;
 
   const countryByCode = useMemo(
     () => new Map(data.countries.map((c) => [c.code, c])),
@@ -235,7 +243,7 @@ export function LocalDesk({
       action: 'good' | 'change' | 'not_good',
       opts?: Pick<LocalDeskReviewPayload, 'reason' | 'note'>,
     ) => {
-      if (!currentItem || busy) return;
+      if (!currentItem || busy || tooSoon()) return;
       const item = currentItem;
       setSavingReview(true);
       setReviewError(null);
@@ -266,6 +274,8 @@ export function LocalDesk({
         setReviewAction('none');
         cardTopRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
       } catch (err) {
+        // It may be saved all the same. The way back would then lead to the decision before it: there is none any more.
+        setConfirmed(null);
         setReviewError(statusOf(err) === 409 ? t.alreadyDone : t.saveFailed);
         // What is true now is in the list: it comes again before anything else can be pressed.
         await onRefresh?.();
@@ -286,12 +296,15 @@ export function LocalDesk({
       setConfirmed(null);
       setReviewAction('none');
       cardTopRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
-    } catch {
+    } catch (err) {
       setReviewError(t.undoFailed);
+      // Refused is final. Without an answer it may be undone or not: the same decision can be asked for again.
+      if (statusOf(err) !== undefined) setConfirmed(null);
+      await onRefresh?.();
     } finally {
       setUndoing(false);
     }
-  }, [lastConfirmed, mutating, isFetchingCountry, refreshing, onUndoDecision, t]);
+  }, [lastConfirmed, mutating, isFetchingCountry, refreshing, onUndoDecision, onRefresh, t]);
 
   // Keyboard shortcuts for review card (disabled while mutating or loading a country)
   useEffect(() => {
@@ -301,7 +314,7 @@ export function LocalDesk({
         return;
       }
       // The window that asks about every country has keys of its own.
-      if (managing || reviewAction === 'fact_wrong' || e.metaKey || e.ctrlKey || e.altKey || mutating || isFetchingCountry || refreshing) return;
+      if (managing || reviewAction === 'fact_wrong' || e.metaKey || e.ctrlKey || e.altKey || e.repeat || mutating || isFetchingCountry || refreshing || tooSoon()) return;
       const key = e.key.toLowerCase();
       if (key === 'escape') {
         setReviewAction('none');
@@ -479,7 +492,7 @@ export function LocalDesk({
         >
           {data.countries.map((c) => (
             <option key={c.code} value={c.code}>
-              {c.flag} {countryName(c, lang)}{managing ? '' : ` (${badgeMap[c.code] ?? 0})`}
+              {countryFlag(c)} {countryName(c, lang)}{managing ? '' : ` (${badgeMap[c.code] ?? 0})`}
             </option>
           ))}
         </select>
@@ -529,7 +542,7 @@ export function LocalDesk({
                   : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:text-slate-950',
               )}
             >
-              <span aria-hidden>{c.flag}</span>
+              <span aria-hidden>{countryFlag(c)}</span>
               <span>{countryName(c, lang)}</span>
               {!managing && (
                 <span

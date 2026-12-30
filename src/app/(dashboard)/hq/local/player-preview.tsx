@@ -9,18 +9,21 @@ const isMissing = (slot: string) => slot.startsWith('???');
 
 /** The rows of a line-up, attack first as in the game. Null when the card does not say the formation: then none is drawn. */
 export function lineUpRows(slots: readonly string[], subheading?: string): string[][] | null {
-  const said = subheading?.match(/\b(\d(?:-\d){2,3})\b/)?.[1]?.split('-').map(Number);
+  const said = subheading?.match(/\b(\d(?:-\d){1,5})\b/)?.[1]?.split('-').map(Number);
   if (!said || said.some((n) => n < 1) || 1 + said.reduce((a, b) => a + b, 0) !== slots.length) return null;
   let from = 0;
   return [1, ...said].map((count) => slots.slice(from, (from += count))).reverse();
 }
+
+/** The team that is asked for stands first: "FC Orvel 2-1 Tarnwick", "FC Orvel v Tarnwick". */
+export const teamOf = (heading: string): string => heading.split(/\s+(?:vs?\.?|\d+\s*[-–:]\s*\d+)\s+/i)[0]!.trim();
 
 /** `prompt` and `heading` as the player reads them. Older Countdown cards have the question in the heading. */
 export function questionOf(item: ReviewItem, lang: DeskLang) {
   const view = lang === 'ka' ? item.previewKa : item.previewEn;
   // All eleven names are there and none is marked: in the game the shirts are empty and every one is asked. The team comes first.
   if (item.game === 'missingXi' && view.slots?.length && !view.slots.some(isMissing)) {
-    return { view, heading: view.heading, prompt: COPY[lang].elevenAsk(view.heading.split(/ v /)[0]!), answers: view.slots };
+    return { view, heading: view.heading, prompt: COPY[lang].elevenAsk(teamOf(view.heading)), answers: view.slots };
   }
   const oldCountdown = item.game === 'countdown' && !view.prompt;
   return { view, heading: oldCountdown ? null : view.heading, prompt: oldCountdown ? view.heading : view.prompt, answers: item.game === 'countdown' && view.listSample?.length ? view.listSample : null };
@@ -33,7 +36,7 @@ export function PlayerPreviewCard({ item, uiLang, lang, onLang }: { item: Review
   const gameTitle = uiLang === 'ka' ? item.gameNameKa : item.gameName;
   const wholeEleven = item.game === 'missingXi' && answers !== null;
   const levelKnown = item.checks.some((ck) => ck.key === 'e' && ck.state === 'passed');
-  const slots = wholeEleven ? view.slots!.map(() => '') : view.slots;
+  const slots = wholeEleven ? view.slots!.map((s) => /^([A-Z]{1,3}) · /.exec(s)?.[1] ?? '') : view.slots;
   const rows = item.game === 'missingXi' && slots ? lineUpRows(slots, view.subheading) : null;
   const slotLook = (slot: string) => (isMissing(slot) ? 'border border-amber-400 bg-amber-400/20 font-semibold text-amber-100' : 'bg-white/10 text-white/90');
   const slotText = (slot: string) => {
@@ -70,7 +73,7 @@ export function PlayerPreviewCard({ item, uiLang, lang, onLang }: { item: Review
           </div>
         ) : (
           <ul className={cn('mt-3 gap-1.5', wholeEleven ? 'flex flex-wrap' : 'grid grid-cols-2 sm:grid-cols-3')}>
-            {slots.map((slot, i) => (wholeEleven ? <li key={i}><Shirt className="h-7 w-7 text-white/60" strokeWidth={1.5} aria-hidden /></li> : (
+            {slots.map((slot, i) => (wholeEleven ? <li key={i}>{slot ? <span className="inline-flex min-h-7 items-center rounded-md bg-white/10 px-2 text-xs font-medium text-white/90">{slot}</span> : <Shirt className="h-7 w-7 text-white/60" strokeWidth={1.5} aria-hidden />}</li> : (
               <li key={`${i}-${slot}`} className={cn('rounded-md px-2.5 py-1.5 text-xs font-medium', slotLook(slot))}>{slotText(slot)}</li>
             )))}
           </ul>
