@@ -129,6 +129,12 @@ export function ReviewCard({
             <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden />
           </a>
         ) : box.text !== box.meta && <p className="text-xs text-slate-600">{box.meta}</p>}
+        {item.proof.pages?.slice(1).map((page) => (
+          <a key={page.url} href={page.url} target="_blank" rel="noopener noreferrer" className="flex min-h-9 items-center gap-1.5 font-medium text-slate-950 underline underline-offset-2 hover:text-slate-700">
+            {t.openSource(page.title)}
+            <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden />
+          </a>
+        ))}
       </section>
 
       {(open.length > 0 ? !(blocked && onlyLevel) : !blocked && notNamed === 0) && <section data-testid="not-checked" className="mt-3 border-t border-slate-200 pt-3 text-sm text-slate-800">

@@ -90,6 +90,8 @@ export interface ReviewItem {
     quote: string;
     sourceTitle: string;
     sourceUrl: string;
+    /** Every page the words come from, when there is more than one; the first is the source above. */
+    pages?: Array<{ url: string; title: string }>;
   };
   checks: ReviewCheck[];
 }

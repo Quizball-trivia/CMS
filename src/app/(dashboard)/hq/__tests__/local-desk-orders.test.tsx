@@ -347,6 +347,16 @@ describe('ideas and orders', () => {
     expect(Object.keys(ORDERS_COPY.ka)).toEqual(Object.keys(ORDERS_COPY.en));
   });
 
+  it('a proof of several pages has a link to each', () => {
+    const preview = { heading: 'Money Drop', prompt: 'Who won?', options: ['Tarnwick', 'Orvel'], expected: 'Tarnwick' };
+    const pages = [{ url: 'https://orvel.example/final', title: 'Finals' }, { url: 'https://orvel.example/squads', title: 'Squads' }];
+    render(<LocalDesk {...handlers()} data={data({ reviewTotal: 1, reviewQueue: [{
+      id: 'q', country: 'ge', game: 'moneyDrop', gameName: 'Money Drop', gameNameKa: 'ფულის წვეთი', level: 'easy', where: '', whereKa: '', madeBy: '', madeAt: '', madeAtKa: '',
+      previewEn: preview, previewKa: preview, proof: { quote: 'Finals\nTarnwick won', sourceTitle: 'Finals', sourceUrl: pages[0]!.url, pages }, checks: [],
+    }] })} />);
+    expect(screen.getAllByRole('link', { name: /^Open the source/ }).map((a) => a.getAttribute('href'))).toEqual(pages.map((p) => p.url));
+  });
+
   it('a card says which order it came from', () => {
     const preview = { heading: 'Money Drop', prompt: 'Who won?', options: ['Tarnwick', 'Orvel'], expected: 'Tarnwick' };
     render(<LocalDesk {...handlers()} data={data({ reviewTotal: 1, reviewQueue: [{
