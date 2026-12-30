@@ -507,7 +507,7 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
       {(looksRight.length > 0 || unsure.length === 0) && (
         <Section
           title={`Looks right (${countOf(waiting.looksRight, waiting.atLeast)})`}
-          description="Accept it: your yes is enough. The nightly update tries the answer on the games and puts it in, unless a wrong name would get in with it. Keep refused: it stays refused."
+          description="Accept it: your yes is enough to approve the answer. The nightly update adds it if it passes the games’ own checks. Keep refused: it stays refused."
         >
           {looksRight.length === 0 ? (
             <EmptyState>
@@ -537,7 +537,7 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
       {unsure.length > 0 && (
         <Section
           title={`Not sure yet (${countOf(waiting.unsure, waiting.atLeast)})`}
-          description="Accept it: your yes is enough. The nightly update tries the answer on the games and puts it in, unless a wrong name would get in with it. Keep refused: it stays refused."
+          description="Accept it: your yes is enough to approve the answer. The nightly update adds it if it passes the games’ own checks. Keep refused: it stays refused."
         >
           <Panel className="overflow-hidden">
             <ul className="divide-y divide-slate-100">
