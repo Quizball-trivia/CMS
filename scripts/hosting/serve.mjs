@@ -106,6 +106,8 @@ async function main() {
       res.writeHead(403, { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' }).end();
       return;
     }
+    // Vercel sent this one by itself.
+    res.setHeader('Strict-Transport-Security', 'max-age=63072000');
     handle(req, res).catch((error) => {
       console.error('request failed', error);
       if (!res.headersSent) res.writeHead(500);
