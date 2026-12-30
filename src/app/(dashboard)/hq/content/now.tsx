@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { ChevronDown, ChevronRight, Loader2, TriangleAlert } from 'lucide-react';
-import { useDoubtChecker, useGoalBoards, useHarnessAnswerChecks, useHarnessGameLines, useHarnessOutput, useHarnessRefused } from '@/hooks';
+import { useDoubtChecker, useGoalBoards, useHarnessAnswerChecks, useHarnessGameLines, useHarnessOutput } from '@/hooks';
 import { formatTbilisi } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
 import type { ContentDesk, HarnessGameLine, HarnessMade, HarnessOverview } from '@/types';
@@ -22,7 +22,6 @@ import { PICTURES, type PageKey, type Picture } from './pages';
 import { shownGames } from './play';
 import { refusedWaitCounts } from './refused';
 import { standOf } from './stand';
-import { tooOld } from './stands-still';
 import { useSwitches } from './switches';
 import { FixBadge, PageTop } from './top';
 import { comesBack } from './trouble';
@@ -114,7 +113,7 @@ export interface NowProps {
 export function Now({ data, diagram = false, picture, onPicture, agent, onAgent, onPage }: NowProps) {
   const all = useHq(data);
   const { flow, makers, work, now, fresh, team, games, jobs, pending } = all;
-  const { made, football, refused, checker, desk, steps } = useWay(all, null);
+  const { made, football, refused, checker, desk, steps, sound } = useWay(all, null);
   const checks = useHarnessAnswerChecks().data ?? null;
   const drawnQuery = useGoalBoards();
   const drawn = drawnQuery.data;
@@ -122,7 +121,6 @@ export function Now({ data, diagram = false, picture, onPicture, agent, onAgent,
   const lines = linesQuery.data;
   const output = useHarnessOutput();
   const doubts = useDoubtChecker();
-  const refusedQuery = useHarnessRefused();
   const { switches, dialog } = useSwitches(games);
   const [step, setStep] = useState<WayKey | null>(null);
   if (pending || (!lines && !linesQuery.error)) return <p className="flex min-h-[60vh] items-start gap-2 text-sm text-slate-600"><Loader2 className="h-4 w-4 motion-safe:animate-spin" /> Loading…</p>;
@@ -158,8 +156,9 @@ export function Now({ data, diagram = false, picture, onPicture, agent, onAgent,
   );
   const paused = data.settings.paused;
   // "Nothing" may only be said when everybody was asked.
-  const lost = [output, doubts].some((q) => q.error && !tooOld(q.error)) || Boolean(linesQuery.error) || Boolean(drawnQuery.error) || Boolean(refusedQuery.error);
-  const known = fresh && !lost && Boolean(lines && makers.data && flow.data && football && checker && drawn && refused && [output, doubts].every((q) => q.data || (q.error && tooOld(q.error))));
+  // A failed refresh counts as not known: what is on screen may be old. So does a list that is cut off and shows none for a person.
+  const cutOff = refused ? refusedWaitCounts(refused) : null;
+  const known = fresh && sound && [linesQuery, drawnQuery, output, doubts, makers, flow].every((q) => q.data && !q.error) && !(cutOff?.atLeast && cutOff.total === 0);
   const alarms = output.data?.alarms ?? [];
   const goals = drawn ? drawn.cards.filter((c) => c.state === 'waiting').length : null;
   const refusedWaiting = refused ? refusedWaitCounts(refused) : null;

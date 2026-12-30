@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { harnessApi } from '@/lib/harness-api';
 import { ApiClientError } from '@/services';
 import { categoryKeys } from './use-categories';
-import type { HarnessHurtDay, HarnessCreateEvent, HarnessCreateRequest, HarnessEngTaskStatus, HarnessIdeaKind, HarnessItemAction, HarnessMarket, HarnessPriority, HarnessUpdateSettingsRequest, HarnessOutreachUpdate, HarnessReplyDecision, HarnessGameLineDetail, HarnessGameLines, HarnessMade, HarnessMadeQuery, HarnessShelfPage, HarnessTransfersQuery, HarnessRefusedAnswer, GoalDecision } from '@/types';
+import type { HarnessHurtDay, HarnessCreateEvent, HarnessCreateRequest, HarnessEngTaskStatus, HarnessIdeaKind, HarnessItemAction, HarnessMarket, HarnessPriority, HarnessUpdateSettingsRequest, HarnessOutreachUpdate, HarnessReplyDecision, HarnessGameLineDetail, HarnessGameLines, HarnessMade, HarnessMadeQuery, HarnessShelfPage, HarnessTransfersQuery, GoalDecision } from '@/types';
 
 // The Content tab polls: agents work in the background.
 export const HARNESS_REFETCH_MS = 10_000;
@@ -420,16 +420,7 @@ export function useHarnessRefusedOf(game: string) {
   return useQuery({ queryKey: [...harnessKeys.all, 'refused', game] as const, queryFn: () => harnessApi.refused(game), enabled: game !== '', staleTime: 60_000, retry: 1 });
 }
 export function useDecideRefused() {
-  return useHarnessMutation((v: { id: string; state: 'ready' | 'held'; seen?: Pick<HarnessRefusedAnswer, 'state' | 'stateBy'> }) => harnessApi.decideRefused(v.id, v.state, v.seen), { onError: (e) => toast.error(e.message || 'Could not save it') });
-}
-export function useUndoRefused() {
-  return useHarnessMutation((v: { id: string; decided: Pick<HarnessRefusedAnswer, 'state' | 'stateAt'> }) => harnessApi.undoRefused(v.id, v.decided), { onError: (e) => toast.error(e.message || 'Could not undo it') });
-}
-/** Takes a question out of the games, or puts it back as it was. */
-export function useQuestionOut() {
-  return useHarnessMutation((v: { id: string; back: boolean }) => (v.back ? harnessApi.restoreQuestion(v.id) : harnessApi.takeOutQuestion(v.id)), {
-    onSuccess: (r) => toast.success(r.message), onError: (e) => toast.error(e.message || 'Could not save it'),
-  });
+  return useHarnessMutation((v: { id: string; state: 'ready' | 'held' }) => harnessApi.decideRefused(v.id, v.state), { onError: (e) => toast.error(e.message || 'Could not save it') });
 }
 /** What players reported. The page before stays on screen while the next one loads. */
 export function useHarnessPlayerReports(page: number, on: boolean) {

@@ -40,7 +40,7 @@ export function teamSays(workers: readonly Worker[], paused = false, /** False: 
   const aside = [off > 0 && `${off} switched off`, yes > 0 && `${yes} waiting for your approval`].filter(Boolean).join(', ');
   return {
     tone: broken > 0 ? 'bad' : paused || !known || workers.length === 0 ? 'off' : yes > 0 ? 'none' : 'good', who,
-    title: [broken > 0 ? { text: `${broken} of ${workers.length} automatic tools ${broken === 1 ? 'is' : 'are'} broken.`, bad: true } : { text: paused ? `All ${workers.length} automatic tools are paused.` : workers.length === 0 ? 'No automatic tools were returned.' : !known ? 'Not everything about the tools could be loaded.' : `No problems found in ${who}.` }, ...(broken === 0 && !paused && known && aside ? [{ text: `${aside}.` }] : [])],
+    title: [broken > 0 ? { text: `${broken} of ${workers.length} automatic tools ${broken === 1 ? 'is' : 'are'} broken.`, bad: true } : { text: paused ? 'The AI agents are paused. Programs without AI may go on.' : workers.length === 0 ? 'No automatic tools were returned.' : !known ? 'Not everything about the tools could be loaded.' : `No problems found in ${who}.` }, ...(broken === 0 && !paused && known && aside ? [{ text: `${aside}.` }] : [])],
     todo: broken > 0 ? `look at the ${broken} that ${broken === 1 ? 'is' : 'are'} broken.` : null,
     go: broken > 0 ? 'needs' : yes > 0 ? 'yes' : null,
   };
@@ -72,7 +72,7 @@ export function AgentsList({ data, who, onWho, game, onGame, open, onOpen }: Age
   const q = text.trim().toLowerCase();
   const found = mine.filter((w) => isWho(w, who) && (!q || has(w, q)));
   const row = { games, ago: (iso: string) => formatRelative(iso, now), now, switches, onOpen };
-  const says = teamSays(mine, data.settings.paused, Boolean(work.data && fresh && !flow.error && !makers.error));
+  const says = teamSays(mine, data.settings.paused, Boolean(work.data && fresh && !flow.error && !makers.error && !work.error));
   const picked = who !== 'all' || q !== '';
   const { needs, busy, rest: all } = groupsOf(mine);
   const [rest, off] = [all.filter((w) => !isWho(w, 'off')), all.filter((w) => isWho(w, 'off'))];

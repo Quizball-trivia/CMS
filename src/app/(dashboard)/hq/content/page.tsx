@@ -251,10 +251,10 @@ function Questions({ data, filter: asked, every, onFilter, onOver, onGameDay, on
     ? made.counts.all === 0 && others.filled.length === 0
       ? writtenTitle(made.counts, whenLower, false)
       : visibleSum === 0
-        ? `No new ${unitWord(0)} went live ${whenPhrase}.`
+        ? `Nothing written ${whenPhrase} has passed the checks.`
         : day === today
-          ? `${num(visibleSum!)} new ${unitWord(visibleSum!)} live today.`
-          : `${num(visibleSum!)} new ${unitWord(visibleSum!)} went live ${whenPhrase}.`
+          ? `${num(visibleSum!)} new ${unitWord(visibleSum!)} passed the checks today.`
+          : `${num(visibleSum!)} ${unitWord(visibleSum!)} written ${whenPhrase} passed the checks.`
     : 'What the agents made';
   const needsOwnerNotes = [
     goals && goals > 0 ? `${num(goals)} ${goals === 1 ? 'goal needs' : 'goals need'} approval` : '',

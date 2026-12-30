@@ -2,10 +2,10 @@
 
 import { useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { Loader2, RotateCcw } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Button } from '@/components/ui/button';
-import { useContentFixes, useDecideRefused, useHarnessAnswerChecks, useHarnessRefused, useHarnessRefusedOf, useUndoRefused } from '@/hooks';
+import { useContentFixes, useDecideRefused, useHarnessAnswerChecks, useHarnessRefused, useHarnessRefusedOf } from '@/hooks';
 import { formatTbilisi } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
 import type { HarnessOverview, HarnessRefused, HarnessRefusedAnswer, HarnessRefusedChecks, HarnessRefusedDay, HarnessRefusedLoads } from '@/types';
@@ -266,35 +266,18 @@ export function splitPersonAnswers(answers: readonly HarnessRefusedAnswer[]): { 
   };
 }
 
-/** Pure: how many refused answers wait for a person (for Today and Refused answers). The server counts them all; from the list of an older server `atLeast` says that there may be more. */
-export function refusedWaitCounts(data: Pick<HarnessRefused, 'answers'> & { totals?: Pick<HarnessRefused['totals'], 'buckets'> }): { looksRight: number; unsure: number; total: number; atLeast: boolean } {
-  const known = data.totals?.buckets;
-  if (known) return { looksRight: known.needsPersonRight, unsure: known.needsPersonUnsure, total: known.needsPerson, atLeast: false };
+/** Pure: how many refused answers wait for a person (for Today and Refused answers). The list holds the newest 400 of each kind: `atLeast` says that there may be more. */
+export function refusedWaitCounts(data: Pick<HarnessRefused, 'answers'>): { looksRight: number; unsure: number; total: number; atLeast: boolean } {
   const { looksRight, unsure, capped } = splitPersonAnswers(data.answers);
   return { looksRight: looksRight.length, unsure: unsure.length, total: looksRight.length + unsure.length, atLeast: capped.right || capped.unsure };
 }
 
-/** Pure: the server's own explanation, whole. Only one long sentence is said shorter, with nothing lost. */
-export function whyItWaits(a: Pick<HarnessRefusedAnswer, 'reason' | 'action'>): string {
-  const [reason, action] = [a.reason, a.action].map((text) => text.replace(/\s+/g, ' ').trim()) as [string, string];
-  const two = /^(.+?) is on the list of this question, and the name is his\. But (.+?) is better known under this name and does not fit\.$/i.exec(reason);
-  const why = two ? `Could be ${two[1]} (right) or ${two[2]} (better known, but not on this list).` : reason;
-  return [why, action && !reason.includes(action) && action].filter(Boolean).join(' ') || 'The server did not say why.';
-}
+/** Pure: the server's own explanation, word for word. */
+export const whyItWaits = (a: Pick<HarnessRefusedAnswer, 'reason' | 'action'>): string =>
+  [a.reason.trim(), !a.reason.includes(a.action.trim()) && a.action.trim()].filter(Boolean).join(' ') || 'The server did not say why.';
 
 const countOf = (v: number, atLeast: boolean) => `${atLeast ? 'at least ' : ''}${n(v)}`;
 const Count = (v: number, atLeast: boolean) => `${atLeast ? 'At least ' : ''}${n(v)}`;
-
-/** Pure: where the other right answers stand, in one line. Only what the server counted. */
-export function refusedBreakdown(data: Pick<HarnessRefused, 'answers' | 'totals'>): string {
-  const b = data.totals.buckets;
-  if (!b) return '';
-  return [
-    b.forMachine > 0 && `${n(b.forMachine)} approved, for the next update.`,
-    b.beingTried > 0 && `${n(b.beingTried)} still being looked at by the agents.`,
-    b.keptRefused > 0 && `${n(b.keptRefused)} kept refused by a person.`,
-  ].filter(Boolean).join(' ');
-}
 
 /** Pure: whether the live answer checker is down (login, limit, or unresponsive). Null when working or absent. */
 export function liveCheckProblem(overview?: Pick<HarnessOverview, 'accounts'>): string | null {
@@ -342,7 +325,6 @@ export function refusedTruth(data: Pick<HarnessRefused, 'days' | 'answers' | 'to
     : unreadPrev.length > 0 && prev
       ? ' Earlier days did not read every game, so we cannot compare with them yet.'
       : '';
-  const breakdown = refusedBreakdown(data);
   const allFaultNotes = faults.map((f) => f.text);
   const { total: decisionTotal, atLeast } = refusedWaitCounts(data);
   if (now.judged === 0) {
@@ -383,7 +365,7 @@ export function refusedTruth(data: Pick<HarnessRefused, 'days' | 'answers' | 'to
     ...(liveCheckDown ? [{ text: `${liveCheckDown}.`, bad: true }] : []),
     { text: `${head}${decisionTotal === 0 ? trendShort : ''}` },
   ];
-  const about = breakdown || 'Every day we re-read answers that players typed and a game refused.';
+  const about = 'Every day we re-read answers that players typed and a game refused.';
   const notes = [...allFaultNotes, `${n(now.right)} right ${now.right === 1 ? 'answer was' : 'answers were'} refused in the last ${span}${trendDetail}.`, coverageNote.trim()].filter(Boolean);
   const tone: Tone = liveCheckDown || trendKind === 'worse'
     ? 'bad'
@@ -394,9 +376,8 @@ export function refusedTruth(data: Pick<HarnessRefused, 'days' | 'answers' | 'to
 }
 
 interface ViewProps {
-  data: HarnessRefused; nameOf: (game: string) => string; busy: string | null; /** `then` runs with the server's answer, never before it. */
-  onDecide: (answer: HarnessRefusedAnswer, state: 'ready' | 'held', then?: (saved: HarnessRefusedAnswer) => void) => void;
-  onUndo: (saved: HarnessRefusedAnswer, then: () => void) => void;
+  data: HarnessRefused; nameOf: (game: string) => string; busy: string | null; /** `then` runs when the server has it, never before. */
+  onDecide: (answer: HarnessRefusedAnswer, state: 'ready' | 'held', then?: () => void) => void;
   game: string; onGame: (game: string) => void;
   /** The answers of the chosen game: null while they load, or when they could not be loaded. */
   ofGame?: HarnessRefused | null;
@@ -411,7 +392,7 @@ interface ViewProps {
   /** Technical details placed inside the closed For the programmer fold. */
   programmerExtra?: ReactNode;
 }
-export function RefusedView({ data, nameOf, busy, onDecide, onUndo, game, onGame, ofGame = null, failed = false, onRetryGame, extraAttention = false, liveCheckDown = null, beforeTasks, programmerExtra }: ViewProps) {
+export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame = null, failed = false, onRetryGame, extraAttention = false, liveCheckDown = null, beforeTasks, programmerExtra }: ViewProps) {
   const [show, setShow] = useState(() => SHOWS.find((s) => s.key && data.answers.some(s.fits))?.key ?? '');
   const [cause, setCause] = useState('');
   const [shown, setShown] = useState(40);
@@ -419,9 +400,9 @@ export function RefusedView({ data, nameOf, busy, onDecide, onUndo, game, onGame
   const [unsureShown, setUnsureShown] = useState(3);
   const [allDays, setAllDays] = useState(false);
   const [progOpen, setProgOpen] = useState(false);
-  const [lastDecision, setLastDecision] = useState<{ answer: string; choice: 'right' | 'wrong'; saved: HarnessRefusedAnswer } | null>(null);
+  const [lastDecision, setLastDecision] = useState<{ answer: string; choice: 'right' | 'wrong' } | null>(null);
   // Said only after the server has it.
-  const decideCard = (a: HarnessRefusedAnswer, choice: 'right' | 'wrong') => onDecide(a, choice === 'right' ? 'ready' : 'held', (saved) => setLastDecision({ answer: a.answer, choice, saved }));
+  const decideCard = (a: HarnessRefusedAnswer, choice: 'right' | 'wrong') => onDecide(a, choice === 'right' ? 'ready' : 'held', () => setLastDecision({ answer: a.answer, choice }));
   const weeks = useMemo(() => weeksOf(data.days), [data.days]);
   const days = useMemo(() => byDay(data.days.filter((d) => !game || d.game === game)), [data.days, game]);
   const games = useMemo(() => byGame(weeks.now).filter((g) => g.refused > 0 || g.judged > 0), [weeks]);
@@ -503,12 +484,9 @@ export function RefusedView({ data, nameOf, busy, onDecide, onUndo, game, onGame
       </PageTop>
 
       {lastDecision && (
-        <div role="status" className="sticky top-2 z-10 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-800 shadow-sm">
-          <span><b className="font-semibold text-slate-950">{lastDecision.answer}</b>: {lastDecision.choice === 'right' ? 'approved for the next update.' : 'stays refused.'}</span>
-          <Button size="sm" variant="outline" className="max-sm:h-10" disabled={busy !== null} onClick={() => onUndo(lastDecision.saved, () => setLastDecision(null))}>
-            <RotateCcw className="h-3.5 w-3.5" aria-hidden />Undo
-          </Button>
-        </div>
+        <p role="status" className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-800">
+          <b className="font-semibold text-slate-950">{lastDecision.answer}</b>: {lastDecision.choice === 'right' ? 'approved for the next update.' : 'stays refused.'} <span className="text-slate-600">To change it, open Details below.</span>
+        </p>
       )}
 
       {beforeTasks}
@@ -770,7 +748,6 @@ export function Refused({ overview }: { overview?: Pick<HarnessOverview, 'accoun
   const ofGame = useHarnessRefusedOf(game);
   const checks = useHarnessAnswerChecks();
   const decide = useDecideRefused();
-  const undo = useUndoRefused();
   const heldUrgent = Boolean(heldFixes.error || (heldFixes.data?.length ?? 0) > 0);
   const olderLine = (
     <OlderFixes
@@ -799,9 +776,8 @@ export function Refused({ overview }: { overview?: Pick<HarnessOverview, 'accoun
         extraAttention={Boolean(heldUrgent || (data.reports?.states.person ?? 0) > 0)}
         liveCheckDown={liveDown}
         nameOf={nameOf}
-        busy={decide.isPending ? decide.variables.id : undo.isPending ? undo.variables.id : null}
-        onDecide={(a, state, then) => decide.mutate({ id: a.id, state, seen: { state: a.state, stateBy: a.stateBy } }, { onSuccess: then })}
-        onUndo={(saved, then) => undo.mutate({ id: saved.id, decided: saved }, { onSuccess: then })}
+        busy={decide.isPending ? decide.variables.id : null}
+        onDecide={(a, state, then) => decide.mutate({ id: a.id, state }, { onSuccess: () => then?.() })}
         beforeTasks={(
           <>
             {heldUrgent && olderLine}

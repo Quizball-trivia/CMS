@@ -1,14 +1,13 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { Check, ChevronDown, ChevronLeft, ChevronRight, Loader2, RotateCcw, Trash2, TriangleAlert, X } from 'lucide-react';
-import { toast } from 'sonner';
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Loader2, TriangleAlert, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { useHarnessGameLines, useHarnessMade, useHarnessMadeTexts, useQuestionOut } from '@/hooks';
+import { useHarnessGameLines, useHarnessMade, useHarnessMadeTexts } from '@/hooks';
 import { formatRelative, formatTbilisi, HQ_TIMEZONE } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
-import type { HarnessMade, HarnessMadeItem, HarnessQuestionRemoval, HarnessMadeState, HarnessMadeStep, HarnessMadeStepKey } from '@/types';
+import type { HarnessMade, HarnessMadeItem, HarnessMadeState, HarnessMadeStep, HarnessMadeStepKey } from '@/types';
 import { EmptyState, errorMessage, LoadErrorState, Panel, RefreshErrorBanner } from '../hq-ui';
 import { agentName, aiName } from './agents-team';
 import { FilledGameList, FilledStrip, Loading, useOtherGames, type OtherGames } from './filled';
@@ -16,7 +15,7 @@ import { badDoes } from './mark-does';
 import { MarkItem } from './marks';
 import { Fold } from './fold';
 import { LANGUAGES } from './plain';
-import { listed, playName } from './play';
+import { playName } from './play';
 import { kickOffWaiting, newToday, shortDay, some, takenIn, writtenIn, writtenWord } from './numbers';
 import { sayMatch } from './say-match';
 import { FixBadge } from './top';
@@ -176,18 +175,12 @@ function plainStepNote(s: HarnessMadeStep, gameName: string): string {
   return s.says;
 }
 
-/** Pure: where it was taken out, and where it may still be seen. */
-export function removalSays(r: HarnessQuestionRemoval): string {
-  return [`${r.removedBy} took it out of ${listed(r.removedFrom)}.`, r.mayRemainIn.length > 0 && `It may still be seen in ${listed(r.mayRemainIn)}.`].filter(Boolean).join(' ');
-}
-
 /** One question in a window: what it asks, its answer, Good/Bad/Take out, and plain history. The arrows walk through the list. */
 export function MadeWindow({ item, now, place, lang, onLang, onBack, onNext, onClose }: { item: HarnessMadeItem | null; now: number; /** "3 of 45" */ place: string; /** Kept while walking through the list, so one language can be read from end to end. */ lang: string; onLang: (lang: string) => void; onBack?: () => void; onNext?: () => void; onClose: () => void }) {
   // The last one stays drawn while the window fades out.
   const [last, setLast] = useState<HarnessMadeItem | null>(null);
   if (item && item !== last) setLast(item);
   const i = item ?? last;
-  const out = useQuestionOut();
   // Only questions of the bank come apart in their languages, once the translators are through.
   const bankId = i?.id.startsWith('bank:') ? i.id.slice(5) : null;
   const inAll = bankId && i?.steps.some((s) => s.key === 'languages' && s.state === 'done') ? bankId : null;
@@ -197,15 +190,10 @@ export function MadeWindow({ item, now, place, lang, onLang, onBack, onNext, onC
   const { title, lines } = text ?? i?.item ?? { title: '', lines: [] };
   const boxes = lines.filter((l) => l.mark);
   const gameTitle = i ? playName({ key: i.game, name: i.gameName }) : '';
-  const removal = i?.removal ?? null;
-  const questionId = i?.questionId ?? null;
-  const canTakeOut = Boolean(questionId && i?.canTakeOut);
   const autoRemoves = Boolean(i && i.shelf && !badDoes({ game: i.game, shelf: i.shelf, word: i.game === 'guess-the-goal' ? 'goal' : 'question', madeBy: i.item.madeBy || '', number: !i.item.lines.some((l) => l.mark === 'wrong') }).startsWith('Bad does not'));
-  const actionHelp = canTakeOut
-    ? 'Good: make more like this. Bad: avoid this style. Take it out: no new game gets it.'
-    : autoRemoves
-      ? 'Good: make more like this. Bad: removes it and teaches the team.'
-      : 'Good: make more like this. Bad: avoid this style.';
+  const actionHelp = autoRemoves
+    ? 'Good: make more like this. Bad: takes it out and teaches the team.'
+    : 'Good: make more like this. Bad: teaches the team, the question stays.';
   const steps = i ? i.steps.filter((s) => s.state !== 'none') : [];
   const hasTechDetails = steps.some((s) => Boolean(s.who || s.model));
   return (
@@ -224,8 +212,8 @@ export function MadeWindow({ item, now, place, lang, onLang, onBack, onNext, onC
           <>
             <div className="flex shrink-0 items-center gap-1 border-b border-slate-200 py-2 pl-5 pr-3 sm:pl-6">
               <p className="mr-auto flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-slate-600">
-                <span className={cn('rounded px-1.5 py-0.5 text-[12px] font-semibold', removal ? 'bg-red-50 text-red-700' : ROW_STATE[i.state][1])}>
-                  {removal ? 'Taken out' : i.state === 'live' && i.steps.some((s) => s.key === 'game' && s.state !== 'done') ? 'Passed, not in the game yet' : ROW_STATE[i.state][0]}
+                <span className={cn('rounded px-1.5 py-0.5 text-[12px] font-semibold', ROW_STATE[i.state][1])}>
+                  {i.state === 'live' && i.steps.some((s) => s.key === 'game' && s.state !== 'done') ? 'Passed, not in the game yet' : ROW_STATE[i.state][0]}
                 </span>
                 {gameTitle}
               </p>
@@ -279,31 +267,11 @@ export function MadeWindow({ item, now, place, lang, onLang, onBack, onNext, onC
                     Proof: {i.item.sources.slice(0, 3).map((s, k) => (/^https?:\/\//.test(s) ? <a key={s} href={s} target="_blank" rel="noreferrer" className="mr-2 text-sky-700 underline underline-offset-2">page {k + 1}</a> : <span key={s} className="mr-2">{s}</span>))}
                   </p>
                 )}
-                {(i.shelf || canTakeOut || removal || i.takeOutReason) && (
+                {i.shelf && (
                   <div className="mt-3 space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      {i.shelf && <div className="[&>div]:mt-0"><MarkItem game={i.game} shelf={i.shelf} item={i.item} maker={i.steps[0]?.who ?? ''} /></div>}
-                      {canTakeOut && !removal && (
-                        <button
-                          type="button"
-                          disabled={out.isPending}
-                          onClick={() => out.mutate({ id: questionId!, back: false })}
-                          className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-red-200 bg-white px-2.5 text-[12px] font-semibold text-red-700 hover:border-red-400 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-brand max-sm:h-10 max-sm:px-3 max-sm:text-[13px]"
-                        >
-                          {out.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <Trash2 className="h-3.5 w-3.5" aria-hidden />}
-                          Take it out of the game
-                        </button>
-                      )}
+                      <div className="[&>div]:mt-0"><MarkItem game={i.game} shelf={i.shelf} item={i.item} maker={i.steps[0]?.who ?? ''} /></div>
                     </div>
-                    {removal && (
-                      <div role="status" className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] leading-snug text-amber-950">
-                        <span className="min-w-0 flex-1">{removalSays(removal)}</span>
-                        {removal.canUndo
-                          ? <button type="button" disabled={out.isPending} onClick={() => out.mutate({ id: questionId!, back: true })} className="inline-flex min-h-8 items-center gap-1 rounded font-semibold underline hover:text-slate-950 focus-visible:outline-2 focus-visible:outline-brand max-sm:min-h-10"><RotateCcw className="h-3.5 w-3.5" aria-hidden />Undo</button>
-                          : <span>It was changed since, so it cannot be put back here.</span>}
-                      </div>
-                    )}
-                    {!canTakeOut && !removal && i.takeOutReason && <p className="text-[12.5px] leading-snug text-slate-600">It cannot be taken out here. {i.takeOutReason}</p>}
                     {i.item.marks && <p className="text-[12.5px] leading-snug text-slate-600">{actionHelp}</p>}
                   </div>
                 )}

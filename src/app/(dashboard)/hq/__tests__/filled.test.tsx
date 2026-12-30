@@ -16,7 +16,7 @@ const h = vi.hoisted(() => ({ made: undefined as unknown, lines: undefined as un
 vi.mock('../content/marks', async (load) => ({ ...(await load<object>()), MarkItem: () => null }));
 vi.mock('@/hooks', async (load) => ({
   ...(await load<object>()),
-  useHarnessMade: () => ({ data: h.made, error: null, hasNextPage: false, refetch: vi.fn() }), useHarnessMadeTexts: () => ({ data: undefined }), useQuestionOut: () => ({ isPending: false, mutate: vi.fn() }),
+  useHarnessMade: () => ({ data: h.made, error: null, hasNextPage: false, refetch: vi.fn() }), useHarnessMadeTexts: () => ({ data: undefined }),
   useHarnessGameLines: () => ({ data: h.lines, error: h.failed, refetch: vi.fn() }), useHarnessGameLine: () => ({ data: h.game, error: null, isPlaceholderData: false }),
 }));
 afterEach(cleanup);
