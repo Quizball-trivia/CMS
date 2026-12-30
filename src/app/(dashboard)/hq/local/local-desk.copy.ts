@@ -67,7 +67,7 @@ export const LEVEL_LABELS: Record<'easy' | 'medium' | 'hard' | 'mixed', { en: st
 export const COPY = {
   en: {
     pageTitle: 'Local content',
-    ownerOffOne: (name: string) => `Local questions for ${name} are not switched on for players. Only the owner can do that.`,
+    ownerOffOne: (name: string) => `The owner has not switched on local content for ${name}.`,
     leftToday: (left: number, done: number) => `${left} left to look at · ${done} done today`,
     tabOpen: (n: number) => `To look at (${n})`,
     tabFailed: (n: number) => `Did not pass a check (${n})`,
@@ -75,11 +75,12 @@ export const COPY = {
     loadingCountry: 'Loading country…',
     reviewEmptyTitle: 'Nothing left to look at for this country.',
     reviewEmptyBody: 'Pick another country or game above.',
+    gameEmptyTitle: (game: string) => `Nothing left in ${game} for this country.`,
     failedEmptyTitle: 'No failed items for this country.',
     failedEmptyBody: 'Switch back to To look at above, or pick another country.',
     playerViewLabel: 'What the player sees',
     expectedLabel: 'Answer',
-    proofLabel: 'Proof',
+    proofLabel: 'Source',
     topicLabel: 'Local topic',
     sourceCheckLabel: 'Source check',
     ownRecordsLabel: 'Match records',
@@ -90,9 +91,9 @@ export const COPY = {
     deskOff: 'This page is switched off in HQ.',
     noAccess: 'Your access to this page is not active. Ask an admin if you think this is a mistake.',
     loadFailed: 'The questions could not be loaded.',
-    refreshFailed: 'Your last decision is saved, but the next question could not be loaded.',
+    refreshFailed: 'The newest list could not be loaded. The buttons are off until it is here.',
     tryAgain: 'Try again',
-    alreadyDone: 'Somebody has decided on this question already. The list is loaded again.',
+    alreadyDone: 'This question was decided on or changed meanwhile, so nothing new was saved.',
     allChecksPassed: 'All automatic checks passed.',
     checksAttention: 'Still to check',
     helperStatusLabel: 'Helper',
@@ -116,10 +117,10 @@ export const COPY = {
     undoing: 'Undoing…',
     savedGood: 'Saved: marked Good.',
     savedChange: 'Note saved for the team.',
-    savedFactWrongLive: 'Taken out of all local lists. The live question is checked again too.',
+    savedFactWrongLive: 'Taken out of all local lists and reported for another check.',
     savedFactWrongLocal: 'Taken out of all local lists and written down for the team.',
     savedNotGood: (reason: string) => `Saved: refused (${reason}).`,
-    saveFailed: 'Could not save decision — nothing was changed. Try again.',
+    saveFailed: 'We do not know whether this was saved. If the question is still here, decide again.',
     undoDone: 'Undone — item restored.',
     undoFailed: 'Could not undo decision — try again.',
     loadingNextPage: 'Loading next cards…',
@@ -158,7 +159,7 @@ export const COPY = {
   },
   ka: {
     pageTitle: 'ადგილობრივი კონტენტი',
-    ownerOffOne: (name: string) => `${name}: ადგილობრივი კითხვები მოთამაშეებისთვის ჯერ ჩართული არ არის. ჩართვა მხოლოდ მფლობელს შეუძლია.`,
+    ownerOffOne: (name: string) => `${name}: ადგილობრივი კონტენტი მფლობელს ჯერ არ ჩაურთავს.`,
     leftToday: (left: number, done: number) => `დარჩა ${left} · დღეს გაკეთებული: ${done}`,
     tabOpen: (n: number) => `სანახავი (${n})`,
     tabFailed: (n: number) => `შემოწმება ვერ გაიარა (${n})`,
@@ -166,6 +167,7 @@ export const COPY = {
     loadingCountry: 'ქვეყნის ჩატვირთვა…',
     reviewEmptyTitle: 'ამ ქვეყანაში სანახავი აღარ დარჩა.',
     reviewEmptyBody: 'აირჩიე სხვა ქვეყანა ან თამაში ზემოთ.',
+    gameEmptyTitle: (game: string) => `${game}: ამ ქვეყანაში აღარაფერი დარჩა.`,
     failedEmptyTitle: 'ამ ქვეყანაში ჩავარდნილი ელემენტები არ არის.',
     failedEmptyBody: 'დაბრუნდი „სანახავი“-ზე ზემოთ ან აირჩიე სხვა ქვეყანა.',
     playerViewLabel: 'რას ხედავს მოთამაშე',
@@ -181,9 +183,9 @@ export const COPY = {
     deskOff: 'ეს გვერდი HQ-ში გამორთულია.',
     noAccess: 'ამ გვერდზე წვდომა აქტიური არ არის. თუ ეს შეცდომაა, მიმართე ადმინს.',
     loadFailed: 'კითხვები ვერ ჩაიტვირთა.',
-    refreshFailed: 'შენი ბოლო გადაწყვეტილება შენახულია, მაგრამ შემდეგი კითხვა ვერ ჩაიტვირთა.',
+    refreshFailed: 'ახალი სია ვერ ჩაიტვირთა. ღილაკები გამორთულია, სანამ ჩაიტვირთება.',
     tryAgain: 'სცადე თავიდან',
-    alreadyDone: 'ამ კითხვაზე გადაწყვეტილება უკვე მიღებულია. სია თავიდან ჩაიტვირთა.',
+    alreadyDone: 'ეს კითხვა ამასობაში გადაწყდა ან შეიცვალა, ამიტომ ახალი არაფერი შენახულა.',
     allChecksPassed: 'ყველა ავტომატური შემოწმება გავლილია.',
     checksAttention: 'ჯერ კიდევ შესამოწმებელია',
     helperStatusLabel: 'დამხმარე',
@@ -207,10 +209,10 @@ export const COPY = {
     undoing: 'ბრუნდება…',
     savedGood: 'შენახულია: კარგია.',
     savedChange: 'შენიშვნა შენახულია გუნდისთვის.',
-    savedFactWrongLive: 'ამოღებულია ყველა ადგილობრივი სიიდან. საერთო თამაშის კითხვაც თავიდან შემოწმდება.',
+    savedFactWrongLive: 'ამოღებულია ყველა ადგილობრივი სიიდან და გადაგზავნილია ხელახლა შესამოწმებლად.',
     savedFactWrongLocal: 'ამოღებულია ყველა ადგილობრივი სიიდან და ჩაწერილია გუნდისთვის.',
     savedNotGood: (reason: string) => `შენახულია: უარყოფილია (${reason}).`,
-    saveFailed: 'ვერ შეინახა — არაფერი შეცვლილა. სცადე თავიდან.',
+    saveFailed: 'არ ვიცით, შეინახა თუ არა. თუ კითხვა ისევ აქ არის, აირჩიე თავიდან.',
     undoDone: 'გაუქმდა — ელემენტი დაბრუნდა.',
     undoFailed: 'დაბრუნება ვერ მოხერხდა — სცადე თავიდან.',
     loadingNextPage: 'შემდეგი ბარათების ჩატვირთვა…',
@@ -296,9 +298,6 @@ export function formatCheckDetail(
   return trimmed;
 }
 
-/** Pure: words of the page itself, not a remark of our own check about it. */
-export const isQuote = (text: string): boolean => text.trim().length > 0 && !/^(a sentence of a page|his career table|the starting eleven|checked|verified|local (tag|check)|page \d|see )/i.test(text.trim());
-
 /** Formats the proof/topic strip honestly so unlinked local tags are never presented as a source proof or leaked in English into Georgian. */
 export function formatProofBox(
   proof: { quote: string; sourceTitle: string; sourceUrl: string },
@@ -307,8 +306,7 @@ export function formatProofBox(
   const t = COPY[lang];
   if (proof.sourceUrl) {
     return {
-      // A linked page without words from it is only a source, no proof yet.
-      label: isQuote(proof.quote) ? t.proofLabel : t.sourceCheckLabel,
+      label: t.proofLabel,
       text: proof.quote,
       meta: proof.sourceTitle,
       url: proof.sourceUrl,

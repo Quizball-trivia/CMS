@@ -375,10 +375,15 @@ describe('LocalDesk Decisions 1-7', () => {
     expect(onRefresh).toHaveBeenCalledTimes(1);
   });
 
-  it('calls only real words of a page a proof', () => {
+  it('counts all games together also while one is chosen, and says of an empty list which game it is', () => {
+    render(<LocalDesk data={makeData({ reviewQueue: [], openTotal: 0, openCountsByGame: { moneyDrop: 0, careerPath: 10 } })} selectedGame="moneyDrop" onSelectGame={vi.fn()} onSelectCountry={vi.fn()} onReview={vi.fn()} onUndoDecision={vi.fn()} onCreateOrder={vi.fn()} onCancelOrder={vi.fn()} onCreateIdea={vi.fn()} onConfirmIdea={vi.fn()} onCancelIdea={vi.fn()} />);
+    expect(within(screen.getByLabelText('Game filter')).getAllByRole('option').map((o) => o.textContent)).toEqual(['All games (10)', 'Money Drop (0)', 'Career Path (10)']);
+    expect(screen.getByText('Nothing left in Money Drop for this country.')).toBeTruthy();
+  });
+
+  it('names a linked page the source, and a note of our own check a note', () => {
     const box = (quote: string, sourceUrl = '', sourceTitle = 'Local check record') => formatProofBox({ quote, sourceUrl, sourceTitle }, 'en');
-    expect(box('Tarnwick won the Coastal Cup in 1998.', 'https://a.invalid', 'Tarnwick').label).toBe('Proof');
-    expect(box('his career table, every club', 'https://a.invalid', 'Tarnwick').label).toBe('Source check');
+    expect(box('Tarnwick won the Coastal Cup in 1998.', 'https://a.invalid', 'Tarnwick')).toMatchObject({ label: 'Source', meta: 'Tarnwick', url: 'https://a.invalid' });
     expect(box('a sentence of a page, found there by code')).toMatchObject({ label: 'Source check', meta: 'Note from our check, no source link', url: '' });
     expect(formatProofBox({ quote: 'From our match records, no public page — Tarnwick 2-1 Orvel, 1998-05-02.', sourceUrl: '', sourceTitle: 'x' }, 'ka').text).toBe('Tarnwick 2-1 Orvel, 1998-05-02.');
   });

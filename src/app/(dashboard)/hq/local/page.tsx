@@ -154,8 +154,8 @@ export default function HqLocalDeskPage() {
         filter={filter}
         selectedGame={selectedGame}
         isFetchingCountry={isFetching && !data}
-        refreshFailed={Boolean(error) && !isFetching}
-        onRefresh={() => void refetch()}
+        refreshFailed={Boolean(error)}
+        onRefresh={() => refetch()}
         onSelectCountry={handleSelectCountry}
         onSelectFilter={handleSelectFilter}
         onSelectGame={handleSelectGame}

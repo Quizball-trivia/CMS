@@ -120,7 +120,7 @@ export function LocalDesk({
   isFetchingCountry?: boolean;
   /** The decision is saved, the list after it did not come: the card on screen is an old one. */
   refreshFailed?: boolean;
-  onRefresh?: () => void;
+  onRefresh?: () => Promise<unknown> | void;
   onSelectCountry: (country: string) => void;
   onSelectFilter?: (filter: DeskQueueFilter) => void;
   onSelectGame?: (game: ReviewableGameKey | undefined) => void;
@@ -229,7 +229,8 @@ export function LocalDesk({
       count: gameCounts[g] ?? 0,
     }));
   }, [gameCounts, selectedGame]);
-  const allGamesCountForFilter = filter === 'failed' ? countryFailedTotal : countryOpenTotal;
+  // With a game chosen the server's totals are of that game: all games are the sum of the counts per game.
+  const allGamesCountForFilter = gameCounts ? Object.values(gameCounts).reduce((sum, v) => sum + (v ?? 0), 0) : filter === 'failed' ? countryFailedTotal : countryOpenTotal;
   const failedChecks = useMemo(
     () => (currentItem ? currentItem.checks.filter((ck) => ck.state === 'failed') : []),
     [currentItem],
@@ -299,11 +300,13 @@ export function LocalDesk({
         cardTopRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
       } catch (err) {
         setReviewError(statusOf(err) === 409 ? t.alreadyDone : t.saveFailed);
+        // What is true now is in the list: it comes again before anything else can be pressed.
+        await onRefresh?.();
       } finally {
         setSavingReview(false);
       }
     },
-    [currentItem, mutating, refreshFailed, onReview, t],
+    [currentItem, mutating, refreshFailed, onReview, onRefresh, t],
   );
 
   // Rule 2 & 3 & Decision 7: undo strictly by server-returned decisionId; server returns fresh `desk`.
@@ -522,7 +525,7 @@ export function LocalDesk({
           ))}
         </select>
 
-        {onSelectGame && gameFilterChoices.length > 1 && (
+        {onSelectGame && (gameFilterChoices.length > 1 || selectedGame) && (
           <select
             aria-label={t.gameFilterLabel}
             value={selectedGame ?? ''}
@@ -583,7 +586,7 @@ export function LocalDesk({
       </div>
 
       {/* Single clear filter bar: light segmented state tabs on the left, subtle Game dropdown on the right */}
-      {(onSelectFilter || (onSelectGame && gameFilterChoices.length > 1)) && (
+      {(onSelectFilter || (onSelectGame && (gameFilterChoices.length > 1 || selectedGame))) && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           {onSelectFilter && (
             <div
@@ -622,7 +625,7 @@ export function LocalDesk({
             </div>
           )}
 
-          {onSelectGame && gameFilterChoices.length > 1 && (
+          {onSelectGame && (gameFilterChoices.length > 1 || selectedGame) && (
             <label className="hidden items-center gap-1.5 text-xs text-slate-600 sm:inline-flex">
               <span className="font-medium text-slate-500">{t.gameFilterLabel}:</span>
               <select
@@ -667,7 +670,7 @@ export function LocalDesk({
       {refreshFailed && (
         <div role="alert" className="flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-950">
           <span className="min-w-0 flex-1">{t.refreshFailed}</span>
-          <button type="button" onClick={onRefresh} className="min-h-9 shrink-0 underline underline-offset-2">{t.tryAgain}</button>
+          <button type="button" onClick={() => void onRefresh?.()} className="min-h-9 shrink-0 underline underline-offset-2">{t.tryAgain}</button>
         </div>
       )}
 
@@ -703,7 +706,7 @@ export function LocalDesk({
       ) : !currentItem ? (
         <Panel className="px-4 py-10 text-center">
           <p className="text-base font-semibold text-slate-950">
-            {filter === 'failed' ? t.failedEmptyTitle : t.reviewEmptyTitle}
+            {selectedGame ? t.gameEmptyTitle(GAME_LABELS[selectedGame][lang]) : filter === 'failed' ? t.failedEmptyTitle : t.reviewEmptyTitle}
           </p>
           <p className="mt-1 text-sm text-slate-600">
             {filter === 'failed' ? t.failedEmptyBody : t.reviewEmptyBody}
