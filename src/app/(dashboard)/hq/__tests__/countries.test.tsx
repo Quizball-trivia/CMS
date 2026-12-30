@@ -866,7 +866,7 @@ describe('the page about a country', () => {
     h.country.mockResolvedValue(moon({ categories: [written] }));
     h.desk.mockResolvedValue(fullDesk());
     render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Countries code="aa" game={null} onOpen={onOpen} askAbove /></QueryClientProvider>);
-    expect(await screen.findByRole('heading', { name: 'Waiting to go live' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'New questions waiting to go live' })).toBeTruthy();
     expect(screen.queryByRole('img', { name: 'Good to know' })).toBeNull();
     expect(screen.queryByRole('img', { name: 'Neither good nor bad' })).toBeNull();
     // Country rail and phone chooser both show the missing count for the loaded country.

@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { useCreateHarnessIdea, useGoalBoards, useHarnessGameLines, useHarnessMade, useHarnessOverview, useHqClock, useSetHarnessPolicy, useUpdateHarnessSettings } from '@/hooks';
+import { useCreateHarnessIdea, useGoalBoards, useQuestionChecker, useHarnessGameLines, useHarnessMade, useHarnessOverview, useHqClock, useSetHarnessPolicy, useUpdateHarnessSettings } from '@/hooks';
 import { cn } from '@/lib/utils';
 import type { HarnessMarket, HarnessOverview, HarnessReleaseStatus } from '@/types';
 import { errorMessage, LoadErrorState, Panel, RefreshErrorBanner } from '../hq-ui';
@@ -215,7 +215,8 @@ function PageRow({ page, onPage, badges }: { page: PageKey; onPage: (page: PageK
 }
 
 const STATES = FILTERS.flatMap((f) => f.key ?? []);
-function Questions({ data, filter: asked, every, onFilter, onOver, onGameDay, onGame, onGoals }: { /** A day, game by game. */ onOver: (day?: string) => void; /** The questions of one game of that day. */ onGameDay: (f: MadeFilter) => void; data: HarnessOverview; filter: MadeFilter; /** "All" was pressed. */ every: boolean; onFilter: (next: MadeFilter) => void; onGame: (game: string) => void; onGoals: () => void }) {
+function Questions({ data, filter: asked, every, onFilter, onOver, onGameDay, onGame, onGoals, onDecide }: { /** To the questions the Question Checker leaves to a person. */ onDecide: () => void; /** A day, game by game. */ onOver: (day?: string) => void; /** The questions of one game of that day. */ onGameDay: (f: MadeFilter) => void; data: HarnessOverview; filter: MadeFilter; /** "All" was pressed. */ every: boolean; onFilter: (next: MadeFilter) => void; onGame: (game: string) => void; onGoals: () => void }) {
+  const checker = useQuestionChecker().data;
   const now = useHqClock(10_000).getTime();
   const today = todayInGeorgia(now);
   const day = asked.day ?? today;
@@ -285,7 +286,7 @@ function Questions({ data, filter: asked, every, onFilter, onOver, onGameDay, on
           <h3 id="made-day" className="font-display text-lg font-semibold text-slate-950">{dayName(day, today)}</h3>
           <MadeFilters data={made} filter={filter} over={over} onFilter={onFilter} />
         </div>
-        {over && made ? <MadeOverview data={made} today={today} goals={goals} onGoals={onGoals} onRetryGoals={() => void goalsQuery.refetch()} onFilter={(f) => (f.game ? onGameDay(f) : onOver(f.day))} /> : <MadeList filter={filter} onFilter={onFilter} now={now} onGame={onGame} />}
+        {over && made ? <MadeOverview data={made} today={today} goals={goals} decide={checker?.counts.person ?? 0} onDecide={onDecide} onGoals={onGoals} onRetryGoals={() => void goalsQuery.refetch()} onFilter={(f) => (f.game ? onGameDay(f) : onOver(f.day))} /> : <MadeList filter={filter} onFilter={onFilter} now={now} onGame={onGame} />}
       </section>
       <Panel className="overflow-hidden"><Fold title="Where a new question goes" says={releaseStatus(data) === 'published' ? 'Into the games once every check passed. Kick Off gives each one a last test first, and new goals need approval' : 'To a waiting list, where a person reads it first'}><WhereNewGo data={data} /></Fold></Panel>
     </div>
@@ -378,7 +379,7 @@ export default function HqContentPage() {
 
           {page === 'days' && <StandsStill only={/^(today|hole|list):/} />}
           {(page === 'now' || page === 'how') && <Now key={page} data={data} diagram={page === 'how'} picture={picture} onPicture={(p) => go('how', { view: p === 'steps' ? null : p }, { over: true, replace: true })} agent={params.get('agent')} onAgent={openOver('agent')} onPage={goPage} />}
-          {page === 'questions' && <Questions data={data} filter={{ day, state, game: params.get('game') ?? undefined }} every={every} onFilter={(f) => go('questions', { day: f.day, state: f.state ?? 'all', game: f.game }, { over: true, replace: true })} onOver={(d) => go('questions', { day: d })} onGameDay={(f) => go('questions', { day: f.day, game: f.game, state: 'all' })} onGame={(game) => go('games', { game })} onGoals={() => go('goals')} />}
+          {page === 'questions' && <Questions data={data} filter={{ day, state, game: params.get('game') ?? undefined }} every={every} onFilter={(f) => go('questions', { day: f.day, state: f.state ?? 'all', game: f.game }, { over: true, replace: true })} onOver={(d) => go('questions', { day: d })} onGameDay={(f) => go('questions', { day: f.day, game: f.game, state: 'all' })} onGame={(game) => go('games', { game })} onGoals={() => go('goals')} onDecide={() => go('checker')} />}
           {page === 'games' && (params.get('game')
             ? <GamePage key={params.get('game')} data={data} game={params.get('game')!} agent={params.get('agent')} onAgent={openOver('agent')} onBack={() => go('games')} onQuestions={(game) => go('questions', { game, state: 'live' })} />
             : <AllGames now={clock} onOpen={(game) => go('games', { game })} onGoals={() => go('goals')} />)}
