@@ -55,13 +55,13 @@ export function AboutCountry({ place, rows, ideas, readAt, off, onAsk, steered, 
     const bare = r.much === 'nothing' || r.much === 'unknown';
     const act = r.button || 'Ask for content';
     // Without a button the line itself says how something gets in.
-    const short = r.short !== 'Nothing yet' ? r.short : r.ask ? '' : (r.also[0] ?? '');
+    const short = r.short !== 'Nothing yet' ? r.short : r.ask ? 'No content yet' : (r.also[0] ?? '');
     return (
       <li key={r.key}>
         <div className="relative flex min-h-13 items-center gap-3 px-4 py-2 hover:bg-slate-50">
           <button type="button" aria-expanded={on} aria-controls={`about-${r.key}`} onClick={() => flip(r.key)} className="grid min-w-0 flex-1 rounded text-left after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-brand @[44rem]:grid-cols-[13rem_minmax(0,1fr)] @[44rem]:items-center">
             <span className="text-sm font-semibold text-slate-950">{r.name}</span>
-            {short && <span className="text-[13px] text-slate-700">{short}</span>}
+            {short && <span className={cn('text-[13px]', r.much === 'nothing' ? 'text-slate-500' : 'text-slate-700')}>{short}</span>}
           </button>
           {r.much === 'making' ? (
             <span className="shrink-0 text-[13px] font-medium text-slate-600">Waiting to go live</span>
@@ -94,8 +94,7 @@ export function AboutCountry({ place, rows, ideas, readAt, off, onAsk, steered, 
       {group('Being made', counted.filter((r) => r.much === 'making'))}
       {group('Has something', counted.filter((r) => r.much === 'good' || r.much === 'little'))}
       {group('Could not be read', counted.filter((r) => r.much === 'unread'))}
-      {group('We do not know', unsure)}
-      <p className="text-[13px] text-slate-600">The other games are the same for every country.</p>
+      {group('Not counted by country', unsure)}
     </div>
   );
 }

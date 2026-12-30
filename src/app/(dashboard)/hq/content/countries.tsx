@@ -60,7 +60,7 @@ function CountryRail({ list, code, onPick }: { list: CountryList; code: string; 
   return (
     <Panel className="flex min-h-0 flex-col overflow-hidden">
       <nav aria-label="Countries" className="flex min-h-0 flex-col">
-        <p className="border-b border-slate-100 px-3 pb-1.5 pt-2.5 text-[12px] text-slate-600">{list.counted > 0 ? 'Most players first, including guests' : 'Country'}</p>
+        <p className="border-b border-slate-100 px-3 pb-1.5 pt-2.5 text-[12px] text-slate-600">{list.counted > 0 ? 'Most players (with guests)' : 'Country'}</p>
         <ul ref={box} className="relative min-h-0 overflow-y-auto overscroll-contain">
           {list.countries.map((c) => {
             const on = c.code === code;
@@ -335,8 +335,9 @@ function Country({ askAbove, list, code, days, onDays, game, onGame, onCountry }
             {view.error && <RefreshErrorBanner />}
             {askAbove && here === WHERE.have && about.length > 0 && (
               <PageTop
-                tone={Boolean(v.local && partUnread(v.local)) || Boolean(deskError) || Boolean(wish.error) ? 'soon' : bare + begun === 0 && dark.length === 0 ? 'good' : 'off'} title={bare + begun === 0 && dark.length === 0 ? `Every game has something about ${place}.` : `${gamesIn(about) - bare - begun - dark.length} games have something about ${place}${bare > 0 ? `, ${bare} ${bare === 1 ? 'has' : 'have'} nothing yet` : ''}${begun > 0 ? `. For ${begun} it is being made` : ''}.`}
-                about={`What our games ask about ${place}. Press a game to see more.${v.local && partUnread(v.local) ? ` HQ could not read it for ${names(dark)}.` : ''}`}
+                tone={Boolean(v.local && partUnread(v.local)) || Boolean(deskError) || Boolean(wish.error) ? 'soon' : bare + begun === 0 && dark.length === 0 ? 'good' : 'off'}
+                title={bare + begun === 0 && dark.length === 0 ? `All ${gamesIn(about)} games cover ${place}.` : `${gamesIn(about) - bare - begun - dark.length} games cover ${place}${bare > 0 ? `, ${bare} ${bare === 1 ? 'has' : 'have'} nothing yet` : ''}.`}
+                about={[begun > 0 ? `${begun} more waiting to go live.` : '', v.local && partUnread(v.local) ? `Could not read ${names(dark)}.` : ''].filter(Boolean).join(' ')}
               />
             )}
 

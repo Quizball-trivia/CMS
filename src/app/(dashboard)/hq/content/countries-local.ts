@@ -193,7 +193,7 @@ export function aboutRows(view: CountryView, desk: Desk | null, kickOff: Country
   const rows: AboutRow[] = [
     row({
       key: 'zone-match', name: called('zone-match', 'Kick Off'), much: !local.categories ? 'unread' : open.length ? muchOf(all, GOOD_QUESTIONS) : waiting > 0 ? 'making' : 'nothing', has: open,
-      short: !local.categories ? UNREAD : open.length ? `${some(open.length, 'category', 'categories')}, ${some(all, 'question')}` : waiting > 0 ? `${some(waiting, 'question')} written, not in the game yet` : 'Nothing yet',
+      short: !local.categories ? UNREAD : open.length ? `${some(open.length, 'category', 'categories')}, ${some(all, 'question')}` : waiting > 0 ? `${some(waiting, 'question')} written` : 'Nothing yet',
       says: !local.categories ? UNREAD : open.length ? `${some(open.length, 'category', 'categories')} about ${place}, ${some(all, 'question')}.`
         : `No category about ${place} is in the game.${can('zone-match') && !takes('kick-off') ? ` New questions can go into another one${kickOffAsk.category ? `, like ${kickOffAsk.category.name}` : ''}.` : ''}`,
       also: whyClosed(closed), ask: local.categories && can('zone-match') ? kickOffAsk : null, ...questions,
@@ -223,7 +223,7 @@ export function aboutRows(view: CountryView, desk: Desk | null, kickOff: Country
     ...quizzes.map(({ key, name, ...what }) => row({
       key, name, games: 1, ...what,
       ask: key === 'party-quiz' && local.categories && can('party-quiz') ? questionsFor('party-quiz', place, local, takes('quiz'), kickOff) : null, ...questions,
-      ...(key !== 'party-quiz' && { also: ['What is asked for Party quiz goes in here too.'] }),
+      ...(key !== 'party-quiz' && { also: ['Uses Party quiz questions.'] }),
     })),
   ];
   // A line for several games stands where the most played of them does.
