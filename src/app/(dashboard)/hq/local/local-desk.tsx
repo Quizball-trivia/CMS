@@ -501,6 +501,7 @@ export function LocalDesk({
               key={code}
               type="button"
               aria-pressed={lang === code}
+              disabled={mutating}
               onClick={() => chooseLang(code)}
               className={cn(
                 'inline-flex items-center gap-1 rounded-md px-2 py-1 transition-colors sm:px-2.5 sm:py-1.5',

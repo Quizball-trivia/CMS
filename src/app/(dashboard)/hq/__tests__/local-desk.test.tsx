@@ -439,6 +439,19 @@ describe('LocalDesk Decisions 1-7', () => {
     await waitFor(() => expect(props.onConfirmIdea).toHaveBeenCalledWith('idea-1'));
   });
 
+  it('keeps the language while a decision is on its way, so the answer comes in the language on the page', async () => {
+    const props = noopProps();
+    let fail: (reason: Error) => void = () => {};
+    props.onReview.mockReturnValue(new Promise((_, reject) => { fail = reject; }));
+    render(<LocalDesk data={makeData()} {...props} />);
+    const georgian = () => screen.getByRole('button', { name: /ქართული/ }) as HTMLButtonElement;
+    expect(georgian().disabled).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: /^Good$/ }));
+    expect(georgian().disabled).toBe(true);
+    fail(new Error('no connection'));
+    await waitFor(() => expect(georgian().disabled).toBe(false));
+  });
+
   it('shows no orders and no own ideas while the server does not build them', () => {
     render(<LocalDesk data={makeData({ canOrder: undefined })} onSelectCountry={vi.fn()} onReview={vi.fn()} onUndoDecision={vi.fn()} onCreateOrder={vi.fn()} onCancelOrder={vi.fn()} onCreateIdea={vi.fn()} onConfirmIdea={vi.fn()} onCancelIdea={vi.fn()} />);
     expect(screen.queryByRole('button', { name: /what we need/i })).toBeNull();
