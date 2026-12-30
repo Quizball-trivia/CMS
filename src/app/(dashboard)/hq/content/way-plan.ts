@@ -90,7 +90,7 @@ export interface WayInput {
   made: (Pick<HarnessMade, 'counts'> & Partial<Pick<HarnessMade, 'games'>>) | null;
   football: Pick<HarnessFootball, 'totals' | 'check'> | null;
   refused: readonly HarnessRefusedDay[] | null;
-  checker: Pick<QuestionChecker, 'on' | 'nights'> | null;
+  checker: (Pick<QuestionChecker, 'on' | 'nights'> & Partial<Pick<QuestionChecker, 'state' | 'why'>>) | null;
   ago: (iso: string) => string;
 }
 
@@ -148,6 +148,9 @@ export function wayOf({ team, game, desk, lines, made, football, refused, checke
   const day = made && made.counts.all > 0 ? writtenOf(made.counts) : null;
   const today = game && newToday(game);
   const night = checker?.nights[0];
+  // Switched on is not enough: it can wait for an account or fail. An older server says only whether it is on.
+  const runs = Boolean(checker?.on) && (checker?.state === undefined || checker.state === 'running');
+  const stopped = checker?.on ? 'The night check does not run now' : 'The night check is switched off';
   const typed = refused && refusedLately(refused, game?.key ?? null);
   return WAY.map(({ key, title }): WayStep => {
     const workers = here(key);
@@ -201,8 +204,8 @@ export function wayOf({ team, game, desk, lines, made, football, refused, checke
       }
       case 'again': {
         const after = 'Wrong ones are fixed or sent to you.';
-        if (night && !game) return { ...base, number: null, words: checker?.on ? 'Older questions are checked at night' : 'The night check is switched off', more: `${n(night.asked)} on ${shortDay(night.day)}. ${after}` };
-        if (night && RECHECKED.has(game!.key)) return { ...base, number: null, words: checker?.on ? 'Checked at night, a few each time' : 'The night check is switched off', more: checker?.on ? after : undefined };
+        if (night && !game) return { ...base, number: null, words: runs ? 'Older questions are checked at night' : stopped, more: `${n(night.asked)} on ${shortDay(night.day)}. ${after}` };
+        if (night && RECHECKED.has(game!.key)) return { ...base, number: null, words: runs ? 'Checked at night, a few each time' : stopped, more: runs ? after : undefined };
         if (typed) return { ...base, number: n(typed.judged), words: `refused answers checked on ${shortDay(typed.day)}`, more: `${n(typed.right)} ${typed.right === 1 ? 'was' : 'were'} right after all` };
         return { ...base, number: null, words: workers.length ? 'Checks what players get' : 'Nobody rechecks this game yet', more: workers.length ? after : undefined };
       }

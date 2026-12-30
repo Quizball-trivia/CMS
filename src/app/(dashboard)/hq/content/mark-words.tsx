@@ -3,7 +3,7 @@ import { marksDo, onlyNote, type Marked } from './mark-does';
 /** Over the buttons Good and Bad, where neither takes anything out. */
 export function NoteOnly(m: Marked) {
   if (!onlyNote(m)) return null;
-  return <p className="mt-2.5 text-[13px] leading-snug text-slate-600"><b className="font-semibold text-slate-900">Only a note to the team and the agents.</b> {m.waits ? `This ${m.word} can still go into the game.` : `This ${m.word} stays in the game.`}</p>;
+  return <p className="mt-2.5 text-[13px] leading-snug text-slate-600"><b className="font-semibold text-slate-900">Is it a good {m.word}?</b> Good and Bad do not take it out.</p>;
 }
 
 /** Under the buttons Good and Bad: what happens when you press one. */

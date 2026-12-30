@@ -158,7 +158,7 @@ export function Now({ data, diagram = false, picture, onPicture, agent, onAgent,
   // "Nothing" may only be said when everybody was asked.
   // A failed refresh counts as not known: what is on screen may be old. So does a list that is cut off and shows none for a person.
   const cutOff = refused ? refusedWaitCounts(refused) : null;
-  const known = fresh && sound && [linesQuery, drawnQuery, output, doubts, makers, flow].every((q) => q.data && !q.error) && !(cutOff?.atLeast && cutOff.total === 0);
+  const known = fresh && !work.error && sound && [linesQuery, drawnQuery, output, doubts, makers, flow].every((q) => q.data && !q.error) && !(cutOff?.atLeast && cutOff.total === 0);
   const stale = [linesQuery, drawnQuery, output, doubts, makers, flow].some((q) => q.data && q.error) || worn || Boolean(work.data && (work.error || !fresh));
   const missing = absent || !work.data || [linesQuery, drawnQuery, output, doubts, makers, flow].some((q) => !q.data);
   const alarms = output.data?.alarms ?? [];

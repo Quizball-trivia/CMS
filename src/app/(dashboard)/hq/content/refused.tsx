@@ -193,7 +193,7 @@ function Loads({ loads, nameOf }: { loads: HarnessRefusedLoads; nameOf: (game: s
 type Cause = NonNullable<HarnessRefused['causes']>[number];
 const PARTS = [
   { key: 'added', label: 'The game accepts it now', bar: 'bg-emerald-600' },
-  { key: 'ready', label: 'Proven, waits for the next load', bar: 'bg-sky-600' },
+  { key: 'ready', label: 'Found, not repaired yet', bar: 'bg-sky-600' },
   { key: 'held', label: 'Held, not proven yet', bar: 'bg-amber-500' },
 ] as const;
 function Causes({ causes, on, onPick }: { causes: Cause[]; on: string; onPick: (cause: string) => void }) {
