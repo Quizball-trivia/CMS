@@ -177,7 +177,7 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
       const existing = previewEditors.find((e) => e.email === clean);
       if (existing) return { editor: existing, alreadyActive: true };
       const added = {
-        userId: `preview-editor-${previewEditors.length + 1}`,
+        userId: `preview-editor-${clean}`,
         email: clean,
         name: clean.split('@')[0] || 'Editor',
         addedAt: new Date().toISOString(),
