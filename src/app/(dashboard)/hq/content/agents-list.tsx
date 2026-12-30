@@ -112,11 +112,11 @@ export function AgentsList({ data, who, onWho, game, onGame, open, onOpen }: Age
               <Fold
                 flat
                 title={<>Other agents: <span className="tabular-nums">{otherMain}</span></>}
-                says={hidden.length > 0 ? `Waiting, off, started by hand or not known · plus ${hidden.length} for upcoming games` : 'Waiting, off, started by hand or not known'}
+                says={hidden.length > 0 ? `Waiting, switched off, started by hand, or HQ cannot see what they do · ${hidden.length} for upcoming games` : 'Waiting, switched off, started by hand, or HQ cannot see what they do'}
               >
                 {rest.length > 0 && (
                   <div>
-                    <p className="border-b border-slate-100 bg-slate-50 px-4 py-2 text-[12px] font-semibold text-slate-600">Waiting, started by hand or not known ({rest.length})</p>
+                    <p className="border-b border-slate-100 bg-slate-50 px-4 py-2 text-[12px] font-semibold text-slate-600">Waiting, started by hand, or HQ cannot see what they do ({rest.length})</p>
                     <ul className="divide-y divide-slate-100">{rest.map(line)}</ul>
                   </div>
                 )}

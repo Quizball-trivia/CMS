@@ -67,19 +67,21 @@ export function standOf({ lines, broken, brokenNames = [], decide, known, paused
           ? { key: 'players', tone: 'soon', name: 'Players', head: `We do not know how much is left in ${listed(unknown)}.`, line: `${knownCount} of ${all} games have questions for today.`, text: `${knownCount} of ${all} games have questions for today. ${unknownText}`, to: 'games', act: 'See the games' }
           : { key: 'players', tone: 'good', name: 'Players', text: `All ${all} games have questions for today.`, to: 'games', act: 'See the games' };
 
+  // What could not be loaded may hide more: the number is said as the least it can be.
+  const atLeast = (says: string) => (known ? says : `At least ${says}`);
   let title: TitlePart[];
   let subline: string;
   if (empty.length > 0 || silent !== null) {
     title = [...(empty.length > 0 ? [{ text: hollow, bad: true }] : []), ...(silent !== null ? [{ text: `${silent}.`, bad: true }] : [])];
-    subline = [broken + decide > 0 ? `${some(broken + decide, 'area needs', 'areas need')} you today.` : '', missingText].filter(Boolean).join(' ') || 'How the questions in our games are doing today, and who makes them.';
+    subline = [broken + decide > 0 ? `${atLeast(some(broken + decide, 'thing needs', 'things need'))} you today.` : '', missingText].filter(Boolean).join(' ') || 'How the questions in our games are doing today, and who makes them.';
   } else if (paused) {
     title = [{ text: 'All agents are paused.' }];
     subline = [liveLine, missingText].filter(Boolean).join(' ');
   } else if (broken > 0) {
-    title = [{ text: decide > 0 ? `${some(broken + decide, 'area needs', 'areas need')} you today.` : `${some(broken, 'thing is', 'things are')} broken.`, bad: true }];
+    title = [{ text: decide > 0 ? `${atLeast(some(broken + decide, 'thing needs', 'things need'))} you today.` : `${some(broken, 'thing is', 'things are')} broken.`, bad: true }];
     subline = [liveLine, missingText].filter(Boolean).join(' ');
   } else if (decide > 0) {
-    title = [{ text: `${some(decide, 'area needs', 'areas need')} you today.` }];
+    title = [{ text: `${atLeast(some(decide, 'thing needs', 'things need'))} you today.` }];
     subline = [liveLine, missingText].filter(Boolean).join(' ');
   } else if (!known) {
     title = [{ text: lines === null ? 'The games could not be loaded.' : 'Not everything could be loaded.' }];
@@ -110,7 +112,7 @@ export function standOf({ lines, broken, brokenNames = [], decide, known, paused
   ];
   const tone: Tone = silent !== null || empty.length > 0 || (broken > 0 && !paused)
     ? 'bad'
-    : paused || !known || (lines !== null && all === 0)
+    : paused || (!known && decide === 0) || (lines !== null && all === 0)
       ? 'off'
       : old > 0 || unknown.length > 0
         ? 'soon'

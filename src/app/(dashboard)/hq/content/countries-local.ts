@@ -217,7 +217,7 @@ export function aboutRows(view: CountryView, desk: Desk | null, kickOff: Country
     row({
       key: 'pistas', name: called('pistas', 'Who Am I?'), much: 'unknown', short: people.length ? `${n(wanted)} asked for, ${n(ready)} ready` : 'Countries are not counted for this game yet', says: 'Countries are not counted for this game yet.',
       also: asked === null ? ['What was asked for could not be read just now.'] : people.length ? [`Asked for ${place} in the last 90 days${cut ? ` (newest ${MOST_ASKED} requests)` : ''}: ${some(wanted, 'footballer')}, ${n(ready)} ready.`] : [],
-      ask: can('pistas') ? { game: 'pistas', about: `Well-known footballers from ${place}`, amount: 5 } : null, button: 'Ask for 5 footballers',
+      ask: can('pistas') ? { game: 'pistas', about: `Well-known footballers from ${place}`, amount: 5 } : null, button: `Ask for 5 from ${place}`,
     }),
     // Each quiz game stands on its own row so the count in the headline matches the number of rows shown.
     ...quizzes.map(({ key, name, ...what }) => row({
@@ -286,7 +286,7 @@ export function ideasFor(view: CountryView, desk: Desk, kickOff: CountryGame | u
   });
 
   const who = table.find((r) => r.key === 'pistas' && r.ask);
-  const people: Idea[] = who && !peopleLately ? [{ key: 'people', game: who.name, title: `Footballers from ${place}`, why: `Nobody asked for footballers from ${place} in the last two weeks.`, ask: who.ask!, button: 'Ask for 5 footballers' }] : [];
+  const people: Idea[] = who && !peopleLately ? [{ key: 'people', game: who.name, title: `Footballers from ${place}`, why: `Nobody asked for footballers from ${place} in the last two weeks.`, ask: who.ask!, button: `Ask for 5 from ${place}` }] : [];
 
   const kinds = [liked, days, few, hard, people];
   const out: Idea[] = [];

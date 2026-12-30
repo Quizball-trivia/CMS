@@ -111,7 +111,7 @@ export const daysWords = (d: Pick<Days, 'left'>): string => (d.left === 0 ? 'tod
 /** Pure: its maker has done all it is set to, and that is less than the game should have. */
 export const stopsEarly = (d: Pick<Days, 'left' | 'wants' | 'keeps'>): boolean => d.keeps !== null && d.keeps < d.wants && d.left >= d.keeps;
 /** Pure: how a short game that a program fills goes on. */
-export const fillWord = (d: Pick<Days, 'left' | 'wants' | 'keeps'>): string => (stopsEarly(d) ? `Filled only up to ${some(d.keeps!, 'day')} for now` : 'Fills up by itself');
+export const fillWord = (d: Pick<Days, 'left' | 'wants' | 'keeps'>): string => (stopsEarly(d) ? `For now it is filled only up to ${some(d.keeps!, 'day')}` : 'Refills by itself');
 /** Pure: is a game full or short, in one word, and what that means. */
 export function daysStand(d: Days): { word: 'Runs out' | 'Short' | 'Full'; more: string } {
   if (d.urgent && !d.filling) return { word: 'Runs out', more: 'nobody adds more' };

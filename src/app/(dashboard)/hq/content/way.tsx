@@ -20,6 +20,7 @@ import { MarkItem } from './marks';
 import { some, writtenWord } from './numbers';
 import { listed, playName } from './play';
 import { sayMatch } from './say-match';
+import { TakeOut, isKickOffCopy, isQuestionId } from './take-out';
 import { FixBadge, ToneMark } from './top';
 import { comesBack } from './trouble';
 import { lightOf, placeOf, waitsForYes, WAY, type Light, type Place, type WayKey, type WayStep } from './way-plan';
@@ -160,6 +161,7 @@ export function WorkWindow({ work, place, onBack, onNext, onClose }: { work: Wor
                 <ItemCard item={w.item} facts={factsOf(w)}>
                   {w.game && w.shelf && <MarkItem game={w.game} shelf={w.shelf} item={w.item} maker={w.by} />}
                   {w.item.marks && w.game && w.shelf && <MarkWords game={w.game} shelf={w.shelf} word={w.word} madeBy={w.item.madeBy || w.by} number={!w.item.lines.some((l) => l.mark === 'wrong')} />}
+                  {(isKickOffCopy(w.item.id) || (w.shelf === 'bank' && isQuestionId(w.item.id))) && <TakeOut key={w.item.id} id={w.item.id} live={w.item.live} lang="en" shown={{ title: w.item.title, options: w.item.lines.map((l) => ({ text: l.text, right: l.mark === 'right' })) }} />}
                 </ItemCard>
               </ul>
             )}
@@ -233,7 +235,7 @@ function LastWork({ step, game, games, ago }: { step: WayStep; game: HarnessGame
 export function stepStands(s: Pick<WayStep, 'key' | 'light' | 'says' | 'workers' | 'number' | 'words' | 'behind'>): Array<[string, string, Light?]> {
   const broken = s.workers.filter((w) => lightOf(w) === 'needs').length;
   const yes = s.workers.filter(waitsForYes).length;
-  const all = some(s.workers.length, 'tool');
+  const all = some(s.workers.length, 'agent');
   const off = s.workers.filter((w) => placeOf(w) === 'off').length;
   const good = s.behind ? 'Mostly.' : s.key === 'game' ? `Yes. ${[s.number, s.words].filter(Boolean).join(' ')}. ${s.says}.` : s.workers.length === 0 ? `Yes. ${s.says}.` : `No problems found in ${all}.${off ? ` ${off} switched off.` : ''}`;
   return [
@@ -270,7 +272,7 @@ export function Way({ steps, game, open, onStep, games, now, onWorker, onQuestio
           const on = s.key === open;
           const first = s.workers.some((w) => lightOf(w) === 'needs') ? undefined : s.workers.find(waitsForYes);
           const cardLight: Light | 'warn' = s.behind && s.light !== 'needs' ? 'warn' : s.light;
-          const cardStatus = s.behind && s.light !== 'needs' ? `Out of date · ${s.says}` : s.says;
+          const cardStatus = s.behind && s.light !== 'needs' ? `Some data is old · ${s.says}` : s.says;
           return [
             <li key={s.key} className="relative min-w-0 xl:row-start-1">
               <button

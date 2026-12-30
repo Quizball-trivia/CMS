@@ -102,7 +102,7 @@ describe('football database', () => {
     render(<FootballView data={data} onOpen={onOpen} />);
     // What was not counted again since the newest copy came is never told as a fact.
     expect(screen.queryByText('An old line')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /^For the programmer/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^All sources and clubs/ }));
     fireEvent.click(screen.getByRole('button', { name: /^Not looked at again/ }));
     expect(screen.getByText('An old line')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /^To compare by hand/ }));
@@ -123,7 +123,7 @@ describe('football database', () => {
       { id: 'stars_split_in_two', title: 'Stars split in two', priority: 1, count: 4, countBefore: 8, cause: '', hurts: '', fix: '', examples: [], status: 'open' as const, checkedAt: ago(60) },
     ];
     render(<FootballView data={{ takenAt: ago(60), totals: {}, clubs, faults }} onOpen={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: /^For the programmer/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^All sources and clubs/ }));
     fireEvent.click(screen.getByRole('button', { name: /^To compare by hand/ }));
     expect(screen.getByText('was 12')).toBeTruthy();
     expect(screen.getByText('was 15 on 25 Dec')).toBeTruthy();
@@ -181,7 +181,7 @@ describe('football database', () => {
     expect(screen.getByText('Missing since 10 Nov')).toBeTruthy();
     expect(screen.getByText('3,197 missing answers')).toBeTruthy();
     expect(screen.getByText('Updated every morning automatically')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /^For the programmer/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^All sources and clubs/ }));
     fireEvent.click(screen.getByRole('button', { name: /^To compare by hand/ }));
     expect(screen.getByText('was 12')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Clubs stored twice/ }));
@@ -392,7 +392,7 @@ describe('refused answers', () => {
     render(<RefusedView game="" onGame={vi.fn()} data={rich} nameOf={(g) => g} busy={null} onDecide={onDecide} />);
     expect(screen.getByText('5 answers need your decision.')).toBeTruthy();
     expect(screen.queryByText(/being fixed automatically/)).toBeNull();
-    expect(screen.getAllByText(/^Right approves it for the next update\. Wrong keeps it refused\./).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/^Accept it: after the next nightly update/).length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText(/probably wrong/i)).toBeNull();
     // The server's reason stays whole; nothing is rewritten.
     expect(screen.getByText(`${rightOne.reason} ${rightOne.action}`)).toBeTruthy();
@@ -407,12 +407,12 @@ describe('refused answers', () => {
     expect(screen.queryByText(/Works on it:/)).toBeNull();
     expect(screen.queryByText('Wrongly refused')).toBeNull();
     // The page says what was decided only when the server has it.
-    fireEvent.click(screen.getAllByRole('button', { name: /^Right:/ })[0]!);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Accept it:/ })[0]!);
     expect(onDecide).toHaveBeenCalledWith(expect.objectContaining({ id: 'p'.repeat(16) }), 'ready', expect.any(Function));
-    expect(screen.queryByText(/approved for the next update/)).toBeNull();
+    expect(screen.queryByText(/The games take it after the next nightly update/)).toBeNull();
     act(() => onDecide.mock.calls.at(-1)![2]());
-    expect(screen.getByText(/approved for the next update/)).toBeTruthy();
-    fireEvent.click(screen.getAllByRole('button', { name: /^Wrong:/ })[0]!);
+    expect(screen.getByText(/The games take it after the next nightly update/)).toBeTruthy();
+    fireEvent.click(screen.getAllByRole('button', { name: /^Keep refused:/ })[0]!);
     expect(onDecide).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'p'.repeat(16) }), 'held', expect.any(Function));
     // One canonical name per game across all of HQ.
     expect([

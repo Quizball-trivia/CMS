@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { Loader2 } from 'lucide-react';
+import { Check, Loader2 } from 'lucide-react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Button } from '@/components/ui/button';
 import { useContentFixes, useDecideRefused, useHarnessAnswerChecks, useHarnessRefused, useHarnessRefusedOf } from '@/hooks';
@@ -365,7 +365,7 @@ export function refusedTruth(data: Pick<HarnessRefused, 'days' | 'answers' | 'to
     { text: `${head}${decisionTotal === 0 ? trendShort : ''}` },
   ];
   const fault = faults.find((f) => f.bad);
-  const about = fault ? fault.text : 'Every day we re-read answers that players typed and a game refused.';
+  const about = `Every day we re-read answers that players typed and a game refused.${fault ? ` Another problem: ${fault.text.replace(/^Games/, 'games')}` : ''}`;
   const notes = [...allFaultNotes, `${n(now.right)} right ${now.right === 1 ? 'answer was' : 'answers were'} refused in the last ${span}${trendDetail}.`, coverageNote.trim()].filter(Boolean);
   const tone: Tone = liveCheckDown || trendKind === 'worse'
     ? 'bad'
@@ -457,17 +457,23 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
           </div>
           <div>
             <dt className="text-[12px] text-slate-500 sm:text-[13px] sm:text-slate-600">Why it waits</dt>
-            <dd className="break-words text-slate-700">{whyItWaits(a)}</dd>
+            <dd className="break-words text-slate-700">{a.action.trim() ? whyItWaits({ reason: a.reason.replace(a.action.trim(), '').trim(), action: '' }) : whyItWaits(a)}</dd>
           </div>
+          {a.action.trim() && (
+            <div>
+              <dt className="text-[12px] text-slate-500 sm:text-[13px] sm:text-slate-600">If you accept</dt>
+              <dd className="break-words text-slate-900">{a.action.trim()}</dd>
+            </div>
+          )}
         </dl>
       </div>
-      <div className="flex shrink-0 items-center gap-2">
-        <Button size="sm" variant="outline" className="max-sm:h-10 max-sm:px-4 hover:border-emerald-500 hover:bg-emerald-50 hover:text-emerald-900" disabled={busy !== null} aria-label={`Right: ${a.answer}`} onClick={() => decideCard(a, 'right')}>
+      <div className="flex shrink-0 items-center gap-2 max-md:w-full max-md:[&>button]:flex-1">
+        <Button size="sm" variant="outline" className="max-sm:h-10 max-sm:px-4 hover:border-emerald-500 hover:bg-emerald-50 hover:text-emerald-900" disabled={busy !== null} aria-label={`Accept it: ${a.answer}`} onClick={() => decideCard(a, 'right')}>
           {busy === a.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-          Right
+          <Check className="h-3.5 w-3.5" aria-hidden />Accept it
         </Button>
-        <Button size="sm" variant="outline" className="max-sm:h-10 max-sm:px-4" disabled={busy !== null} aria-label={`Wrong: ${a.answer}`} onClick={() => decideCard(a, 'wrong')}>
-          Wrong
+        <Button size="sm" variant="outline" className="max-sm:h-10 max-sm:px-4" disabled={busy !== null} aria-label={`Keep refused: ${a.answer}`} onClick={() => decideCard(a, 'wrong')}>
+          Keep refused
         </Button>
       </div>
     </li>
@@ -485,7 +491,7 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
 
       {lastDecision && (
         <p role="status" className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-800">
-          <b className="font-semibold text-slate-950">{lastDecision.answer}</b>: {lastDecision.choice === 'right' ? 'approved for the next update.' : 'stays refused.'} <span className="text-slate-600">To change it, open Details below.</span>
+          <b className="font-semibold text-slate-950">{lastDecision.answer}</b>: {lastDecision.choice === 'right' ? 'accepted. The games take it after the next nightly update.' : 'stays refused.'} <span className="text-slate-600">To change it, open Details below.</span>
         </p>
       )}
 
@@ -494,7 +500,7 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
       {(looksRight.length > 0 || unsure.length === 0) && (
         <Section
           title={`Looks right (${countOf(waiting.looksRight, waiting.atLeast)})`}
-          description="Right approves it for the next update. Wrong keeps it refused."
+          description="Accept it: after the next nightly update the games take it as a right answer. Keep refused: nothing changes."
         >
           {looksRight.length === 0 ? (
             <EmptyState>
@@ -524,7 +530,7 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
       {unsure.length > 0 && (
         <Section
           title={`Not sure yet (${countOf(waiting.unsure, waiting.atLeast)})`}
-          description="Right approves it for the next update. Wrong keeps it refused."
+          description="Accept it: after the next nightly update the games take it as a right answer. Keep refused: nothing changes."
         >
           <Panel className="overflow-hidden">
             <ul className="divide-y divide-slate-100">
@@ -544,8 +550,8 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
       )}
 
       <Section
-        title="Games with the most right answers still refused"
-        description={allGamesOpenCount > 3 ? `Top 3 of ${n(allGamesOpenCount)} games with refused right answers.` : undefined}
+        title="Right answers that games still refuse"
+        description={`Already found. The proven ones go into the games at night.${allGamesOpenCount > 3 ? ` The 3 games with the most, of ${n(allGamesOpenCount)}.` : ''}`}
       >
         {topThree.length === 0 ? (
           <EmptyState>

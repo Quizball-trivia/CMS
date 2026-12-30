@@ -7,7 +7,7 @@ const api = vi.hoisted(() => ({ questionByHand: vi.fn(), takeQuestionOut: vi.fn(
 const bank = vi.hoisted(() => ({ getById: vi.fn() }));
 vi.mock('@/lib/harness-api', () => ({ harnessApi: api }));
 vi.mock('@/services/questions.service', () => ({ questionsService: bank }));
-import { TakeOut, isQuestionId, readIn, readsSame } from '../content/take-out';
+import { TakeOut, isKickOffCopy, isQuestionId, readIn, readsSame } from '../content/take-out';
 
 const ID = '7c7c7c7c-7777-4777-8777-7777777c7c7c';
 const inGames = { id: ID, status: 'published', can: true, why: null, taken: null, version: '7/8' };
@@ -97,6 +97,20 @@ describe('taking a question out by hand', () => {
     expect((again as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(again);
     expect(api.takeQuestionOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes out the question behind a copy of Kick Off\'s list, and offers only the way back for one that is off there', async () => {
+    api.questionByHand.mockResolvedValue(inGames); api.takeQuestionOut.mockResolvedValue(taken);
+    const copy = 'zq-0123456789abcdef';
+    const at = (live: boolean) => <QueryClientProvider client={new QueryClient()}><TakeOut id={copy} live={live} shown={shown} lang="en" /></QueryClientProvider>;
+    const { unmount } = render(at(true));
+    await press('Take it out');
+    await waitFor(() => expect(api.takeQuestionOut).toHaveBeenCalledWith(ID, '7/8'));
+    expect(api.questionByHand).toHaveBeenCalledWith(copy); expect(bank.getById).toHaveBeenCalledWith(ID);
+    unmount();
+    const { container } = render(at(false));
+    await waitFor(() => expect(bank.getById).toHaveBeenCalledTimes(2)); expect(container.textContent).toBe('');
+    expect([isKickOffCopy(copy), isKickOffCopy(ID)]).toEqual([true, false]);
   });
 
   it('offers nothing while the server cannot do it, or for a question that is not in the games', async () => {

@@ -9,7 +9,7 @@ import { agentName } from './each-game';
 const NOT_AGAIN: ReadonlySet<string> = new Set(['shared-player', 'dato-falso', 'conexiones', 'buscaminas', 'tenable']);
 export const BY_PROGRAM = /^code\b|\bscripts?\b|\bprogram\b/i;
 
-export interface Marked { game: string; shelf: string; /** "question", "board" */ word: string; madeBy: string; /** A number is the answer, and no option is wrong. */ number?: boolean }
+export interface Marked { game: string; shelf: string; /** "question", "board" */ word: string; madeBy: string; /** A number is the answer, and no option is wrong. */ number?: boolean; /** It has passed and is not in the game yet. */ waits?: boolean }
 /** Pure: what a Bad mark does to it. */
 export function badDoes({ game, shelf, word, number }: Marked): string {
   if (game === 'guess-the-goal') return 'Bad takes a goal out of the game by itself when an agent drew it from its clip. An older goal stays in.';
@@ -32,7 +32,7 @@ export function marksDo(m: Marked): { good: string; bad: string } {
   const stays = does.startsWith('Bad does not take this') && does.endsWith('out of the game.');
   return {
     good: `${learns ? 'The agents make more like it.' : 'The team sees that you like it.'}`,
-    bad: stays && learns ? `This ${m.word} stays in the game, but the agents learn from it.` : `${stays ? `This ${m.word} stays in the game.` : does.replace(/^Bad (.)/, (_, c: string) => `It ${c}`)} ${markTeaches(m)}`,
+    bad: stays && learns ? (m.waits ? `The agents learn from it. This ${m.word} can still go into the game.` : `The agents learn from it. This ${m.word} stays in the game.`) : `${stays ? `This ${m.word} stays in the game.` : does.replace(/^Bad (.)/, (_, c: string) => `It ${c}`)} ${markTeaches(m)}`,
   };
 }
 /** Pure: who wrote it and who checked it, in words; also when HQ does not know. */

@@ -239,9 +239,8 @@ function Questions({ data, filter: asked, every, onFilter, onOver, onGameDay, on
   const mine = made?.games.find((g) => g.key === asked.game);
   const why = line && mine && day === today ? twoNumbers(line, mine.live, takenIn(mine)) : undefined;
   const kickOffLine = lines?.find((g) => g.key === 'zone-match');
-  const kickOffToday = day === today && kickOffLine ? newToday(kickOffLine).n : null;
-  const kickOffOne = asked.game === 'zone-match' && kickOffToday !== null ? kickOffToday : null;
-  const visibleSum = made ? overviewTotal(made.games, kickOffToday) : null;
+  // What passed the checks, as on How it works. What came into a game that day stands on the game's own page.
+  const visibleSum = made ? overviewTotal(made.games, null) : null;
   const stuckAges = made ? stuckByAge(made.days, today) : [];
   const whenLower = dayName(day, today).toLowerCase();
   const whenPhrase = /^\w{3} \d/.test(whenLower) ? `on ${whenLower}` : whenLower;
@@ -268,7 +267,7 @@ function Questions({ data, filter: asked, every, onFilter, onOver, onGameDay, on
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <PageTop
           tone={topTone}
-          title={kickOffOne !== null ? `Kick Off: ${some(kickOffOne, 'new question')} in the game today.` : over ? overTitle : made ? `${filter.game ? `${playName({ key: filter.game, name: made.games.find((g) => g.key === filter.game)?.name ?? filter.game.replaceAll('-', ' ') })}: ` : ''}${writtenTitle(made.counts, whenLower, Boolean(filter.game))}` : 'What the agents made'}
+          title={over ? overTitle : made ? `${filter.game ? `${playName({ key: filter.game, name: made.games.find((g) => g.key === filter.game)?.name ?? filter.game.replaceAll('-', ' ') })}: ` : ''}${writtenTitle(made.counts, whenLower, Boolean(filter.game))}` : 'What the agents made'}
           about={over ? overAbout : filter.game ? '' : 'Press a question to read its checks and answer.'}
           note={why}
           todo={stuck > 0 && `decide on ${some(stuck, 'question', 'questions')} that could not be checked.`}

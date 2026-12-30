@@ -72,11 +72,11 @@ export function needsList({ data, team, games, checker, check, makers = [], goal
     ...(reader ? [{ key: 'second-reader', kind: 'broken' as const, n: 1, text: 'Translations wait too long for the second reader', detail: reader, to: 'questions' as const, act: 'Review translations' }] : []),
     ...(data.show?.pack?.status === 'ready' ? [{ key: 'show', kind: 'decide' as const, n: 1, what: 'the Monday show', text: 'The Monday show is ready', detail: 'It is played only after you approve its questions', to: 'show' as const, act: 'Review show' }] : []),
     ...(answered ? [{ key: 'asks', kind: 'decide' as const, n: 1, what: `${some(answered, 'answer')} from the assistant`, text: `${some(answered, 'answer', 'answers')} from the assistant`, detail: 'It does only what you tick', to: 'orders' as const, act: them(answered, 'Review answer', 'Review answers') }] : []),
-    ...(person ? [{ key: 'person', kind: 'decide' as const, n: 1, what: some(person, 'wrong question'), text: `${some(person, 'question needs', 'questions need')} your decision`, detail: `${them(person, 'It is', 'They are')} out of the games until you decide.`, to: 'checker' as const, act: them(person, 'Review 1 question', `Review ${num(person)} questions`) }] : []),
+    ...(person ? [{ key: 'person', kind: 'decide' as const, n: 1, what: some(person, 'wrong question'), text: `${some(person, 'question needs', 'questions need')} your decision`, detail: `${them(person, 'It is', 'They are')} out of the games until you decide`, to: 'checker' as const, act: them(person, 'Review 1 question', `Review ${num(person)} questions`) }] : []),
     ...(goals ? [{ key: 'goals', kind: 'decide' as const, n: 1, what: some(goals, 'goal'), text: `${some(goals, 'goal needs', 'goals need')} approval`, detail: 'Approved goals go into Guess the Goal', to: 'goals' as const, act: them(goals, 'Review 1 goal', `Review ${num(goals)} goals`) }] : []),
-    ...(refusedCount ? [{ key: 'refused', kind: 'decide' as const, n: 1, what: `${refusedCount} refused ${refusedTotal === 1 ? 'answer' : 'answers'}`, text: `${refusedCount.replace(/^a/, 'A')} refused ${refusedTotal === 1 ? 'answer needs' : 'answers need'} your decision`, detail: 'Right approves it for the next update. Wrong keeps it refused.', to: 'refused' as const, act: `Review ${refusedCount} ${refusedTotal === 1 ? 'answer' : 'answers'}` }] : []),
+    ...(refusedCount ? [{ key: 'refused', kind: 'decide' as const, n: 1, what: `${refusedCount} refused ${refusedTotal === 1 ? 'answer' : 'answers'}`, text: `${refusedCount.replace(/^a/, 'A')} refused ${refusedTotal === 1 ? 'answer needs' : 'answers need'} your decision`, detail: 'You decide which of them the games accept from now on', to: 'refused' as const, act: `Review ${refusedCount} ${refusedTotal === 1 ? 'answer' : 'answers'}` }] : []),
     ...(doubts ? [{ key: 'doubts', kind: 'decide' as const, n: 1, what: some(doubts, 'doubt'), text: `${some(doubts, 'question looks', 'questions look')} untrue`, detail: `Two AIs looked ${them(doubts, 'it', 'them')} up and could not settle it`, to: 'doubts' as const, act: them(doubts, 'Review 1 question', `Review ${num(doubts)} questions`) }] : []),
-    ...(waits.length ? [{ key: 'waits', kind: 'decide' as const, n: 1, what: some(waits.length, 'new agent'), text: `${some(waits.length, 'new agent needs', 'new agents need')} approval`, detail: `${names(waits)}. Ready for your yes. ${waits.length === 1 ? 'It has never run' : 'None has run yet'}`, to: 'agents' as const, more: { state: 'yes' }, act: waits.length === 1 ? 'Review agent' : `Review ${num(waits.length)} agents` }] : []),
+    ...(waits.length ? [{ key: 'waits', kind: 'decide' as const, n: 1, what: some(waits.length, 'new agent'), text: `${some(waits.length, 'new agent needs', 'new agents need')} approval`, detail: `${names(waits)}. ${waits.length === 1 ? 'It has never run. Read what it will change before you switch it on' : 'None has run yet. Read what they will change before you switch them on'}`, to: 'agents' as const, more: { state: 'yes' }, act: waits.length === 1 ? 'Review agent' : `Review ${num(waits.length)} agents` }] : []),
     ...(ideas ? [{ key: 'ideas', kind: 'decide' as const, n: 1, what: some(ideas, 'idea'), text: `${some(ideas, 'idea needs', 'ideas need')} a decision`, detail: 'From the agents and the team', to: 'ideas' as const, act: them(ideas, 'Review idea', 'Review ideas') }] : []),
   ];
   const stands = alarmNeeds(alarms, own, new Set(games.map((g) => g.key)));
@@ -96,7 +96,7 @@ export function todoSays(needs: readonly Need[]): string | null {
 export const decisionsIn = (needs: readonly Need[]): number => needs.filter((x) => x.kind === 'decide').length;
 
 const FIRST = 4;
-export function Needs({ needs, known, now, onPage }: { needs: readonly Need[]; /** False: something this is told from could not be loaded. */ known: boolean; now?: number; onPage: (page: PageKey, more?: Record<string, string>) => void }) {
+export function Needs({ needs, known, now, onPage, onRetry }: { /** Reads again what could not be loaded. */ onRetry?: () => void; needs: readonly Need[]; /** False: something this is told from could not be loaded. */ known: boolean; now?: number; onPage: (page: PageKey, more?: Record<string, string>) => void }) {
   const [all, setAll] = useState(false);
   const [broken, decide] = [brokenIn(needs), decisionsIn(needs)];
   const rest = needs.length - FIRST;
@@ -104,6 +104,7 @@ export function Needs({ needs, known, now, onPage }: { needs: readonly Need[]; /
   return (
     <section aria-labelledby="needs-you" className="hq-card overflow-hidden">
       <h2 id="needs-you" tabIndex={-1} className="sr-only">What you have to do{needs.length > 0 ? `: ${broken + decide}` : ''}{broken > 0 && decide > 0 ? ` ${broken} broken, ${some(decide, 'decision')}` : ''}</h2>
+      {!known && needs.length > 0 && <p className="flex flex-wrap items-center gap-x-3 border-b border-slate-100 px-4 py-2 text-[13px] text-slate-700">Some information could not be loaded, so there may be more. {onRetry && <button type="button" onClick={onRetry} className="min-h-8 rounded font-medium text-slate-950 underline decoration-slate-400 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-brand">Try again</button>}</p>}
       {needs.length === 0 && <p className="px-4 py-3 text-sm text-slate-700">{known ? 'Nothing today. Everything goes on without you.' : 'Not everything could be loaded, so something may be missing here.'}</p>}
       <ul className="divide-y divide-slate-100">
         {(all || rest < 2 ? needs : needs.slice(0, FIRST)).map((x) => (
@@ -118,7 +119,6 @@ export function Needs({ needs, known, now, onPage }: { needs: readonly Need[]; /
         ))}
       </ul>
       {rest > 1 && <button type="button" aria-expanded={all} onClick={() => setAll(!all)} className="flex min-h-11 w-full items-center gap-1.5 border-t border-slate-100 px-4 text-left text-[13px] font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-950 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">{all ? 'Show fewer' : `${rest} more`}<ChevronDown className={cn('h-4 w-4 transition-transform', all && 'rotate-180')} aria-hidden /></button>}
-      {!known && needs.length > 0 && <p className="border-t border-slate-100 px-4 py-2 text-[13px] text-slate-600">Not everything could be loaded: there may be more.</p>}
     </section>
   );
 }
