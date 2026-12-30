@@ -54,7 +54,7 @@ import { PlayerPreviewCard } from './player-preview';
 interface ConfirmedUndo {
   decisionId: string;
   market: string;
-  label: string;
+  label: Record<DeskLang, string>;
 }
 
 interface InlineNotice {
@@ -70,6 +70,8 @@ function resolveHelperState(data: LocalDeskData): LocalHelperState {
   if (data.agent.seatConnected && data.agent.status === 'idle') return 'done';
   return 'waiting_for_account';
 }
+
+const statusOf = (error: unknown) => (error as { status?: number } | null)?.status;
 
 function helperTone(state: LocalHelperState): Tone {
   if (state === 'done') return 'good';
@@ -91,7 +93,7 @@ function batchTone(status: MadeBatch['status']): Tone {
   return 'off';
 }
 
-const DESK_LANG_STORAGE_KEY = 'quizball_local_desk_lang';
+export const DESK_LANG_STORAGE_KEY = 'quizball_local_desk_lang';
 const REVIEWABLE_GAME_ORDER: readonly ReviewableGameKey[] = ['moneyDrop', 'careerPath', 'missingXi', 'countdown'];
 
 export function LocalDesk({
@@ -99,6 +101,8 @@ export function LocalDesk({
   filter = 'open',
   selectedGame,
   isFetchingCountry = false,
+  refreshFailed = false,
+  onRefresh,
   onSelectCountry,
   onSelectFilter,
   onSelectGame,
@@ -114,6 +118,9 @@ export function LocalDesk({
   filter?: DeskQueueFilter;
   selectedGame?: ReviewableGameKey;
   isFetchingCountry?: boolean;
+  /** The decision is saved, the list after it did not come: the card on screen is an old one. */
+  refreshFailed?: boolean;
+  onRefresh?: () => void;
   onSelectCountry: (country: string) => void;
   onSelectFilter?: (filter: DeskQueueFilter) => void;
   onSelectGame?: (game: ReviewableGameKey | undefined) => void;
@@ -141,6 +148,8 @@ export function LocalDesk({
 
   const chooseLang = useCallback((next: DeskLang) => {
     setLang(next);
+    // What was said in the other language goes, the Undo stays.
+    setReviewError(null);
     setOrderNotice(null);
     setIdeaNotice(null);
     try {
@@ -176,7 +185,7 @@ export function LocalDesk({
 
   // Rule 3 + local-desk-5 LATER: lock country/filter/review/purchasing actions during mutations or country/filter loads.
   const mutating = savingReview || undoing || orderingId !== null || cancellingId !== null || ideaSubmitting;
-  const busy = mutating || isFetchingCountry;
+  const busy = mutating || isFetchingCountry || refreshFailed;
 
   // Reset inline UI state when switching countries or filter (leaving a country hides Undo & clears drafts)
   useEffect(() => {
@@ -193,7 +202,7 @@ export function LocalDesk({
     setReviewAction('none');
     setChangeNote('');
     setReviewError(null);
-  }, [filter]);
+  }, [filter, selectedGame]);
 
   const countryByCode = useMemo(
     () => new Map(data.countries.map((c) => [c.code, c])),
@@ -213,7 +222,8 @@ export function LocalDesk({
 
   const gameCounts = filter === 'failed' ? data.failedCountsByGame : data.openCountsByGame;
   const gameFilterChoices = useMemo(() => {
-    if (!gameCounts) return [];
+    // Without counts from the server all games stand there, without a number.
+    if (!gameCounts) return REVIEWABLE_GAME_ORDER.map((g) => ({ key: g, count: null }));
     return REVIEWABLE_GAME_ORDER.filter((g) => (gameCounts[g] ?? 0) > 0 || g === selectedGame).map((g) => ({
       key: g,
       count: gameCounts[g] ?? 0,
@@ -257,7 +267,7 @@ export function LocalDesk({
       action: 'good' | 'change' | 'not_good',
       opts?: { reason?: LocalDeskReviewPayload['reason']; note?: string; reasonLabel?: string },
     ) => {
-      if (!currentItem || mutating) return;
+      if (!currentItem || mutating || refreshFailed) return;
       const item = currentItem;
       setSavingReview(true);
       setReviewError(null);
@@ -269,16 +279,15 @@ export function LocalDesk({
           ...(opts?.reason ? { reason: opts.reason } : {}),
           ...(opts?.note ? { note: opts.note } : {}),
         });
-        const label =
-          action === 'good'
-            ? t.savedGood
-            : action === 'change'
-              ? t.savedChange
-              : res.hardStop
-                ? res.reportedToCheckLine
-                  ? t.savedFactWrongLive
-                  : t.savedFactWrongLocal
-                : t.savedNotGood(opts?.reasonLabel ?? opts?.reason ?? '');
+        const reason = REJECTION_REASONS.find((r) => r.id === opts?.reason);
+        const labelIn = (code: DeskLang) => {
+          const c = COPY[code];
+          if (action === 'good') return c.savedGood;
+          if (action === 'change') return c.savedChange;
+          if (res.hardStop) return res.reportedToCheckLine ? c.savedFactWrongLive : c.savedFactWrongLocal;
+          return c.savedNotGood((code === 'ka' ? reason?.labelKa : reason?.label) ?? '');
+        };
+        const label = { en: labelIn('en'), ka: labelIn('ka') };
 
         setConfirmed({
           decisionId: res.decisionId,
@@ -289,13 +298,12 @@ export function LocalDesk({
         setChangeNote('');
         cardTopRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
       } catch (err) {
-        const msg = (err as { message?: string } | null)?.message;
-        setReviewError(msg || t.saveFailed);
+        setReviewError(statusOf(err) === 409 ? t.alreadyDone : t.saveFailed);
       } finally {
         setSavingReview(false);
       }
     },
-    [currentItem, mutating, onReview, t],
+    [currentItem, mutating, refreshFailed, onReview, t],
   );
 
   // Rule 2 & 3 & Decision 7: undo strictly by server-returned decisionId; server returns fresh `desk`.
@@ -309,9 +317,8 @@ export function LocalDesk({
       setReviewAction('none');
       setChangeNote('');
       cardTopRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
-    } catch (err) {
-      const msg = (err as { message?: string } | null)?.message;
-      setReviewError(msg || t.undoFailed);
+    } catch {
+      setReviewError(t.undoFailed);
     } finally {
       setUndoing(false);
     }
@@ -324,7 +331,7 @@ export function LocalDesk({
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) {
         return;
       }
-      if (e.metaKey || e.ctrlKey || e.altKey || mutating || isFetchingCountry) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || mutating || isFetchingCountry || refreshFailed) return;
       const key = e.key.toLowerCase();
       if (key === 'z' && lastConfirmed) {
         e.preventDefault();
@@ -358,7 +365,7 @@ export function LocalDesk({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [currentItem, currentBlocked, reviewAction, lastConfirmed, mutating, isFetchingCountry, lang, submitReview, handleUndo]);
+  }, [currentItem, currentBlocked, reviewAction, lastConfirmed, mutating, isFetchingCountry, refreshFailed, lang, submitReview, handleUndo]);
 
   // Step 3: real order creation & cancellation — inline confirmation inside drawer (NEVER a floating toast over buttons)
   const handleMakeNeed = async (need: LocalNeed) => {
@@ -526,7 +533,7 @@ export function LocalDesk({
             <option value="">{t.allGames(allGamesCountForFilter)}</option>
             {gameFilterChoices.map((g) => (
               <option key={g.key} value={g.key}>
-                {GAME_LABELS[g.key][lang]} ({g.count})
+                {GAME_LABELS[g.key][lang]}{g.count === null ? '' : ` (${g.count})`}
               </option>
             ))}
           </select>
@@ -628,7 +635,7 @@ export function LocalDesk({
                 <option value="">{t.allGames(allGamesCountForFilter)}</option>
                 {gameFilterChoices.map((g) => (
                   <option key={g.key} value={g.key}>
-                    {GAME_LABELS[g.key][lang]} ({g.count})
+                    {GAME_LABELS[g.key][lang]}{g.count === null ? '' : ` (${g.count})`}
                   </option>
                 ))}
               </select>
@@ -657,13 +664,20 @@ export function LocalDesk({
         </div>
       )}
 
+      {refreshFailed && (
+        <div role="alert" className="flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-950">
+          <span className="min-w-0 flex-1">{t.refreshFailed}</span>
+          <button type="button" onClick={onRefresh} className="min-h-9 shrink-0 underline underline-offset-2">{t.tryAgain}</button>
+        </div>
+      )}
+
       {/* B3 & B4: Inline Undo bar appears ONLY after server confirms a decision on the active country */}
       {lastConfirmed && (
         <div
           role="status"
           className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-800 shadow-xs sm:px-4 sm:py-2.5 sm:text-sm"
         >
-          <span className="min-w-0 flex-1">{lastConfirmed.label}</span>
+          <span className="min-w-0 flex-1">{lastConfirmed.label[lang]}</span>
           <Button
             type="button"
             size="sm"
@@ -836,7 +850,7 @@ export function LocalDesk({
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2">
             <button
               type="button"
-              disabled={mutating}
+              disabled={busy}
               onClick={() =>
                 void submitReview('not_good', {
                   reason: 'fact_wrong',
@@ -849,7 +863,8 @@ export function LocalDesk({
               <AlertTriangle className="h-3.5 w-3.5" aria-hidden />
               {t.btnFactWrong}
             </button>
-            <span className="hidden text-[11px] text-slate-500 sm:inline">{t.reviewKeys}</span>
+            <span className="min-w-0 flex-1 text-[11px] text-slate-500">{t.factWrongNote}</span>
+            <span className="hidden text-[11px] text-slate-500 lg:inline">{t.reviewKeys}</span>
           </div>
 
           {/* Change: one-line note for the team */}
@@ -868,6 +883,7 @@ export function LocalDesk({
                 value={changeNote}
                 onChange={(e) => setChangeNote(e.target.value)}
                 placeholder={t.changePlaceholder}
+                maxLength={450}
                 disabled={mutating}
                 className="h-10 flex-1 rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-slate-950 focus:outline-none"
                 autoFocus
@@ -912,7 +928,6 @@ export function LocalDesk({
                   </button>
                 ))}
               </div>
-              <p className="text-[11px] text-red-900/80">{t.factWrongNote}</p>
             </div>
           )}
         </Panel>

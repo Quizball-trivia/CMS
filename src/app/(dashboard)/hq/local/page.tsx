@@ -1,16 +1,26 @@
 'use client';
 
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
 import { cmsRole } from '@/lib/freecroco/access';
 import { harnessApi } from '@/lib/harness-api';
 import { AuthContext } from '@/providers/auth-provider';
 import { EmptyState, LoadErrorState } from '../hq-ui';
-import { LocalDesk } from './local-desk';
+import { DESK_LANG_STORAGE_KEY, LocalDesk } from './local-desk';
+import { COPY } from './local-desk.copy';
 import { LocalDeskEditorsBox } from './local-desk-editors-box';
-import type { DeskQueueFilter, LocalDeskData, ReviewableGameKey } from './local-desk.types';
+import type { DeskLang, DeskQueueFilter, LocalDeskData, ReviewableGameKey } from './local-desk.types';
 
+/** The language chosen on the page, for what is said before the page itself is there. */
+const noChange = () => () => {};
+const savedLang = (): DeskLang => {
+  try {
+    return window.localStorage.getItem(DESK_LANG_STORAGE_KEY) === 'ka' ? 'ka' : 'en';
+  } catch {
+    return 'en';
+  }
+};
 const statusOf = (error: unknown) => (error as { status?: number } | null)?.status;
 
 export default function HqLocalDeskPage() {
@@ -21,6 +31,7 @@ export default function HqLocalDeskPage() {
   const [selectedGame, setSelectedGame] = useState<ReviewableGameKey | undefined>(undefined);
   const [filter, setFilter] = useState<DeskQueueFilter>('open');
   const [lastData, setLastData] = useState<LocalDeskData | null>(null);
+  const lang = useSyncExternalStore(noChange, savedLang, () => 'en' as const);
 
   const queryKey = useMemo(
     () => ['hq', 'local-desk', selectedCountry ?? 'default', filter, selectedGame ?? 'all'] as const,
@@ -80,8 +91,9 @@ export default function HqLocalDeskPage() {
   // Rule 2 & post-commit refresh resilience:
   // If the mutation saved cleanly (`desk` present) AND matches the currently open country, filter & game,
   // apply it directly; otherwise trigger a fresh read of the active view.
+  // The buttons stay shut until the list after the decision is there, so nobody decides on the same card twice.
   const applyMutationDesk = useCallback(
-    (desk: LocalDeskData | null | undefined) => {
+    async (desk: LocalDeskData | null | undefined) => {
       if (
         desk &&
         desk.selectedCountry === openCountryRef.current &&
@@ -91,24 +103,27 @@ export default function HqLocalDeskPage() {
         queryClient.setQueryData(activeKeyRef.current, desk);
         setLastData(desk);
       } else {
-        void queryClient.refetchQueries({ queryKey: activeKeyRef.current, exact: true });
+        await queryClient.refetchQueries({ queryKey: activeKeyRef.current, exact: true });
       }
     },
     [queryClient],
   );
 
-  if (error) {
-    if (statusOf(error) === 404) {
+  const t = COPY[lang];
+  const status = statusOf(error);
+  // With something on screen a failed reload is said in the page, so the last decision and its Undo stay.
+  if (error && (!effectiveData || status === 403 || status === 404)) {
+    if (status === 404) {
       return (
         <div className="mx-auto max-w-2xl py-8">
-          <EmptyState>Local content desk is switched off in HQ (local_desk.on = false).</EmptyState>
+          <EmptyState>{t.deskOff}</EmptyState>
         </div>
       );
     }
-    if (statusOf(error) === 403) {
+    if (status === 403) {
       return (
         <div className="mx-auto max-w-2xl py-8">
-          <EmptyState>Your Local Desk access is not active. Ask an admin if you think this is a mistake.</EmptyState>
+          <EmptyState>{t.noAccess}</EmptyState>
         </div>
       );
     }
@@ -116,7 +131,7 @@ export default function HqLocalDeskPage() {
       <div className="mx-auto max-w-2xl py-8">
         <LoadErrorState
           error={error}
-          fallback="Could not load local content data."
+          fallback={t.loadFailed}
           onRetry={() => void refetch()}
         />
       </div>
@@ -127,7 +142,7 @@ export default function HqLocalDeskPage() {
     return (
       <p className="flex items-center gap-2 py-8 text-sm text-slate-600">
         <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden />
-        Loading local content…
+        {COPY[lang].loading}
       </p>
     );
   }
@@ -139,38 +154,40 @@ export default function HqLocalDeskPage() {
         filter={filter}
         selectedGame={selectedGame}
         isFetchingCountry={isFetching && !data}
+        refreshFailed={Boolean(error) && !isFetching}
+        onRefresh={() => void refetch()}
         onSelectCountry={handleSelectCountry}
         onSelectFilter={handleSelectFilter}
         onSelectGame={handleSelectGame}
         onReview={async (itemId, body) => {
           await queryClient.cancelQueries({ queryKey: ['hq', 'local-desk'] });
           const res = await harnessApi.localDeskReview(itemId, body);
-          applyMutationDesk(res.desk);
+          await applyMutationDesk(res.desk);
           return res;
         }}
         onUndoDecision={async (decisionId) => {
           await queryClient.cancelQueries({ queryKey: ['hq', 'local-desk'] });
           const res = await harnessApi.localDeskUndoDecision(decisionId);
-          applyMutationDesk(res.desk);
+          await applyMutationDesk(res.desk);
           return res;
         }}
         onCreateOrder={async (body) => {
           await queryClient.cancelQueries({ queryKey: ['hq', 'local-desk'] });
           const res = await harnessApi.localDeskCreateOrder(body);
-          applyMutationDesk(res.desk);
+          await applyMutationDesk(res.desk);
           return res;
         }}
         onCancelOrder={async (orderId) => {
           await queryClient.cancelQueries({ queryKey: ['hq', 'local-desk'] });
           const res = await harnessApi.localDeskCancelOrder(orderId);
-          applyMutationDesk(res.desk);
+          await applyMutationDesk(res.desk);
           return res;
         }}
         onCreateIdea={(body) => harnessApi.localDeskCreateIdea(body)}
         onConfirmIdea={async (ideaId) => {
           await queryClient.cancelQueries({ queryKey: ['hq', 'local-desk'] });
           const res = await harnessApi.localDeskConfirmIdea(ideaId);
-          applyMutationDesk(res.desk);
+          await applyMutationDesk(res.desk);
           return res;
         }}
         onCancelIdea={(ideaId) => harnessApi.localDeskCancelIdea(ideaId)}

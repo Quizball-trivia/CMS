@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { LocalDesk } from '../local/local-desk';
+import { formatProofBox } from '../local/local-desk.copy';
 import type { LocalDeskData, LocalDeskReviewResult } from '../local/local-desk.types';
 import { canAccessPath, cmsRole, guardRedirect, homeForRole } from '@/lib/freecroco/access';
 
@@ -335,7 +336,7 @@ describe('LocalDesk Decisions 1-7', () => {
     fireEvent.click(screen.getByRole('button', { name: /english/i }));
     fireEvent.click(screen.getByRole('button', { name: /this fact is wrong/i }));
     await waitFor(() => expect(onReview).toHaveBeenCalled());
-    expect(screen.getByText(/removed from all local lists and saved to the local desk flag log/i)).not.toBeNull();
+    expect(screen.getByText(/taken out of all local lists and written down for the team/i)).not.toBeNull();
   });
 
   it('Queue switch shows "To look at (84)" and "Did not pass a check (22)" in EN and KA and calls onSelectFilter', () => {
@@ -360,6 +361,26 @@ describe('LocalDesk Decisions 1-7', () => {
     fireEvent.click(screen.getByRole('button', { name: /ქართული/i }));
     expect(screen.getByRole('button', { name: 'სანახავი (84)' })).not.toBeNull();
     expect(screen.getByRole('button', { name: 'შემოწმება ვერ გაიარა (22)' })).not.toBeNull();
+  });
+
+  it('offers the four games also when the server sends no counts, and shuts the buttons while the next card did not come', () => {
+    const [onSelectGame, onReview, onRefresh] = [vi.fn(), vi.fn(), vi.fn()];
+    render(<LocalDesk data={makeData({ openCountsByGame: undefined, failedCountsByGame: undefined })} refreshFailed onRefresh={onRefresh} onSelectGame={onSelectGame} onSelectCountry={vi.fn()} onReview={onReview} onUndoDecision={vi.fn()} onCreateOrder={vi.fn()} onCancelOrder={vi.fn()} onCreateIdea={vi.fn()} onConfirmIdea={vi.fn()} onCancelIdea={vi.fn()} />);
+    expect(within(screen.getByLabelText('Game filter')).getAllByRole('option').slice(1).map((o) => o.textContent)).toEqual(['Money Drop', 'Career Path', 'Missing XI', 'Countdown']);
+    fireEvent.click(screen.getByRole('button', { name: /^Good$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /this fact is wrong/i }));
+    fireEvent.keyDown(window, { key: 'g' });
+    expect(onReview).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('calls only real words of a page a proof', () => {
+    const box = (quote: string, sourceUrl = '', sourceTitle = 'Local check record') => formatProofBox({ quote, sourceUrl, sourceTitle }, 'en');
+    expect(box('Tarnwick won the Coastal Cup in 1998.', 'https://a.invalid', 'Tarnwick').label).toBe('Proof');
+    expect(box('his career table, every club', 'https://a.invalid', 'Tarnwick').label).toBe('Source check');
+    expect(box('a sentence of a page, found there by code')).toMatchObject({ label: 'Source check', meta: 'Note from our check, no source link', url: '' });
+    expect(formatProofBox({ quote: 'From our match records, no public page — Tarnwick 2-1 Orvel, 1998-05-02.', sourceUrl: '', sourceTitle: 'x' }, 'ka').text).toBe('Tarnwick 2-1 Orvel, 1998-05-02.');
   });
 
   it('shows no orders and no own ideas while the server does not build them', () => {

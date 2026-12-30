@@ -67,14 +67,14 @@ export const LEVEL_LABELS: Record<'easy' | 'medium' | 'hard' | 'mixed', { en: st
 export const COPY = {
   en: {
     pageTitle: 'Local content',
-    ownerOffOne: (name: string) => `${name} is not live yet — items stay off until the owner switches ${name} on.`,
+    ownerOffOne: (name: string) => `Local questions for ${name} are not switched on for players. Only the owner can do that.`,
     leftToday: (left: number, done: number) => `${left} left to look at · ${done} done today`,
     tabOpen: (n: number) => `To look at (${n})`,
     tabFailed: (n: number) => `Did not pass a check (${n})`,
     allGames: (n: number) => `All games (${n})`,
     loadingCountry: 'Loading country…',
     reviewEmptyTitle: 'Nothing left to look at for this country.',
-    reviewEmptyBody: 'Pick another country above, or open What we need below.',
+    reviewEmptyBody: 'Pick another country or game above.',
     failedEmptyTitle: 'No failed items for this country.',
     failedEmptyBody: 'Switch back to To look at above, or pick another country.',
     playerViewLabel: 'What the player sees',
@@ -85,7 +85,14 @@ export const COPY = {
     ownRecordsLabel: 'Match records',
     ownRecordsMeta: 'From our match records, no public page',
     noSourceLinkYet: 'No source link yet',
-    checkedInDb: 'Checked against football database',
+    checkNote: 'Note from our check, no source link',
+    loading: 'Loading local content…',
+    deskOff: 'This page is switched off in HQ.',
+    noAccess: 'Your access to this page is not active. Ask an admin if you think this is a mistake.',
+    loadFailed: 'The questions could not be loaded.',
+    refreshFailed: 'Your last decision is saved, but the next question could not be loaded.',
+    tryAgain: 'Try again',
+    alreadyDone: 'Somebody has decided on this question already. The list is loaded again.',
     allChecksPassed: 'All automatic checks passed.',
     checksAttention: 'Still to check',
     helperStatusLabel: 'Helper',
@@ -102,15 +109,15 @@ export const COPY = {
     changePlaceholder: 'One line for the team: what should change?',
     changeSend: 'Save note',
     notGoodPick: 'Pick a reason:',
-    factWrongNote: 'Removes the item from all local lists and sends a report to the check line if it is live for everybody.',
+    factWrongNote: 'Takes the question out of the local lists of every country. The team sees why.',
     reviewKeys: 'Keys: G Good · C Change · N Not good · Z Undo',
     saving: 'Saving…',
     undo: 'Undo',
     undoing: 'Undoing…',
     savedGood: 'Saved: marked Good.',
     savedChange: 'Note saved for the team.',
-    savedFactWrongLive: 'Removed from all local lists and reported to the live check line.',
-    savedFactWrongLocal: 'Removed from all local lists and saved to the local desk flag log.',
+    savedFactWrongLive: 'Taken out of all local lists. The live question is checked again too.',
+    savedFactWrongLocal: 'Taken out of all local lists and written down for the team.',
     savedNotGood: (reason: string) => `Saved: refused (${reason}).`,
     saveFailed: 'Could not save decision — nothing was changed. Try again.',
     undoDone: 'Undone — item restored.',
@@ -151,14 +158,14 @@ export const COPY = {
   },
   ka: {
     pageTitle: 'ადგილობრივი კონტენტი',
-    ownerOffOne: (name: string) => `${name} ჯერ ლაივში არ არის — ჩართავს მხოლოდ მფლობელი.`,
+    ownerOffOne: (name: string) => `${name}: ადგილობრივი კითხვები მოთამაშეებისთვის ჯერ ჩართული არ არის. ჩართვა მხოლოდ მფლობელს შეუძლია.`,
     leftToday: (left: number, done: number) => `დარჩა ${left} · დღეს გაკეთებული: ${done}`,
     tabOpen: (n: number) => `სანახავი (${n})`,
     tabFailed: (n: number) => `შემოწმება ვერ გაიარა (${n})`,
     allGames: (n: number) => `ყველა თამაში (${n})`,
     loadingCountry: 'ქვეყნის ჩატვირთვა…',
     reviewEmptyTitle: 'ამ ქვეყანაში სანახავი აღარ დარჩა.',
-    reviewEmptyBody: 'აირჩიე სხვა ქვეყანა ზემოთ, ან გახსენი „რა გვჭირდება“ ქვემოთ.',
+    reviewEmptyBody: 'აირჩიე სხვა ქვეყანა ან თამაში ზემოთ.',
     failedEmptyTitle: 'ამ ქვეყანაში ჩავარდნილი ელემენტები არ არის.',
     failedEmptyBody: 'დაბრუნდი „სანახავი“-ზე ზემოთ ან აირჩიე სხვა ქვეყანა.',
     playerViewLabel: 'რას ხედავს მოთამაშე',
@@ -169,7 +176,14 @@ export const COPY = {
     ownRecordsLabel: 'მატჩის ჩანაწერები',
     ownRecordsMeta: 'ჩვენი მატჩის ჩანაწერებიდან, საჯარო გვერდი არ არის',
     noSourceLinkYet: 'წყაროს ბმული ჯერ არ არის',
-    checkedInDb: 'შემოწმებულია ფეხბურთის ბაზასთან',
+    checkNote: 'ჩვენი შემოწმების შენიშვნა, წყაროს ბმული არ არის',
+    loading: 'იტვირთება…',
+    deskOff: 'ეს გვერდი HQ-ში გამორთულია.',
+    noAccess: 'ამ გვერდზე წვდომა აქტიური არ არის. თუ ეს შეცდომაა, მიმართე ადმინს.',
+    loadFailed: 'კითხვები ვერ ჩაიტვირთა.',
+    refreshFailed: 'შენი ბოლო გადაწყვეტილება შენახულია, მაგრამ შემდეგი კითხვა ვერ ჩაიტვირთა.',
+    tryAgain: 'სცადე თავიდან',
+    alreadyDone: 'ამ კითხვაზე გადაწყვეტილება უკვე მიღებულია. სია თავიდან ჩაიტვირთა.',
     allChecksPassed: 'ყველა ავტომატური შემოწმება გავლილია.',
     checksAttention: 'ჯერ კიდევ შესამოწმებელია',
     helperStatusLabel: 'დამხმარე',
@@ -186,15 +200,15 @@ export const COPY = {
     changePlaceholder: 'ერთი ხაზი გუნდისთვის: რა უნდა შეიცვალოს?',
     changeSend: 'შენახვა',
     notGoodPick: 'აირჩიე მიზეზი:',
-    factWrongNote: 'ამოიღებს ყველა ადგილობრივი სიიდან და თუ საერთო თამაშშია, გაგზავნის შემოწმების ხაზში.',
+    factWrongNote: 'კითხვა ამოვა ყველა ქვეყნის ადგილობრივი სიიდან. გუნდი დაინახავს, რატომ.',
     reviewKeys: 'კლავიშები: G კარგია · C შეცვლა · N არ ვარგა · Z დაბრუნება',
     saving: 'ინახება…',
     undo: 'დაბრუნება',
     undoing: 'ბრუნდება…',
     savedGood: 'შენახულია: კარგია.',
     savedChange: 'შენიშვნა შენახულია გუნდისთვის.',
-    savedFactWrongLive: 'ამოღებულია ყველა ადგილობრივი სიიდან და გაგზავნილია შემოწმების ხაზში.',
-    savedFactWrongLocal: 'ამოღებულია ყველა ადგილობრივი სიიდან და ჩანიშნულია ლოკალურ ჟურნალში.',
+    savedFactWrongLive: 'ამოღებულია ყველა ადგილობრივი სიიდან. საერთო თამაშის კითხვაც თავიდან შემოწმდება.',
+    savedFactWrongLocal: 'ამოღებულია ყველა ადგილობრივი სიიდან და ჩაწერილია გუნდისთვის.',
     savedNotGood: (reason: string) => `შენახულია: უარყოფილია (${reason}).`,
     saveFailed: 'ვერ შეინახა — არაფერი შეცვლილა. სცადე თავიდან.',
     undoDone: 'გაუქმდა — ელემენტი დაბრუნდა.',
@@ -282,6 +296,9 @@ export function formatCheckDetail(
   return trimmed;
 }
 
+/** Pure: words of the page itself, not a remark of our own check about it. */
+export const isQuote = (text: string): boolean => text.trim().length > 0 && !/^(a sentence of a page|his career table|the starting eleven|checked|verified|local (tag|check)|page \d|see )/i.test(text.trim());
+
 /** Formats the proof/topic strip honestly so unlinked local tags are never presented as a source proof or leaked in English into Georgian. */
 export function formatProofBox(
   proof: { quote: string; sourceTitle: string; sourceUrl: string },
@@ -290,7 +307,8 @@ export function formatProofBox(
   const t = COPY[lang];
   if (proof.sourceUrl) {
     return {
-      label: t.proofLabel,
+      // A linked page without words from it is only a source, no proof yet.
+      label: isQuote(proof.quote) ? t.proofLabel : t.sourceCheckLabel,
       text: proof.quote,
       meta: proof.sourceTitle,
       url: proof.sourceUrl,
@@ -301,7 +319,8 @@ export function formatProofBox(
   if (isOwnRecords) {
     return {
       label: t.ownRecordsLabel,
-      text: proof.quote,
+      // The page says where it comes from in its own language: the English words at the start go.
+      text: proof.quote.replace(/^\s*from our match records(, no public page)?\s*[—–:.-]*\s*/i, '') || t.ownRecordsMeta,
       meta: t.ownRecordsMeta,
       url: '',
     };
@@ -325,7 +344,7 @@ export function formatProofBox(
   return {
     label: t.sourceCheckLabel,
     text: localizedQuote,
-    meta: titleLower === 'local check record' ? t.checkedInDb : proof.sourceTitle,
+    meta: t.checkNote,
     url: '',
   };
 }
