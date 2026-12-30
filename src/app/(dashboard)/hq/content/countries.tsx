@@ -326,7 +326,8 @@ function Country({ askAbove, list, code, days, onDays, game, onGame, onCountry }
   const scrolled = useScrolled();
   const railStatuses = new Map<string, RailStatus>();
   for (const [, cached] of queryClient.getQueriesData<CountryView>({ queryKey: ['harness', 'countries'] })) {
-    if (!cached?.code || !cached.local || cached.code === 'other') continue;
+    // Without the list of what each game can have, nobody knows that a country is fine.
+    if (!desk || deskError || !cached?.code || !cached.local || cached.code === 'other') continue;
     const rows = aboutRows(cached, desk ? { ...desk, old: Boolean(deskError) } : null, undefined, undefined);
     const bareHere = rows.filter((r) => r.much === 'nothing' && !(r.key === 'daily-challenges' && rows.some((x) => x.key === 'party-quiz' && x.much === 'nothing'))).length;
     const begunHere = rows.filter((r) => r.much === 'making').length;

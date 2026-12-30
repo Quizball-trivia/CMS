@@ -12,7 +12,7 @@ import { CameOut } from './came-out';
 import { Fold } from './fold';
 import { needRows } from './game-needs';
 import { fillsWith } from './games-list';
-import { daysOf, daysStand, daysWords, inGame, n, newToday, runningOut, some, stopsEarly, type Days, type DayGame } from './numbers';
+import { fillWord, daysOf, daysStand, daysWords, inGame, n, newToday, runningOut, some, stopsEarly, type Days, type DayGame } from './numbers';
 import { hiddenGames, listed, ownGames, shownGames } from './play';
 import { emptyGames, unknownGames } from './stand';
 import { FixBadge, PageTop } from './top';
@@ -45,7 +45,7 @@ export function StandWord({ days }: { days: Days }) {
     return <span className="inline-flex flex-wrap items-center gap-1.5 text-slate-700"><b className="rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[12px] font-semibold text-amber-950">Short</b><FixBadge mark={{ owner: 'nobody', label: 'Nobody yet', note: '' }} /></span>;
   }
   if (word === 'Short') {
-    return <span className="text-slate-700">Fills up by itself</span>;
+    return <span className="text-slate-700">{fillWord(days)}</span>;
   }
   const more = stopsEarly(days) ? rest.replace(/^.*?\. /, '') : '';
   return <span className="text-slate-700">{[word, more].filter(Boolean).join(': ')}</span>;
@@ -63,7 +63,7 @@ export function daysTitle(list: readonly DayGame[]): string {
 export function shortDays(list: readonly DayGame[], names = false): string {
   const short = list.filter((g) => g.days.short);
   if (short.length === 0) return '';
-  const allAuto = short.every((g) => g.days.filling);
+  const allAuto = short.every((g) => g.days.filling && !stopsEarly(g.days));
   if (allAuto && !names) return `${short.length} daily ${short.length === 1 ? 'game is' : 'games are'} filling up.`;
   return `${short.length} of ${list.length} daily games ${short.length === 1 ? 'is' : 'are'} short of days${names ? `: ${listed(short.map((g) => `${g.name} (${g.days.left} left)`))}` : ''}.`;
 }
@@ -153,7 +153,7 @@ export function Calendars({ games, desk, few = false, onOpen, onPoint }: { games
             : days.short && !days.filling
               ? 'Short · Nobody yet'
               : days.short
-                ? 'Fills up by itself'
+                ? fillWord(days)
                 : '';
           return (
             <li key={key} onPointerEnter={() => onPoint?.(key)} onFocus={() => onPoint?.(key)} className={cn('relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-5 gap-y-1 border-b border-slate-100 px-4 py-2 min-h-12 last:border-b-0 hover:bg-slate-50', CALENDAR)}>

@@ -364,11 +364,12 @@ export function refusedTruth(data: Pick<HarnessRefused, 'days' | 'answers' | 'to
     ...(liveCheckDown ? [{ text: `${liveCheckDown}.`, bad: true }] : []),
     { text: `${head}${decisionTotal === 0 ? trendShort : ''}` },
   ];
-  const about = 'Every day we re-read answers that players typed and a game refused.';
+  const fault = faults.find((f) => f.bad);
+  const about = fault ? fault.text : 'Every day we re-read answers that players typed and a game refused.';
   const notes = [...allFaultNotes, `${n(now.right)} right ${now.right === 1 ? 'answer was' : 'answers were'} refused in the last ${span}${trendDetail}.`, coverageNote.trim()].filter(Boolean);
   const tone: Tone = liveCheckDown || trendKind === 'worse'
     ? 'bad'
-    : decisionTotal === 0 && open === 0 && unreadNow.length === 0 && !extraAttention && !atLeast
+    : decisionTotal === 0 && open === 0 && unreadNow.length === 0 && !extraAttention && !fault && !atLeast
       ? 'good'
       : 'none';
   return { tone, title, about, notes };
@@ -685,8 +686,8 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
                         {a.stateBy && <p>By {a.stateBy}, {formatTbilisi(a.stateAt)}</p>}
                       </div>
                       <div className="flex w-32 shrink-0 justify-end gap-2 max-md:w-auto">
-                        {a.verdict !== 'wrong' && a.state !== 'added' && a.state !== 'ready' && <Button size="sm" disabled={busy !== null} onClick={() => onDecide(a, 'ready')}>{busy === a.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Accept it</Button>}
-                        {a.state === 'ready' && <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => onDecide(a, 'held')}>{busy === a.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Hold</Button>}
+                        {a.verdict !== 'wrong' && a.state !== 'added' && a.state !== 'ready' && <Button size="sm" disabled={busy !== null} onClick={() => { setLastDecision(null); onDecide(a, 'ready'); }}>{busy === a.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Accept it</Button>}
+                        {a.state === 'ready' && <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => { setLastDecision(null); onDecide(a, 'held'); }}>{busy === a.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Hold</Button>}
                       </div>
                     </div>
                   ))}

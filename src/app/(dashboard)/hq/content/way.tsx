@@ -1,16 +1,13 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, ChevronDown, ChevronRight, Loader2, RotateCcw, Trash2 } from 'lucide-react';
-import { toast } from 'sonner';
+import { ArrowLeft, ArrowRight, ChevronDown, ChevronRight, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { useHarnessAgentsLatest, useHarnessMade } from '@/hooks';
 import { formatRelative, formatTbilisi } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
-import { questionsService } from '@/services';
 import type { HarnessAgentOutput, HarnessFlow, HarnessGameLineDetail, HarnessShelfItem } from '@/types';
-import { errorMessage } from '../hq-ui';
 import { cardId, doingText } from './agent-panel';
 import { worksFor, type Worker } from './agents-team';
 import { boardOf, ItemCard } from './each-game';
@@ -148,75 +145,21 @@ export function WorkWindow({ work, place, onBack, onNext, onClose }: { work: Wor
   const [last, setLast] = useState<Work | null>(null);
   if (work && work !== last) setLast(work);
   const w = work ?? last;
-  const [removedMap, setRemovedMap] = useState<ReadonlyMap<string, 'published' | 'draft'>>(() => new Map());
-  const [removing, setRemoving] = useState(false);
   const focusBack = useFocusBack();
-  const bankId = w?.shelf === 'bank' && w.item?.id ? w.item.id : null;
-  const isRemovedHere = Boolean(bankId && removedMap.has(bankId));
-  const canTakeOut = Boolean(bankId && w?.item?.live);
-  const takeOut = async () => {
-    if (!bankId || removing) return;
-    setRemoving(true);
-    try {
-      await questionsService.updateStatus(bankId, { status: 'archived' });
-      setRemovedMap((m) => new Map(m).set(bankId, 'published'));
-      toast.success('Taken out of the game');
-    } catch (e) {
-      toast.error(errorMessage(e, 'Could not take this question out of the game'));
-    } finally {
-      setRemoving(false);
-    }
-  };
-  const undoTakeOut = async () => {
-    if (!bankId || removing) return;
-    const prev = removedMap.get(bankId);
-    if (!prev) return;
-    setRemoving(true);
-    try {
-      await questionsService.updateStatus(bankId, { status: prev });
-      setRemovedMap((m) => { const next = new Map(m); next.delete(bankId); return next; });
-      toast.success('Put back');
-    } catch (e) {
-      toast.error(errorMessage(e, 'Could not put this question back'));
-    } finally {
-      setRemoving(false);
-    }
-  };
   return (
     <Dialog open={work !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent {...focusBack} className="max-h-[94dvh] gap-0 overflow-y-auto sm:max-h-[84dvh] bg-white p-0 sm:max-w-2xl">
         {w && (
           <>
             <div className="border-b border-slate-200 px-4 py-3 pr-12">
-              <DialogTitle className="font-display text-lg font-semibold text-slate-950">{[w.gameName, isRemovedHere ? 'Taken out' : w.verdict].filter(Boolean).join(': ')}</DialogTitle>
+              <DialogTitle className="font-display text-lg font-semibold text-slate-950">{[w.gameName, w.verdict].filter(Boolean).join(': ')}</DialogTitle>
               <DialogDescription className={cn('text-[13px] text-slate-700', !w.why && 'sr-only')}>{w.why ? `${w.by}: ${w.why}` : `Who made this ${w.word}, and what Good and Bad do`}</DialogDescription>
             </div>
             {w.item && (
               <ul key={w.id}>
                 <ItemCard item={w.item} facts={factsOf(w)}>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {w.game && w.shelf && <div className="[&>div]:mt-0"><MarkItem game={w.game} shelf={w.shelf} item={w.item} maker={w.by} /></div>}
-                    {canTakeOut && !isRemovedHere && (
-                      <button
-                        type="button"
-                        disabled={removing}
-                        onClick={() => void takeOut()}
-                        className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-red-200 bg-white px-2.5 text-[12px] font-semibold text-red-700 hover:border-red-400 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-brand"
-                      >
-                        {removing ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <Trash2 className="h-3.5 w-3.5" aria-hidden />}
-                        Take it out of the game
-                      </button>
-                    )}
-                    {isRemovedHere && (
-                      <span className="inline-flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-[12px] font-medium text-amber-950">
-                        Taken out of the game.
-                        <button type="button" disabled={removing} onClick={() => void undoTakeOut()} className="inline-flex items-center gap-1 font-semibold underline hover:text-slate-950">
-                          <RotateCcw className="h-3 w-3" aria-hidden />Undo
-                        </button>
-                      </span>
-                    )}
-                  </div>
-                  {w.item.marks && w.game && w.shelf && (canTakeOut ? <p className="mt-2 text-[12.5px] leading-snug text-slate-600">Good: make more like this. Bad: avoid this style. Take it out: removes it now.</p> : <MarkWords game={w.game} shelf={w.shelf} word={w.word} madeBy={w.item.madeBy || w.by} number={!w.item.lines.some((l) => l.mark === 'wrong')} />)}
+                  {w.game && w.shelf && <MarkItem game={w.game} shelf={w.shelf} item={w.item} maker={w.by} />}
+                  {w.item.marks && w.game && w.shelf && <MarkWords game={w.game} shelf={w.shelf} word={w.word} madeBy={w.item.madeBy || w.by} number={!w.item.lines.some((l) => l.mark === 'wrong')} />}
                 </ItemCard>
               </ul>
             )}

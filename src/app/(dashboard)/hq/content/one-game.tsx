@@ -15,7 +15,7 @@ import { agentName, boardOf, firstGroup, HowMade, isCalendar, isJudged, Lane, Ma
 import { Fold } from './fold';
 import { GameSwitches } from './game-switches';
 import { TeamMarks } from './marks';
-import { daysOf, inGame, n, newLately, newToday, some, type Days } from './numbers';
+import { fillWord, daysOf, inGame, n, newLately, newToday, some, type Days } from './numbers';
 import { playName } from './play';
 import { QualityPanel, shareText } from './quality';
 import { useSwitches } from './switches';
@@ -145,7 +145,7 @@ export function gameTop({ name, unit, live, today, days, missing = 0, broken }: 
     tone: bad ? 'bad' : missing > 0 ? 'soon' : unknown ? 'off' : days?.short ? 'none' : 'good',
     title: [{ text: bad ? `${name} needs you:` : missing > 0 ? `${name} has` : `${name} ·` }, { text: `${holds}${!days && today > 0 ? ` (${n(today)} new today)` : ''}`, bad: empty || lone }, ...(missing > 0 ? [{ text: `${n(missing)} right answers are missing.` }] : []), ...(broken ? [{ text: `“${broken}” is broken.`, bad: true }] : [])],
     todo: empty || lone ? 'press “Ask for content”: nobody adds days by itself.' : broken ? 'open the red step and read why.' : null,
-    note: bad ? null : days?.short ? (days.filling ? 'Fills up by itself.' : 'Nothing adds days by itself.') : missing > 0 ? 'A player who types a missing answer can be told it is wrong.' : null,
+    note: bad ? null : days?.short ? (days.filling ? `${fillWord(days)}.` : 'Nothing adds days by itself.') : missing > 0 ? 'A player who types a missing answer can be told it is wrong.' : null,
   };
 }
 

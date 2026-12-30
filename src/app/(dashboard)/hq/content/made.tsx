@@ -11,7 +11,7 @@ import type { HarnessMade, HarnessMadeItem, HarnessMadeState, HarnessMadeStep, H
 import { EmptyState, errorMessage, LoadErrorState, Panel, RefreshErrorBanner } from '../hq-ui';
 import { agentName, aiName } from './agents-team';
 import { FilledGameList, FilledStrip, Loading, useOtherGames, type OtherGames } from './filled';
-import { badDoes } from './mark-does';
+import { MarkWords } from './mark-words';
 import { MarkItem } from './marks';
 import { Fold } from './fold';
 import { LANGUAGES } from './plain';
@@ -190,10 +190,6 @@ export function MadeWindow({ item, now, place, lang, onLang, onBack, onNext, onC
   const { title, lines } = text ?? i?.item ?? { title: '', lines: [] };
   const boxes = lines.filter((l) => l.mark);
   const gameTitle = i ? playName({ key: i.game, name: i.gameName }) : '';
-  const autoRemoves = Boolean(i && i.shelf && !badDoes({ game: i.game, shelf: i.shelf, word: i.game === 'guess-the-goal' ? 'goal' : 'question', madeBy: i.item.madeBy || '', number: !i.item.lines.some((l) => l.mark === 'wrong') }).startsWith('Bad does not'));
-  const actionHelp = autoRemoves
-    ? 'Good: make more like this. Bad: takes it out and teaches the team.'
-    : 'Good: make more like this. Bad: teaches the team, the question stays.';
   const steps = i ? i.steps.filter((s) => s.state !== 'none') : [];
   const hasTechDetails = steps.some((s) => Boolean(s.who || s.model));
   return (
@@ -272,7 +268,7 @@ export function MadeWindow({ item, now, place, lang, onLang, onBack, onNext, onC
                     <div className="flex flex-wrap items-center gap-2">
                       <div className="[&>div]:mt-0"><MarkItem game={i.game} shelf={i.shelf} item={i.item} maker={i.steps[0]?.who ?? ''} /></div>
                     </div>
-                    {i.item.marks && <p className="text-[12.5px] leading-snug text-slate-600">{actionHelp}</p>}
+                    {i.item.marks && <MarkWords game={i.game} shelf={i.shelf} word={i.game === 'guess-the-goal' ? 'goal' : 'question'} madeBy={i.item.madeBy || (i.steps[0]?.who ?? '')} number={!i.item.lines.some((l) => l.mark === 'wrong')} />}
                   </div>
                 )}
               </div>

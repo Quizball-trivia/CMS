@@ -110,6 +110,8 @@ export function daysOf(g: Pick<HarnessGameLine, 'key' | 'daysLeft' | 'storedThro
 export const daysWords = (d: Pick<Days, 'left'>): string => (d.left === 0 ? 'today only' : some(d.left, 'day'));
 /** Pure: its maker has done all it is set to, and that is less than the game should have. */
 export const stopsEarly = (d: Pick<Days, 'left' | 'wants' | 'keeps'>): boolean => d.keeps !== null && d.keeps < d.wants && d.left >= d.keeps;
+/** Pure: how a short game that a program fills goes on. */
+export const fillWord = (d: Pick<Days, 'left' | 'wants' | 'keeps'>): string => (stopsEarly(d) ? `Filled only up to ${some(d.keeps!, 'day')} for now` : 'Fills up by itself');
 /** Pure: is a game full or short, in one word, and what that means. */
 export function daysStand(d: Days): { word: 'Runs out' | 'Short' | 'Full'; more: string } {
   if (d.urgent && !d.filling) return { word: 'Runs out', more: 'nobody adds more' };

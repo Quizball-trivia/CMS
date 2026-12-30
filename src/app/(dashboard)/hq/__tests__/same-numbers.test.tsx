@@ -67,9 +67,9 @@ const step = (name: RegExp) => screen.getByRole('button', { name }).textContent!
 it('says the same days left, with the same last day, on every page', async () => {
   const [b, c] = [await list(), await days()];
   for (const page of [b, c]) expect(page).toMatch(/Pebble Shot.*?13 days, to 15 Jan.*Krill Days.*?23 days, to 25 Jan/);
-  expect(b).toMatch(/All \d+ games are live\. 2 daily games are filling up\./);
+  expect(b).toMatch(/All \d+ games are live\. 2 of 2 daily games are short of days\./);
   expect(c).toContain('Every daily game has 13 days or more ready. 2 of 2 are short.');
-  for (const page of [b, c]) expect(page).toMatch(/Pebble Shot.*?Fills up by itself.*?Krill Days/);
+  for (const page of [b, c]) expect(page).toMatch(/Pebble Shot.*?Filled only up to 13 days for now.*?Krill Days/);
   await one('sky-shot');
   expect(step(/^5\. In the games/)).toMatch(/13days ready, to 15 Jan.*Short: 13 of 30 days\. For now it is filled only up to 13 days/);
   await one('krill');
