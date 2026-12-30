@@ -927,6 +927,7 @@ export function LocalDesk({
       )}
 
       {/* DRAWER 1: Step 3 — What we need & real nightly orders (5/game+country, 20/night) */}
+      {data.canOrder && (
       <Panel className="p-0">
         <button
           type="button"
@@ -1083,8 +1084,10 @@ export function LocalDesk({
           </div>
         )}
       </Panel>
+      )}
 
       {/* DRAWER 2: Step 4 — My own idea (helper status shown only inside helper drawer) */}
+      {data.canOrder && (
       <Panel className="p-0">
         <button
           type="button"
@@ -1216,6 +1219,7 @@ export function LocalDesk({
           </div>
         )}
       </Panel>
+      )}
 
       {/* DRAWER 3: B7 — What is made (strictly server numbers, zero invented numbers) */}
       <Panel className="p-0">

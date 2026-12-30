@@ -11,6 +11,7 @@ function makeData(overrides: Partial<LocalDeskData> = {}): LocalDeskData {
     takenAt: '2026-12-29T18:00:00Z',
     targetDays: 30,
     alarmDays: 10,
+    canOrder: true,
     selectedCountry: 'ge',
     pageSize: 20,
     reviewTotal: 2,
@@ -359,6 +360,13 @@ describe('LocalDesk Decisions 1-7', () => {
     fireEvent.click(screen.getByRole('button', { name: /ქართული/i }));
     expect(screen.getByRole('button', { name: 'სანახავი (84)' })).not.toBeNull();
     expect(screen.getByRole('button', { name: 'შემოწმება ვერ გაიარა (22)' })).not.toBeNull();
+  });
+
+  it('shows no orders and no own ideas while the server does not build them', () => {
+    render(<LocalDesk data={makeData({ canOrder: undefined })} onSelectCountry={vi.fn()} onReview={vi.fn()} onUndoDecision={vi.fn()} onCreateOrder={vi.fn()} onCancelOrder={vi.fn()} onCreateIdea={vi.fn()} onConfirmIdea={vi.fn()} onCancelIdea={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: /what we need/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /my own idea/i })).toBeNull();
+    expect(screen.getByRole('button', { name: /^Good$/ })).toBeTruthy();
   });
 
   it('UX polish: plain language (no a./e. letters), Money Drop shows right answer once, single-row Game select, inline drawer order confirmation, and Georgian card sync', async () => {

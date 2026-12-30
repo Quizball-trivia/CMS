@@ -124,6 +124,7 @@ describe('HqLocalDeskPage stateless server-driven view (local-desk-4.md cases 1-
       takenAt: new Date().toISOString(),
       targetDays: 30,
       alarmDays: 10,
+      canOrder: true,
       selectedCountry: selected,
       pageSize: 20,
       reviewTotal: c[selected] ?? 0,

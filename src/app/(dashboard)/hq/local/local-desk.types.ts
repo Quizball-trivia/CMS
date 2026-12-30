@@ -151,6 +151,8 @@ export interface AgentInfo {
 }
 
 export interface LocalDeskData {
+  /** Orders and own ideas are really built. Missing: the page only checks what is there. */
+  canOrder?: boolean;
   takenAt: string;
   targetDays: number;
   alarmDays: number;
