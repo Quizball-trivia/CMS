@@ -13,7 +13,8 @@ import { EmptyState, HQ_LABEL, LoadErrorState, Panel, RefreshErrorBanner, Sectio
 import { Fold } from './fold';
 import { LiveCheck } from './live-check';
 import { PlayerReports } from './player-reports';
-import { PageTop, type TitlePart, type Tone } from './top';
+import { FixBadge, PageTop, type TitlePart, type Tone } from './top';
+import { whoFixes } from './who-fixes';
 
 // HQ → Content → Refused answers: every answer a player typed and a game refused is read again. How many were right
 // after all, how many of those still wait, and who works on them. The number to bring to zero is on top.
@@ -270,31 +271,49 @@ export function refusedWaitCounts(data: Pick<HarnessRefused, 'answers'>): { look
   return { looksRight: looksRight.length, unsure: unsure.length, total: looksRight.length + unsure.length, capped: capped.right || capped.unsure };
 }
 
-/** Pure: full explanation for why an answer waits, never stripping caveats or two-reader requirements. */
+/** Pure: plain-English explanation for why an answer waits, keeping every factual caveat intact without AI jargon. */
 export function whyItWaits(a: Pick<HarnessRefusedAnswer, 'reason' | 'action'>): string {
-  const reason = a.reason.trim();
-  const action = a.action.trim();
-  if (reason && action && !reason.includes(action)) return `${reason} ${action}`;
+  const clean = (text: string) => text
+    .trim()
+    .replace(/Two AI readers of different makers must agree before it counts\./gi, 'Only one check confirmed this so far.')
+    .replace(/A fact this answer needs was taken back earlier by a person or a check\./gi, 'A fact behind this answer was removed earlier.')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const reason = clean(a.reason);
+  const action = clean(a.action);
+  const redundantAction = Boolean(reason && /^Accept\s+[“"'].+[”"']\s+as\s+/i.test(action) && /who is right/i.test(reason));
+  if (reason && action && !redundantAction && !reason.includes(action)) return `${reason} ${action}`;
   return reason || action || 'No explanation sent by the server.';
 }
 
-/** Pure: who has the refused answers that are still open, in a few words. Answers nobody is sure of have a section of their own. */
+/** Pure: connects confirmed right answers (open) and separate unclear answers (unsure) in one plain sentence. */
 export function refusedBreakdown(data: Pick<HarnessRefused, 'answers' | 'totals'>): string {
   const open = data.totals.open ?? data.answers.filter(SHOWS[0].fits).length;
-  if (open === 0) return '';
-  const { looksRight, capped } = splitPersonAnswers(data.answers);
-  // A person said Hold: nobody repairs it, and it does not wait for a yes either.
+  const { looksRight, unsure, capped } = splitPersonAnswers(data.answers);
   const onHold = data.answers.filter((a) => a.verdict === 'right' && a.state === 'held' && Boolean(a.stateBy)).length;
   const heldFull = data.answers.filter((a) => a.state === 'held').length >= LIST_FULL;
   const autoInList = data.answers.filter((a) => a.verdict === 'right' && (a.state === 'ready' || ((a.state === 'found' || a.state === 'held') && !a.stateBy && !/^(|person|owner|human)$/i.test((a.owner ?? '').trim())))).length;
   const auto = capped.right ? autoInList : Math.max(0, open - looksRight.length - onHold);
   const count = (v: number, isCapped: boolean) => (isCapped ? `${n(v)}+` : n(v));
   const are = (v: number, isCapped: boolean) => (v === 1 && !isCapped ? 'is' : 'are');
-  return [
-    auto > 0 && `${capped.right ? 'At least ' : ''}${n(auto)} ${are(auto, capped.right)} being fixed automatically.`,
-    looksRight.length > 0 && `${count(looksRight.length, capped.right)} ${looksRight.length === 1 && !capped.right ? 'needs' : 'need'} your yes.`,
-    onHold > 0 && `${count(onHold, heldFull)} ${are(onHold, heldFull)} on hold because a person said so.`,
-  ].filter(Boolean).join(' ');
+  const parts: string[] = [];
+  if (open > 0) {
+    if (looksRight.length === 0 && onHold === 0 && auto > 0) {
+      parts.push(capped.right ? `All newest confirmed right answers (${n(auto)}+) are being fixed automatically.` : `All ${n(auto)} are being fixed automatically.`);
+    } else {
+      const rightParts = [
+        auto > 0 && `${capped.right ? 'At least ' : ''}${n(auto)} ${are(auto, capped.right)} being fixed automatically.`,
+        looksRight.length > 0 && `${count(looksRight.length, capped.right)} ${looksRight.length === 1 && !capped.right ? 'needs' : 'need'} your decision.`,
+        onHold > 0 && `${count(onHold, heldFull)} ${are(onHold, heldFull)} on hold because a person said so.`,
+      ].filter(Boolean);
+      if (rightParts.length) parts.push(rightParts.join(' '));
+    }
+  }
+  if (unsure.length > 0) {
+    const label = `${count(unsure.length, capped.unsure)} unclear ${unsure.length === 1 && !capped.unsure ? 'answer waits' : 'answers wait'} for your decision below.`;
+    parts.push(open > 0 ? `Separately, ${label}` : label.replace(/^./, (c) => c.toUpperCase()));
+  }
+  return parts.join(' ');
 }
 
 /** Pure: whether the live answer checker is down (login, limit, or unresponsive). Null when working or absent. */
@@ -449,28 +468,31 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
   const notRead = unread(last);
   const why = new Map(last.map((d) => [d.game, d.notRead ?? '']));
   const open = data.totals.open ?? data.answers.filter(SHOWS[0].fits).length;
-  const truth = useMemo(() => refusedTruth(data, nameOf, extraAttention, liveCheckDown, checkFaults(data.checks?.[0])), [data, nameOf, extraAttention, liveCheckDown]);
+  const faults = useMemo(() => checkFaults(data.checks?.[0]), [data.checks]);
+  const truth = useMemo(() => refusedTruth(data, nameOf, extraAttention, liveCheckDown, faults), [data, nameOf, extraAttention, liveCheckDown, faults]);
+  const redFaultText = liveCheckDown ?? faults.find((f) => f.bad)?.text ?? null;
+  const redMark = redFaultText ? whoFixes(redFaultText, undefined, /login/i.test(redFaultText) ? 'you' : 'nobody') : null;
   const { looksRight, unsure, capped } = useMemo(() => splitPersonAnswers(data.answers), [data.answers]);
   const topThree = useMemo(() => topRefusedGames(data, nameOf), [data, nameOf]);
   const allGamesOpenCount = byGameOpen ? Object.values(byGameOpen).filter((c) => c > 0).length : games.filter((g) => (g.open ?? g.likely) > 0).length;
   const countBadge = (v: number, isCapped: boolean) => (v > 0 && isCapped ? `${n(v)}+` : n(v));
   const answerRow = (a: HarnessRefusedAnswer) => (
-    <li key={a.id} className="flex items-start gap-4 px-4 py-3 max-md:flex-col max-md:gap-3">
+    <li key={a.id} className="flex items-start gap-4 px-4 py-3 max-md:flex-col max-md:gap-2.5">
       <div className="min-w-0 flex-1 space-y-1.5 text-sm">
         <p className="flex flex-wrap items-center gap-2 text-[12px] text-slate-600">
           <span>{nameOf(a.game)} · typed {a.players === 1 ? 'once' : `${n(a.players)} times`} · {dayLabel(a.day)}</span>
         </p>
-        <dl className="space-y-1 text-[13px] [&>div]:grid [&>div]:grid-cols-[6.5rem_minmax(0,1fr)] [&>div]:gap-2">
+        <dl className="space-y-1.5 text-[13px] [&>div]:sm:grid [&>div]:sm:grid-cols-[6.5rem_minmax(0,1fr)] [&>div]:sm:gap-2">
           <div>
-            <dt className="text-slate-600">Asked</dt>
+            <dt className="text-[12px] text-slate-500 sm:text-[13px] sm:text-slate-600">Asked</dt>
             <dd className="break-words text-slate-900">{a.question}</dd>
           </div>
           <div>
-            <dt className="text-slate-600">Player typed</dt>
+            <dt className="text-[12px] text-slate-500 sm:text-[13px] sm:text-slate-600">Player typed</dt>
             <dd className="break-words font-semibold text-slate-950">{a.answer}</dd>
           </div>
           <div>
-            <dt className="text-slate-600">Why it waits</dt>
+            <dt className="text-[12px] text-slate-500 sm:text-[13px] sm:text-slate-600">Why it waits</dt>
             <dd className="break-words text-slate-700">{whyItWaits(a)}</dd>
           </div>
         </dl>
@@ -485,20 +507,27 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
   );
   return (
     <div className="space-y-6">
-      <PageTop tone={truth.tone} title={truth.title} about={truth.about} />
+      <PageTop tone={truth.tone} title={truth.title} about={truth.about}>
+        {redMark && (
+          <p className="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-slate-700">
+            <FixBadge mark={redMark} />
+            <span>{redMark.owner === 'you' ? 'Needs a new login.' : liveCheckDown ? 'Nothing for you to do about the checker.' : 'Nothing for you to do about the test failure.'}</span>
+          </p>
+        )}
+      </PageTop>
 
       {beforeTasks}
 
       {(looksRight.length > 0 || unsure.length === 0) && (
         <Section
-          title={`Looks right, one yes from you (${countBadge(looksRight.length, capped.right)})`}
-          description="Accept one, and the games take it from the next nightly run. If it is wrong, just leave it."
+          title={`Looks right (${countBadge(looksRight.length, capped.right)})`}
+          description="Accepting adds it tonight. Skip wrong answers — they will not be added."
         >
           {looksRight.length === 0 ? (
             <EmptyState>
               {capped.right
                 ? 'None among the newest answers. Older ones could not all be checked here.'
-                : 'Nothing marked right waits for your yes right now.'}
+                : 'Nothing marked right waits for your decision right now.'}
             </EmptyState>
           ) : (
             <Panel className="overflow-hidden">
@@ -522,7 +551,7 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
       {unsure.length > 0 && (
         <Section
           title={`You decide (${countBadge(unsure.length, capped.unsure)})`}
-          description="Our checks could not settle these. Accept one, and the games take it from the next nightly run. If it is wrong, just leave it."
+          description="Accepting adds it tonight. Skip wrong answers — they will not be added."
         >
           <Panel className="overflow-hidden">
             <ul className="divide-y divide-slate-100">
@@ -567,14 +596,6 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
         )}
       </Section>
 
-      {truth.notes.length > 0 && (
-        <Section title="About this check">
-          <Panel><ul className="divide-y divide-slate-100">
-            {truth.notes.map((note) => <li key={note} className="px-4 py-2.5 text-[13px] leading-snug text-slate-700">{note}</li>)}
-          </ul></Panel>
-        </Section>
-      )}
-
       <Panel className="overflow-hidden">
         <Fold
           title="For the programmer"
@@ -583,6 +604,13 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
           onOpen={setProgOpen}
         >
           <div className="space-y-8">
+            {truth.notes.length > 0 && (
+              <Section title="About this check">
+                <Panel><ul className="divide-y divide-slate-100">
+                  {truth.notes.map((note) => <li key={note} className="px-4 py-2.5 text-[13px] leading-snug text-slate-700">{note}</li>)}
+                </ul></Panel>
+              </Section>
+            )}
             {programmerExtra}
 
             <Panel className="grid grid-cols-2 divide-x divide-slate-100 lg:grid-cols-4">

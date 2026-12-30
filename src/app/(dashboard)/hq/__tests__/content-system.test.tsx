@@ -390,19 +390,17 @@ describe('refused answers', () => {
     } as HarnessRefused;
     render(<RefusedView game="" onGame={vi.fn()} data={rich} nameOf={(g) => g} busy={null} onDecide={onDecide} />);
     expect(screen.getByText('200 right answers are still refused.')).toBeTruthy();
-    expect(screen.getByText(/7 right answers were refused in the last day/)).toBeTruthy();
-    expect(screen.getByText(/196 are being fixed automatically\. 4 need your yes\./)).toBeTruthy();
-    expect(screen.getByText(/^Accept one, and the games take it from the next nightly run/)).toBeTruthy();
+    expect(screen.getByText(/196 are being fixed automatically\. 4 need your decision\. Separately, 1 unclear answer waits for your decision below\./)).toBeTruthy();
+    expect(screen.getAllByText(/^Accepting adds it tonight\. Skip wrong answers/).length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText(/probably wrong/i)).toBeNull();
-    // Only 3 verdict==='right' items visible initially, with Show more (1); full explanation kept intact.
-    expect(screen.getByText('1 letter away from Zorb Pellin, who is right. Two AI readers of different makers must agree before it counts. Check and approve.')).toBeTruthy();
+    // Only 3 verdict==='right' items visible initially, with Show more (1); AI-reader jargon translated while preserving the one-check caveat.
+    expect(screen.getByText('1 letter away from Zorb Pellin, who is right. Only one check confirmed this so far. Check and approve.')).toBeTruthy();
     expect(screen.getByRole('heading', { name: /^Looks right/ })).toBeTruthy();
     expect(screen.queryByText('Vorn')).toBeNull();
     expect(screen.getByRole('button', { name: 'Show more (1)' })).toBeTruthy();
     // Unsure item is strictly separated by verdict (even when its reason says "seems right") and never called "probably wrong".
     expect(screen.getByRole('heading', { name: /^You decide/ })).toBeTruthy();
     expect(screen.getByText('Pim')).toBeTruthy();
-    expect(screen.getByText(/Our checks could not settle these/)).toBeTruthy();
     expect(screen.queryByText('Auto Ans')).toBeNull();
     expect(screen.queryByText(/Works on it:/)).toBeNull();
     expect(screen.queryByText('Wrongly refused')).toBeNull();
@@ -416,7 +414,7 @@ describe('refused answers', () => {
     expect(splitPersonAnswers(rich.answers).looksRight.map((a) => a.id)).toEqual(['p'.repeat(16), 'r'.repeat(16), 's'.repeat(16), 't'.repeat(16)]);
     expect(splitPersonAnswers(rich.answers).unsure.map((a) => a.id)).toEqual(['u'.repeat(16)]);
     expect(whyItWaits(unsureSeemsRight)).toBe('Pim Dovarel seems right, but one source is all we have.');
-    expect(refusedBreakdown(rich)).toBe('196 are being fixed automatically. 4 need your yes.');
+    expect(refusedBreakdown(rich)).toBe('196 are being fixed automatically. 4 need your decision. Separately, 1 unclear answer waits for your decision below.');
     // Truth tone is never green when open refusals remain, older fixes wait/fail, nothing was read, or live checker is down.
     expect(refusedTruth({ days: [day('2030-01-08', 'pebble-toss', 100, 0, 0)], answers: [], totals: { refused: 100, judged: 0, right: 0, unsure: 0, spentCents: 0, open: 0, states: {} } }, (g) => g).tone).toBe('off');
     expect(refusedTruth(rich, (g) => g).tone).toBe('soon');
