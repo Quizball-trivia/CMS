@@ -10,7 +10,7 @@ vi.mock('@/services/questions.service', () => ({ questionsService: bank }));
 import { TakeOut, isQuestionId, readIn, readsSame } from '../content/take-out';
 
 const ID = '7c7c7c7c-7777-4777-8777-7777777c7c7c';
-const inGames = { id: ID, status: 'published', can: true, why: null, taken: null };
+const inGames = { id: ID, status: 'published', can: true, why: null, taken: null, version: '7/8' };
 const taken = { id: ID, status: 'archived', can: false, why: 'It is not in the games', taken: { by: 'Ada', at: '2030-01-02T10:00:00.123Z' } };
 const reads = (title: string, right: string) => ({ prompt: { en: title }, payload: { options: [{ text: { en: 'Orbit Town' } }, { text: { en: right }, is_correct: true }] } });
 const shown = { title: 'Which moon club won?', options: [{ text: 'Orbit Town', right: false }, { text: 'Rover FC', right: true }] };
@@ -28,6 +28,7 @@ describe('taking a question out by hand', () => {
     show();
     await press('Take it out');
     await waitFor(() => expect(screen.getByRole('status').textContent).toBe('It is out of the games.'));
+    expect(api.takeQuestionOut).toHaveBeenCalledWith(ID, '7/8');
     expect(screen.getByText(/Taken out by Ada/)).toBeTruthy();
     // The keyboard goes on from the button that took its place.
     await waitFor(() => expect(document.activeElement?.textContent).toBe('Put it back'));

@@ -41,10 +41,12 @@ async function storedNow(id: string): Promise<Stored> {
 export function TakeOut({ id, shown, lang }: { id: string; /** What the window above shows, in `lang`. */ shown: Reads; lang: string }) {
   const queryClient = useQueryClient();
   const { data, isFetching, isError, refetch } = useQuestionByHand(id);
-  const now = useQuery({ queryKey: [...harnessKeys.all, 'question-reads-now', id], queryFn: () => storedNow(id), enabled: data !== undefined, retry: 1, staleTime: 0 });
+  const now = useQuery({ queryKey: [...harnessKeys.all, 'question-reads-now', id, data?.version ?? ''], queryFn: () => storedNow(id), enabled: data !== undefined, retry: 1, staleTime: 0 });
   // `out`: what the message is about. Somebody else may have turned it round since: then it is not said any more.
   const [word, setSaid] = useState<{ text: string; bad?: boolean; out?: boolean } | null>(null);
-  const said = word && (word.out === undefined || !data || word.out === (data.status === 'archived')) ? word : null;
+  const over = word !== null && word.out !== undefined && data !== undefined && word.out !== (data.status === 'archived');
+  if (over) setSaid(null);
+  const said = over ? null : word;
   const button = useRef<HTMLButtonElement>(null);
   const [acted, setActed] = useState(false);
   // One call at a time for a question, also after walking away from it and back.
@@ -52,7 +54,7 @@ export function TakeOut({ id, shown, lang }: { id: string; /** What the window a
   const acting = useIsMutating({ mutationKey }) > 0;
   const settled = async () => { setActed(true); await refetch(); void queryClient.invalidateQueries({ queryKey: [...harnessKeys.all, 'made'] }); };
   const out = useMutation({
-    mutationKey, mutationFn: () => harnessApi.takeQuestionOut(id), onMutate: () => setSaid(null),
+    mutationKey, mutationFn: () => harnessApi.takeQuestionOut(id, data?.version), onMutate: () => setSaid(null),
     onSuccess: (is) => { queryClient.setQueryData(keyOf(id), is); setSaid({ text: 'It is out of the games.', out: true }); },
     onError: (e) => setSaid({ text: failed(e), bad: true }), onSettled: settled,
   });

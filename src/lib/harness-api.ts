@@ -163,8 +163,9 @@ export const harnessApi = {
   questionByHand(id: string) {
     return apiClient.get<QuestionByHand>(`/admin/question-checker/questions/${encodeURIComponent(id)}`);
   },
-  takeQuestionOut(id: string) {
-    return apiClient.post<QuestionByHand>(`/admin/question-checker/questions/${encodeURIComponent(id)}/out`, {});
+  /** `version`: the question as the person read it; one corrected since is not taken out. */
+  takeQuestionOut(id: string, version?: string) {
+    return apiClient.post<QuestionByHand>(`/admin/question-checker/questions/${encodeURIComponent(id)}/out`, version ? { version } : {});
   },
   undoTakeQuestionOut(id: string, removedAt: string) {
     return apiClient.post<QuestionPutBack>(`/admin/question-checker/questions/${encodeURIComponent(id)}/undo-out`, { removedAt });
