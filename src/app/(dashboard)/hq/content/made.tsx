@@ -88,11 +88,11 @@ const OUT: Record<HarnessMadeStepKey, string> = { write: 'Removed', quality: 'Re
 const madeFor = (item?: Pick<HarnessMadeItem['item'], 'tags'>): string | undefined => item?.tags.map((t) => /^in the game of (.+)$/.exec(t)?.[1]).find(Boolean);
 /** Pure: did it pass its checks, in one line: all of them, or the one that stopped it. */
 export function checksSay({ state, steps }: Pick<HarnessMadeItem, 'state' | 'steps'>): string {
-  if (state === 'live') return 'All passed';
+  if (state === 'live') return steps.some((s) => s.key === 'game' && s.state !== 'done') ? 'First checks passed' : 'All passed';
   const at = steps.find((s) => s.state === 'out') ?? steps.find((s) => s.state === 'now') ?? steps.find((s) => s.state === 'waits');
   if (!at) return 'Not yet';
   if (at.state === 'out') return FAILED[at.key];
-  return at.key === 'game' ? 'All passed' : (at.state === 'now' ? NOW : WAITS)[at.key];
+  return at.key === 'game' ? 'First checks passed' : (at.state === 'now' ? NOW : WAITS)[at.key];
 }
 /** Pure: how far one question is, in one line. */
 export function rowSays({ state, steps, item }: Pick<HarnessMadeItem, 'state' | 'steps'> & { item?: Pick<HarnessMadeItem['item'], 'tags'> }): string {
@@ -152,7 +152,7 @@ function Row({ i, alone, now, onOpen }: { i: HarnessMadeItem; /** Only one game 
       </button>
       <span className="truncate text-[13px] text-slate-600"><span className="tabular-nums xl:hidden">{clock(i.at)}, </span><span className={cn(alone && 'max-xl:hidden')}>{playName({ key: i.game, name: i.gameName })}</span><span className={cn('font-medium xl:hidden', i.state === 'out' ? 'text-red-700' : i.state === 'live' ? 'text-emerald-800' : stuckText ? 'text-amber-800' : 'text-slate-800')}>{alone ? '' : /\?$/.test(i.gameName) ? ' ' : '. '}{stuckText ?? rowSays(i)}</span></span>
       <span className={cn('flex items-center gap-2 text-[13px] max-xl:hidden', i.state === 'out' ? 'text-red-700' : stuckText ? 'font-medium text-amber-800' : 'text-slate-800')}>
-        {i.state === 'out' ? <X className="h-4 w-4 shrink-0" strokeWidth={2.75} aria-hidden /> : stuckText ? <TriangleAlert className="h-4 w-4 shrink-0 text-amber-700" aria-hidden /> : checksSay(i) === 'All passed' ? <Check className="h-4 w-4 shrink-0 text-emerald-600" strokeWidth={2.75} aria-hidden /> : <span className="mx-[5px] h-1.5 w-1.5 shrink-0 rounded-full bg-slate-400" aria-hidden />}{stuckText ?? checksSay(i)}
+        {i.state === 'out' ? <X className="h-4 w-4 shrink-0" strokeWidth={2.75} aria-hidden /> : stuckText ? <TriangleAlert className="h-4 w-4 shrink-0 text-amber-700" aria-hidden /> : / passed$/.test(checksSay(i)) ? <Check className="h-4 w-4 shrink-0 text-emerald-600" strokeWidth={2.75} aria-hidden /> : <span className="mx-[5px] h-1.5 w-1.5 shrink-0 rounded-full bg-slate-400" aria-hidden />}{stuckText ?? checksSay(i)}
       </span>
       <span className="text-[13px] text-slate-700 max-xl:hidden">{i.state === 'live' ? rowSays(i).replace(/^Ready for /, 'On ') : i.state === 'out' ? 'Removed' : i.state === 'person' ? <FixBadge mark={{ owner: 'you', label: 'You', note: '' }} /> : stuckText ? <FixBadge mark={{ owner: 'nobody', label: 'Nobody yet', note: '' }} /> : 'Not yet'}</span>
       <ChevronRight className="h-4 w-4 text-slate-400 max-xl:absolute max-xl:right-3.5 max-xl:top-1/2 max-xl:-translate-y-1/2" aria-hidden />
@@ -363,7 +363,7 @@ function OverLine({ name, many, says, warning, mark, action, onOpen }: { name: s
   );
 }
 /** A day, one line for each game, and under it the days before. A press opens the questions. */
-export function MadeOverview({ data, today, goals, onGoals, onRetryGoals, onFilter }: { data: HarnessMade; today: string; /** Waiting goals for Guess the Goal; null when failed to load. */ goals?: number | null; onGoals?: () => void; onRetryGoals?: () => void; onFilter: (next: MadeFilter) => void }) {
+export function MadeOverview({ data, today, goals, onGoals, onRetryGoals, onFilter, decide = 0, onDecide }: { /** Questions the Question Checker leaves to a person. */ decide?: number; onDecide?: () => void; data: HarnessMade; today: string; /** Waiting goals for Guess the Goal; null when failed to load. */ goals?: number | null; onGoals?: () => void; onRetryGoals?: () => void; onFilter: (next: MadeFilter) => void }) {
   const others = useOtherGames(data);
   const day = data.day === today ? undefined : data.day;
   const days = data.days.filter((d) => d.day !== data.day);
@@ -385,6 +385,7 @@ export function MadeOverview({ data, today, goals, onGoals, onRetryGoals, onFilt
     : data.games;
   return (
     <div className="space-y-6">
+      {decide > 0 && onDecide && <Panel className="overflow-hidden"><ul><OverLine name="Questions out of the games" many={`${n(decide)} ${decide === 1 ? 'needs' : 'need'} your decision`} says="" action={{ label: decide === 1 ? 'Review 1 question' : `Review ${n(decide)} questions`, onClick: onDecide }} onOpen={onDecide} /></ul></Panel>}
       <Panel className="overflow-hidden">
         {data.games.length === 0 && !extraGoalRow && others.filled.length === 0 ? <EmptyState className="px-4 py-5">The agents wrote nothing on that day.</EmptyState> : null}
         {data.games.length + Number(extraGoalRow) > 0 && (

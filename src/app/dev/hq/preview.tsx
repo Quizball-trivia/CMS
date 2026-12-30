@@ -21,6 +21,7 @@ import { EnvironmentBanner, Header, Sidebar } from '@/components/layout';
 import { contentGapsApi } from '@/lib/content-gaps-api';
 import { harnessApi } from '@/lib/harness-api';
 import { hqApi } from '@/lib/hq-api';
+import { questionsService } from '@/services/questions.service';
 import { AuthContext } from '@/providers/auth-provider';
 import type { AskContentBody, AskedContent, ContentDesk, CountryGame, CountryLevel, CountryList, CountryView, HarnessAgentLatest, HarnessMade, HarnessMadeQuery, HarnessContentDay, HarnessContentMap, HarnessEngTask, HarnessFeedback, HarnessGameChange, HarnessGameLineDetail, HarnessGameLines, HarnessGames, HarnessShelfPage, HarnessMaker, HarnessMakers, HarnessTransfers, HarnessTransferScout, HarnessOverview, HarnessRefused, HarnessRefusedAnswer, HarnessReports, HqAnalytics, HqMainNumbers, HqMoney, HqPurchase, HqStripeMoney, HqTableDerby, GoalBoards, GoalCard, GoalDecision } from '@/types';
 
@@ -76,6 +77,8 @@ const moved = new Map<string, Partial<HarnessMaker>>();
 const decided = new Map<string, Partial<HarnessRefusedAnswer>>();
 interface SavedCountries { list: CountryList; views: Record<string, CountryView>; games: Record<string, CountryGame> }
 const goals = new Map<string, Partial<GoalCard>>();
+/** Taken out by hand, until a reload. */
+const outs = new Map<string, string>();
 /** Decisions on the local desk, until a reload: decision → question. */
 const deskDecided = new Map<string, string>();
 const levels = new Map<string, CountryLevel>();
@@ -114,6 +117,16 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
       lastSignInAt: null,
     },
   ];
+  patch(questionsService, {
+    getById: async (id: unknown) => {
+      type Said = { title: string; lines: Array<{ text: string; mark?: string }> };
+      const item = ((await saved('made')) as HarnessMade).items.find((i) => i.item.id === id)?.item;
+      const text = ((await saved('made-texts')) as Record<string, Record<string, Said>>)[String(id)] ?? (item && { en: { title: item.title, lines: item.lines as Said['lines'] } });
+      if (!text) throw new Error('Not in the preview snapshot');
+      const by = (pick: (t: Said) => string) => Object.fromEntries(Object.entries(text).map(([lang, t]) => [lang, pick(t)]));
+      return { id, prompt: by((t) => t.title), payload: { options: text.en.lines.map((l, i) => ({ text: by((t) => t.lines[i]?.text ?? ''), is_correct: l.mark === 'right' })) } };
+    },
+  });
   patch(harnessApi, {
     overview: async () => structuredClone(snapshot.overview),
     games: async () => structuredClone(snapshot.games),
@@ -197,6 +210,9 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
         }),
       };
     },
+    questionByHand: async (id: unknown) => ({ id: String(id), status: outs.has(String(id)) ? 'archived' : 'published', can: !outs.has(String(id)), why: null, taken: outs.has(String(id)) ? { by: 'you', at: outs.get(String(id))! } : null, version: '1' }),
+    takeQuestionOut: async (id: unknown) => { const at = new Date().toISOString(); outs.set(String(id), at); return { id: String(id), status: 'archived', can: false, why: null, taken: { by: 'you', at }, version: '2' }; },
+    undoTakeQuestionOut: async (id: unknown) => { outs.delete(String(id)); return { id: String(id), left: null }; },
     localDeskMe: async () => ({ localEditor: true, role: 'local_editor' }),
     localDeskEditors: async () => ({ items: [...previewEditors] }),
     localDeskEditorsAdd: async (email: unknown) => {
