@@ -23,11 +23,14 @@ import { whoFixes } from './who-fixes';
 // HQ → Content → Games: which game runs out first. The games with a calendar stand under each other by the days they
 // have left; the others draw from a library that does not run out on a day.
 
-/** How much there is of the days a game should have. A full bar: all of them. */
+/** How much there is of the days a game should have, with a clear 30-day goal mark. */
 export function DaysBar({ days, className }: { days: Days; className?: string }) {
+  const scale = Math.max(40, days.wants, days.left);
+  const goalPct = (100 * days.wants) / scale;
   return (
     <span className={cn('relative block h-2.5 rounded-sm bg-slate-200/80', className)} aria-hidden>
-      <span className={cn('block h-full rounded-sm', days.urgent ? 'bg-red-600' : days.short ? 'bg-slate-500' : 'bg-emerald-600')} style={{ width: `${Math.max(2, Math.min(100, (100 * days.left) / days.wants))}%` }} />
+      <span className={cn('block h-full rounded-sm', days.urgent && !days.filling ? 'bg-red-600' : days.short ? 'bg-slate-500' : 'bg-emerald-600')} style={{ width: `${Math.max(2, Math.min(100, (100 * days.left) / scale))}%` }} />
+      <span className="absolute -inset-y-0.5 w-0.5 rounded-full bg-slate-900" style={{ left: `${Math.min(99, goalPct)}%` }} />
     </span>
   );
 }
@@ -41,11 +44,8 @@ export function StandWord({ days }: { days: Days }) {
   if (word === 'Short' && !days.filling) {
     return <span className="inline-flex flex-wrap items-center gap-1.5 text-slate-700"><b className="rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[12px] font-semibold text-amber-950">Short</b><FixBadge mark={{ owner: 'nobody', label: 'Nobody yet', note: '' }} /></span>;
   }
-  if (word === 'Short' && stopsEarly(days)) {
-    return <span className="text-slate-700">Filling up to {days.keeps} days</span>;
-  }
   if (word === 'Short') {
-    return <span className="text-slate-700">Filling automatically</span>;
+    return <span className="text-slate-700">{some(days.left, 'day')} ready, more come tonight</span>;
   }
   const more = stopsEarly(days) ? rest.replace(/^.*?\. /, '') : '';
   return <span className="text-slate-700">{[word, more].filter(Boolean).join(': ')}</span>;
@@ -104,8 +104,9 @@ function Fill({ game }: { game: Pick<HarnessGameLine, 'key' | 'name'> }) {
 /** The same top over the calendars of Games and of Days ready. */
 export function DaysTop({ id, list, known, about, all, goals = 0, onGoals }: { /** Goals that wait for a yes. */ goals?: number; onGoals?: () => void; id: string; /** How many games there are, for the page about all of them. */ all?: number; list: readonly DayGame[]; /** False: who adds days is not loaded yet. */ known: boolean; about: string }) {
   const lone = list.some((g) => g.days.urgent && !g.days.filling);
+  const stuckShort = list.some((g) => g.days.short && !g.days.filling);
   const anyShort = list.some((g) => g.days.short || g.days.urgent);
-  const tone = lone ? 'bad' : !known ? 'off' : anyShort || goals > 0 ? 'soon' : 'good';
+  const tone = lone ? 'bad' : !known ? 'off' : stuckShort ? 'soon' : !anyShort && goals === 0 ? 'good' : 'none';
   const shortTail = shortDays(list);
   const title = !known
     ? 'Daily games'
@@ -142,7 +143,7 @@ export function Calendars({ games, desk, few = false, onOpen, onPoint }: { games
   const list = all ? every : every.filter((g) => !full.includes(g));
   return (
     <Panel className="overflow-hidden">
-      <div className={cn(HEAD, CALENDAR, list.length === 0 && 'lg:hidden')} aria-hidden><span>Daily game</span><span>Days ready</span><span>Lasts</span><span>Status</span><span>New today</span><span /></div>
+      <div className={cn(HEAD, CALENDAR, list.length === 0 && 'lg:hidden')} aria-hidden><span>Daily game</span><span>Days ready · 30d goal</span><span>Lasts</span><span>Status</span><span>New today</span><span /></div>
       <ol>
         {list.map(({ key, name, days }) => {
           const g = lines.get(key)!;
@@ -150,11 +151,9 @@ export function Calendars({ games, desk, few = false, onOpen, onPoint }: { games
             ? 'Runs out · Nobody yet'
             : days.short && !days.filling
               ? 'Short · Nobody yet'
-              : days.short && stopsEarly(days)
-                ? `Filling up to ${days.keeps} days`
-                : days.short
-                  ? 'Filling automatically'
-                  : '';
+              : days.short
+                ? `${some(days.left, 'day')} ready, more come tonight`
+                : '';
           return (
             <li key={key} onPointerEnter={() => onPoint?.(key)} onFocus={() => onPoint?.(key)} className={cn('relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-5 gap-y-1 border-b border-slate-100 px-4 py-2 min-h-12 last:border-b-0 hover:bg-slate-50', CALENDAR)}>
               <button type="button" onClick={() => onOpen(key)} className={OPEN}>{name}</button>

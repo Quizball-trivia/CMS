@@ -141,10 +141,10 @@ export function gameTop({ name, unit, live, today, days, missing = 0, broken }: 
   const lone = days !== null && days.urgent && !days.filling;
   const bad = empty || lone || broken !== null;
   return {
-    tone: bad ? 'bad' : missing > 0 ? 'soon' : 'good',
+    tone: bad ? 'bad' : missing > 0 ? 'soon' : days?.short ? 'none' : 'good',
     title: [{ text: bad ? `${name} needs you:` : missing > 0 ? `${name} has` : `${name} is all right:` }, { text: `${holds}${!days && today > 0 ? `, ${n(today)} new today` : ''}.`, bad: empty || lone }, ...(missing > 0 ? [{ text: `${n(missing)} right answers are missing.` }] : []), ...(broken ? [{ text: `“${broken}” is broken.`, bad: true }] : [])],
     todo: empty || lone ? 'press “Ask for content”: nobody adds days by itself.' : broken ? 'open the red step and read why.' : null,
-    note: bad ? null : days?.short ? 'The missing days are added by themselves.' : missing > 0 ? 'A player who types a missing answer can be told it is wrong.' : null,
+    note: bad ? null : days?.short ? 'More come tonight.' : missing > 0 ? 'A player who types a missing answer can be told it is wrong.' : null,
   };
 }
 
@@ -188,7 +188,7 @@ function OneGame({ data, game, waiting, failed: missing, back, agent, onAgent, o
       <div>
         {back}
         <div className="mt-1 flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
-          <PageTop tone={top.tone} title={top.title} todo={top.todo} note={top.note} about={`${game.content.replace(/, and number questions about the same category$/, ', and questions with a number as the answer')}.`} />
+          <PageTop tone={top.tone} title={top.title} todo={top.todo} note={top.note} />
           {days?.short && days.filling && <Button variant="outline" className="h-9" disabled={fill.isPending} onClick={() => fill.mutate({ key: game.key, name: playName(game) })}>{fill.isPending && <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden />}Add days sooner</Button>}
         </div>
       </div>
