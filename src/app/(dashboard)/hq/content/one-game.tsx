@@ -34,7 +34,7 @@ const upper = (s: string) => s.replace(/^./, (c) => c.toUpperCase());
 const FIELD = 'h-10 rounded-lg border border-slate-300 bg-white text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand';
 const ROWS = 10;
 
-interface Pick { shelf: string; group: string | null }
+interface Pick { shelf: string; group: string | null; /** Asked for again: the list starts anew, whatever was chosen in it since. */ press?: number }
 function InTheGame({ game, pick, onPick }: { game: HarnessGameLineDetail; pick: Pick | null; onPick: (p: Pick) => void }) {
   const at = pick?.shelf;
   // What the editor said is opened from "How good they are".
@@ -52,7 +52,7 @@ function InTheGame({ game, pick, onPick }: { game: HarnessGameLineDetail; pick: 
           ))}
         </div>
       )}
-      <Items key={`${shelf.key}:${pick?.group ?? ''}`} game={game} shelf={shelf} start={pick?.group ?? null} />
+      <Items key={`${shelf.key}:${pick?.group ?? ''}:${pick?.press ?? 0}`} game={game} shelf={shelf} start={pick?.group ?? null} />
     </div>
   );
 }
@@ -191,7 +191,9 @@ function OneGame({ data, game, waiting, failed: missing, back, agent, onAgent, o
       <div>
         {back}
         <div className="mt-1 flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
-          <PageTop tone={failed > 0 && top.tone === 'good' ? 'none' : top.tone} title={top.title} todo={top.todo} note={[top.note, q && `An AI reader has read ${n(q.read)} of them: ${shareText(q.good, q.read)} good, ${shareText(q.bad, q.read)} weak, the rest in between.`].filter(Boolean).join(' ') || null} />
+          <PageTop tone={failed > 0 && top.tone === 'good' ? 'none' : top.tone} title={top.title} todo={top.todo} note={[top.note, q && `An AI reader has read ${n(q.read)} of them: ${shareText(q.good, q.read)} good, ${shareText(q.bad, q.read)} weak, the rest in between.`].filter(Boolean).join(' ') || null} act={q && q.bad > 0 && judged && !waiting ? { label: q.bad === 1 ? 'Read the weak one' : `Read the ${n(q.bad)} weak ones`, onClick: () => { setPick((was) => ({ shelf: judged.key, group: 'bad', press: (was?.press ?? 0) + 1 })); reading.current?.scrollIntoView({ block: 'start' }); } } : undefined}>
+            <p className="mt-1 flex flex-wrap gap-x-5 xl:hidden">{([['more-about', 'More about this game'], ['how-made', `How a ${game.unit[0] === 'board' ? 'board' : 'question'} is made`]] as const).filter(([id]) => id !== 'more-about' || !waiting).map(([id, label]) => <button key={id} type="button" onClick={() => document.getElementById(id)?.scrollIntoView({ block: 'start' })} className="min-h-9 rounded text-[13px] font-medium text-slate-700 underline decoration-slate-300 underline-offset-4 hover:text-slate-950 focus-visible:outline-2 focus-visible:outline-brand">{label}</button>)}</p>
+          </PageTop>
           {days?.short && days.filling && <Button variant="outline" className="h-9" disabled={fill.isPending} onClick={() => fill.mutate({ key: game.key, name: playName(game) })}>{fill.isPending && <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden />}Add days sooner</Button>}
         </div>
         {failed > 0 && <p className="mt-3 flex flex-wrap items-center gap-x-3 rounded-xl border border-slate-200 bg-white px-4 py-2 text-[13px] text-slate-800"><span><b className="font-semibold text-slate-950">{failed >= 500 ? '500 or more agent tasks' : some(failed, 'agent task')} failed</b> in the last 24 hours.{` It was: ${listed([...new Set(game.problems.map((p) => p.step.toLowerCase()))])}.`}{days ? ` Days ready for players: ${n(days.left)}.` : live ? ` Players still have ${n(live)} ${game.unit[live === 1 ? 0 : 1]}.` : ''}</span><button type="button" onClick={() => { setWhy(true); document.getElementById('what-failed')?.scrollIntoView({ block: 'center' }); }} className="min-h-8 rounded font-medium text-slate-950 underline decoration-slate-400 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-brand">See what failed</button></p>}
@@ -211,7 +213,7 @@ function OneGame({ data, game, waiting, failed: missing, back, agent, onAgent, o
                 <ul className="space-y-1.5 text-[13px] text-slate-800">{game.problems.map((p) => <li key={`${p.step}${p.agentName}${p.why}`}><b className="font-semibold">{p.step}, {agentName(p.agentName)}, {some(p.n, 'time')}:</b> {p.why}</li>)}</ul>
               </Fold></div>
             )}
-            {q && <Fold title="How good they are" says={`The Quality Reader, an AI agent, read ${n(q.read)}: ${shareText(q.good, q.read)} good, ${shareText(q.bad, q.read)} weak, the rest in between`}><QualityPanel quality={q} unit={game.unit} now={now} onOpen={judged && ((group) => { setPick({ shelf: judged.key, group }); reading.current?.scrollIntoView({ block: 'start' }); })} /></Fold>}
+            {q && <Fold title="How good they are" says={`The Quality Reader, an AI agent, read ${n(q.read)}: ${shareText(q.good, q.read)} good, ${shareText(q.bad, q.read)} weak, the rest in between`}><QualityPanel quality={q} unit={game.unit} now={now} onOpen={judged && ((group) => { setPick((was) => ({ shelf: judged.key, group, press: (was?.press ?? 0) + 1 })); reading.current?.scrollIntoView({ block: 'start' }); })} /></Fold>}
             <Fold title="Who makes and checks them" says={game.makers.length === 1 ? 'The whole way, step by step' : `${game.makers.length} different ways, step by step`}>
               <p className="mb-3 text-sm text-slate-700">The numbers say how often each one worked in the last 24 hours. One time can bring many questions.</p>
               <div className="hq-flow space-y-6 px-5 py-5">{game.makers.map((m) => <Lane key={m.key} maker={m} game={game} now={now} brief />)}</div>

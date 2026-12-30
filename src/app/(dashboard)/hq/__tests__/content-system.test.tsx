@@ -8,7 +8,7 @@ import { ClubList, ClubView, filterClubs, FaultRow, Fixer, FootballView, PeopleL
 import { Jobs } from '../content/jobs';
 import { kickOffWaiting } from '../content/numbers';
 import { playName } from '../content/play';
-import { byDay, byGame, checkFaults, liveCheckProblem, needsPersonAnswers, notCollected, OlderFixes, range, RefusedView, refusedTruth, refusedWaitCounts, loadLine, splitPersonAnswers, sumOf, topRefusedGames, unread, weeksOf, whyItWaits } from '../content/refused';
+import { ifApproved, byDay, byGame, checkFaults, liveCheckProblem, needsPersonAnswers, notCollected, OlderFixes, range, RefusedView, refusedTruth, refusedWaitCounts, loadLine, splitPersonAnswers, sumOf, topRefusedGames, unread, weeksOf, whyItWaits } from '../content/refused';
 import { MakersView, needLook, OffDialog, stateOf } from '../content/makers';
 
 // The search asks through react-query; these tests render without a client.
@@ -394,9 +394,12 @@ describe('refused answers', () => {
     expect(screen.queryByText(/being fixed automatically/)).toBeNull();
     expect(screen.getAllByText(/^Approve: once the nightly tests pass/).length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText(/probably wrong/i)).toBeNull();
-    // The server's words stay whole: why it waits, and what accepting does, each on its own line.
-    expect(screen.getByText(rightOne.reason)).toBeTruthy();
-    expect(screen.getByText(rightOne.action)).toBeTruthy();
+    // The server's words stay whole: why it waits. What a yes does stands under it, with the name the readers gave.
+    expect(screen.getByText(`${rightOne.reason} ${rightOne.action}`)).toBeTruthy();
+    expect(ifApproved({ answer: 'zorp', question: 'Which river club?\nCounted up to May.', reason: 'Two outside readers say: Zorb A. Pellin.' }, 'Pebble')).toBe('Pebble counts “zorp” as Zorb A. Pellin for “Which river club?”, once the nightly tests pass.');
+    expect(ifApproved({ answer: 'zorp', question: 'Which river club?', reason: 'Two outside readers say: right.' }, 'Pebble')).toContain('as right for');
+    // Nobody can decide about a man the games do not have.
+    expect(needsPersonAnswers([{ ...rightOne, owner: 'person', action: "Zorb Pellin is not in the games' own list of footballers: no spelling can help him." }])).toEqual([]);
     expect(whyItWaits({ reason: ' ', action: '' })).toBe('The server did not say why.');
     expect(screen.getByRole('heading', { name: /^Our checkers say it is right/ })).toBeTruthy();
     expect(screen.queryByText('Vorn')).toBeNull();
