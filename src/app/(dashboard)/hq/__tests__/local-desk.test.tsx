@@ -840,14 +840,16 @@ describe('no decision that nobody meant', () => {
     expect(props.onRefresh).toHaveBeenCalled();
   });
 
-  it('an undo without an answer can be asked for again, a refused one is over', async () => {
-    const props = { ...noopProps(), onRefresh: vi.fn(), onReview: vi.fn().mockResolvedValue(saved('d1')), onUndoDecision: vi.fn().mockRejectedValueOnce(new Error('no connection')).mockRejectedValueOnce(Object.assign(new Error('undone already'), { status: 400 })) };
+  it('an undo without an answer, or from a server that is busy, can be asked for again; a refused one is over', async () => {
+    const props = { ...noopProps(), onRefresh: vi.fn(), onReview: vi.fn().mockResolvedValue(saved('d1')), onUndoDecision: vi.fn().mockRejectedValueOnce(new Error('no connection')).mockRejectedValueOnce(Object.assign(new Error('busy'), { status: 503 })).mockRejectedValueOnce(Object.assign(new Error('undone already'), { status: 400 })) };
     render(<LocalDesk data={at([a])} {...props} />);
     fireEvent.keyDown(window, { key: 'a' });
     fireEvent.click(await screen.findByRole('button', { name: 'Undo last decision' }));
     await waitFor(() => expect(props.onRefresh).toHaveBeenCalledTimes(1));
     fireEvent.click(await screen.findByRole('button', { name: 'Undo last decision' }));
+    await waitFor(() => expect(props.onRefresh).toHaveBeenCalledTimes(2));
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo last decision' }));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Undo last decision' })).toBeNull());
-    expect(props.onUndoDecision.mock.calls).toEqual([['d1'], ['d1']]);
+    expect(props.onUndoDecision.mock.calls).toEqual([['d1'], ['d1'], ['d1']]);
   });
 });

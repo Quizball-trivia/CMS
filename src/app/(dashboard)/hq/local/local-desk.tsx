@@ -298,8 +298,9 @@ export function LocalDesk({
       cardTopRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
     } catch (err) {
       setReviewError(t.undoFailed);
-      // Refused is final. Without an answer it may be undone or not: the same decision can be asked for again.
-      if (statusOf(err) !== undefined) setConfirmed(null);
+      // Refused is final. Busy, broken, signed out or no answer is not: the same decision can be asked for again.
+      const status = statusOf(err) ?? 0;
+      if (status >= 400 && status < 500 && ![401, 408, 425, 429].includes(status)) setConfirmed(null);
       await onRefresh?.();
     } finally {
       setUndoing(false);
