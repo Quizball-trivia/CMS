@@ -870,7 +870,7 @@ describe('the page about a country', () => {
     expect(screen.queryByRole('img', { name: 'Good to know' })).toBeNull();
     expect(screen.queryByRole('img', { name: 'Neither good nor bad' })).toBeNull();
     // Country rail and phone chooser both show the missing count for the loaded country.
-    expect(within(screen.getByRole('navigation', { name: 'Countries' })).getByText(/2 without content/)).toBeTruthy();
-    expect(within(screen.getByRole('combobox', { name: 'Country' })).getByRole('option', { name: /Moonland · 2 without content/ })).toBeTruthy();
+    expect(within(screen.getByRole('navigation', { name: 'Countries' })).getByText(/Empty in 2 places/)).toBeTruthy();
+    expect(within(screen.getByRole('combobox', { name: 'Country' })).getByRole('option', { name: /Moonland · Empty in 2 places/ })).toBeTruthy();
   });
 });

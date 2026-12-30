@@ -123,13 +123,13 @@ it('lists what only a person can settle, the most pressing first, and nothing wh
     refused: { looksRight: 2, unsure: 3, total: 5, atLeast: false },
   });
   expect(list.map((x) => [x.kind, x.n, x.text, x.detail, x.to])).toEqual([
-    ['broken', 1, 'Moon Quiz runs out in 1 day', 'Players find an empty game then, unless new days are added.', 'games'],
+    ['broken', 1, 'Moon Quiz runs out in 1 day', 'Players may find an empty game if no new days are added.', 'games'],
     ['broken', 3, '3 agents failed', 'Writer, Reader and Crawler', 'agents'],
     ['broken', 1, 'The safety check stopped the new football database', 'Pebbles stay round. The games keep the old copy', 'football'],
     ['decide', 1, 'The Monday show is ready', 'It is played only after you approve its questions', 'show'],
-    ['decide', 1, '1 wrong question needs you', 'It is out of the games. You decide what goes back.', 'checker'],
+    ['decide', 1, '1 question needs your decision', 'It is out of the games until you decide.', 'checker'],
     ['decide', 1, '5 refused answers need your decision', 'Right approves it for the next update. Wrong keeps it refused.', 'refused'],
-    ['decide', 1, '1 new agent needs approval', 'Pebble gate. Ready to turn on, never run yet', 'agents'],
+    ['decide', 1, '1 new agent needs approval', 'Pebble gate. Ready for your yes. It has never run', 'agents'],
   ]);
   expect(todoSays(list)).toBe('look at 5 broken things, then decide on the Monday show, 1 wrong question, 5 refused answers and 1 new agent.');
   expect(todoSays([])).toBeNull();

@@ -415,7 +415,7 @@ it('sorts the faults of the football data by who settles them, and tells an unch
   expect(dayBefore({ count: 3, history: [{ day: '2031-01-01', count: 5 }, { day: '2031-01-03', count: 3 }] })).toBeNull();
   expect(previousCount({ count: 3, history: [{ day: '2031-01-01', count: 5 }, { day: '2031-01-03', count: 3 }] })).toEqual({ count: 5, day: '2031-01-01', isDayBefore: false });
   const lines = newsOf({ better: [{ id: 'seasons_missing', title: '', before: 100, now: 80 }], worse: [{ id: 'current_season_thin', title: '', before: 10, now: 12 }] }, 2);
-  expect(lines.map((l) => [l.good, l.text])).toEqual([[true, '2 new transfers confirmed'], [true, '20 fewer league seasons with gaps'], [false, '2 more clubs have too few footballers this season']]);
+  expect(lines.map((l) => [l.good, l.text])).toEqual([[true, '2 new transfers confirmed'], [true, '20 fewer league seasons with hardly any footballers'], [false, '2 more clubs have too few footballers this season']]);
   const withManyBetter = newsOf({
     better: [
       { id: 'seasons_missing', title: '', before: 100, now: 80 },
