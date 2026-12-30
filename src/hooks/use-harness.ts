@@ -427,7 +427,7 @@ export function useHarnessPlayerReports(page: number, on: boolean) {
   return useQuery({ queryKey: [...harnessKeys.all, 'player-reports', page] as const, queryFn: () => harnessApi.playerReports(page), enabled: on, staleTime: 60_000, retry: 1, placeholderData: (prev) => prev });
 }
 export function usePlayerReportFine() {
-  return useHarnessMutation((v: { game: string; shelf: string; itemId: string; reports?: string[] }) => harnessApi.playerReportFine(v), { onError: (e) => toast.error(e.message || 'Could not save it') });
+  return useHarnessMutation((v: { game: string; shelf: string; itemId: string; reports?: string[]; upTo?: string }) => harnessApi.playerReportFine(v), { onError: (e) => toast.error(e.message || 'Could not save it') });
 }
 /** This season's transfers. The list before stays on screen while another one loads. */
 export function useHarnessTransfers(query: HarnessTransfersQuery) {

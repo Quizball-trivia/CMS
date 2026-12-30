@@ -62,7 +62,7 @@ export const harnessApi = {
     return apiClient.get<HarnessShelfPage>(`${BASE}/content/games/${encodeURIComponent(game)}/${encodeURIComponent(shelf)}?${params}`);
   },
   /** One person's word on one item; `mark: null` takes it back. */
-  setMark(game: string, shelf: string, body: { itemId: string; mark: 'good' | 'bad' | null; reasons?: string[]; note?: string; /** Reports of players that were shown with it: the mark answers these and no others. */ reports?: string[] } & Partial<Pick<HarnessShelfItem, 'title' | 'lines' | 'tags' | 'madeBy'>>) {
+  setMark(game: string, shelf: string, body: { itemId: string; mark: 'good' | 'bad' | null; reasons?: string[]; note?: string; /** Reports of players that were shown with it: the mark answers these and no others. */ reports?: string[]; /** The last report that stood there when the page was read. */ upTo?: string } & Partial<Pick<HarnessShelfItem, 'title' | 'lines' | 'tags' | 'madeBy'>>) {
     return apiClient.put<{ itemId: string; marks: HarnessItemMark[] }>(`${BASE}/content/games/${encodeURIComponent(game)}/${encodeURIComponent(shelf)}/mark`, body);
   },
   marks(query: { game?: string; open?: boolean } = {}): Promise<HarnessMarks> {
@@ -92,7 +92,7 @@ export const harnessApi = {
     return apiClient.get<HarnessReportedPage>(`${BASE}/player-reports?page=${page}`);
   },
   /** "It is fine": closes the reports the person was shown (`reports`), and with the last of them the row. `left`: what is open still. An older server closes the row, and takes no `reports`. */
-  playerReportFine(body: { game: string; shelf: string; itemId: string; reports?: string[] }): Promise<{ state: string; said: string; left?: number }> {
+  playerReportFine(body: { game: string; shelf: string; itemId: string; reports?: string[]; upTo?: string }): Promise<{ state: string; said: string; left?: number }> {
     return apiClient.put<{ state: string; said: string; left?: number }>(`${BASE}/player-reports/fine`, body);
   },
   /** This season's transfers, and whether the games count each footballer for his new club. */

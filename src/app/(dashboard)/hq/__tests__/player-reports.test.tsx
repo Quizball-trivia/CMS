@@ -65,6 +65,19 @@ describe('what players reported', () => {
     expect(hooks.fine.mock.calls[0][0]).toMatchObject({ reports: ['r0', 'r1', 'r2'] });
   });
 
+  it('says up to which report the page was read, also when no reports are listed', () => {
+    show([item({ readUpTo: '2026-12-31T09:00:00.123456+00:00' })]);
+    fireEvent.click(screen.getByRole('button', { name: 'It is fine' }));
+    expect(hooks.fine.mock.calls[0][0]).toEqual({ game: 'game-a', shelf: 'room', itemId: 'q1', upTo: '2026-12-31T09:00:00.123456+00:00' });
+    fireEvent.click(screen.getByRole('button', { name: 'It is wrong' }));
+    expect(hooks.mutate.mock.calls[0][0]).toMatchObject({ mark: 'bad', upTo: '2026-12-31T09:00:00.123456+00:00' });
+  });
+
+  it('shows an answer nobody proved to be refused with what was typed and why a person has it', () => {
+    show([item({ comments: [], outstanding: [{ id: 'r', kind: 'answer_right', comment: 'Teo Varga', at: '2026-12-31T09:00:00Z', complaints: [{ class: 'answer_refused', english: null, name: 'Teo Varga', language: null, why: 'nobody asked the game' }] }] })]);
+    expect(screen.getByRole('list', { name: 'Not answered yet' }).textContent).toBe('“Teo Varga”A right answer was refused: nobody asked the game');
+  });
+
   it('closes nothing that is not on the screen, and says what is still open', () => {
     show([item({ comments: [], outstanding: outstanding(8) })]);
     fireEvent.click(screen.getByRole('button', { name: 'It is fine' }));

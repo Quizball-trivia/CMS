@@ -1611,6 +1611,8 @@ export interface HarnessReportedItem {
   comments: string[];
   /** Every report of it that nobody has answered, however many: `id` names it when a person closes it. Only while an AI reads what players write; missing on an older server. */
   outstanding?: HarnessOutstandingReport[];
+  /** The last report that stood here when the page was read: sent back when a person closes the row, so that none after it counts as answered. Missing on an older server. */
+  readUpTo?: string | null;
   /** What players wrote, thing by thing, by an AI that read it: what is open first. The sentence goes after 90 days. Missing on an older server. */
   complaints?: Array<{ class: HarnessWordClass; english: string | null; name: string | null; language: string | null; open: boolean }>;
   /** It is out of the game already, and only waits for what players say besides. Missing on an older server. */

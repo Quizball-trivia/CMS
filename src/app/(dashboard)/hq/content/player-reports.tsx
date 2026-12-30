@@ -46,7 +46,7 @@ function Reported({ item, name, onSettled }: { item: HarnessReportedItem; name: 
   const [all, setAll] = useState(false);
   const open = item.outstanding ?? [];
   const seen = all ? open : open.slice(0, SHOWN);
-  const covers = item.outstanding ? { reports: seen.map((o) => o.id) } : {};
+  const covers = { ...(item.outstanding ? { reports: seen.map((o) => o.id) } : {}), ...(item.readUpTo ? { upTo: item.readUpTo } : {}) };
   const callFine = () => fine.mutate({ game: item.game, shelf: item.shelf, itemId: item.itemId, ...covers }, {
     onSuccess: ({ left }) => { if (left) toast.message(`${left === 1 ? '1 report is' : `${left} reports are`} still open: you had not seen ${left === 1 ? 'it' : 'them'}.`); onSettled(); },
   });
@@ -61,7 +61,7 @@ function Reported({ item, name, onSettled }: { item: HarnessReportedItem; name: 
             {seen.map((o) => (
               <li key={o.id} className="break-words border-l-2 border-amber-300 pl-2 text-slate-900">
                 {o.comment && <p>“{o.comment}”</p>}
-                {o.complaints.map((c, i) => <About key={i} c={c} />)}
+                {o.complaints.map((c, i) => <About key={i} c={{ class: c.class, english: c.english ?? (o.kind === 'answer_right' ? c.why : null) }} />)}
                 {o.complaints.length === 0 && <p className="text-slate-600">{o.comment ? 'Not read by the AI yet' : KIND[o.kind ?? ''] ?? 'Reported'}</p>}
               </li>
             ))}
