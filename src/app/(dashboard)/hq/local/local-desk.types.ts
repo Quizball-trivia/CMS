@@ -3,7 +3,8 @@ export type DeskQueueFilter = 'open' | 'failed';
 
 export type LocalGameKey = 'missingXi' | 'countdown' | 'careerPath' | 'moneyDrop' | 'ticTacToe';
 export type ReviewableGameKey = 'moneyDrop' | 'careerPath' | 'missingXi' | 'countdown';
-export type OrderableGameKey = 'moneyDrop' | 'careerPath' | 'countdown';
+export type OrderableGameKey = 'moneyDrop' | 'careerPath' | 'missingXi' | 'countdown' | 'ticTacToe';
+export type LocalHelperState = 'working' | 'waiting_for_account' | 'done';
 
 export type CheckPointKey = 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g';
 export type CheckState = 'passed' | 'open' | 'failed';
@@ -142,6 +143,7 @@ export interface AgentInfo {
   seatLabelKa?: string;
   isOn: boolean;
   status: 'unconnected' | 'idle' | 'paused' | 'empty';
+  helperState?: LocalHelperState;
   weeklyUsed: number | null;
   weeklyLimit: number | null;
   resetsAt: string | null;
@@ -149,10 +151,13 @@ export interface AgentInfo {
 }
 
 export interface LocalDeskData {
+  /** Orders and own ideas are really built. Missing: the page only checks what is there. */
+  canOrder?: boolean;
   takenAt: string;
   targetDays: number;
   alarmDays: number;
   selectedCountry: string;
+  selectedGame?: ReviewableGameKey | null;
   filter?: 'open' | 'failed' | 'all';
   pageSize: number;
   reviewTotal: number;
@@ -162,6 +167,8 @@ export interface LocalDeskData {
   reviewCountsByCountry: Record<string, number>;
   openCountsByCountry?: Record<string, number>;
   failedCountsByCountry?: Record<string, number>;
+  openCountsByGame?: Partial<Record<ReviewableGameKey, number>>;
+  failedCountsByGame?: Partial<Record<ReviewableGameKey, number>>;
   reviewedToday: number;
   agent: AgentInfo;
   countries: DeskCountry[];

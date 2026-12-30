@@ -34,6 +34,7 @@ export default function LoginPage() {
   const router = useRouter();
   const { login } = useAuth();
   const [error, setError] = useState<string | null>(null);
+  const [forgotHint, setForgotHint] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
@@ -114,7 +115,7 @@ export default function LoginPage() {
                       </div>
                       <Input
                         type="email"
-                        placeholder="admin@quizball.ge"
+                        placeholder="you@quizball.io"
                         className="pl-11 h-12 bg-white/5 border-white/10 transition-all duration-300 focus:bg-white/[0.08] focus:ring-2 focus:ring-primary/20 backdrop-blur-sm rounded-xl font-medium"
                         {...field}
                       />
@@ -132,8 +133,19 @@ export default function LoginPage() {
                 <FormItem className="space-y-1.5">
                   <div className="flex items-center justify-between px-1">
                     <FormLabel className="text-[10px] font-black uppercase tracking-[0.2em] text-muted-foreground/50">Password</FormLabel>
-                    <button type="button" className="text-[10px] font-bold text-primary/60 hover:text-primary transition-colors uppercase tracking-widest">Forgot?</button>
+                    <button
+                      type="button"
+                      onClick={() => setForgotHint((v) => !v)}
+                      className="text-[10px] font-bold text-primary/60 hover:text-primary transition-colors uppercase tracking-widest"
+                    >
+                      Forgot?
+                    </button>
                   </div>
+                  {forgotHint && (
+                    <p className="px-1 text-xs text-muted-foreground">
+                      Ask a QuizBall admin to reset your password.
+                    </p>
+                  )}
                   <FormControl>
                     <div className="relative group/input">
                       <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
@@ -171,7 +183,7 @@ export default function LoginPage() {
                 </div>
               ) : (
                 <div className="flex items-center gap-2">
-                  <span>Authorize Session</span>
+                  <span>Sign in</span>
                   <ChevronRight className="h-4 w-4" />
                 </div>
               )}

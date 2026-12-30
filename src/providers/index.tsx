@@ -14,7 +14,7 @@ export function Providers({ children }: ProvidersProps) {
     <QueryProvider>
       <AuthProvider>
         {children}
-        <Toaster />
+        <Toaster position="top-right" />
       </AuthProvider>
     </QueryProvider>
   );

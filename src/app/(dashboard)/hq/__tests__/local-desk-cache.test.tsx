@@ -124,6 +124,7 @@ describe('HqLocalDeskPage stateless server-driven view (local-desk-4.md cases 1-
       takenAt: new Date().toISOString(),
       targetDays: 30,
       alarmDays: 10,
+      canOrder: true,
       selectedCountry: selected,
       pageSize: 20,
       reviewTotal: c[selected] ?? 0,
@@ -380,6 +381,30 @@ describe('HqLocalDeskPage stateless server-driven view (local-desk-4.md cases 1-
     await waitFor(() => expect(screen.getByText(/saved: marked good/i)).not.toBeNull());
     expect(screen.queryByText(/could not save/i)).toBeNull();
     await waitFor(() => expect(apiMocks.localDesk.mock.calls.length).toBeGreaterThan(readsBefore));
+    await waitFor(() => expect(screen.getByText(/nothing left to look at/i)).not.toBeNull());
+  });
+
+  it('keeps the buttons shut from a failed reload until the retry has really brought the new list', async () => {
+    renderPage();
+    await waitFor(() => expect(screen.getByText('GE Card One: FC Tarnwick 1998')).not.toBeNull());
+    const read = apiMocks.localDesk.getMockImplementation()!;
+    let bring: () => void = () => {};
+    apiMocks.localDeskReview.mockImplementationOnce(async (itemId: string, body: LocalDeskReviewPayload) => ({ ...commitReview(itemId, body), desk: null, refreshFailed: true }));
+    // The page tries a second time by itself.
+    apiMocks.localDesk.mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new Error('offline'));
+    fireEvent.click(screen.getByRole('button', { name: /^good$/i }));
+    await waitFor(() => expect(screen.getByText(/the newest list could not be loaded/i)).not.toBeNull(), { timeout: 4000 });
+    expect(screen.getByText(/saved: marked good/i)).not.toBeNull();
+    const good = () => screen.getByRole('button', { name: /^good$/i }) as HTMLButtonElement;
+    expect(good().disabled).toBe(true);
+    apiMocks.localDesk.mockImplementationOnce((...args: unknown[]) => new Promise((done) => { bring = () => done((read as (...a: unknown[]) => unknown)(...args)); }));
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    // Still on its way: the old card may not be decided on again.
+    await waitFor(() => expect(bring.toString()).toContain('done'));
+    expect(good().disabled).toBe(true);
+    fireEvent.keyDown(window, { key: 'g' });
+    expect(apiMocks.localDeskReview).toHaveBeenCalledTimes(1);
+    bring();
     await waitFor(() => expect(screen.getByText(/nothing left to look at/i)).not.toBeNull());
   });
 });
