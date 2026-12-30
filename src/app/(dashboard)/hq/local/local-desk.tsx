@@ -101,6 +101,7 @@ export function LocalDesk({
   filter = 'open',
   selectedGame,
   isFetchingCountry = false,
+  refreshing = false,
   refreshFailed = false,
   onRefresh,
   onSelectCountry,
@@ -118,6 +119,8 @@ export function LocalDesk({
   filter?: DeskQueueFilter;
   selectedGame?: ReviewableGameKey;
   isFetchingCountry?: boolean;
+  /** A newer list is on its way. */
+  refreshing?: boolean;
   /** The decision is saved, the list after it did not come: the card on screen is an old one. */
   refreshFailed?: boolean;
   onRefresh?: () => Promise<unknown> | void;
@@ -185,7 +188,7 @@ export function LocalDesk({
 
   // Rule 3 + local-desk-5 LATER: lock country/filter/review/purchasing actions during mutations or country/filter loads.
   const mutating = savingReview || undoing || orderingId !== null || cancellingId !== null || ideaSubmitting;
-  const busy = mutating || isFetchingCountry || refreshFailed;
+  const busy = mutating || isFetchingCountry || refreshing || refreshFailed;
 
   // Reset inline UI state when switching countries or filter (leaving a country hides Undo & clears drafts)
   useEffect(() => {
@@ -318,7 +321,7 @@ export function LocalDesk({
 
   // Rule 2 & 3 & Decision 7: undo strictly by server-returned decisionId; server returns fresh `desk`.
   const handleUndo = useCallback(async () => {
-    if (!lastConfirmed || mutating) return;
+    if (!lastConfirmed || mutating || isFetchingCountry || refreshing) return;
     setUndoing(true);
     setReviewError(null);
     try {
@@ -332,7 +335,7 @@ export function LocalDesk({
     } finally {
       setUndoing(false);
     }
-  }, [lastConfirmed, mutating, onUndoDecision, t]);
+  }, [lastConfirmed, mutating, isFetchingCountry, refreshing, onUndoDecision, t]);
 
   // Keyboard shortcuts for review card (disabled while mutating or loading a country)
   useEffect(() => {
@@ -341,14 +344,14 @@ export function LocalDesk({
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) {
         return;
       }
-      if (e.metaKey || e.ctrlKey || e.altKey || mutating || isFetchingCountry || refreshFailed) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || mutating || isFetchingCountry || refreshing) return;
       const key = e.key.toLowerCase();
       if (key === 'z' && lastConfirmed) {
         e.preventDefault();
         void handleUndo();
         return;
       }
-      if (!currentItem) return;
+      if (!currentItem || refreshFailed) return;
       if (reviewAction === 'not_good' && /^[1-6]$/.test(key)) {
         const reason = REJECTION_REASONS[Number(key) - 1];
         if (reason) {
@@ -375,7 +378,7 @@ export function LocalDesk({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [currentItem, currentBlocked, reviewAction, lastConfirmed, mutating, isFetchingCountry, refreshFailed, lang, submitReview, handleUndo]);
+  }, [currentItem, currentBlocked, reviewAction, lastConfirmed, mutating, isFetchingCountry, refreshing, refreshFailed, lang, submitReview, handleUndo]);
 
   // Step 3: real order creation & cancellation — inline confirmation inside drawer (NEVER a floating toast over buttons)
   const handleMakeNeed = async (need: LocalNeed) => {
@@ -692,7 +695,7 @@ export function LocalDesk({
             type="button"
             size="sm"
             variant="outline"
-            disabled={mutating}
+            disabled={mutating || isFetchingCountry || refreshing}
             onClick={() => void handleUndo()}
             className="gap-1.5"
           >

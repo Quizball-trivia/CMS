@@ -39,9 +39,11 @@ export default function HqLocalDeskPage() {
   );
 
   // Rule 1: NO cache on the desk query (staleTime 0, gcTime 0, always refetch on country/filter/game change).
-  const { data, error, refetch } = useQuery({
+  const { data, error, isFetching, refetch } = useQuery({
     queryKey,
     queryFn: () => harnessApi.localDesk(selectedCountry, filter, selectedGame),
+    // Offline it fails and is said, it never waits in silence with an old card on screen.
+    networkMode: 'always',
     staleTime: 0,
     gcTime: 0,
     refetchOnMount: 'always',
@@ -153,8 +155,8 @@ export default function HqLocalDeskPage() {
         data={effectiveData}
         filter={filter}
         selectedGame={selectedGame}
-        // Also while the browser is offline and the request only waits: what is on screen is not what was asked for.
         isFetchingCountry={!data && !error}
+        refreshing={isFetching}
         refreshFailed={Boolean(error)}
         onRefresh={() => refetch()}
         onSelectCountry={handleSelectCountry}

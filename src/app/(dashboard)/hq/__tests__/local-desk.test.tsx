@@ -1,11 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { LocalDesk } from '../local/local-desk';
+import { DESK_LANG_STORAGE_KEY, LocalDesk } from '../local/local-desk';
 import { formatProofBox } from '../local/local-desk.copy';
 import type { LocalDeskData, LocalDeskReviewResult } from '../local/local-desk.types';
 import { canAccessPath, cmsRole, guardRedirect, homeForRole } from '@/lib/freecroco/access';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  // The page remembers its language.
+  try { window.localStorage.removeItem(DESK_LANG_STORAGE_KEY); } catch { /* no storage here */ }
+});
 
 function makeData(overrides: Partial<LocalDeskData> = {}): LocalDeskData {
   return {
