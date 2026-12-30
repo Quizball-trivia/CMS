@@ -244,12 +244,16 @@ const SHOWS: Array<{ key: string; label: string; fits: (a: HarnessRefusedAnswer)
   { key: '', label: 'All', fits: () => true },
 ];
 
+/** Pure: the games do not know this footballer or coach at all: a yes changes nothing until the football data has him. */
+export const notInGames = (a: Pick<HarnessRefusedAnswer, 'action'>): boolean => /is not in the games[’'] own list/i.test(a.action);
+
 /** Pure: ONLY answers a person really must judge — not already fixed/rejected/approved, not wrong, not already settled, and not owned by an automated rule or program. */
 export function needsPersonAnswers(answers: readonly HarnessRefusedAnswer[]): HarnessRefusedAnswer[] {
   return answers.filter((a) =>
     a.verdict !== 'wrong'
     && (a.state === 'held' || a.state === 'found')
     && !a.stateBy
+    && !notInGames(a)
     && (!a.owner || /^(person|owner|human)$/i.test(a.owner.trim()))
   );
 }
@@ -276,9 +280,11 @@ export function refusedWaitCounts(data: Pick<HarnessRefused, 'answers'>): { look
 export const whyItWaits = (a: Pick<HarnessRefusedAnswer, 'reason' | 'action'>): string =>
   [a.reason.trim(), !a.reason.includes(a.action.trim()) && a.action.trim()].filter(Boolean).join(' ') || 'The server did not say why.';
 
-/** What a yes changes, for this one answer: the server's own words when it knows them. */
-export const ifApproved = (a: Pick<HarnessRefusedAnswer, 'action' | 'answer' | 'question'>, game: string): string =>
-  a.action.trim() || `${game} counts “${a.answer}” as right for “${a.question}”, once the nightly tests pass.`;
+/** What a yes changes, for this one answer. Who is meant stands in the readers' own line. */
+export const ifApproved = (a: Pick<HarnessRefusedAnswer, 'reason' | 'answer' | 'question'>, game: string): string => {
+  const who = /^Two outside readers say: (.+)\.$/.exec(a.reason.trim())?.[1];
+  return `${game} counts “${a.answer}” as ${who && who !== 'right' ? who : 'right'} for “${a.question.split('\n')[0]!.trim()}”, once the nightly tests pass.`;
+};
 const WHAT_BUTTONS_DO = 'Approve: once the nightly tests pass, the game takes this answer from then on. Past scores stay. Keep refused: it leaves this list, and nothing changes in the game. Skip: it moves to the end of this list. You can change a decision later.';
 
 const countOf = (v: number, atLeast: boolean) => `${atLeast ? 'at least ' : ''}${n(v)}`;
@@ -468,7 +474,7 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
           </div>
           <div>
             <dt className="text-[12px] text-slate-500 sm:text-[13px] sm:text-slate-600">Why we ask you</dt>
-            <dd className="break-words text-slate-700">{a.action.trim() ? whyItWaits({ reason: a.reason.replace(a.action.trim(), '').trim(), action: '' }) : whyItWaits(a)}</dd>
+            <dd className="break-words text-slate-700">{whyItWaits(a)}</dd>
           </div>
           <div>
             <dt className="text-[12px] text-slate-500 sm:text-[13px] sm:text-slate-600">If you approve</dt>
@@ -704,7 +710,7 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
                         {a.stateBy && <p>By {a.stateBy}, {formatTbilisi(a.stateAt)}</p>}
                       </div>
                       <div className="flex w-32 shrink-0 justify-end gap-2 max-md:w-auto">
-                        {a.verdict !== 'wrong' && a.state !== 'added' && a.state !== 'ready' && <Button size="sm" disabled={busy !== null} onClick={() => { setLastDecision(null); onDecide(a, 'ready'); }}>{busy === a.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Approve answer</Button>}
+                        {a.verdict !== 'wrong' && a.state !== 'added' && a.state !== 'ready' && !notInGames(a) && <Button size="sm" disabled={busy !== null} onClick={() => { setLastDecision(null); onDecide(a, 'ready'); }}>{busy === a.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Approve answer</Button>}
                         {a.state === 'ready' && <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => { setLastDecision(null); onDecide(a, 'held'); }}>{busy === a.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Hold</Button>}
                       </div>
                     </div>

@@ -12,7 +12,7 @@ import { n, some } from './numbers';
 import { useSwitches } from './switches';
 import { useHq } from './use-hq';
 import { PageTop, type Tone, type TitlePart } from './top';
-import { LightDot, WorkerLine } from './way';
+import { LightDot, WorkerLine, WorkerRow } from './way';
 import { forPlayers, inOrder, lightOf, placeOf, type Light } from './way-plan';
 
 // HQ → Content → Agents: everybody who makes, checks or translates what players are asked, in three groups: who needs
@@ -34,14 +34,17 @@ export function isWho(w: Worker, who: Who): boolean {
   return placeOf(w) === who;
 }
 /** Pure: is anybody broken, how many are there, and what does a person have to do about them. */
-export function teamSays(workers: readonly Worker[], paused = false, /** False: something about them could not be loaded, or is old. */ known = true): { tone: Tone; title: TitlePart[]; who: string; todo: string | null; go: Who | null } {
+export function teamSays(workers: readonly Worker[], paused = false, /** False: something about them could not be loaded, or is old. */ known = true): { tone: Tone; title: TitlePart[]; /** The rest of the count, small under the title. */ about: string; who: string; todo: string | null; go: Who | null } {
   const who = `${some(workers.length, 'agent')}`;
   const [broken, yes, off] = (['needs', 'yes', 'off'] as const).map((key) => workers.filter((w) => isWho(w, key)).length) as [number, number, number];
   const silent = workers.filter((w) => placeOf(w) === 'silent').length;
   const aside = [silent > 0 && `${silent} ${silent === 1 ? 'does' : 'do'} not tell HQ how it went`, off > 0 && `${off} ${off === 1 ? 'is' : 'are'} switched off`].filter(Boolean).join(', ');
+  const calm = workers.length - silent - off - yes - broken;
+  const fine = calm > 0 ? `No problems found in ${some(calm, 'agent')}.` : 'No problems found.';
   return {
     tone: broken > 0 ? 'bad' : paused || !known || workers.length === 0 ? 'off' : yes > 0 ? 'none' : 'good', who,
-    title: [...(yes > 0 && broken === 0 && !paused && known ? [{ text: `${some(yes, 'agent')} ${yes === 1 ? 'waits' : 'wait'} for your approval.` }] : []), broken > 0 ? { text: workers.length === 1 ? 'This agent is broken.' : `${broken} of ${workers.length} agents ${broken === 1 ? 'is' : 'are'} broken.`, bad: true } : { text: paused ? 'Paused: agents that use AI start nothing new. The others may go on.' : workers.length === 0 ? 'No agents were returned.' : !known ? 'Not everything about the agents could be loaded.' : workers.length === silent + off + yes ? 'No problems found.' : `No problems found in ${n(workers.length - silent - off - yes)}${yes > 0 ? (workers.length - silent - off - yes === 1 ? ' other' : ' others') : workers.length - silent - off === 1 ? ' agent' : ' agents'}.` }, ...(broken === 0 && !paused && known && aside ? [{ text: `${aside}.` }] : [])],
+    title: broken > 0 ? [{ text: workers.length === 1 ? 'This agent is broken.' : `${broken} of ${workers.length} agents ${broken === 1 ? 'is' : 'are'} broken.`, bad: true }] : [{ text: paused ? 'Paused: agents that use AI start nothing new. The others may go on.' : workers.length === 0 ? 'No agents were returned.' : !known ? 'Not everything about the agents could be loaded.' : yes > 0 ? `${some(yes, 'agent')} ${yes === 1 ? 'waits' : 'wait'} for your approval.` : fine }],
+    about: paused || !known || workers.length === 0 ? '' : [broken === 0 && yes > 0 && calm > 0 ? `No problems found in ${n(calm)} ${calm === 1 ? 'other' : 'others'}.` : '', aside && `${aside}.`].filter(Boolean).join(' '),
     todo: broken > 0 ? `look at the ${broken} that ${broken === 1 ? 'is' : 'are'} broken.` : null,
     go: broken > 0 ? 'needs' : yes > 0 ? 'yes' : null,
   };
@@ -80,14 +83,14 @@ export function AgentsList({ data, who, onWho, game, onGame, open, onOpen }: Age
   const otherMain = rest.length + off.length;
   const otherTotal = otherMain + hidden.length;
   const line = (w: Worker) => <WorkerLine key={w.id} w={w} {...row} />;
-  const needLine = (w: Worker) => <WorkerLine key={w.id} w={w} {...row} hideYou />;
+  const needLine = (w: Worker) => <WorkerRow key={w.id} w={w} {...row} wide />;
   return (
     <div className="space-y-6">
       {!work.data ? <RefreshErrorBanner>What the agents do now could not be loaded.</RefreshErrorBanner>
         : !fresh ? <RefreshErrorBanner>Not live. The numbers are from {formatTbilisi(work.data.at)}. Trying again.</RefreshErrorBanner>
         : (flow.error || makers.error) && <RefreshErrorBanner />}
       <PageTop
-        tone={says.tone} title={only ? [...says.title, { text: `For ${only.name}.` }] : says.title} todo={says.todo}
+        tone={says.tone} title={only ? [...says.title, { text: `For ${only.name}.` }] : says.title} about={says.about} todo={says.todo}
       />
       <div className="flex items-center gap-2">
         <select aria-label="Who works for" value={only?.key ?? ''} onChange={(e) => onGame(e.target.value || null)} className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-brand max-sm:w-32">
@@ -108,7 +111,7 @@ export function AgentsList({ data, who, onWho, game, onGame, open, onOpen }: Age
         <>
           <Group id="needs-you" title="Needs you" n={needs.length} forYou none="Nobody.">{needs.map(needLine)}</Group>
           <Group id="at-work" title="At work now" n={busy.length} light="working" none="Nobody this minute.">{busy.map(line)}</Group>
-          {unseen.length > 0 && <Panel className="overflow-hidden"><Fold flat title={<>They do not tell HQ how it went: <span className="tabular-nums">{unseen.length}</span></>} says="So this page cannot say whether their work succeeded"><ul className="divide-y divide-slate-100">{unseen.map(line)}</ul></Fold></Panel>}
+          {unseen.length > 0 && <Panel className="overflow-hidden"><Fold flat title={<>Results unknown: <span className="tabular-nums">{unseen.length}</span></>} says="So nobody here can say whether their last work succeeded"><ul className="divide-y divide-slate-100">{unseen.map(line)}</ul></Fold></Panel>}
           {otherTotal > 0 && (
             <Panel className="overflow-hidden">
               <Fold
