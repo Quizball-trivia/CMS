@@ -332,13 +332,13 @@ function Country({ askAbove, list, code, days, onDays, game, onGame, onCountry }
     const rows = aboutRows(cached, desk ? { ...desk, old: Boolean(deskError) } : null, undefined, undefined);
     const bareHere = rows.filter((r) => r.much === 'nothing' && !(r.key === 'daily-challenges' && rows.some((x) => x.key === 'party-quiz' && x.much === 'nothing'))).length;
     const begunHere = rows.filter((r) => r.much === 'making').length;
-    railStatuses.set(cached.code, bareHere > 0 ? { label: needsSays(bareHere), tone: 'warn' } : begunHere > 0 ? { label: 'Waiting', tone: 'warn' } : { label: 'All games ready', tone: 'good' });
+    railStatuses.set(cached.code, bareHere > 0 ? { label: needsSays(bareHere), tone: 'warn' } : rows.some((r) => r.much === 'unread') ? { label: 'Not all could be read', tone: 'warn' } : begunHere > 0 ? { label: 'Waiting', tone: 'warn' } : { label: 'All games ready', tone: 'good' });
   }
   const visibleBare = about.filter((r) => r.much === 'nothing' && !(r.key === 'daily-challenges' && about.some((x) => x.key === 'party-quiz' && x.much === 'nothing'))).length;
   // Counted by the lines on screen, as in the list of countries: two games that share their questions are one line.
   const begun = about.filter((r) => r.much === 'making').length;
   const ready = about.filter((r) => r.much === 'good' || r.much === 'little').length;
-  const countedRows = ready + begun + visibleBare;
+  const countedRows = ready + begun + visibleBare + unread.length;
   // Another country starts at its top, wherever the last one was left.
   const pick = (next: string) => { onCountry(next); if (top.current && top.current.getBoundingClientRect().top < 0) goTo(top.current, 'auto'); };
   return (

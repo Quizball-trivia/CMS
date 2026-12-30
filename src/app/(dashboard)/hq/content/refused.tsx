@@ -501,7 +501,7 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
 
       {lastDecision && (
         <p role="status" className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-800">
-          <b className="font-semibold text-slate-950">{lastDecision.of.answer}</b>: {lastDecision.choice === 'right' ? 'approved. The game takes it after the nightly tests pass.' : 'stays refused.'} <button type="button" disabled={busy !== null} onClick={() => decideCard(lastDecision.of, lastDecision.choice === 'right' ? 'wrong' : 'right')} className="min-h-9 rounded font-medium text-slate-950 underline decoration-slate-400 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">{lastDecision.choice === 'right' ? 'No, keep it refused' : 'No, approve it'}</button>
+          <b className="font-semibold text-slate-950">{lastDecision.of.answer}</b>: {lastDecision.choice === 'right' ? 'approved. The game takes it after the nightly tests pass.' : 'stays refused.'} {data.answers.find((x) => x.id === lastDecision.of.id)?.state !== 'added' && <button type="button" disabled={busy !== null} onClick={() => decideCard(lastDecision.of, lastDecision.choice === 'right' ? 'wrong' : 'right')} className="min-h-9 rounded font-medium text-slate-950 underline decoration-slate-400 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">{lastDecision.choice === 'right' ? 'No, keep it refused' : 'No, approve it'}</button>}
         </p>
       )}
 
@@ -561,7 +561,7 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
 
       <Section
         title="Right answers not in the games yet"
-        description={`The nightly update adds up to 100 proven ones at a time. Those that need your decision above are counted here too.${allGamesOpenCount > 3 ? ` The 3 games with the most, of ${n(allGamesOpenCount)}.` : ''}`}
+        description={`The nightly update adds up to 100 proven ones at a time. Those above that our checkers call right are counted here too.${allGamesOpenCount > 3 ? ` The 3 games with the most, of ${n(allGamesOpenCount)}.` : ''}`}
       >
         {topThree.length === 0 ? (
           <EmptyState>
