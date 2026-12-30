@@ -317,7 +317,6 @@ export function refusedTruth(data: Pick<HarnessRefused, 'days' | 'answers' | 'to
   const unreadNow = unread(weeks.now);
   const unreadPrev = unread(prevRows);
   const fullCoverage = unreadNow.length === 0 && unreadPrev.length === 0;
-  const { looksRight, unsure, capped } = splitPersonAnswers(data.answers);
   const open = data.totals.open ?? data.answers.filter(SHOWS[0].fits).length;
   const span = weeks.days === 1 ? 'day' : `${weeks.days} days`;
   const coverageNote = unreadNow.length > 0
