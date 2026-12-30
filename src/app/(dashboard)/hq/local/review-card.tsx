@@ -35,6 +35,7 @@ export function ReviewCard({
 }) {
   const t = COPY[lang];
   const [note, setNote] = useState('');
+  const [wrong, setWrong] = useState('');
   // The question follows the page's language; one chosen by hand holds until the page's changes.
   const [chosen, setChosen] = useState<{ page: DeskLang; question: DeskLang } | null>(null);
   const itemLang = chosen?.page === lang ? chosen.question : lang;
@@ -228,9 +229,12 @@ export function ReviewCard({
             {!answers && <p className="text-sm text-slate-700">{t.expectedLabel}: <span className="font-medium text-slate-950">{view.expected}</span></p>}
             <DialogDescription className="text-slate-700">{t.factWrongBody(countryName)}</DialogDescription>
           </DialogHeader>
+          <label className="text-sm text-slate-700">{t.factWrongWhat}
+            <input type="text" value={wrong} onChange={(e) => setWrong(e.target.value)} maxLength={400} disabled={saving} className="mt-1 h-11 w-full rounded-md border border-slate-300 bg-white px-3 text-base text-slate-900 focus:border-slate-950 focus:outline-none sm:text-sm" />
+          </label>
           <DialogFooter>
             <Button type="button" variant="outline" disabled={saving} onClick={() => onStep('none')} className="h-11">{t.cancel}</Button>
-            <Button type="button" disabled={busy} onClick={() => onDecide('not_good', { reason: 'fact_wrong', note: t.factWrongSent })} className="h-11 whitespace-normal bg-red-700 text-white hover:bg-red-800">{saving ? t.saving : t.factWrongYes}</Button>
+            <Button type="button" disabled={busy} onClick={() => onDecide('not_good', { reason: 'fact_wrong', note: wrong.trim() ? `${t.factWrongSent}: ${wrong.trim()}` : t.factWrongSent })} className="h-11 whitespace-normal bg-red-700 text-white hover:bg-red-800">{saving ? t.saving : t.factWrongYes}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

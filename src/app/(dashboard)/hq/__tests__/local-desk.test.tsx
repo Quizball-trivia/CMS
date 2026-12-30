@@ -333,7 +333,7 @@ describe('LocalDesk Decisions 1-7', () => {
     fireEvent.keyDown(window, { key: 'g' });
     expect(onReview).not.toHaveBeenCalled();
     expect(screen.getByTestId('failed-reason-banner').textContent).toContain('Failed our checks: Repeat');
-    expect(screen.getByTestId('failed-reason-banner').textContent).toContain('you do not have to decide');
+    expect(screen.getByTestId('failed-reason-banner').textContent).toContain('players will never see it');
 
     fireEvent.click(pageIn('ქართული'));
     expect(screen.getByTestId('failed-reason-banner').textContent).toContain('შემოწმება ვერ გაიარა: განმეორება');
@@ -687,6 +687,11 @@ describe('one question, read from top to bottom', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(onReview).not.toHaveBeenCalled();
+    // What is wrong goes to the team, if it is said.
+    fireEvent.click(screen.getByRole('button', { name: 'Wrong fact: remove in every country' }));
+    fireEvent.change(screen.getByLabelText(/^What is wrong/), { target: { value: ' FC Orvel won it ' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Yes, remove/ }));
+    expect(onReview).toHaveBeenCalledWith(first!.id, { game: 'moneyDrop', market: 'ge', action: 'not_good', reason: 'fact_wrong', note: 'This fact is wrong: FC Orvel won it' });
   });
 
   it('a rejection is for one country and has a reason of its own; a wrong fact is none of them, nor is bad wording', async () => {

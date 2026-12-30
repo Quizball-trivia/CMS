@@ -547,8 +547,8 @@ export function LocalDesk({
       </div>
 
       {activeCountry && !activeCountry.ownerLive && (
-        <p data-testid="not-switched-on" className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-[13px] leading-snug text-amber-950 sm:text-sm">
-          <Info className="mt-0.5 hidden h-4 w-4 shrink-0 sm:block" aria-hidden />
+        <p data-testid="not-switched-on" className="flex items-start gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[13px] leading-snug text-slate-800 sm:text-sm">
+          <Info className="mt-0.5 hidden h-4 w-4 shrink-0 text-slate-500 sm:block" aria-hidden />
           {t.ownerOffOne(activeCountryName.replace(/^the /, 'The '))}
         </p>
       )}

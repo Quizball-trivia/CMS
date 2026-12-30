@@ -68,7 +68,7 @@ export function LocalDeskEditorsBox() {
   return (
     <Panel className="space-y-3 p-4">
       <h2 className="text-sm font-semibold text-slate-950">People who can work here</h2>
-      <p className="text-xs text-slate-600">They see this page for every country and no other page of HQ.</p>
+      <p className="text-xs text-slate-600">They check questions for every country and see no other page of HQ. Only admins see this tab.</p>
 
       <form onSubmit={(e) => void handleAdd(e)} className="flex flex-col gap-2 sm:flex-row">
         <Input

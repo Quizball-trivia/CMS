@@ -36,7 +36,12 @@ export function PlayerPreviewCard({ item, uiLang, lang, onLang }: { item: Review
   const slots = wholeEleven ? view.slots!.map(() => '') : view.slots;
   const rows = item.game === 'missingXi' && slots ? lineUpRows(slots, view.subheading) : null;
   const slotLook = (slot: string) => (isMissing(slot) ? 'border border-amber-400 bg-amber-400/20 font-semibold text-amber-100' : 'bg-white/10 text-white/90');
-  const slotText = (slot: string) => (isMissing(slot) ? missingPlace(item.previewEn.prompt, lang) : slot);
+  const slotText = (slot: string) => {
+    if (isMissing(slot)) return missingPlace(item.previewEn.prompt, lang);
+    // Four in a row on a phone have no room for "D. Kapanadze": the surname alone, where it is the only one.
+    const [, first, last] = /^(\S\.)\s+(.+)$/.exec(slot) ?? [];
+    return last && slots!.filter((s) => s.endsWith(last)).length === 1 ? <><span className="hidden whitespace-pre sm:inline">{first}{' '}</span>{last}</> : slot;
+  };
 
   return (
     <div>
