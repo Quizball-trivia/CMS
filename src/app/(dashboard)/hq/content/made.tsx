@@ -11,7 +11,7 @@ import type { HarnessMade, HarnessMadeItem, HarnessMadeState, HarnessMadeStep, H
 import { EmptyState, errorMessage, LoadErrorState, Panel, RefreshErrorBanner } from '../hq-ui';
 import { agentName, aiName } from './agents-team';
 import { FilledGameList, FilledStrip, Loading, useOtherGames, type OtherGames } from './filled';
-import { MarkWords } from './mark-words';
+import { MarkWords, NoteOnly } from './mark-words';
 import { MarkItem } from './marks';
 import { Fold } from './fold';
 import { LANGUAGES } from './plain';
@@ -271,6 +271,7 @@ export function MadeWindow({ item, now, place, lang, onLang, onBack, onNext, onC
                 {i.shelf && (
                   <div className="mt-3 space-y-2">
                     {handId && <TakeOut key={handId} id={handId} lang={text ? lang : 'en'} waits={i.steps.some((s) => s.key === 'game' && s.state !== 'done')} shown={{ title, options: boxes.map((l) => ({ text: l.text, right: l.mark === 'right' })) }} />}
+                    {i.item.marks && !gone && <NoteOnly game={i.game} shelf={i.shelf} word={i.game === 'guess-the-goal' ? 'goal' : 'question'} madeBy={i.item.madeBy || (i.steps[0]?.who ?? '')} number={!i.item.lines.some((l) => l.mark === 'wrong')} waits={i.state === 'live' && i.steps.some((s) => s.key === 'game' && s.state !== 'done')} />}
                     <div className="flex flex-wrap items-center gap-2">
                       <div className="[&>div]:mt-0"><MarkItem game={i.game} shelf={i.shelf} item={i.item} maker={i.steps[0]?.who ?? ''} /></div>
                     </div>
@@ -408,13 +409,13 @@ export function MadeOverview({ data, today, goals, onGoals, onRetryGoals, onFilt
                 ? 'Could not check'
                 : isGoal && goals && goals > 0
                   ? `${n(goals)} ${goals === 1 ? 'needs' : 'need'} approval`
-                  : (g.live > 0 ? `${n(g.live)} ${ITEMS[g.key]?.[g.live === 1 ? 0 : 1] ?? writtenWord(g.key, g.live)}` : 'none yet');
+                  : (g.live > 0 ? `${n(g.live)} ${ITEMS[g.key]?.[g.live === 1 ? 0 : 1] ?? writtenWord(g.key, g.live)} passed` : 'none passed yet');
               return (
                 <OverLine
                   key={g.key}
                   name={playName(g)}
                   many={many}
-                  says={[waitsText, w?.out ? `${n(w.out)} ${waitsText ? 'others ' : ''}removed` : '', w?.moving ? `${n(w.moving)} still being made or checked` : ''].filter(Boolean).join('. ')}
+                  says={[waitsText, w?.out ? `${n(w.out)} others removed` : '', w?.moving ? `${n(w.moving)} still being made or checked` : ''].filter(Boolean).join('. ')}
                   warning={isGoal && goals === null ? 'Could not check waiting goals' : undefined}
                   action={isGoal ? goalAction : undefined}
                   onOpen={() => onFilter({ day, game: g.key })}

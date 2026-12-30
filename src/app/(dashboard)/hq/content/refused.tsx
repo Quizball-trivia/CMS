@@ -500,8 +500,6 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
         </p>
       )}
 
-      {faults.filter((f) => f.bad).map((f) => <p key={f.text} className="rounded-xl border border-amber-200 bg-amber-50/60 px-4 py-2.5 text-sm text-slate-900">{f.text} <span className="text-slate-700">Nothing for you to decide here; the numbers are under Details.</span></p>)}
-
       {beforeTasks}
 
       {(looksRight.length > 0 || unsure.length === 0) && (
@@ -581,6 +579,8 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
           </Panel>
         )}
       </Section>
+
+      {faults.filter((f) => f.bad).map((f) => <p key={f.text} className="rounded-xl border border-amber-200 bg-amber-50/60 px-4 py-2.5 text-sm text-slate-900">{f.text} <span className="text-slate-700">This is another problem, for the team to repair. The numbers are under Details.</span></p>)}
 
       <Panel className="overflow-hidden">
         <Fold

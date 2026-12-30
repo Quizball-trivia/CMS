@@ -21,6 +21,8 @@ export function badDoes({ game, shelf, word, number }: Marked): string {
   if (shelf === 'days' && NOT_AGAIN.has(game)) return `Bad does not take this ${word} out of its day. The program does not use it again in a new day.`;
   return `Bad does not take this ${word} out of the game.`;
 }
+/** Pure: a mark changes nothing in the game: it is a note for the agents. */
+export const onlyNote = (m: Marked): boolean => !BY_PROGRAM.test(m.madeBy) && /^Bad does not take this .* out of the game\.$/.test(badDoes(m));
 /** Pure: who learns from the mark. */
 export const markTeaches = ({ word, madeBy }: Pick<Marked, 'word' | 'madeBy'>): string =>
   (BY_PROGRAM.test(madeBy) ? `A program made this ${word}: your reasons tell the team which rule to change.` : 'The agents learn from it.');

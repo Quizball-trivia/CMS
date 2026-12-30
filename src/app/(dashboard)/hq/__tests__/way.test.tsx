@@ -123,7 +123,7 @@ it('shows only games that need something, and puts the rest behind Show all game
   expect(needs.map((r) => [r.name, r.fresh.says, r.days?.left ?? r.live])).toEqual([['Zorb', 'nothing new', 4], ['Krill Days', '1 new day', 20]]);
   // Games that do not need anything sit in rest, with new today first.
   expect(rest.map((r) => [r.name, r.written])).toEqual([['Full One', null], ['Goal Game', null], ['Moon Quiz', { all: 12, passed: 7, moving: 3, out: 2 }]]);
-  expect([noneSays(rest.slice(2)), noneSays(rest.slice(1))]).toEqual(['1 other game has enough.', '2 other games have enough.']);
+  expect([noneSays(rest.slice(2)), noneSays(rest.slice(1))]).toEqual(['1 other game has enough or never runs out.', '2 other games have enough or never run out.']);
   // An older server does not say what is on its way.
   expect(gamesToday(lines, { games: [{ key: 'moon', name: '', n: 12, live: 7 }] } as never, undefined).rest.find((r) => r.key === 'moon')!.written).toEqual({ all: 12, passed: 7, moving: null, out: null });
 });
@@ -133,7 +133,7 @@ it('keeps games with unknown stock in the open list with a plain notice instead 
   const { needs, rest } = gamesToday(lines, null, undefined);
   expect(needs.map((r) => [r.key, r.live])).toEqual([['football-grid', null]]);
   expect(rest.map((r) => r.key)).toEqual(['moon']);
-  expect(noneSays(rest)).toBe('1 other game has enough.');
+  expect(noneSays(rest)).toBe('1 other game has enough or never runs out.');
 });
 
 it('never says Nothing to do when a squad list or Wikidata failure is new or asks for a person', () => {

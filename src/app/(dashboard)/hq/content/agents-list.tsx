@@ -108,7 +108,7 @@ export function AgentsList({ data, who, onWho, game, onGame, open, onOpen }: Age
         <>
           <Group id="needs-you" title="Needs you" n={needs.length} forYou none="Nobody.">{needs.map(needLine)}</Group>
           <Group id="at-work" title="At work now" n={busy.length} light="working" none="Nobody this minute.">{busy.map(line)}</Group>
-          {unseen.length > 0 && <Panel className="overflow-hidden"><Fold flat title={<>HQ cannot see: <span className="tabular-nums">{unseen.length}</span></>} says="They work, but do not tell HQ how it went"><ul className="divide-y divide-slate-100">{unseen.map(line)}</ul></Fold></Panel>}
+          {unseen.length > 0 && <Panel className="overflow-hidden"><Fold flat title={<>HQ cannot see: <span className="tabular-nums">{unseen.length}</span></>} says="They do not tell HQ how it went, so nobody here can say whether their work succeeded"><ul className="divide-y divide-slate-100">{unseen.map(line)}</ul></Fold></Panel>}
           {otherTotal > 0 && (
             <Panel className="overflow-hidden">
               <Fold

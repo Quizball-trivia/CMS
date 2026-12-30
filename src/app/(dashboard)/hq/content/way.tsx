@@ -15,7 +15,7 @@ import { useFocusBack } from './focus-back';
 import { Fold } from './fold';
 import { rowSays } from './made';
 import { verdictWord, whoMade, whoOf } from './mark-does';
-import { MarkWords } from './mark-words';
+import { MarkWords, NoteOnly } from './mark-words';
 import { MarkItem } from './marks';
 import { some, writtenWord } from './numbers';
 import { listed, playName } from './play';
@@ -168,6 +168,7 @@ export function WorkWindow({ work, place, onBack, onNext, onClose }: { work: Wor
               <ul key={w.id}>
                 <ItemCard item={over ? { ...w.item, note: '' } : w.item} facts={over ? factsOf(w).filter(([label]) => label !== 'In the game since') : factsOf(w)}>
                   {handId && <TakeOut key={handId} id={handId} live={w.item.live} lang="en" shown={{ title: w.item.title, options: w.item.lines.map((l) => ({ text: l.text, right: l.mark === 'right' })) }} />}
+                  {w.item.marks && !out && w.game && w.shelf && <NoteOnly game={w.game} shelf={w.shelf} word={w.word} madeBy={w.item.madeBy || w.by} number={!w.item.lines.some((l) => l.mark === 'wrong')} />}
                   {w.game && w.shelf && <MarkItem game={w.game} shelf={w.shelf} item={w.item} maker={w.by} />}
                   {w.item.marks && !out && w.game && w.shelf && <MarkWords game={w.game} shelf={w.shelf} word={w.word} madeBy={w.item.madeBy || w.by} number={!w.item.lines.some((l) => l.mark === 'wrong')} />}
                 </ItemCard>

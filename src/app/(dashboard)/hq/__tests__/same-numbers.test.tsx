@@ -79,7 +79,7 @@ it('says the same started, checked, on the way and removed in the diagram and on
   await today();
   expect(screen.queryByRole('button', { name: /^2\. Written/ })).toBeNull();
   await how();
-  expect([step(/^2\. Written/), step(/^3\. Checked/)]).toEqual([expect.stringMatching(/50questions begun today/), expect.stringMatching(/37of them checked30 passed, 7 removed\. 13 not finished yet/)]);
+  expect([step(/^2\. Written/), step(/^3\. Checked/)]).toEqual([expect.stringMatching(/50items begun today/), expect.stringMatching(/37of them checked30 passed, 7 removed\. 13 not finished yet/)]);
   // One game has one number for its day, the one in its title: what came in.
   await one('moon');
   expect([step(/^2\. Written/), step(/^3\. Checked/)]).toEqual([expect.stringMatching(/9new questions today/), expect.stringMatching(/7 removed today\. 13 not finished yet/)]);

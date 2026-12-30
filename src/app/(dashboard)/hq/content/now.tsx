@@ -53,7 +53,7 @@ export function gamesToday(lines: readonly HarnessGameLine[], made: Pick<Harness
 }
 /** Pure: how many other games surely have enough. */
 export function noneSays(rest: readonly GameToday[]): string {
-  return rest.length === 1 ? '1 other game has enough.' : `${n(rest.length)} other games have enough.`;
+  return rest.length === 1 ? '1 other game has enough or never runs out.' : `${n(rest.length)} other games have enough or never run out.`;
 }
 
 /** Every game in one line: what is new in it today, and what players can get now. */

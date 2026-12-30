@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { ChevronDown, ChevronRight, Loader2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Loader2, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useGoalBoards, useHarnessGameLines, useWarmHarnessGames } from '@/hooks';
 import { cn } from '@/lib/utils';
@@ -157,8 +157,8 @@ export function Calendars({ games, desk, few = false, onOpen, onPoint }: { games
           return (
             <li key={key} onPointerEnter={() => onPoint?.(key)} onFocus={() => onPoint?.(key)} className={cn('relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-5 gap-y-1 border-b border-slate-100 px-4 py-2 min-h-12 last:border-b-0 hover:bg-slate-50', CALENDAR)}>
               <button type="button" onClick={() => onOpen(key)} className={OPEN}>{name}</button>
-              <DaysBar days={days} className="max-lg:hidden" />
-              <span className="text-[13px] tabular-nums text-slate-600 max-lg:text-right"><b className={cn('text-sm font-semibold', days.urgent && !days.filling ? 'text-red-700' : 'text-slate-950')}>{daysWords(days)}</b>{days.to && `, to ${days.to}`}<ChevronRight className="ml-1 inline h-4 w-4 align-[-3px] text-slate-400 lg:hidden" aria-hidden /></span>
+              <DaysBar days={days} className="max-lg:order-last max-lg:col-span-2 max-lg:h-1.5" />
+              <span className="text-[13px] tabular-nums text-slate-600 max-lg:text-right">{days.left < 14 && !days.urgent && <TriangleAlert className="mr-1 inline h-3.5 w-3.5 align-[-2px] text-amber-700" role="img" aria-label="Less than 14 days left:" />}<b className={cn('text-sm font-semibold', days.urgent && !days.filling ? 'text-red-700' : 'text-slate-950')}>{daysWords(days)}</b>{days.to && `, to ${days.to}`}<ChevronRight className="ml-1 inline h-4 w-4 align-[-3px] text-slate-400 lg:hidden" aria-hidden /></span>
               <span className={cn('flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-slate-700 max-lg:col-span-2 max-lg:justify-end', (few || !(days.short && days.filling && !stopsEarly(days))) && 'max-lg:hidden')}><span className="max-lg:hidden">{desk ? <StandWord days={days} /> : '…'}</span>{!few && days.short && days.filling && !stopsEarly(days) && <Fill game={g} />}</span>
               {mobileStatus && <span className={cn('text-[13px] leading-snug max-lg:col-span-2 lg:hidden', days.urgent && !days.filling ? 'font-medium text-red-700' : 'text-slate-600')}>{mobileStatus}</span>}
               <NewToday g={g} />

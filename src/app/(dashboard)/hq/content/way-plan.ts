@@ -165,7 +165,7 @@ export function wayOf({ team, game, desk, lines, made, football, refused, checke
         return { ...base, number: null, words: reads.join(', ') || 'Web pages', ...(workers.length === 0 && { light: 'fine' as const, says: 'Read while writing' }) };
       }
       case 'make': {
-        if (day && !game) return { ...base, number: n(day.all), words: 'questions begun today', more: 'Our agents write them, for all games' };
+        if (day && !game) return { ...base, number: n(day.all), words: 'items begun today', more: 'Questions, footballers and goals, for all games' };
         const own = game?.makers.filter((m) => m.state !== 'off') ?? [];
         if (own.length > 0 && own.every((m) => m.onlyAnswers)) return { ...base, number: null, words: `No new ${game!.unit[1]}, only new right answers` };
         const lately = game && newLately(game);
