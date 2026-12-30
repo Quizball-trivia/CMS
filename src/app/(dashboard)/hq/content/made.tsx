@@ -316,7 +316,7 @@ export function MadeOverview({ data, today, goals, onGoals, onRetryGoals, onFilt
   const goalAction = goals === null && onRetryGoals
     ? { label: 'Try again', onClick: onRetryGoals }
     : goals && goals > 0 && onGoals
-      ? { label: goals === 1 ? 'Watch it' : `Watch the ${n(goals)}`, onClick: onGoals }
+      ? { label: goals === 1 ? 'Review 1 goal' : `Review ${n(goals)} goals`, onClick: onGoals }
       : undefined;
   const autoNames = others.filled.slice(0, 3).map((g) => playName(g));
   const autoSays = others.filled.length > 3 ? `${autoNames.join(', ')} and ${others.filled.length - 3} more` : autoNames.join(', ');
@@ -336,7 +336,7 @@ export function MadeOverview({ data, today, goals, onGoals, onRetryGoals, onFilt
               const many = isGoal && goals === null
                 ? 'Could not check'
                 : isGoal && goals && goals > 0
-                  ? `${n(goals)} ${goals === 1 ? 'waits' : 'wait'} for your yes`
+                  ? `${n(goals)} ${goals === 1 ? 'needs' : 'need'} approval`
                   : useKickOff
                     ? (kickOffToday > 0 ? `${n(kickOffToday)} ${writtenWord(g.key, kickOffToday)}` : kickOff?.says ? '0 in the game' : 'none yet')
                     : (g.live > 0 ? `${n(g.live)} ${ITEMS[g.key]?.[g.live === 1 ? 0 : 1] ?? writtenWord(g.key, g.live)}` : 'none yet');
@@ -347,7 +347,6 @@ export function MadeOverview({ data, today, goals, onGoals, onRetryGoals, onFilt
                   many={many}
                   says={[wentSays(w?.out, w?.moving), waitsText].filter(Boolean).join(', ')}
                   warning={isGoal && goals === null ? 'Could not check waiting goals' : undefined}
-                  mark={isGoal && goals && goals > 0 ? { owner: 'you', label: 'You', note: '' } : undefined}
                   action={isGoal ? goalAction : undefined}
                   onOpen={() => onFilter({ day, game: g.key })}
                 />
@@ -357,10 +356,9 @@ export function MadeOverview({ data, today, goals, onGoals, onRetryGoals, onFilt
               <OverLine
                 key="guess-the-goal"
                 name="Guess the Goal"
-                many={goals === null ? 'Could not check' : `${n(goals!)} ${goals === 1 ? 'waits' : 'wait'} for your yes`}
+                many={goals === null ? 'Could not check' : `${n(goals!)} ${goals === 1 ? 'needs' : 'need'} approval`}
                 says=""
                 warning={goals === null ? 'Could not check waiting goals' : undefined}
-                mark={goals && goals > 0 ? { owner: 'you', label: 'You', note: '' } : undefined}
                 action={goalAction}
                 onOpen={() => (onGoals ? onGoals() : onFilter({ day, game: 'guess-the-goal' }))}
               />

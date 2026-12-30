@@ -384,14 +384,13 @@ it('shows waiting Guess the Goal items with a button and marks work stuck for da
   // An older server does not say who waits for a person: then nothing is called stuck.
   expect(stuckByAge([{ day: '2026-12-26', n: 15, live: 10, out: 0 }], '2026-12-27')).toEqual([]);
   render(<MadeOverview data={made} today="2026-12-27" goals={14} onGoals={onGoals} onFilter={vi.fn()} />);
-  expect(screen.getByText('14 wait for your yes')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Watch the 14' }));
+  expect(screen.getByText('14 need approval')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Review 14 goals' }));
   expect(onGoals).toHaveBeenCalledTimes(1);
   expect(screen.getByText('4 stuck since yesterday')).toBeTruthy();
   expect(screen.getByText('8 stuck for 2 days')).toBeTruthy();
   expect(screen.getByText(/5 not finished/)).toBeTruthy();
   expect(screen.getAllByText('Nobody yet')).toHaveLength(2);
-  expect(screen.getByText('You')).toBeTruthy();
   expect(screen.queryByText(/hanging/i)).toBeNull();
   cleanup();
   const retryGoals = vi.fn();

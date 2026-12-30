@@ -227,23 +227,22 @@ function Questions({ data, filter: asked, every, onFilter, onOver, onGameDay, on
   const stuckAges = made ? stuckByAge(made.days, today) : [];
   const whenLower = dayName(day, today).toLowerCase();
   const whenPhrase = /^\w{3} \d/.test(whenLower) ? `on ${whenLower}` : whenLower;
-  const verb = day === today ? 'are' : 'were';
+  const hasMixedUnits = Boolean(made?.games.some((g) => g.key === 'pistas' || g.key === 'minuto' || g.key === 'guess-the-goal'));
+  const unitWord = (v: number) => (hasMixedUnits ? (v === 1 ? 'item' : 'items') : (v === 1 ? 'question' : 'questions'));
   const overTitle = made
     ? made.counts.all === 0 && others.filled.length === 0
       ? writtenTitle(made.counts, whenLower, false)
       : visibleSum === 0
-        ? `No new questions ${verb} ready ${whenPhrase}.`
-        : `${num(visibleSum!)} new ${visibleSum === 1 ? 'question' : 'questions'} ${visibleSum === 1 ? (day === today ? 'is' : 'was') : verb} ready ${whenPhrase}.`
+        ? `No new ${unitWord(0)} went live ${whenPhrase}.`
+        : day === today
+          ? `${num(visibleSum!)} new ${unitWord(visibleSum!)} live today.`
+          : `${num(visibleSum!)} new ${unitWord(visibleSum!)} went live ${whenPhrase}.`
     : 'What the agents made';
   const needsOwnerNotes = [
-    goals && goals > 0 ? `${num(goals)} ${goals === 1 ? 'goal waits' : 'goals wait'} for your yes` : '',
+    goals && goals > 0 ? `${num(goals)} ${goals === 1 ? 'goal needs' : 'goals need'} approval` : '',
     stuckAges.length > 0 ? `Stuck: ${stuckAges.map((s) => s.label).join(', ')}` : '',
   ].filter(Boolean);
-  const overAbout = [
-    needsOwnerNotes.length > 0 ? `${needsOwnerNotes.join('. ')}.` : '',
-    others.filled.length > 0 ? `Plus ${some(others.filled.length, 'other game')} filled automatically below.` : '',
-    'Press a game to read what is new in it.',
-  ].filter(Boolean).join(' ');
+  const overAbout = needsOwnerNotes.length > 0 ? `${needsOwnerNotes.join('. ')}.` : '';
   const topTone = stuck > 0 ? 'bad' : !made || list.error || linesQuery.error || goalsQuery.error ? 'off' : stuckAges.length > 0 || (goals ?? 0) > 0 ? 'soon' : 'good';
   return (
     <div className="space-y-6">
