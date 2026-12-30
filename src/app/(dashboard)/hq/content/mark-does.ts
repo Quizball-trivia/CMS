@@ -31,8 +31,8 @@ export function marksDo(m: Marked): { good: string; bad: string } {
   const does = badDoes(m);
   const stays = does.startsWith('Bad does not take this') && does.endsWith('out of the game.');
   return {
-    good: `${learns ? 'The agents make more like it.' : 'The team sees that you like it.'}`,
-    bad: stays && learns ? (m.waits ? `The agents learn from it. This ${m.word} can still go into the game.` : `The agents learn from it. This ${m.word} stays in the game.`) : `${stays ? `This ${m.word} stays in the game.` : does.replace(/^Bad (.)/, (_, c: string) => `It ${c}`)} ${markTeaches(m)}`,
+    good: `${learns ? 'Shows the agents what you like.' : 'The team sees that you like it.'}`,
+    bad: stays && learns ? (m.waits ? `Shows the agents what you do not like. This ${m.word} can still go into the game.` : `Shows the agents what you do not like. This ${m.word} stays in the game.`) : `${stays ? `This ${m.word} stays in the game.` : does.replace(/^Bad (.)/, (_, c: string) => `It ${c}`)} ${markTeaches(m)}`,
   };
 }
 /** Pure: who wrote it and who checked it, in words; also when HQ does not know. */

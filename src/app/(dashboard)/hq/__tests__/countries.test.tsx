@@ -413,14 +413,14 @@ describe('what each game has about the country', () => {
   it('says each game in a few words, and never more than was read', () => {
     const short = (over: Partial<CountryLocal> = {}, asked: AskedContent[] = []) => Object.fromEntries([...table(moon(over), kickOff(), asked)].map(([k, r]) => [k, r.short]));
     expect(short()).toEqual({
-      'zone-match': '1 category, 40 questions', 'football-grid': '12 boards, no daily puzzle', auction: '120 footballers', tenable: 'Appears on 4 of the next 30 days', 'football-race': 'Appears on 1 of the next 30 days',
+      'zone-match': '1 category, 40 questions', 'football-grid': '12 boards ready. No daily puzzle about it', auction: '120 footballers', tenable: 'Appears on 4 of the next 30 days', 'football-race': 'Appears on 1 of the next 30 days',
       'shared-player': 'Not in the next 30 days', pistas: 'Countries are not counted for this game yet', 'party-quiz': '60 questions', 'daily-challenges': 'Nothing yet',
     });
     const quiz = { 'free-kicks': [], 'party-quiz': [], 'daily-challenges': [] };
     expect(short({ boards: 0, packs: [], categories: [closed('Crater Rovers')], quiz }, [wished({ game: 'pistas', category: null, wanted: 5, ready: 2 })])).toMatchObject({ 'zone-match': 'Nothing yet', 'football-grid': 'Nothing yet', auction: 'Nothing yet', pistas: '5 asked for, 2 ready', 'party-quiz': 'Nothing yet' });
     const written = { ...closed('Crater Rovers'), bank: 90 };
     expect([short({ categories: [written] })['zone-match'], table(moon({ categories: [written] }), kickOff(), []).get('zone-match')!.much]).toEqual(['90 questions written', 'making']);
-    expect(short({ boards: 0, ahead: { ...local().ahead, 'grid-daily': 1 }, packs: [{ name: 'A', footballers: 1, languages: false }, { name: 'B', footballers: 30, languages: false }], categories: [] })).toMatchObject({ 'zone-match': 'Nothing yet', 'football-grid': '0 boards, 1 daily puzzle', auction: '31 footballers in 2 packs' });
+    expect(short({ boards: 0, ahead: { ...local().ahead, 'grid-daily': 1 }, packs: [{ name: 'A', footballers: 1, languages: false }, { name: 'B', footballers: 30, languages: false }], categories: [] })).toMatchObject({ 'zone-match': 'Nothing yet', 'football-grid': '0 boards ready. 1 daily puzzle about it', auction: '31 footballers in 2 packs' });
     expect(short({ categories: null, quiz: { ...quiz, 'party-quiz': null } })).toMatchObject({ 'zone-match': 'This could not be read just now.', 'party-quiz': 'This could not be read just now.', 'daily-challenges': 'Nothing yet' });
     expect(short({ quiz: undefined })['party-quiz']).toBe('This could not be read just now.');
   });

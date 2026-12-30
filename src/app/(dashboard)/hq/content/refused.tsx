@@ -365,7 +365,7 @@ export function refusedTruth(data: Pick<HarnessRefused, 'days' | 'answers' | 'to
     { text: `${head}${decisionTotal === 0 ? trendShort : ''}` },
   ];
   const fault = faults.find((f) => f.bad);
-  const about = `Every day we re-read answers that players typed and a game refused.${fault ? ` Another problem: ${fault.text.replace(/^Games/, 'games')}` : ''}`;
+  const about = 'Every day we re-read answers that players typed and a game refused.';
   const notes = [...allFaultNotes, `${n(now.right)} right ${now.right === 1 ? 'answer was' : 'answers were'} refused in the last ${span}${trendDetail}.`, coverageNote.trim()].filter(Boolean);
   const tone: Tone = liveCheckDown || trendKind === 'worse'
     ? 'bad'
@@ -456,7 +456,7 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
             <dd className="break-words font-semibold text-slate-950">{a.answer}</dd>
           </div>
           <div>
-            <dt className="text-[12px] text-slate-500 sm:text-[13px] sm:text-slate-600">Why it waits</dt>
+            <dt className="text-[12px] text-slate-500 sm:text-[13px] sm:text-slate-600">Why we ask you</dt>
             <dd className="break-words text-slate-700">{a.action.trim() ? whyItWaits({ reason: a.reason.replace(a.action.trim(), '').trim(), action: '' }) : whyItWaits(a)}</dd>
           </div>
           {a.action.trim() && (
@@ -491,16 +491,18 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
 
       {lastDecision && (
         <p role="status" className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-800">
-          <b className="font-semibold text-slate-950">{lastDecision.answer}</b>: {lastDecision.choice === 'right' ? 'accepted. The games take it after the next nightly update.' : 'stays refused.'} <span className="text-slate-600">To change it, open Details below.</span>
+          <b className="font-semibold text-slate-950">{lastDecision.answer}</b>: {lastDecision.choice === 'right' ? 'accepted. It waits for a nightly update.' : 'stays refused.'} <span className="text-slate-600">To change it, open Details below.</span>
         </p>
       )}
+
+      {faults.filter((f) => f.bad).map((f) => <p key={f.text} className="rounded-xl border border-amber-200 bg-amber-50/60 px-4 py-2.5 text-sm text-slate-900">{f.text} <span className="text-slate-700">Nothing for you to decide here; the numbers are under Details.</span></p>)}
 
       {beforeTasks}
 
       {(looksRight.length > 0 || unsure.length === 0) && (
         <Section
           title={`Looks right (${countOf(waiting.looksRight, waiting.atLeast)})`}
-          description="Accept it: after the next nightly update the games take it as a right answer. Keep refused: nothing changes."
+          description="Accept it: it counts as right once a nightly update puts it into the games. Keep refused: nothing changes."
         >
           {looksRight.length === 0 ? (
             <EmptyState>
@@ -530,7 +532,7 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
       {unsure.length > 0 && (
         <Section
           title={`Not sure yet (${countOf(waiting.unsure, waiting.atLeast)})`}
-          description="Accept it: after the next nightly update the games take it as a right answer. Keep refused: nothing changes."
+          description="Accept it: it counts as right once a nightly update puts it into the games. Keep refused: nothing changes."
         >
           <Panel className="overflow-hidden">
             <ul className="divide-y divide-slate-100">
@@ -542,7 +544,7 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
                 onClick={() => setUnsureShown(unsureShown + 15)}
                 className="w-full border-t border-slate-100 px-4 py-2.5 text-left text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
               >
-                Show more ({n(unsure.length - unsureShown)})
+                Show the next {n(Math.min(15, unsure.length - unsureShown))} of {n(unsure.length - unsureShown)}
               </button>
             )}
           </Panel>
@@ -551,7 +553,7 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
 
       <Section
         title="Right answers that games still refuse"
-        description={`Already found. The proven ones go into the games at night.${allGamesOpenCount > 3 ? ` The 3 games with the most, of ${n(allGamesOpenCount)}.` : ''}`}
+        description={`Already found. The nightly update repairs up to 100 of the proven ones at a time.${allGamesOpenCount > 3 ? ` The 3 games with the most, of ${n(allGamesOpenCount)}.` : ''}`}
       >
         {topThree.length === 0 ? (
           <EmptyState>

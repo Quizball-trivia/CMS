@@ -73,21 +73,23 @@ export function TakeOut({ id, shown, lang, live = true, waits = false }: { /** N
   useEffect(() => {
     if (acted && !busy && (document.activeElement === document.body || document.activeElement === null)) button.current?.focus();
   }, [acted, busy]);
-  if (!data || (!(data.can && live) && !data.taken && !said)) return null;
+  // A server from before the versions could take out a question that was corrected meanwhile: no button there.
+  const can = Boolean(data?.can && data.version && live);
+  if (!data || (!can && !data.taken && !said)) return null;
   const spin = acting && <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden />;
   const reads = now.data && now.isSuccess ? readIn(now.data, lang) : null;
   const changed = reads && !readsSame(reads, shown) ? reads : null;
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-slate-100 pt-3">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-y border-slate-100 py-2.5">
       {changed && <p className="w-full text-sm text-amber-900"><b className="font-semibold">It was corrected since.</b> Players read now: {changed.title} {changed.options.map((o, i) => <span key={i} className={o.right ? 'font-semibold' : undefined}>{i > 0 && ' · '}{o.text}{o.right && ' (right)'}</span>)}</p>}
-      {(isError && !isFetching) || (data.can && now.isError && !now.isFetching) ? (
+      {(isError && !isFetching) || (can && now.isError && !now.isFetching) ? (
         <p className="text-sm text-slate-800">What is true now could not be loaded. <Button type="button" size="sm" variant="outline" className="ml-1" onClick={() => { void refetch(); void now.refetch(); }}>Try again</Button></p>
       ) : data.taken ? (
         <>
           <p className="text-sm text-slate-800"><b className="font-semibold text-red-700">Out of the games.</b> Taken out by {data.taken.by}, {formatTbilisi(data.taken.at)}.</p>
           <Button ref={button} type="button" size="sm" variant="outline" disabled={busy} onClick={() => back.mutate(data.taken!.at)}>{spin}Put it back</Button>
         </>
-      ) : data.can && live && now.isSuccess && (
+      ) : can && now.isSuccess && (
         <>
           <Button ref={button} type="button" size="sm" variant="outline" className="border-red-300 text-red-700 hover:bg-red-50 hover:text-red-800" disabled={busy} onClick={() => out.mutate()}>{spin}Take it out</Button>
           <p className="min-w-0 flex-1 basis-60 text-[13px] text-slate-600"><b className="font-semibold text-slate-900">Is it wrong?</b> {waits ? 'Then it will not go into the game.' : 'New games stop asking it. A game or a daily puzzle that is already made can still show it.'} You can put it back.</p>

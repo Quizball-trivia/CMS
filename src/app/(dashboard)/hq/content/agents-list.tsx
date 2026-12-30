@@ -37,10 +37,11 @@ export function isWho(w: Worker, who: Who): boolean {
 export function teamSays(workers: readonly Worker[], paused = false, /** False: something about them could not be loaded, or is old. */ known = true): { tone: Tone; title: TitlePart[]; who: string; todo: string | null; go: Who | null } {
   const who = `${some(workers.length, 'agent')}`;
   const [broken, yes, off] = (['needs', 'yes', 'off'] as const).map((key) => workers.filter((w) => isWho(w, key)).length) as [number, number, number];
-  const aside = [off > 0 && `${off} switched off`, yes > 0 && `${yes} waiting for your approval`].filter(Boolean).join(', ');
+  const silent = workers.filter((w) => placeOf(w) === 'silent').length;
+  const aside = [silent > 0 && `HQ cannot see ${silent}`, off > 0 && `${off} switched off`, yes > 0 && `${yes} waiting for your approval`].filter(Boolean).join(', ');
   return {
     tone: broken > 0 ? 'bad' : paused || !known || workers.length === 0 ? 'off' : yes > 0 ? 'none' : 'good', who,
-    title: [broken > 0 ? { text: workers.length === 1 ? 'This agent is broken.' : `${broken} of ${workers.length} agents ${broken === 1 ? 'is' : 'are'} broken.`, bad: true } : { text: paused ? 'Paused: agents that use AI start nothing new. The others may go on.' : workers.length === 0 ? 'No agents were returned.' : !known ? 'Not everything about the agents could be loaded.' : `No problems found in ${who}.` }, ...(broken === 0 && !paused && known && aside ? [{ text: `${aside}.` }] : [])],
+    title: [broken > 0 ? { text: workers.length === 1 ? 'This agent is broken.' : `${broken} of ${workers.length} agents ${broken === 1 ? 'is' : 'are'} broken.`, bad: true } : { text: paused ? 'Paused: agents that use AI start nothing new. The others may go on.' : workers.length === 0 ? 'No agents were returned.' : !known ? 'Not everything about the agents could be loaded.' : workers.length === silent + off + yes ? 'No problems found.' : `No problems found in ${some(workers.length - silent - off - yes, 'agent')}.` }, ...(broken === 0 && !paused && known && aside ? [{ text: `${aside}.` }] : [])],
     todo: broken > 0 ? `look at the ${broken} that ${broken === 1 ? 'is' : 'are'} broken.` : null,
     go: broken > 0 ? 'needs' : yes > 0 ? 'yes' : null,
   };
@@ -112,11 +113,11 @@ export function AgentsList({ data, who, onWho, game, onGame, open, onOpen }: Age
               <Fold
                 flat
                 title={<>Other agents: <span className="tabular-nums">{otherMain}</span></>}
-                says={hidden.length > 0 ? `Waiting, switched off, started by hand, or HQ cannot see what they do · ${hidden.length} for upcoming games` : 'Waiting, switched off, started by hand, or HQ cannot see what they do'}
+                says={hidden.length > 0 ? `Waiting for work, started by a person, or switched off · ${hidden.length} for upcoming games` : 'Waiting for work, started by a person, or switched off'}
               >
                 {rest.length > 0 && (
                   <div>
-                    <p className="border-b border-slate-100 bg-slate-50 px-4 py-2 text-[12px] font-semibold text-slate-600">Waiting, started by hand, or HQ cannot see what they do ({rest.length})</p>
+                    <p className="border-b border-slate-100 bg-slate-50 px-4 py-2 text-[12px] font-semibold text-slate-600">Waiting for work, started by a person, or not seen by HQ ({rest.length})</p>
                     <ul className="divide-y divide-slate-100">{rest.map(line)}</ul>
                   </div>
                 )}

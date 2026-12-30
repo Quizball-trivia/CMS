@@ -110,7 +110,7 @@ export function DaysTop({ id, list, known, about, all, goals = 0, onGoals }: { /
   const title = !known
     ? 'Daily games'
     : all && !lone
-      ? [`All ${all} games are live.`, shortTail].filter(Boolean).join(' ')
+      ? [`${all} games are live.`, shortTail].filter(Boolean).join(' ')
       : [{ text: `${daysTitle(list)}.`, bad: lone }];
   const todoProps = goals > 0 && !lone
     ? { todo: `${some(goals, 'goal needs', 'goals need')} approval for Guess the Goal.` }
@@ -142,7 +142,7 @@ export function Calendars({ games, desk, few = false, onOpen, onPoint }: { games
   const list = all ? every : every.filter((g) => !full.includes(g));
   return (
     <Panel className="overflow-hidden">
-      <div className={cn(HEAD, CALENDAR, list.length === 0 && 'lg:hidden')} aria-hidden><span>Daily game</span><span>Days ready · 30-day goal</span><span>Lasts</span><span>Status</span><span>New today</span><span /></div>
+      <div className={cn(HEAD, CALENDAR, list.length === 0 && 'lg:hidden')} aria-hidden><span>Daily game</span><span>Days ready · 30-day goal</span><span>Ready until</span><span>Status</span><span>New today</span><span /></div>
       {list.length > 0 && <p className="border-b border-slate-100 px-4 py-1.5 text-[12px] font-medium text-slate-500 lg:hidden">Daily games · goal: 30 days</p>}
       <ol>
         {list.map(({ key, name, days }) => {

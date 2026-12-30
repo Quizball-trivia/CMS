@@ -129,7 +129,7 @@ it('lists what only a person can settle, the most pressing first, and nothing wh
     ['broken', 1, 'The safety check stopped the new football database', 'Pebbles stay round. The games keep the old copy', 'football'],
     ['decide', 1, 'The Monday show is ready', 'It is played only after you approve its questions', 'show'],
     ['decide', 1, '1 question needs your decision', 'It is out of the games until you decide', 'checker'],
-    ['decide', 1, '5 refused answers need your decision', 'You decide which of them the games accept from now on', 'refused'],
+    ['decide', 1, '5 refused answers need your decision', 'You say which of them were right', 'refused'],
     ['decide', 1, '1 new agent needs approval', 'Pebble gate. It has never run. Read what it will change before you switch it on', 'agents'],
   ]);
   expect(todoSays(list)).toBe('look at 5 broken things, then decide on the Monday show, 1 wrong question, 5 refused answers and 1 new agent.');
@@ -360,7 +360,7 @@ it('shows passed Kick Off questions that still wait in MadeOverview even when no
     };
     render(<MadeOverview data={made} today="2026-12-25" onFilter={vi.fn()} />);
     const row = screen.getByRole('button', { name: /^Kick Off/ });
-    expect(row.textContent).toContain('10 waiting for final check');
+    expect(row.textContent).toContain('10 of them wait for the final check');
     expect(row.textContent).not.toContain('none yet');
   } finally {
     h.lines = undefined;

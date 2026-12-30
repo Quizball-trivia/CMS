@@ -270,11 +270,11 @@ export function MadeWindow({ item, now, place, lang, onLang, onBack, onNext, onC
                 )}
                 {i.shelf && (
                   <div className="mt-3 space-y-2">
+                    {handId && <TakeOut key={handId} id={handId} lang={text ? lang : 'en'} waits={i.steps.some((s) => s.key === 'game' && s.state !== 'done')} shown={{ title, options: boxes.map((l) => ({ text: l.text, right: l.mark === 'right' })) }} />}
                     <div className="flex flex-wrap items-center gap-2">
                       <div className="[&>div]:mt-0"><MarkItem game={i.game} shelf={i.shelf} item={i.item} maker={i.steps[0]?.who ?? ''} /></div>
                     </div>
-                    {i.item.marks && <MarkWords game={i.game} shelf={i.shelf} word={i.game === 'guess-the-goal' ? 'goal' : 'question'} madeBy={i.item.madeBy || (i.steps[0]?.who ?? '')} number={!i.item.lines.some((l) => l.mark === 'wrong')} waits={i.state === 'live' && i.steps.some((s) => s.key === 'game' && s.state !== 'done')} />}
-                    {handId && <TakeOut key={handId} id={handId} lang={text ? lang : 'en'} waits={i.steps.some((s) => s.key === 'game' && s.state !== 'done')} shown={{ title, options: boxes.map((l) => ({ text: l.text, right: l.mark === 'right' })) }} />}
+                    {i.item.marks && !gone && <MarkWords game={i.game} shelf={i.shelf} word={i.game === 'guess-the-goal' ? 'goal' : 'question'} madeBy={i.item.madeBy || (i.steps[0]?.who ?? '')} number={!i.item.lines.some((l) => l.mark === 'wrong')} waits={i.state === 'live' && i.steps.some((s) => s.key === 'game' && s.state !== 'done')} />}
                   </div>
                 )}
               </div>

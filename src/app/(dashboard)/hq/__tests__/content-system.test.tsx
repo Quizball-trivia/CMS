@@ -147,7 +147,7 @@ describe('football database', () => {
   it('never works out how many Kick Off questions wait when the server does not say', () => {
     expect(kickOffWaiting(10, null)).toEqual({ waits: null, says: '10 passed today, HQ does not know how many of them wait' });
     expect(kickOffWaiting(0, null)).toEqual({ waits: 0, says: '' });
-    expect(kickOffWaiting(10, { waits: 4 } as unknown as Parameters<typeof kickOffWaiting>[1])).toEqual({ waits: 4, says: '4 waiting for final check' });
+    expect(kickOffWaiting(10, { waits: 4 } as unknown as Parameters<typeof kickOffWaiting>[1])).toEqual({ waits: 4, says: '4 of them wait for the final check' });
   });
 
   it('shows the reported failure reason for every broken job, behind Details when it is long', () => {
@@ -392,7 +392,7 @@ describe('refused answers', () => {
     render(<RefusedView game="" onGame={vi.fn()} data={rich} nameOf={(g) => g} busy={null} onDecide={onDecide} />);
     expect(screen.getByText('5 answers need your decision.')).toBeTruthy();
     expect(screen.queryByText(/being fixed automatically/)).toBeNull();
-    expect(screen.getAllByText(/^Accept it: after the next nightly update/).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/^Accept it: it counts as right once/).length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText(/probably wrong/i)).toBeNull();
     // The server's words stay whole: why it waits, and what accepting does, each on its own line.
     expect(screen.getByText(rightOne.reason)).toBeTruthy();
@@ -410,9 +410,9 @@ describe('refused answers', () => {
     // The page says what was decided only when the server has it.
     fireEvent.click(screen.getAllByRole('button', { name: /^Accept it:/ })[0]!);
     expect(onDecide).toHaveBeenCalledWith(expect.objectContaining({ id: 'p'.repeat(16) }), 'ready', expect.any(Function));
-    expect(screen.queryByText(/The games take it after the next nightly update/)).toBeNull();
+    expect(screen.queryByText(/It waits for a nightly update/)).toBeNull();
     act(() => onDecide.mock.calls.at(-1)![2]());
-    expect(screen.getByText(/The games take it after the next nightly update/)).toBeTruthy();
+    expect(screen.getByText(/It waits for a nightly update/)).toBeTruthy();
     fireEvent.click(screen.getAllByRole('button', { name: /^Keep refused:/ })[0]!);
     expect(onDecide).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'p'.repeat(16) }), 'held', expect.any(Function));
     // One canonical name per game across all of HQ.

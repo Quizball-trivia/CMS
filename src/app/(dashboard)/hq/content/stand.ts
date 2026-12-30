@@ -17,6 +17,8 @@ export interface StandInput {
   decide: number;
   /** False: something this is told from could not be loaded. */
   known: boolean;
+  /** Something did not come in at all, so there can be more than is counted. (What is only old can also be less.) */
+  missing?: boolean;
   paused: boolean;
   /** Set when the agents did not answer: since when. */
   silent: string | null;
@@ -39,7 +41,7 @@ export const emptyGames = (lines: readonly HarnessGameLine[]): string[] => shown
 /** Pure: the games whose playable stock is not known today. */
 export const unknownGames = (lines: readonly HarnessGameLine[]): string[] => ownGames(shownGames(lines)).filter(({ game: g }) => g.daysLeft === null && inGame(g).live == null).map(({ game: g }) => g.name);
 
-export function standOf({ lines, broken, brokenNames = [], decide, known, paused, silent, jobs, failed, failedNames = [], limited, staff, limits = [] }: StandInput): Stand {
+export function standOf({ lines, broken, brokenNames = [], decide, known, missing = false, paused, silent, jobs, failed, failedNames = [], limited, staff, limits = [] }: StandInput): Stand {
   const empty = lines ? emptyGames(lines) : [];
   const unknown = lines ? unknownGames(lines) : [];
   const all = lines ? ownGames(shownGames(lines)).length : 0;
@@ -68,20 +70,20 @@ export function standOf({ lines, broken, brokenNames = [], decide, known, paused
           : { key: 'players', tone: 'good', name: 'Players', text: `All ${all} games have questions for today.`, to: 'games', act: 'See the games' };
 
   // What could not be loaded may hide more: the number is said as the least it can be.
-  const atLeast = (says: string) => (known ? says : `At least ${says}`);
+  const atLeast = (says: string) => (missing ? `At least ${says}` : says);
   let title: TitlePart[];
   let subline: string;
   if (empty.length > 0 || silent !== null) {
     title = [...(empty.length > 0 ? [{ text: hollow, bad: true }] : []), ...(silent !== null ? [{ text: `${silent}.`, bad: true }] : [])];
-    subline = [broken + decide > 0 ? `${atLeast(some(broken + decide, 'thing needs', 'things need'))} you today.` : '', missingText].filter(Boolean).join(' ') || 'How the questions in our games are doing today, and who makes them.';
+    subline = [broken + decide > 0 ? `${atLeast(some(broken + decide, 'area needs', 'areas need'))} you today.` : '', missingText].filter(Boolean).join(' ') || 'How the questions in our games are doing today, and who makes them.';
   } else if (paused) {
     title = [{ text: 'All agents are paused.' }];
     subline = [liveLine, missingText].filter(Boolean).join(' ');
   } else if (broken > 0) {
-    title = [{ text: decide > 0 ? `${atLeast(some(broken + decide, 'thing needs', 'things need'))} you today.` : `${some(broken, 'thing is', 'things are')} broken.`, bad: true }];
+    title = [{ text: decide > 0 ? `${atLeast(some(broken + decide, 'area needs', 'areas need'))} you today.` : `${some(broken, 'thing is', 'things are')} broken.`, bad: true }];
     subline = [liveLine, missingText].filter(Boolean).join(' ');
   } else if (decide > 0) {
-    title = [{ text: `${atLeast(some(decide, 'thing needs', 'things need'))} you today.` }];
+    title = [{ text: `${atLeast(some(decide, 'area needs', 'areas need'))} you today.` }];
     subline = [liveLine, missingText].filter(Boolean).join(' ');
   } else if (!known) {
     title = [{ text: lines === null ? 'The games could not be loaded.' : 'Not everything could be loaded.' }];

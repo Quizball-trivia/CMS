@@ -252,7 +252,7 @@ function Questions({ data, filter: asked, every, onFilter, onOver, onGameDay, on
       : visibleSum === 0
         ? `Nothing written ${whenPhrase} has passed the checks.`
         : day === today
-          ? `${num(visibleSum!)} new ${unitWord(visibleSum!)} passed the checks today.`
+          ? `${num(visibleSum!)} ${unitWord(visibleSum!)} written today have passed the checks.`
           : `${num(visibleSum!)} ${unitWord(visibleSum!)} written ${whenPhrase} passed the checks.`
     : 'What the agents made';
   const needsOwnerNotes = [

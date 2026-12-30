@@ -20,7 +20,7 @@ import { MarkItem } from './marks';
 import { some, writtenWord } from './numbers';
 import { listed, playName } from './play';
 import { sayMatch } from './say-match';
-import { TakeOut, isKickOffCopy, isQuestionId } from './take-out';
+import { TakeOut, isKickOffCopy, isQuestionId, useQuestionByHand } from './take-out';
 import { FixBadge, ToneMark } from './top';
 import { comesBack } from './trouble';
 import { lightOf, placeOf, waitsForYes, WAY, type Light, type Place, type WayKey, type WayStep } from './way-plan';
@@ -147,21 +147,25 @@ export function WorkWindow({ work, place, onBack, onNext, onClose }: { work: Wor
   if (work && work !== last) setLast(work);
   const w = work ?? last;
   const focusBack = useFocusBack();
+  const id = w?.item?.id;
+  const handId = isKickOffCopy(id) || (w?.shelf === 'bank' && isQuestionId(id)) ? id! : null;
+  // Taken out in this window: its title and what Good and Bad do say so at once, whatever the list behind still holds.
+  const out = Boolean(useQuestionByHand(work ? handId : null).data?.taken);
   return (
     <Dialog open={work !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent {...focusBack} className="max-h-[94dvh] gap-0 overflow-y-auto sm:max-h-[84dvh] bg-white p-0 sm:max-w-2xl">
         {w && (
           <>
             <div className="border-b border-slate-200 px-4 py-3 pr-12">
-              <DialogTitle className="font-display text-lg font-semibold text-slate-950">{[w.gameName, w.verdict].filter(Boolean).join(': ')}</DialogTitle>
+              <DialogTitle className="font-display text-lg font-semibold text-slate-950">{out ? 'Out of the games' : [w.gameName, w.verdict].filter(Boolean).join(': ')}</DialogTitle>
               <DialogDescription className={cn('text-[13px] text-slate-700', !w.why && 'sr-only')}>{w.why ? `${w.by}: ${w.why}` : `Who made this ${w.word}, and what Good and Bad do`}</DialogDescription>
             </div>
             {w.item && (
               <ul key={w.id}>
                 <ItemCard item={w.item} facts={factsOf(w)}>
+                  {handId && <TakeOut key={handId} id={handId} live={w.item.live} lang="en" shown={{ title: w.item.title, options: w.item.lines.map((l) => ({ text: l.text, right: l.mark === 'right' })) }} />}
                   {w.game && w.shelf && <MarkItem game={w.game} shelf={w.shelf} item={w.item} maker={w.by} />}
-                  {w.item.marks && w.game && w.shelf && <MarkWords game={w.game} shelf={w.shelf} word={w.word} madeBy={w.item.madeBy || w.by} number={!w.item.lines.some((l) => l.mark === 'wrong')} />}
-                  {(isKickOffCopy(w.item.id) || (w.shelf === 'bank' && isQuestionId(w.item.id))) && <TakeOut key={w.item.id} id={w.item.id} live={w.item.live} lang="en" shown={{ title: w.item.title, options: w.item.lines.map((l) => ({ text: l.text, right: l.mark === 'right' })) }} />}
+                  {w.item.marks && !out && w.game && w.shelf && <MarkWords game={w.game} shelf={w.shelf} word={w.word} madeBy={w.item.madeBy || w.by} number={!w.item.lines.some((l) => l.mark === 'wrong')} />}
                 </ItemCard>
               </ul>
             )}

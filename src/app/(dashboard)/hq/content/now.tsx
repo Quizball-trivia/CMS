@@ -113,7 +113,7 @@ export interface NowProps {
 export function Now({ data, diagram = false, picture, onPicture, agent, onAgent, onPage }: NowProps) {
   const all = useHq(data);
   const { flow, makers, work, now, fresh, team, games, jobs, pending } = all;
-  const { made, football, refused, checker, desk, steps, sound } = useWay(all, null);
+  const { made, football, refused, checker, desk, steps, sound, absent, retry } = useWay(all, null);
   const checks = useHarnessAnswerChecks().data ?? null;
   const drawnQuery = useGoalBoards();
   const drawn = drawnQuery.data;
@@ -159,6 +159,7 @@ export function Now({ data, diagram = false, picture, onPicture, agent, onAgent,
   // A failed refresh counts as not known: what is on screen may be old. So does a list that is cut off and shows none for a person.
   const cutOff = refused ? refusedWaitCounts(refused) : null;
   const known = fresh && sound && [linesQuery, drawnQuery, output, doubts, makers, flow].every((q) => q.data && !q.error) && !(cutOff?.atLeast && cutOff.total === 0);
+  const missing = absent || [linesQuery, drawnQuery, output, doubts, makers, flow].some((q) => !q.data);
   const alarms = output.data?.alarms ?? [];
   const goals = drawn ? drawn.cards.filter((c) => c.state === 'waiting').length : null;
   const refusedWaiting = refused ? refusedWaitCounts(refused) : null;
@@ -170,7 +171,7 @@ export function Now({ data, diagram = false, picture, onPicture, agent, onAgent,
   const failing = shown.filter((x) => x.failed > 0 && x.state !== 'failed');
   const weeks = (['codex', 'claude'] as const).flatMap((ai) => weekOf(data.accounts, ai, now) ?? []);
   const stand = standOf({
-    lines: lines?.games ?? null, broken, decide, known, paused, jobs, failed: failing.reduce((t, x) => t + x.failed, 0), failedNames: failing.map((x) => x.name), staff: everyone.filter(forPlayers).length,
+    lines: lines?.games ?? null, broken, decide, known, missing, paused, jobs, failed: failing.reduce((t, x) => t + x.failed, 0), failedNames: failing.map((x) => x.name), staff: everyone.filter(forPlayers).length,
     brokenNames: needs.filter((x) => x.kind === 'broken').map((x) => x.text), limits: weeks.map((x) => limitSays(x, data.agents, now)),
     limited: shown.filter((x) => x.state === 'failed' && comesBack(x)).length,
     silent: fresh ? null : work.data ? `No news from the agents since ${formatTbilisi(work.data.at)}` : 'HQ cannot tell what the agents do now',
@@ -179,7 +180,7 @@ export function Now({ data, diagram = false, picture, onPicture, agent, onAgent,
     <div className="space-y-6">
       <div className="space-y-4">
         <PageTop tone={stand.tone} title={stand.title} about={stand.subline} />
-        <Needs needs={needs} known={known} now={now} onPage={onPage} onRetry={() => { for (const q of [linesQuery, drawnQuery, output, doubts, makers, flow]) if (q.error || !q.data) void q.refetch(); }} />
+        <Needs needs={needs} known={known} now={now} onPage={onPage} old={!missing} onRetry={() => { retry(); for (const q of [linesQuery, drawnQuery, output, doubts, makers, flow]) if (q.error || !q.data) void q.refetch(); }} />
         <AllRight rows={[...stand.rows, ...alarmRows(alarms, new Set(games.map((g) => g.key)))]} now={now} onPage={onPage} />
       </div>
 

@@ -118,6 +118,9 @@ describe('taking a question out by hand', () => {
     const { container, unmount } = show(); await waitFor(() => expect(api.questionByHand).toHaveBeenCalled()); expect(container.textContent).toBe(''); unmount();
     api.questionByHand.mockResolvedValue({ ...inGames, status: 'draft', can: false, why: 'It is not in the games' });
     const again = show(); await waitFor(() => expect(api.questionByHand).toHaveBeenCalledTimes(2)); expect(again.container.textContent).toBe('');
+    // A server that knows no versions yet: it could take out a question somebody corrected meanwhile.
+    api.questionByHand.mockResolvedValue({ ...inGames, version: undefined });
+    const old = show(); await waitFor(() => expect(api.questionByHand).toHaveBeenCalledTimes(3)); expect(old.container.textContent).toBe('');
     expect([isQuestionId(ID), isQuestionId('bank:1'), isQuestionId(null)]).toEqual([true, false, false]);
   });
 });

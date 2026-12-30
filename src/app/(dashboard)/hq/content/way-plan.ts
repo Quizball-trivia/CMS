@@ -11,7 +11,7 @@ import { BEHIND, isBroken, jobsOf, sourcesBehind } from './trouble';
 export const WAY = [
   { key: 'source', title: '1. Football data', note: 'Programs save who played where, who won and who scored. Questions and answers are made from this.' },
   { key: 'make', title: '2. Written', note: 'Agents and programs write new questions, puzzles and lists of right answers.' },
-  { key: 'check', title: '3. Checked', note: 'Others than the writer look up every fact and say if the question is good. Nothing new goes into a game before this.' },
+  { key: 'check', title: '3. Checked', note: 'Other agents check the facts and the quality of each question. Nothing new goes into a game before this.' },
   { key: 'translate', title: '4. Translated', note: 'Each question is written in English, then in 11 more languages, and every translation is read again.' },
   { key: 'game', title: '5. In the games', note: 'What players get now and on the next days.' },
   { key: 'again', title: '6. Checked again', note: 'Agents read again what players already get. A wrong question is removed, repaired and checked again. What they cannot repair comes to you.' },
@@ -161,16 +161,16 @@ export function wayOf({ team, game, desk, lines, made, football, refused, checke
         if (game && base.light === 'needs') Object.assign(base, { light: 'fine', says: 'Uses the facts we saved before' });
         // On the page of one game every number is about that game.
         if (game && fromFacts) return { ...base, number: null, words: 'Our football database', more: reads.some((r) => /web pages/i.test(r)) ? 'And web pages, read while writing' : undefined };
-        if (fromFacts && people) return { ...base, number: n(people), words: people === 1 ? 'footballer we know' : 'footballers we know', more: base.behind ? sourcesBehind(watched) : 'And web pages, read while writing' };
+        if (fromFacts && people) return { ...base, number: null, words: 'Our football database and web pages', more: base.behind ? sourcesBehind(watched) : `${some(people, 'footballer')}` };
         return { ...base, number: null, words: reads.join(', ') || 'Web pages', ...(workers.length === 0 && { light: 'fine' as const, says: 'Read while writing' }) };
       }
       case 'make': {
-        if (day && !game) return { ...base, number: n(day.all), words: 'questions started today', more: 'Our agents write them, for all games' };
+        if (day && !game) return { ...base, number: n(day.all), words: 'questions begun today', more: 'Our agents write them, for all games' };
         const own = game?.makers.filter((m) => m.state !== 'off') ?? [];
         if (own.length > 0 && own.every((m) => m.onlyAnswers)) return { ...base, number: null, words: `No new ${game!.unit[1]}, only new right answers` };
         const lately = game && newLately(game);
         // One number for the day of a game: what came in. How many were started is said in the opened step, with the reason why the two differ.
-        if (game && day && game.key === 'zone-match') return { ...base, number: n(day.passed), words: `${day.passed === 1 ? 'question' : 'questions'} passed the checks today`, more: `${n(today!.n)} came into the game today` };
+        if (game && day && game.key === 'zone-match') return { ...base, number: n(day.all), words: `${day.all === 1 ? 'question' : 'questions'} written today` };
         if (game) return { ...base, number: n(today!.n), words: `new ${game.unit[today!.n === 1 ? 0 : 1]} today`, more: lately ? `${n(lately)} in the last 14 days` : undefined };
         return { ...base, number: made ? '0' : null, words: 'started today' };
       }
@@ -178,18 +178,19 @@ export function wayOf({ team, game, desk, lines, made, football, refused, checke
         const own = workers.length === 0 && { light: 'fine' as const, says: 'Runs with each new one' };
         const way = day && day.moving + day.person > 0 && `${n(day.moving + day.person)} not finished yet`;
         if (day && !game) return { ...base, number: n(day.checked), words: 'of them checked', more: [`${n(day.passed)} passed, ${n(day.out)} removed`, way].filter(Boolean).join('. '), ...own };
+        if (day && game?.key === 'zone-match') return { ...base, number: n(day.passed), words: 'of today\'s passed', more: [day.out > 0 && `${n(day.out)} removed`, way].filter(Boolean).join('. ') || undefined };
         const more = day ? [day.out > 0 && `${n(day.out)} removed today`, way].filter(Boolean).join('. ') || undefined : undefined;
         return { ...base, words: workers.some((w) => w.agent) ? 'Each one is read before players see it' : 'Programs check the rules, no agent reads each one', more, ...own };
       }
       case 'translate':
         if (game && NO_WORDS.has(game.key)) return { ...base, workers: [], number: null, words: 'Not needed', says: 'Only names and numbers', light: 'off', skipped: true };
         if (game && TRANSLATES_ITSELF.has(game.key)) return { ...base, workers: [], number: '12', words: 'languages', light: 'fine', says: 'Its own writer does it' };
-        return { ...base, number: '12', words: 'languages', more: 'Written in English, then in 11 more', ...(workers.length === 0 && { light: 'fine' as const, says: 'By our program' }) };
+        return { ...base, number: null, words: 'Into 12 languages', more: 'Written in English, then in 11 more', ...(workers.length === 0 && { light: 'fine' as const, says: 'By our program' }) };
       case 'game': {
         if (!game) {
           const own = lines?.filter((g) => !g.sameAs);
           const got = own?.filter((g) => newToday(g).n > 0).length ?? 0;
-          return { ...base, workers: [], number: own ? n(got) : null, words: `${got === 1 ? 'game' : 'games'} got something new today`, more: own && `Of our ${own.length} games`, light: 'fine', says: 'Open to players' };
+          return { ...base, workers: [], number: null, words: own ? `${n(got)} of our ${own.length} games got something new today` : 'What players get', light: 'fine', says: 'Open to players' };
         }
         const days = daysOf(game, desk);
         const taken = takenIn(made?.games?.find((x) => x.key === game.key));
@@ -200,7 +201,7 @@ export function wayOf({ team, game, desk, lines, made, football, refused, checke
       }
       case 'again': {
         const after = 'Wrong ones are fixed or sent to you.';
-        if (night && !game) return { ...base, number: n(night.asked), words: 'older ones checked last night', more: after };
+        if (night && !game) return { ...base, number: null, words: 'Older questions are checked every night', more: `${n(night.asked)} last night. ${after}` };
         if (night && RECHECKED.has(game!.key)) return { ...base, number: null, words: 'Checked at night, a few each time', more: after };
         if (typed) return { ...base, number: n(typed.judged), words: `refused answers checked on ${shortDay(typed.day)}`, more: `${n(typed.right)} ${typed.right === 1 ? 'was' : 'were'} right after all` };
         return { ...base, number: null, words: workers.length ? 'Checks what players get' : 'Nobody rechecks this game yet', more: workers.length ? after : undefined };
