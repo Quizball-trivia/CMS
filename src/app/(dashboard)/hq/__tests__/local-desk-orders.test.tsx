@@ -222,6 +222,22 @@ describe('ideas and orders', () => {
     await waitFor(() => expect(b.getByRole('status').textContent).toContain('It was saved after all.'));
   });
 
+  it('two orders without an answer: each says what it was, and giving one up leaves the other alone', async () => {
+    store.set('quizball_desk_press:tarn:a-first', JSON.stringify({ market: 'ge', count: 2, difficulty: 'easy', topic: 'Finals of Orvel' }));
+    store.set('quizball_desk_press:tarn:b-second', JSON.stringify({ market: 'tr', count: 1, difficulty: 'hard', topic: '' }));
+    // From before it was written down.
+    store.set('quizball_desk_press:tarn:c-old', '1');
+    const h = show();
+    const list = await waitFor(() => within(screen.getByRole('alert')).getAllByRole('listitem'));
+    expect(list.map((li) => li.querySelector('span')!.textContent)).toEqual(['🇬🇪 Georgia · 2 questions · Easy · Finals of Orvel', '🇹🇷 Turkey · 1 question · Hard · any topic', 'An order']);
+    fireEvent.click(within(list[1]!).getByRole('button', { name: 'Give this order up' }));
+    await waitFor(() => expect(stored()).toEqual(['a-first', 'c-old']));
+    expect(h.onGiveUpPress.mock.calls).toEqual([['b-second']]);
+    // The others are still open: nothing new is ordered over them, and they can be seen.
+    expect(button('Order 3 questions').disabled).toBe(true);
+    expect(within(screen.getByRole('alert')).getAllByRole('listitem')).toHaveLength(2);
+  });
+
   it('one tab ends its order while another\'s is open: only its own key goes', async () => {
     const h = handlers();
     let answer: (v: unknown) => void = () => {};

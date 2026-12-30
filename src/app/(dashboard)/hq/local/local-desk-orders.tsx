@@ -17,7 +17,7 @@ const TONE: Record<OrderStage, Tone> = { waiting: 'off', making: 'soon', done: '
 /**
  * The keys of orders that were sent and whose answers have not come, one entry each, by editor. They stay, in the browser too,
  * until the server has said what became of that very press: a list without the order says nothing. Other tabs have theirs
- * beside these: nobody writes over anybody's.
+ * beside these: nobody writes over anybody's. With each stands what was ordered, so that a person knows which one it is.
  */
 const PRESS = 'quizball_desk_press:';
 const readPresses = (editor: string): string[] => {
@@ -26,7 +26,14 @@ const readPresses = (editor: string): string[] => {
     return Array.from({ length: window.localStorage.length }, (_, i) => window.localStorage.key(i) ?? '').filter((k) => k.startsWith(of)).map((k) => k.slice(of.length)).sort();
   } catch { return []; }
 };
-const keepPress = (editor: string, key: string) => { try { window.localStorage.setItem(`${PRESS}${editor}:${key}`, '1'); } catch { /* no storage here */ } };
+interface Sent { market: string; count: number; difficulty: DeskLevel; topic: string }
+const sentWith = (editor: string, key: string): Sent | null => {
+  try {
+    const said = JSON.parse(window.localStorage.getItem(`${PRESS}${editor}:${key}`) ?? '') as Partial<Sent> | null;
+    return said && typeof said === 'object' && typeof said.market === 'string' && typeof said.count === 'number' && LEVELS.includes(said.difficulty as DeskLevel) ? { market: said.market, count: said.count, difficulty: said.difficulty as DeskLevel, topic: String(said.topic ?? '') } : null;
+  } catch { return null; }
+};
+const keepPress = (editor: string, key: string, what: Sent) => { try { window.localStorage.setItem(`${PRESS}${editor}:${key}`, JSON.stringify(what)); } catch { /* no storage here */ } };
 const dropPress = (editor: string, key: string) => { try { window.localStorage.removeItem(`${PRESS}${editor}:${key}`); } catch { /* no storage here */ } };
 /** The answers by which the server says that it did nothing. Any other failure leaves it open. */
 const REFUSED = new Set([400, 401, 403, 404, 409, 422]);
@@ -51,7 +58,7 @@ export function DeskOrders({ data, lang, busy, onBusy, onCreateOrder, onAskPress
   const [note, setNote] = useState('');
   const editor = data.editorId ?? '';
   const [presses, setPresses] = useState<readonly string[]>(() => readPresses(editor));
-  const keep = (key: string) => { keepPress(editor, key); setPresses((all) => [...all.filter((k) => k !== key), key]); };
+  const keep = (key: string, what: Sent) => { keepPress(editor, key, what); setPresses((all) => [...all.filter((k) => k !== key), key]); };
   const drop = (key: string) => { dropPress(editor, key); setPresses((all) => all.filter((k) => k !== key)); };
 
   const both = (key: 'accepted' | 'declined' | 'thanks' | 'failed' | 'gone' | 'unsure' | 'onItsWay' | 'saved' | 'notSaved' | 'readAgain') => ({ en: ORDERS_COPY.en[key], ka: ORDERS_COPY.ka[key] });
@@ -78,10 +85,11 @@ export function DeskOrders({ data, lang, busy, onBusy, onCreateOrder, onAskPress
     if (found) { setTopic(''); setNote(''); await onRefresh?.(); }
     setNotice(silent ? { bad: true, text: both('unsure') } : onItsWay ? { bad: true, text: both('onItsWay') } : { bad: !found, text: both(found ? 'saved' : 'notSaved') });
   };
-  const givePressesUp = async () => {
+  /** This one and no other. */
+  const givePressUp = async (key: string) => {
     if (busy) return;
     setWorking('give-up'); onBusy(true);
-    try { await askPresses(presses, onGiveUpPress); } finally { setWorking(null); onBusy(false); }
+    try { await askPresses([key], onGiveUpPress); } finally { setWorking(null); onBusy(false); }
   };
   // Some tab was left with orders still unanswered.
   useEffect(() => {
@@ -124,7 +132,7 @@ export function DeskOrders({ data, lang, busy, onBusy, onCreateOrder, onAskPress
     const theirs = readPresses(editor);
     if (theirs.length) { setPresses(theirs); setNotice({ bad: true, text: both('unsure') }); return; }
     const key = crypto.randomUUID();
-    setWorking('order'); onBusy(true); setNotice(null); keep(key);
+    setWorking('order'); onBusy(true); setNotice(null); keep(key, { market: country, count: Math.min(count, left), difficulty: level, topic: topic.trim() });
     try {
       await onCreateOrder({ game: 'moneyDrop', market: country, count: Math.min(count, left), difficulty: level, topic: topic.trim(), note: note.trim(), requestKey: key });
       drop(key); setTopic(''); setNote('');
@@ -161,10 +169,20 @@ export function DeskOrders({ data, lang, busy, onBusy, onCreateOrder, onAskPress
         <div role={notice.bad ? 'alert' : 'status'} className={cn('space-y-2 rounded-xl border px-3.5 py-2.5 text-sm', notice.bad ? 'border-red-200 bg-red-50 text-red-900' : 'border-emerald-200 bg-emerald-50 text-emerald-900')}>
           <p>{notice.text[lang]}</p>
           {presses.length > 0 && !saving && (
-            <p className="flex flex-wrap gap-x-4">
+            <>
+              <ul className="space-y-1">
+                {presses.map((key) => {
+                  const what = sentWith(editor, key);
+                  return (
+                    <li key={key} className="flex flex-wrap items-center justify-between gap-x-4 rounded-lg bg-white/70 px-2.5 py-1 text-xs text-slate-900">
+                      <span className="min-w-0 break-words">{what ? `${flag(what.market)} · ${t.questions(what.count)} · ${LEVEL_LABELS[what.difficulty][lang]} · ${what.topic || t.noTopic}` : t.someOrder}</span>
+                      <button type="button" disabled={busy} onClick={() => void givePressUp(key)} className="min-h-8 font-medium underline underline-offset-2 disabled:opacity-50">{t.giveUp}</button>
+                    </li>
+                  );
+                })}
+              </ul>
               <button type="button" disabled={busy} onClick={() => void askPresses(presses)} className="min-h-8 text-xs font-medium underline underline-offset-2 disabled:opacity-50">{t.askAgain}</button>
-              <button type="button" disabled={busy} onClick={() => void givePressesUp()} className="min-h-8 text-xs font-medium underline underline-offset-2 disabled:opacity-50">{t.giveUp}</button>
-            </p>
+            </>
           )}
           {notice.declined && (
             <div className="flex flex-wrap items-center gap-1.5 text-xs">
