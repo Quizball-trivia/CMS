@@ -204,6 +204,13 @@ export function LocalDesk({
     setReviewError(null);
   }, [filter, selectedGame]);
 
+  // A note belongs to the question it was written for: with another question it is gone.
+  const currentKey = data.reviewQueue[0] ? itemKey(data.reviewQueue[0]) : null;
+  useEffect(() => {
+    setReviewAction('none');
+    setChangeNote('');
+  }, [currentKey]);
+
   const countryByCode = useMemo(
     () => new Map(data.countries.map((c) => [c.code, c])),
     [data.countries],
@@ -703,7 +710,7 @@ export function LocalDesk({
             {t.loadingCountry}
           </p>
         </Panel>
-      ) : !currentItem ? (
+      ) : !currentItem && refreshFailed ? null : !currentItem ? (
         <Panel className="px-4 py-10 text-center">
           <p className="text-base font-semibold text-slate-950">
             {selectedGame ? t.gameEmptyTitle(GAME_LABELS[selectedGame][lang]) : filter === 'failed' ? t.failedEmptyTitle : t.reviewEmptyTitle}

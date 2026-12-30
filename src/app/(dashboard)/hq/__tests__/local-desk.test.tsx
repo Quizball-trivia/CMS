@@ -381,6 +381,22 @@ describe('LocalDesk Decisions 1-7', () => {
     expect(screen.getByText('Nothing left in Money Drop for this country.')).toBeTruthy();
   });
 
+  it('never carries a note over to another question, and calls nothing empty that did not load', () => {
+    const page = (over: Partial<LocalDeskData>, failed = false) => <LocalDesk data={makeData(over)} refreshFailed={failed} onSelectCountry={vi.fn()} onReview={vi.fn()} onUndoDecision={vi.fn()} onCreateOrder={vi.fn()} onCancelOrder={vi.fn()} onCreateIdea={vi.fn()} onConfirmIdea={vi.fn()} onCancelIdea={vi.fn()} />;
+    const { rerender } = render(page({}));
+    const [first] = makeData().reviewQueue;
+    fireEvent.click(screen.getByRole('button', { name: /^Change$/ }));
+    fireEvent.change(screen.getByPlaceholderText(/one line for the team/i), { target: { value: 'Wrong year' } });
+    rerender(page({ reviewQueue: [{ ...first!, id: 'another-question' }] }));
+    expect(screen.queryByPlaceholderText(/one line for the team/i)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^Change$/ }));
+    expect((screen.getByPlaceholderText(/one line for the team/i) as HTMLInputElement).value).toBe('');
+    rerender(page({ reviewQueue: [] }, true));
+    expect(screen.queryByText(/nothing left/i)).toBeNull();
+    rerender(page({ reviewQueue: [] }));
+    expect(screen.getByText(/nothing left/i)).toBeTruthy();
+  });
+
   it('names a linked page the source, and a note of our own check a note', () => {
     const box = (quote: string, sourceUrl = '', sourceTitle = 'Local check record') => formatProofBox({ quote, sourceUrl, sourceTitle }, 'en');
     expect(box('Tarnwick won the Coastal Cup in 1998.', 'https://a.invalid', 'Tarnwick')).toMatchObject({ label: 'Source', meta: 'Tarnwick', url: 'https://a.invalid' });
