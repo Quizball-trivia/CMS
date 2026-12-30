@@ -7,19 +7,19 @@ const api = vi.hoisted(() => ({ questionByHand: vi.fn(), takeQuestionOut: vi.fn(
 const bank = vi.hoisted(() => ({ getById: vi.fn() }));
 vi.mock('@/lib/harness-api', () => ({ harnessApi: api }));
 vi.mock('@/services/questions.service', () => ({ questionsService: bank }));
-import { TakeOut, isQuestionId } from '../content/take-out';
+import { TakeOut, isQuestionId, readIn, readsSame } from '../content/take-out';
 
 const ID = '7c7c7c7c-7777-4777-8777-7777777c7c7c';
 const inGames = { id: ID, status: 'published', can: true, why: null, taken: null };
 const taken = { id: ID, status: 'archived', can: false, why: 'It is not in the games', taken: { by: 'Ada', at: '2030-01-02T10:00:00.123Z' } };
 const reads = (title: string, right: string) => ({ prompt: { en: title }, payload: { options: [{ text: { en: 'Orbit Town' } }, { text: { en: right }, is_correct: true }] } });
-const shown = { title: 'Which moon club won?', right: 'Rover FC' };
-const page = (client: QueryClient) => <QueryClientProvider client={client}><TakeOut id={ID} shown={shown} /></QueryClientProvider>;
+const shown = { title: 'Which moon club won?', options: [{ text: 'Orbit Town', right: false }, { text: 'Rover FC', right: true }] };
+const page = (client: QueryClient) => <QueryClientProvider client={client}><TakeOut id={ID} shown={shown} lang="en" /></QueryClientProvider>;
 const show = (client = new QueryClient()) => ({ client, ...render(page(client)) });
 const press = async (name: string) => { const b = await screen.findByRole('button', { name }); await waitFor(() => expect((b as HTMLButtonElement).disabled).toBe(false)); b.focus(); fireEvent.click(b); return b; };
 
 describe('taking a question out by hand', () => {
-  beforeEach(() => { bank.getById.mockResolvedValue(reads(shown.title, shown.right)); });
+  beforeEach(() => { bank.getById.mockResolvedValue(reads(shown.title, 'Rover FC')); });
   afterEach(() => { cleanup(); vi.resetAllMocks(); });
 
   it('takes it out, says who did, puts back exactly that removal, and says both aloud', async () => {
@@ -64,8 +64,28 @@ describe('taking a question out by hand', () => {
     expect(screen.queryByRole('button', { name: 'Take it out' })).toBeNull();
     come(reads('Which moon club won in 2041?', 'Dust United'));
     expect(await screen.findByText(/It was corrected since/)).toBeTruthy();
-    expect(screen.getByText('Right answer: Dust United')).toBeTruthy();
+    expect(screen.getByText(/Dust United \(right\)/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Take it out' })).toBeTruthy();
+  });
+
+  it('sees a corrected wrong option and a corrected translation, and English where a language is missing', () => {
+    const q = { prompt: { en: 'Who won?', ka: 'KA who won?' }, options: [{ text: { en: 'A', ka: 'KA A' }, is_correct: true }, { text: { en: 'B' } }] };
+    expect(readIn(q, 'ka')).toEqual({ title: 'KA who won?', options: [{ text: 'KA A', right: true }, { text: 'B', right: false }] });
+    const en = readIn(q, 'en');
+    expect(readsSame(en, { ...en, options: [...en.options].reverse() })).toBe(true);
+    expect(readsSame(en, { ...en, options: [en.options[0]!, { text: 'C', right: false }] })).toBe(false);
+    expect(readsSame(readIn(q, 'ka'), { title: 'KA who wins?', options: readIn(q, 'ka').options })).toBe(false);
+  });
+
+  it('drops its message when somebody else turned it round, and never offers an old answer while it reads again', async () => {
+    api.questionByHand.mockResolvedValueOnce(inGames).mockResolvedValueOnce(taken).mockResolvedValue(inGames); api.takeQuestionOut.mockResolvedValue(taken);
+    const { client } = show();
+    await press('Take it out');
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('It is out of the games.'));
+    bank.getById.mockReturnValue(new Promise(() => {}));
+    void client.refetchQueries({ predicate: (q) => q.queryKey.includes('question-by-hand') || q.queryKey.includes('question-reads-now') });
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe(''));
+    expect((screen.getByRole('button', { name: 'Take it out' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('stays shut while a call for the question runs, also after walking away and back', async () => {
