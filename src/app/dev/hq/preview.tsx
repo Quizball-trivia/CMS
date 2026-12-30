@@ -158,18 +158,43 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
     footballSummary: () => saved('football'),
     refused: async () => {
       const list = (await saved('refused')) as HarnessRefused;
-      return { ...list, answers: list.answers.map((a) => ({ ...a, ...decided.get(a.id) })) };
+      const answers = list.answers.map((a) => ({ ...a, ...decided.get(a.id) }));
+      return { ...list, answers };
     },
     decideRefused: async (id: unknown, state: unknown) => {
+      const was = ((await saved('refused')) as HarnessRefused).answers.find((a) => a.id === id);
+      if (!was) throw new Error('Answer not found');
       decided.set(String(id), { state: state as 'ready' | 'held', stateBy: 'You, in the preview', stateAt: new Date().toISOString() });
-      return { id, state };
+      return { ...was, ...decided.get(String(id)) };
     },
     playerReports: async (page: unknown) => ({ total: 0, page: Number(page) || 0, pageSize: 25, items: [] }),
     playerReportFine: async () => ({ state: 'fine', said: 'Closed in preview' }),
     footballPeople: (q: unknown) => saved(`football-people&q=${encodeURIComponent(String(q))}`),
     footballClub: (id: unknown) => saved(`football&club=${encodeURIComponent(String(id))}`),
     // Levels of the countries live here until a reload.
-    countries: async () => ((await saved('countries')) as SavedCountries).list,
+    countries: async () => {
+      const savedAll = (await saved('countries')) as SavedCountries;
+      return {
+        ...savedAll.list,
+        countries: savedAll.list.countries.map((c) => {
+          const loc = savedAll.views[c.code]?.local;
+          if (!loc || c.code === 'other') return c;
+          const openCats = loc.categories?.filter((x) => x.state === 'open') ?? [];
+          const closedCats = loc.categories?.filter((x) => x.state !== 'open') ?? [];
+          const waiting = closedCats.reduce((t, x) => t + (x.state === 'filling' ? x.questions : x.bank), 0);
+          const quizEmpty = (loc.quiz?.['party-quiz']?.reduce((t, x) => t + x.questions, 0) ?? 0) === 0 ? 1 : 0;
+          const missing = (openCats.length === 0 && waiting === 0 ? 1 : 0)
+            + (loc.boards === 0 && loc.ahead['grid-daily'] === 0 ? 1 : 0)
+            + (loc.packs.length === 0 ? 1 : 0)
+            + (loc.ahead['shared-player'] === 0 ? 1 : 0)
+            + (loc.ahead.tenable === 0 ? 1 : 0)
+            + (loc.ahead['football-race'] === 0 ? 1 : 0)
+            + quizEmpty;
+          const making = openCats.length === 0 && waiting > 0 ? 1 : 0;
+          return { ...c, missing, making };
+        }),
+      };
+    },
     localDeskMe: async () => ({ localEditor: true, role: 'local_editor' }),
     localDeskEditors: async () => ({ items: [...previewEditors] }),
     localDeskEditorsAdd: async (email: unknown) => {

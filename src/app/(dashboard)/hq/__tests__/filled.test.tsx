@@ -48,7 +48,7 @@ describe('the list with every game', () => {
   it('offers all of them in the filter, and those a program filled under the list', () => {
     const { onFilter } = show();
     const select = within(screen.getByRole('combobox', { name: 'Game' }));
-    expect(select.getAllByRole('option').map((o) => o.textContent)).toEqual(['Every game', 'Moon Quiz (4)', 'Star Spin (12 spins)', 'Comet Chain', 'Moon Party: same as Old Moon']);
+    expect(select.getAllByRole('option').map((o) => o.textContent)).toEqual(['Every game', 'Moon Quiz (4)', 'Star Spin (12 spins)', 'Comet Chain', 'Moon Party: same as Kick Off']);
     fireEvent.change(screen.getByRole('combobox', { name: 'Game' }), { target: { value: 'party' } });
     expect(onFilter).toHaveBeenCalledWith({ game: 'ranked', state: undefined });
     fireEvent.click(screen.getByRole('button', { name: 'Star Spin 12 spins' }));

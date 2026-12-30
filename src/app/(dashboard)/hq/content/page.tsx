@@ -163,35 +163,53 @@ function PageRow({ page, onPage, badges }: { page: PageKey; onPage: (page: PageK
     </DropdownMenuItem>
   );
   return (
-    <nav aria-label="Content pages" className="flex min-w-0 flex-wrap items-center gap-1">
-      {MAIN_PAGES.map((p) => (
-        <button key={p.key} type="button" aria-current={active === p.key ? 'page' : undefined} onClick={() => onPage(p.key)} className={cn(LINK, 'shrink-0 whitespace-nowrap', /* On a phone it stands in More, so that the pages take two rows. */ p.key === 'how' && active !== 'how' && 'max-sm:hidden', active === p.key ? 'bg-slate-950 text-white' : 'text-slate-700 hover:bg-slate-200/70 hover:text-slate-950')}>
-          {p.label}
-        </button>
-      ))}
-      <DropdownMenu>
-        <DropdownMenuTrigger aria-current={inMore ? 'page' : undefined} className={cn(LINK, 'inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap', inMore ? 'bg-slate-950 text-white' : 'text-slate-700 hover:bg-slate-200/70 hover:text-slate-950')}>
-          <span>{inMore ? pageLabel(active) : 'More'}</span><ChevronDown className="h-4 w-4" aria-hidden />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="center" collisionPadding={16} className="max-h-[min(40rem,82dvh)] w-[min(60rem,calc(100vw-2rem))] overflow-y-auto p-2">
-          <div className="grid gap-x-2 max-sm:divide-y max-sm:divide-slate-100 max-sm:[&_[role=menuitem]]:py-[3px] sm:grid-cols-2 sm:gap-y-2 lg:grid-cols-4">
-            {MORE_PAGES.map((g) => (
-              <div key={g.title}>
-                <DropdownMenuLabel className="text-[12px] font-medium text-slate-500 max-sm:hidden">{g.title}</DropdownMenuLabel>
-                {g.pages.map((p) => item(p))}
-                {g.title === 'Behind it' && active !== 'how' && (
-                  <DropdownMenuItem onSelect={() => onPage('how')} className="flex-col items-start gap-0 rounded-md sm:hidden"><span className="text-sm font-medium text-slate-950">How it works</span><span className="text-[12px] leading-snug text-slate-600">The drawings: how a question gets to a player</span></DropdownMenuItem>
-                )}
-                {g.title === 'Behind it' && (
-                  <DropdownMenuItem asChild className="flex-col items-start gap-0 rounded-md">
-                    <Link href="/hq/content/old"><span className="text-sm font-medium text-slate-950">Old view</span><span className="text-[12px] leading-snug text-slate-600">The Content page as it was before</span></Link>
-                  </DropdownMenuItem>
-                )}
-              </div>
-            ))}
-          </div>
-        </DropdownMenuContent>
-      </DropdownMenu>
+    <nav aria-label="Content pages" className="min-w-0">
+      <div className="sm:hidden">
+        <select
+          aria-label="Section"
+          value={active}
+          onChange={(e) => {
+            if (e.target.value === '__old') window.location.assign('/hq/content/old');
+            else onPage(e.target.value as PageKey);
+          }}
+          className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-950 focus-visible:outline-2 focus-visible:outline-brand"
+        >
+          {MAIN_PAGES.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
+          {MORE_PAGES.map((g) => (
+            <optgroup key={g.title} label={g.title}>
+              {g.pages.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
+              {g.title === 'Behind it' && <option value="__old">Old view</option>}
+            </optgroup>
+          ))}
+        </select>
+      </div>
+      <div className="hidden min-w-0 flex-wrap items-center gap-1 sm:flex">
+        {MAIN_PAGES.map((p) => (
+          <button key={p.key} type="button" aria-current={active === p.key ? 'page' : undefined} onClick={() => onPage(p.key)} className={cn(LINK, 'shrink-0 whitespace-nowrap', active === p.key ? 'bg-slate-950 text-white' : 'text-slate-700 hover:bg-slate-200/70 hover:text-slate-950')}>
+            {p.label}
+          </button>
+        ))}
+        <DropdownMenu>
+          <DropdownMenuTrigger aria-current={inMore ? 'page' : undefined} className={cn(LINK, 'inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap', inMore ? 'bg-slate-950 text-white' : 'text-slate-700 hover:bg-slate-200/70 hover:text-slate-950')}>
+            <span>{inMore ? pageLabel(active) : 'More'}</span><ChevronDown className="h-4 w-4" aria-hidden />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="center" collisionPadding={16} className="max-h-[min(40rem,82dvh)] w-[min(60rem,calc(100vw-2rem))] overflow-y-auto p-2">
+            <div className="grid gap-x-2 sm:grid-cols-2 sm:gap-y-2 lg:grid-cols-4">
+              {MORE_PAGES.map((g) => (
+                <div key={g.title}>
+                  <DropdownMenuLabel className="text-[12px] font-medium text-slate-500">{g.title}</DropdownMenuLabel>
+                  {g.pages.map((p) => item(p))}
+                  {g.title === 'Behind it' && (
+                    <DropdownMenuItem asChild className="flex-col items-start gap-0 rounded-md">
+                      <Link href="/hq/content/old"><span className="text-sm font-medium text-slate-950">Old view</span><span className="text-[12px] leading-snug text-slate-600">The Content page as it was before</span></Link>
+                    </DropdownMenuItem>
+                  )}
+                </div>
+              ))}
+            </div>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
     </nav>
   );
 }
@@ -227,24 +245,23 @@ function Questions({ data, filter: asked, every, onFilter, onOver, onGameDay, on
   const stuckAges = made ? stuckByAge(made.days, today) : [];
   const whenLower = dayName(day, today).toLowerCase();
   const whenPhrase = /^\w{3} \d/.test(whenLower) ? `on ${whenLower}` : whenLower;
-  const verb = day === today ? 'are' : 'were';
+  const hasMixedUnits = Boolean(made?.games.some((g) => g.key === 'pistas' || g.key === 'minuto' || g.key === 'guess-the-goal'));
+  const unitWord = (v: number) => (hasMixedUnits ? (v === 1 ? 'item' : 'items') : (v === 1 ? 'question' : 'questions'));
   const overTitle = made
     ? made.counts.all === 0 && others.filled.length === 0
       ? writtenTitle(made.counts, whenLower, false)
       : visibleSum === 0
-        ? `No new questions ${verb} ready ${whenPhrase}.`
-        : `${num(visibleSum!)} new ${visibleSum === 1 ? 'question' : 'questions'} ${visibleSum === 1 ? (day === today ? 'is' : 'was') : verb} ready ${whenPhrase}.`
+        ? `Nothing written ${whenPhrase} has passed the checks.`
+        : day === today
+          ? `${num(visibleSum!)} new ${unitWord(visibleSum!)} passed the checks today.`
+          : `${num(visibleSum!)} ${unitWord(visibleSum!)} written ${whenPhrase} passed the checks.`
     : 'What the agents made';
   const needsOwnerNotes = [
-    goals && goals > 0 ? `${num(goals)} ${goals === 1 ? 'goal waits' : 'goals wait'} for your yes` : '',
+    goals && goals > 0 ? `${num(goals)} ${goals === 1 ? 'goal needs' : 'goals need'} approval` : '',
     stuckAges.length > 0 ? `Stuck: ${stuckAges.map((s) => s.label).join(', ')}` : '',
   ].filter(Boolean);
-  const overAbout = [
-    needsOwnerNotes.length > 0 ? `${needsOwnerNotes.join('. ')}.` : '',
-    others.filled.length > 0 ? `Plus ${some(others.filled.length, 'other game')} filled automatically below.` : '',
-    'Press a game to read what is new in it.',
-  ].filter(Boolean).join(' ');
-  const topTone = stuck > 0 ? 'bad' : !made || list.error || linesQuery.error || goalsQuery.error ? 'off' : stuckAges.length > 0 || (goals ?? 0) > 0 ? 'soon' : 'good';
+  const overAbout = needsOwnerNotes.length > 0 ? `${needsOwnerNotes.join('. ')}.` : '';
+  const topTone = stuck > 0 ? 'bad' : !made || list.error || linesQuery.error || goalsQuery.error ? 'off' : stuckAges.length > 0 || (goals ?? 0) > 0 ? 'none' : 'good';
   return (
     <div className="space-y-6">
       {linesQuery.error && <RefreshErrorBanner>Could not load every game’s live counts just now.</RefreshErrorBanner>}
@@ -272,7 +289,7 @@ function Questions({ data, filter: asked, every, onFilter, onOver, onGameDay, on
         </div>
         {over && made ? <MadeOverview data={made} today={today} goals={goals} onGoals={onGoals} onRetryGoals={() => void goalsQuery.refetch()} onFilter={(f) => (f.game ? onGameDay(f) : onOver(f.day))} /> : <MadeList filter={filter} onFilter={onFilter} now={now} onGame={onGame} />}
       </section>
-      <Panel className="overflow-hidden"><Fold title="Where a new question goes" says={releaseStatus(data) === 'published' ? 'Into the games once every check passed. Kick Off gives each one a last test first, and new goals wait for your yes' : 'To a waiting list, where a person reads it first'}><WhereNewGo data={data} /></Fold></Panel>
+      <Panel className="overflow-hidden"><Fold title="Where a new question goes" says={releaseStatus(data) === 'published' ? 'Into the games once every check passed. Kick Off gives each one a last test first, and new goals need approval' : 'To a waiting list, where a person reads it first'}><WhereNewGo data={data} /></Fold></Panel>
     </div>
   );
 }

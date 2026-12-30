@@ -16,7 +16,6 @@ import { MarkItem } from './marks';
 import { Fold } from './fold';
 import { LANGUAGES } from './plain';
 import { playName } from './play';
-import { LanguagePicker } from './questions';
 import { kickOffWaiting, newToday, shortDay, some, takenIn, writtenIn, writtenWord } from './numbers';
 import { sayMatch } from './say-match';
 import { FixBadge } from './top';
@@ -28,10 +27,10 @@ import type { FixMark } from './who-fixes';
 const n = (v: number) => v.toLocaleString('en-US');
 const STEPS: ReadonlyArray<{ key: HarnessMadeStepKey; label: string; long: string }> = [
   { key: 'write', label: 'Written', long: 'Written' },
-  { key: 'quality', label: 'Quality', long: 'Quality judged' },
+  { key: 'quality', label: 'Quality', long: 'Quality checked' },
   { key: 'facts', label: 'Facts', long: 'Facts checked' },
-  { key: 'languages', label: 'Languages', long: 'In 12 languages' },
-  { key: 'game', label: 'In game', long: 'In the game' },
+  { key: 'languages', label: 'Languages', long: 'Translated into 12 languages' },
+  { key: 'game', label: 'In game', long: 'Live in the game' },
 ];
 export const FILTERS: ReadonlyArray<{ key: HarnessMadeState | null; label: string }> = [
   { key: 'live', label: 'Passed' },
@@ -99,7 +98,7 @@ export function rowSays({ state, steps, item }: Pick<HarnessMadeItem, 'state' | 
   if (state === 'out') return OUT[steps.find((s) => s.state === 'out')?.key ?? 'write'];
   const at = steps.find((s) => s.state === 'now') ?? steps.find((s) => s.state === 'waits');
   // Kick Off takes a question in only after a test of its own.
-  if (at?.key === 'game' && at.state === 'waits' && /without seeing our answer/.test(at.says)) return 'Waits for an automatic test';
+  if (at?.key === 'game' && at.state === 'waits' && /without seeing our answer/.test(at.says)) return 'Waiting for final check';
   return at ? (at.state === 'now' ? NOW : WAITS)[at.key] : state === 'live' ? (madeFor(item) ? `Ready for ${madeFor(item)}` : 'In the game') : 'On its way';
 }
 const label = (key: HarnessMadeStepKey) => STEPS.find((s) => s.key === key)!;
@@ -164,25 +163,41 @@ const ROW_STATE: Record<HarnessMadeState, [string, string]> = {
 };
 const NAV = 'inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-brand aria-disabled:text-slate-300 aria-disabled:hover:bg-transparent';
 
-/** One question in a window: what it asks, its answer, Good or Bad, and who did what. The arrows walk through the list. */
+/** Pure: plain step title without AI/internal jargon. */
+function plainStepTitle(s: HarnessMadeStep, state: HarnessMadeState, gameName: string): string {
+  if (s.key === 'game' && s.state === 'waits') return `Waiting to go live in ${gameName}`;
+  return `${label(s.key).long}${stepWord(s, state)}`;
+}
+/** Pure: plain step note without internal bank/AI-maker phrasing. */
+function plainStepNote(s: HarnessMadeStep, gameName: string): string {
+  if (!s.says) return '';
+  if (s.key === 'game' && /without seeing our answer/i.test(s.says)) return `Will enter ${gameName} after one more automatic check.`;
+  return s.says;
+}
+
+/** One question in a window: what it asks, its answer, Good/Bad/Take out, and plain history. The arrows walk through the list. */
 export function MadeWindow({ item, now, place, lang, onLang, onBack, onNext, onClose }: { item: HarnessMadeItem | null; now: number; /** "3 of 45" */ place: string; /** Kept while walking through the list, so one language can be read from end to end. */ lang: string; onLang: (lang: string) => void; onBack?: () => void; onNext?: () => void; onClose: () => void }) {
   // The last one stays drawn while the window fades out.
   const [last, setLast] = useState<HarnessMadeItem | null>(null);
   if (item && item !== last) setLast(item);
   const i = item ?? last;
   // Only questions of the bank come apart in their languages, once the translators are through.
-  const inAll = i?.id.startsWith('bank:') && i.steps.some((s) => s.key === 'languages' && s.state === 'done') ? i.id.slice(5) : null;
+  const bankId = i?.id.startsWith('bank:') ? i.id.slice(5) : null;
+  const inAll = bankId && i?.steps.some((s) => s.key === 'languages' && s.state === 'done') ? bankId : null;
   const { data, isLoading } = useHarnessMadeTexts(item ? inAll : null);
   const text = inAll ? data?.texts[lang] : undefined;
   const other = inAll && lang !== 'en' ? LANGUAGES.find((l) => l.code === lang)?.label : undefined;
   const { title, lines } = text ?? i?.item ?? { title: '', lines: [] };
   const boxes = lines.filter((l) => l.mark);
+  const gameTitle = i ? playName({ key: i.game, name: i.gameName }) : '';
+  const steps = i ? i.steps.filter((s) => s.state !== 'none') : [];
+  const hasTechDetails = steps.some((s) => Boolean(s.who || s.model));
   return (
     <Dialog open={item !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         showCloseButton={false}
         // From the top, so the arrows stay under the hand when a longer question comes.
-        className="top-10 flex max-h-[calc(100dvh-3.5rem)] translate-y-0 flex-col gap-0 overflow-hidden bg-white p-0 sm:top-[9dvh] sm:max-h-[84dvh] sm:max-w-2xl"
+        className="top-3 flex max-h-[calc(100dvh-1.5rem)] translate-y-0 flex-col gap-0 overflow-hidden bg-white p-0 sm:top-[6dvh] sm:max-h-[88dvh] sm:max-w-2xl"
         onKeyDown={(e) => {
           if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select')) return;
           if (e.key === 'ArrowLeft') onBack?.();
@@ -191,10 +206,12 @@ export function MadeWindow({ item, now, place, lang, onLang, onBack, onNext, onC
       >
         {i && (
           <>
-            <div className="flex items-center gap-1 border-b border-slate-200 py-2 pl-5 pr-3 sm:pl-6">
+            <div className="flex shrink-0 items-center gap-1 border-b border-slate-200 py-2 pl-5 pr-3 sm:pl-6">
               <p className="mr-auto flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-slate-600">
-                <span className={cn('rounded px-1.5 py-0.5 text-[12px] font-semibold', ROW_STATE[i.state][1])}>{i.state === 'live' && i.steps.some((s) => s.key === 'game' && s.state !== 'done') ? 'Passed, not in the game yet' : ROW_STATE[i.state][0]}</span>
-                {playName({ key: i.game, name: i.gameName })}
+                <span className={cn('rounded px-1.5 py-0.5 text-[12px] font-semibold', ROW_STATE[i.state][1])}>
+                  {i.state === 'live' && i.steps.some((s) => s.key === 'game' && s.state !== 'done') ? 'Passed, not in the game yet' : ROW_STATE[i.state][0]}
+                </span>
+                {gameTitle}
               </p>
               <button type="button" aria-label="The question before" aria-disabled={!onBack} onClick={() => onBack?.()} className={NAV}><ChevronLeft className="h-4 w-4" aria-hidden /></button>
               <span className="whitespace-nowrap text-[13px] tabular-nums text-slate-600">{place}</span>
@@ -202,18 +219,32 @@ export function MadeWindow({ item, now, place, lang, onLang, onBack, onNext, onC
               <DialogClose aria-label="Close" className={cn(NAV, 'ml-1')}><X className="h-4 w-4" aria-hidden /></DialogClose>
             </div>
             {/* By its question: a half-written note or a scroll never moves on to the next one. */}
-            <div key={i.id} className="min-h-0 overflow-y-auto overscroll-contain">
-              <div className="px-5 pb-5 pt-4 sm:px-6">
-                {inAll && <div className="mb-3"><LanguagePicker value={lang} onChange={onLang} /></div>}
-                {i.item.tags.length > 0 && <p className="text-[13px] text-slate-600">{i.item.tags.join(' · ')}</p>}
-                {other && !text && <p role="status" className="mt-1 text-[13px] text-amber-800">{isLoading ? `Loading ${other}…` : data ? `Not written in ${other}. This is the English one.` : `${other} could not be loaded. This is the English one.`}</p>}
+            <div key={i.id} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+              <div className="px-4 pb-3.5 pt-3 sm:px-6 sm:pb-4 sm:pt-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  {i.item.tags.length > 0 && <p className="text-[13px] text-slate-600">{i.item.tags.map((t) => t.replace(/^[a-z]/, (c) => c.toUpperCase())).join(' · ')}</p>}
+                  {inAll && (
+                    <label className="inline-flex items-center gap-1.5 text-[13px] text-slate-600">
+                      <span className="sr-only">Language</span>
+                      <select
+                        aria-label="Language"
+                        value={lang}
+                        onChange={(e) => onLang(e.target.value)}
+                        className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-[13px] font-medium text-slate-900 focus-visible:outline-2 focus-visible:outline-brand"
+                      >
+                        {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
+                      </select>
+                    </label>
+                  )}
+                </div>
+                {other && !text && <p role="status" className="mt-1.5 text-[13px] text-amber-800">{isLoading ? `Loading ${other}…` : data ? `Not written in ${other}. This is the English one.` : `${other} could not be loaded. This is the English one.`}</p>}
                 <div dir={text && lang === 'ar' ? 'rtl' : undefined}>
-                  <DialogTitle className="mt-1 font-display text-xl font-semibold leading-snug text-slate-950 [overflow-wrap:anywhere]">{sayMatch(title)}</DialogTitle>
+                  <DialogTitle className="mt-1 font-display text-lg font-semibold leading-snug text-slate-950 [overflow-wrap:anywhere] sm:text-xl">{sayMatch(title)}</DialogTitle>
                   <DialogDescription className="sr-only">What it asks and how it was made</DialogDescription>
                   {boxes.length > 0 && (
-                    <ul className="mt-4 grid gap-2 sm:grid-cols-2">
+                    <ul className="mt-2.5 grid gap-1.5 sm:mt-3.5 sm:grid-cols-2 sm:gap-2">
                       {boxes.map((l, k) => (
-                        <li key={k} className={cn('flex items-start gap-2 rounded-lg border px-3 py-2.5 text-[15px] leading-snug [overflow-wrap:anywhere]', l.mark === 'right' ? 'border-emerald-300 bg-emerald-50 font-semibold text-emerald-900' : 'border-slate-200 text-slate-800')}>
+                        <li key={k} className={cn('flex items-start gap-2 rounded-lg border px-3 py-1.5 text-[14px] leading-snug [overflow-wrap:anywhere] sm:py-2 sm:text-[15px]', l.mark === 'right' ? 'border-emerald-300 bg-emerald-50 font-semibold text-emerald-900' : 'border-slate-200 text-slate-800')}>
                           {l.mark === 'right' && <Check className="mt-0.5 h-4 w-4 shrink-0" aria-label="Right answer" />}
                           {l.text}
                         </li>
@@ -232,27 +263,49 @@ export function MadeWindow({ item, now, place, lang, onLang, onBack, onNext, onC
                     Proof: {i.item.sources.slice(0, 3).map((s, k) => (/^https?:\/\//.test(s) ? <a key={s} href={s} target="_blank" rel="noreferrer" className="mr-2 text-sky-700 underline underline-offset-2">page {k + 1}</a> : <span key={s} className="mr-2">{s}</span>))}
                   </p>
                 )}
-                {i.shelf && <div className="pt-2"><MarkItem game={i.game} shelf={i.shelf} item={i.item} maker={i.steps[0]?.who ?? ''} />{i.item.marks && <MarkWords game={i.game} shelf={i.shelf} word={i.game === 'guess-the-goal' ? 'goal' : 'question'} madeBy={i.item.madeBy || (i.steps[0]?.who ?? '')} number={!i.item.lines.some((l) => l.mark === 'wrong')} />}</div>}
+                {i.shelf && (
+                  <div className="mt-3 space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="[&>div]:mt-0"><MarkItem game={i.game} shelf={i.shelf} item={i.item} maker={i.steps[0]?.who ?? ''} /></div>
+                    </div>
+                    {i.item.marks && <MarkWords game={i.game} shelf={i.shelf} word={i.game === 'guess-the-goal' ? 'goal' : 'question'} madeBy={i.item.madeBy || (i.steps[0]?.who ?? '')} number={!i.item.lines.some((l) => l.mark === 'wrong')} />}
+                  </div>
+                )}
               </div>
-              <section className="border-t border-slate-200 px-5 py-5 sm:px-6">
-                <h3 className="font-display text-base font-semibold text-slate-950">Who wrote it and who checked it</h3>
-                <ol className="mt-3">
-                  {i.steps.filter((s) => s.state !== 'none').map((s, k, all) => (
-                    <li key={s.key} className="relative flex gap-3 pb-4 last:pb-0">
-                      {k < all.length - 1 && <span aria-hidden className="absolute bottom-0 left-3 top-6 w-px bg-slate-200" />}
-                      <span className={cn('relative flex h-6 w-6 shrink-0 items-center justify-center rounded-full border bg-white', s.state === 'done' ? 'border-emerald-300' : s.state === 'out' ? 'border-red-300' : 'border-slate-300')}>
-                        {s.state === 'done' || s.state === 'out' ? <StepMark step={s} /> : <span className={s.state === 'now' ? 'hq-live-dot' : 'h-1.5 w-1.5 rounded-full bg-slate-400'} aria-hidden />}
-                      </span>
-                      <div className="min-w-0 text-sm">
-                        <p className={cn('font-medium', s.state === 'out' ? 'text-red-700' : s.state === 'next' ? 'text-slate-500' : 'text-slate-950')}>
-                          {label(s.key).long}{stepWord(s, i.state)}
-                        </p>
-                        {(s.who || s.at) && <p className="text-[13px] text-slate-600">{[s.who && agentName(s.who), s.model && aiName(s.model), s.at && formatRelative(s.at, now)].filter(Boolean).join(' · ')}</p>}
-                        {s.says && <p className="mt-0.5 text-[13px] leading-snug text-slate-800 [overflow-wrap:anywhere]">{s.says}</p>}
-                      </div>
-                    </li>
-                  ))}
+              <section className="border-t border-slate-200 px-4 pb-5 pt-3 sm:px-6 sm:pb-6 sm:pt-4">
+                <h3 className="font-display text-sm font-semibold text-slate-950">History</h3>
+                <ol className="mt-2">
+                  {steps.map((s, k, all) => {
+                    const note = plainStepNote(s, gameTitle);
+                    return (
+                      <li key={s.key} className="relative flex gap-3 pb-2.5 last:pb-0 sm:pb-3">
+                        {k < all.length - 1 && <span aria-hidden className="absolute bottom-0 left-3 top-6 w-px bg-slate-200" />}
+                        <span className={cn('relative flex h-6 w-6 shrink-0 items-center justify-center rounded-full border bg-white', s.state === 'done' ? 'border-emerald-300' : s.state === 'out' ? 'border-red-300' : 'border-slate-300')}>
+                          {s.state === 'done' || s.state === 'out' ? <StepMark step={s} /> : <span className={s.state === 'now' ? 'hq-live-dot' : 'h-1.5 w-1.5 rounded-full bg-slate-400'} aria-hidden />}
+                        </span>
+                        <div className="min-w-0 text-sm">
+                          <p className={cn('leading-snug', s.state === 'out' ? 'font-medium text-red-700' : s.state === 'next' ? 'text-slate-500' : 'text-slate-950')}>
+                            <span className="font-medium">{plainStepTitle(s, i.state, gameTitle)}</span>
+                            {s.at && <span className="ml-2 text-[12.5px] text-slate-500">{formatRelative(s.at, now)}</span>}
+                          </p>
+                          {note && <p className="mt-0.5 text-[13px] leading-snug text-slate-600 [overflow-wrap:anywhere]">{note}</p>}
+                        </div>
+                      </li>
+                    );
+                  })}
                 </ol>
+                {hasTechDetails && (
+                  <details className="mt-4 border-t border-slate-100 pt-2.5 text-[12.5px] text-slate-600">
+                    <summary className="cursor-pointer select-none font-medium text-slate-700 hover:text-slate-950">Details</summary>
+                    <ul className="mt-2 space-y-1">
+                      {steps.filter((s) => s.who || s.model).map((s) => (
+                        <li key={s.key}>
+                          <b className="font-medium text-slate-800">{label(s.key).label}:</b> {[s.who && agentName(s.who), s.model && aiName(s.model), s.at && formatTbilisi(s.at)].filter(Boolean).join(' · ')}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
               </section>
             </div>
           </>
@@ -316,17 +369,32 @@ export function MadeOverview({ data, today, goals, onGoals, onRetryGoals, onFilt
   const goalAction = goals === null && onRetryGoals
     ? { label: 'Try again', onClick: onRetryGoals }
     : goals && goals > 0 && onGoals
-      ? { label: goals === 1 ? 'Watch it' : `Watch the ${n(goals)}`, onClick: onGoals }
+      ? { label: goals === 1 ? 'Review 1 goal' : `Review ${n(goals)} goals`, onClick: onGoals }
       : undefined;
   const autoNames = others.filled.slice(0, 3).map((g) => playName(g));
   const autoSays = others.filled.length > 3 ? `${autoNames.join(', ')} and ${others.filled.length - 3} more` : autoNames.join(', ');
+  const goalNeedsTop = data.day === today && (goals === null || (goals !== undefined && goals > 0));
+  const orderedGames = goalNeedsTop
+    ? [...data.games.filter((g) => g.key === 'guess-the-goal'), ...data.games.filter((g) => g.key !== 'guess-the-goal')]
+    : data.games;
   return (
     <div className="space-y-6">
       <Panel className="overflow-hidden">
         {data.games.length === 0 && !extraGoalRow && others.filled.length === 0 ? <EmptyState className="px-4 py-5">The agents wrote nothing on that day.</EmptyState> : null}
         {data.games.length + Number(extraGoalRow) > 0 && (
           <ul className="divide-y divide-slate-100">
-            {data.games.map((g) => {
+            {extraGoalRow && (
+              <OverLine
+                key="guess-the-goal"
+                name="Guess the Goal"
+                many={goals === null ? 'Could not check' : `${n(goals!)} ${goals === 1 ? 'needs' : 'need'} approval`}
+                says=""
+                warning={goals === null ? 'Could not check waiting goals' : undefined}
+                action={goalAction}
+                onOpen={() => (onGoals ? onGoals() : onFilter({ day, game: 'guess-the-goal' }))}
+              />
+            )}
+            {orderedGames.map((g) => {
               const w = writtenIn(g);
               const isGoal = g.key === 'guess-the-goal' && data.day === today;
               const useKickOff = g.key === 'zone-match' && kickOffToday !== null;
@@ -336,7 +404,7 @@ export function MadeOverview({ data, today, goals, onGoals, onRetryGoals, onFilt
               const many = isGoal && goals === null
                 ? 'Could not check'
                 : isGoal && goals && goals > 0
-                  ? `${n(goals)} ${goals === 1 ? 'waits' : 'wait'} for your yes`
+                  ? `${n(goals)} ${goals === 1 ? 'needs' : 'need'} approval`
                   : useKickOff
                     ? (kickOffToday > 0 ? `${n(kickOffToday)} ${writtenWord(g.key, kickOffToday)}` : kickOff?.says ? '0 in the game' : 'none yet')
                     : (g.live > 0 ? `${n(g.live)} ${ITEMS[g.key]?.[g.live === 1 ? 0 : 1] ?? writtenWord(g.key, g.live)}` : 'none yet');
@@ -347,24 +415,11 @@ export function MadeOverview({ data, today, goals, onGoals, onRetryGoals, onFilt
                   many={many}
                   says={[wentSays(w?.out, w?.moving), waitsText].filter(Boolean).join(', ')}
                   warning={isGoal && goals === null ? 'Could not check waiting goals' : undefined}
-                  mark={isGoal && goals && goals > 0 ? { owner: 'you', label: 'You', note: '' } : undefined}
                   action={isGoal ? goalAction : undefined}
                   onOpen={() => onFilter({ day, game: g.key })}
                 />
               );
             })}
-            {extraGoalRow && (
-              <OverLine
-                key="guess-the-goal"
-                name="Guess the Goal"
-                many={goals === null ? 'Could not check' : `${n(goals!)} ${goals === 1 ? 'waits' : 'wait'} for your yes`}
-                says=""
-                warning={goals === null ? 'Could not check waiting goals' : undefined}
-                mark={goals && goals > 0 ? { owner: 'you', label: 'You', note: '' } : undefined}
-                action={goalAction}
-                onOpen={() => (onGoals ? onGoals() : onFilter({ day, game: 'guess-the-goal' }))}
-              />
-            )}
           </ul>
         )}
         {others.filled.length > 0 && (
@@ -395,8 +450,8 @@ export function MadeOverview({ data, today, goals, onGoals, onRetryGoals, onFilt
                 <OverLine
                   key={d.day}
                   name={dayName(d.day, today).replace('Yesterday', `Yesterday, ${shortDay(d.day)}`)}
-                  many={some(d.live, 'question')}
-                  says={warning ? saysParts : d.person === undefined && d.n - d.live - d.out > 0 ? [saysParts, `${n(d.n - d.live - d.out)} not finished`].filter(Boolean).join(', ') : wentSays(d.out, Math.max(0, d.n - d.live - d.out - waitingPerson))}
+                  many={some(d.live, 'item')}
+                  says={warning ? saysParts : d.person === undefined ? saysParts : wentSays(d.out, Math.max(0, d.n - d.live - d.out - waitingPerson))}
                   warning={warning}
                   mark={stuckInfo ? { owner: 'nobody', label: 'Nobody yet', note: '' } : waitingPerson > 0 ? { owner: 'you', label: 'You', note: '' } : undefined}
                   onOpen={() => onFilter({ day: d.day === today ? undefined : d.day })}
@@ -453,8 +508,8 @@ export function MadeFilters({ data, filter, over = false, onFilter }: { data: Ha
           if (over && (!f.key || f.key === 'live')) return null;
           if (f.key && !on && (f.key === 'person' ? !count : count === 0)) return null;
           return (
-            <button key={f.label} type="button" aria-pressed={on} onClick={() => onFilter({ ...filter, state: f.key ?? undefined })} className={cn('h-9 rounded-lg border px-1.5 text-[12px] font-medium sm:px-3 sm:text-[13px] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand', on ? 'border-slate-950 bg-slate-950 text-white' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-400')}>
-              {f.label}{count !== undefined && <span className={cn('ml-1 tabular-nums', on ? 'text-white/75' : 'text-slate-500')}>{n(count)}</span>}
+            <button key={f.label} type="button" aria-pressed={on} onClick={() => onFilter({ ...filter, state: f.key ?? undefined })} className={cn(over ? 'h-8 rounded-lg border border-slate-300 bg-white px-2.5 text-[12px] font-medium text-slate-800 hover:border-slate-500 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand' : 'h-9 rounded-lg border px-1.5 text-[12px] font-medium sm:px-3 sm:text-[13px] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand', !over && (on ? 'border-slate-950 bg-slate-950 text-white' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-400'))}>
+              {f.label}{count !== undefined && <span className={cn('ml-1 tabular-nums', !over && on ? 'text-white/75' : 'text-slate-500')}>{n(count)}</span>}
             </button>
           );
         })}
@@ -504,7 +559,7 @@ export function MadeList({ filter, onFilter, now, most, onAll, onGame }: { filte
         {byProgram ? <FilledGameList key={byProgram.key} game={byProgram.key} added={byProgram.n} when={day === today ? 'today' : `on ${dayName(day, today)}`} now={now} most={most} onGame={onGame} />
           : filter.game && !others.known && !data.pages[0]!.games.some((g) => g.key === filter.game) ? (others.error ? <LoadErrorState error={others.error} fallback="This game could not be loaded" onRetry={others.retry} /> : <Loading />)
           : list.length === 0 ? <EmptyState className="px-4 py-5">{filter.state || filter.game ? 'None like this on that day.' : 'The agents wrote nothing on that day.'}</EmptyState>
-          : <ul>{byDay(list, list.length < total).map((r, at, all) => { const rows = r.items.map((i, k) => <Row key={i.id} i={i} alone={Boolean(filter.game)} now={now} onOpen={() => go(r.from + k)} />); return r.day ? <DayRow key={`${r.items[0]!.game}-${r.day}-${r.from}`} items={r.items} day={r.day} open={at === all.length - 1 && list.length < total}>{rows}</DayRow> : rows; })}</ul>}
+          : <ul inert={isPlaceholderData}>{byDay(list, list.length < total).map((r, at, all) => { const rows = r.items.map((i, k) => <Row key={i.id} i={i} alone={Boolean(filter.game)} now={now} onOpen={() => go(r.from + k)} />); return r.day ? <DayRow key={`${r.items[0]!.game}-${r.day}-${r.from}`} items={r.items} day={r.day} open={at === all.length - 1 && list.length < total}>{rows}</DayRow> : rows; })}</ul>}
         {byProgram ? null : most !== undefined ? (
           total > list.length && <button type="button" onClick={onAll} className="w-full border-t border-slate-200 px-4 py-3 text-left text-sm font-medium text-slate-950 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">See all {n(total)}</button>
         ) : hasNextPage && (

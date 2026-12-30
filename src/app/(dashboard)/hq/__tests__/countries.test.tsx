@@ -338,7 +338,7 @@ describe('what each game has about the country', () => {
     expect([r.get('party-quiz')!.says, r.get('daily-challenges')!.says]).toEqual(['60 questions about Moonland.', 'Nothing about Moonland yet.']);
     expect(r.get('party-quiz')!.has.map((x) => x.name)).toEqual(['Moon League']);
     // One order fills both, so only one of them has the button.
-    expect([r.get('party-quiz')!.ask?.game, r.get('daily-challenges')!.ask, r.get('daily-challenges')!.also]).toEqual(['party-quiz', null, ['What is asked for Party quiz goes in here too.']]);
+    expect([r.get('party-quiz')!.ask?.game, r.get('daily-challenges')!.ask, r.get('daily-challenges')!.also]).toEqual(['party-quiz', null, ['Uses Party quiz questions.']]);
     const none = rows({ quiz: { 'free-kicks': [], 'party-quiz': [], 'daily-challenges': [] } });
     expect([none.get('party-quiz')!.name, none.get('party-quiz')!.games, none.get('daily-challenges')!.name, none.get('daily-challenges')!.games]).toEqual(['Party quiz', 1, 'Daily challenges', 1]);
     const lot = [{ id: 'moon', name: 'Moon League', questions: 150 }];
@@ -419,7 +419,7 @@ describe('what each game has about the country', () => {
     const quiz = { 'free-kicks': [], 'party-quiz': [], 'daily-challenges': [] };
     expect(short({ boards: 0, packs: [], categories: [closed('Crater Rovers')], quiz }, [wished({ game: 'pistas', category: null, wanted: 5, ready: 2 })])).toMatchObject({ 'zone-match': 'Nothing yet', 'football-grid': 'Nothing yet', auction: 'Nothing yet', pistas: '5 asked for, 2 ready', 'party-quiz': 'Nothing yet' });
     const written = { ...closed('Crater Rovers'), bank: 90 };
-    expect([short({ categories: [written] })['zone-match'], table(moon({ categories: [written] }), kickOff(), []).get('zone-match')!.much]).toEqual(['90 questions written, not in the game yet', 'making']);
+    expect([short({ categories: [written] })['zone-match'], table(moon({ categories: [written] }), kickOff(), []).get('zone-match')!.much]).toEqual(['90 questions written', 'making']);
     expect(short({ boards: 0, ahead: { ...local().ahead, 'grid-daily': 1 }, packs: [{ name: 'A', footballers: 1, languages: false }, { name: 'B', footballers: 30, languages: false }], categories: [] })).toMatchObject({ 'zone-match': 'Nothing yet', 'football-grid': '0 boards, 1 daily puzzle', auction: '31 footballers in 2 packs' });
     expect(short({ categories: null, quiz: { ...quiz, 'party-quiz': null } })).toMatchObject({ 'zone-match': 'This could not be read just now.', 'party-quiz': 'This could not be read just now.', 'daily-challenges': 'Nothing yet' });
     expect(short({ quiz: undefined })['party-quiz']).toBe('This could not be read just now.');
@@ -488,7 +488,7 @@ describe('the page about a country', () => {
     h.country.mockResolvedValue(moon());
     h.countryGame.mockResolvedValue(kickOff({ rows: [row('ice', 'Ice Cup', { correct: 20 })] }));
   });
-  const about = () => screen.findByRole('heading', { name: 'Has something' });
+  const about = () => screen.findByRole('heading', { name: 'Ready' });
   type Window = ReturnType<typeof within>;
   /** The window, opened from the idea of easier questions in the Ice Cup. */
   const easy = async (): Promise<Window> => {
@@ -512,7 +512,7 @@ describe('the page about a country', () => {
   it('has what is missing first, each with a button to ask, and what people play one press away', async () => {
     h.country.mockResolvedValue(moon({ ahead: { 'grid-daily': 0, tenable: 4, 'football-race': 0, 'shared-player': 0 } }));
     show();
-    const missing = (await screen.findByRole('heading', { name: 'Nothing yet' })).closest('section')!;
+    const missing = (await screen.findByRole('heading', { name: 'Needs content' })).closest('section')!;
     expect(within(missing).getAllByRole('button', { name: /^Ask for / }).map((b) => b.getAttribute('aria-label'))).toEqual(['Ask for days: Horserace']);
     const open = () => ['country-has', 'country-plays', 'country-likes'].filter((id) => !document.getElementById(id)!.hidden);
     expect(open()).toEqual(['country-has']);
@@ -866,8 +866,11 @@ describe('the page about a country', () => {
     h.country.mockResolvedValue(moon({ categories: [written] }));
     h.desk.mockResolvedValue(fullDesk());
     render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Countries code="aa" game={null} onOpen={onOpen} askAbove /></QueryClientProvider>);
-    expect(await screen.findByText('Waiting to go live')).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Waiting to go live' })).toBeTruthy();
     expect(screen.queryByRole('img', { name: 'Good to know' })).toBeNull();
-    expect(screen.getByRole('img', { name: 'Neither good nor bad' })).toBeTruthy();
+    expect(screen.queryByRole('img', { name: 'Neither good nor bad' })).toBeNull();
+    // Country rail and phone chooser both show the missing count for the loaded country.
+    expect(within(screen.getByRole('navigation', { name: 'Countries' })).getByText(/2 missing/)).toBeTruthy();
+    expect(within(screen.getByRole('combobox', { name: 'Country' })).getByRole('option', { name: /Moonland · 2 missing/ })).toBeTruthy();
   });
 });

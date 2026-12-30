@@ -95,7 +95,7 @@ export const AGENT_PLAN: Readonly<Record<string, AgentPlan>> = {
   },
   'day-builder': {
     group: 'writes', does: 'Makes the next days of daily games before they run out.',
-    steps: ['Our program sees that a daily game has few days left.', 'It chooses what the next days are about, and nothing used before.', 'It writes each puzzle. Most need a web page behind every clue; Minuto takes its minutes from match records.'],
+    steps: ['Our program sees that a daily game has few days left.', 'It chooses what the next days are about, and nothing used before.', 'It writes each puzzle. Most need a web page behind every clue; What Minute? takes its minutes from match records.'],
     reads: 'Web pages, records of matches, and what was used before.', checkedBy: 'The Fact Checker, then the Translation Checker.', serves: { lines: ['days'] },
     off: { stops: 'No new days are written for its games. They end when their ready days are used up.', goesOn: 'The days that are ready, and games whose days a program makes.' },
   },

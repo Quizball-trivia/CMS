@@ -22,26 +22,21 @@ import { listed, playName } from './play';
 import { sayMatch } from './say-match';
 import { FixBadge, ToneMark } from './top';
 import { comesBack } from './trouble';
-import { lightOf, placeOf, waitsForYes, whoSay, WAY, type Light, type Place, type WayKey, type WayStep } from './way-plan';
+import { lightOf, placeOf, waitsForYes, WAY, type Light, type Place, type WayKey, type WayStep } from './way-plan';
 import { whoFixes } from './who-fixes';
 
 // The picture "from source to player": six steps in a row (one under the other on a phone). A step opens under itself:
 // who does it, each with its switch, and what they did last. The counting is in way-plan.ts.
 
-const ON_DARK: Record<Light, { dot: string; ink: string }> = {
-  working: { dot: 'hq-live-dot', ink: 'text-brand-lit' },
-  fine: { dot: 'h-2 w-2 rounded-full bg-brand', ink: 'text-white/70' },
-  needs: { dot: 'h-2 w-2 rounded-full bg-red-400', ink: 'font-semibold text-red-300' },
-  off: { dot: 'h-2 w-2 rounded-full border border-white/50', ink: 'text-white/70' },
-};
-const ON_WHITE: Record<Light, { dot: string; ink: string }> = {
+const ON_WHITE: Record<Light | 'warn', { dot: string; ink: string }> = {
   working: { dot: 'h-2 w-2 rounded-full bg-emerald-600 ring-4 ring-emerald-600/25', ink: 'text-emerald-800' },
   fine: { dot: 'h-2 w-2 rounded-full bg-emerald-600', ink: 'text-slate-600' },
-  needs: { dot: 'h-2 w-2 rounded-full bg-red-600', ink: 'text-red-700' },
+  warn: { dot: 'h-2 w-2 rounded-full bg-orange-500', ink: 'text-orange-700 font-medium' },
+  needs: { dot: 'h-2 w-2 rounded-full bg-red-600', ink: 'text-red-700 font-semibold' },
   off: { dot: 'h-2 w-2 rounded-full border border-slate-500 bg-white', ink: 'text-slate-600' },
 };
-const WORD: Record<Light, string> = { working: 'At work now', fine: 'Runs', needs: 'Broken', off: 'Off' };
-export const LightDot = ({ light, dark }: { light: Light; dark?: boolean }) => <span className={cn('inline-block shrink-0', (dark ? ON_DARK : ON_WHITE)[light].dot)} role="img" aria-label={WORD[light]} />;
+const WORD: Record<Light | 'warn', string> = { working: 'At work now', fine: 'Runs', warn: 'Out of date', needs: 'Broken', off: 'Off' };
+export const LightDot = ({ light }: { light: Light | 'warn'; dark?: boolean }) => <span className={cn('inline-block shrink-0', ON_WHITE[light].dot)} role="img" aria-label={WORD[light]} />;
 
 /** Pure: why a program broke off, without the words of the machine. */
 export const faultText = (text: string): string => text.replace(/^(Stopped|Failed):\s*/i, '').replace(/^exit-code, code (\d+)$/i, 'it ended with an error (code $1)');
@@ -51,7 +46,7 @@ export function lineOf(w: Worker, games: HarnessFlow['games'], ago: (iso: string
   if (comesBack(w) && w.state === 'failed') return 'Its AI account is used up. It goes on by itself';
   // Why stands in its window: a code of the machine helps nobody here.
   if (w.state === 'failed') return `Broken: its last try failed${w.lastAt ? ` ${ago(w.lastAt)}` : ''}`;
-  if (waitsForYes(w)) return 'Ready. Starts only after your yes';
+  if (waitsForYes(w)) return 'Ready to turn on. Needs approval';
   if (w.state === 'off') return w.detail || 'Switched off';
   if (w.state === 'hand') return 'Works only when a person starts it';
   if (w.state === 'unknown') return 'It does not tell HQ how it went';
@@ -76,7 +71,7 @@ export function WorkerRow({ w, games, ago, now, onOpen, wide }: { w: Worker; gam
       <span className="flex h-5 items-center"><LightDot light={light} /></span>
       <div className="min-w-0">
         <button type="button" id={cardId(w.id)} onClick={() => onOpen(w.id)} className="block rounded text-left text-sm font-semibold leading-5 text-slate-950 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-brand">{w.name}</button>
-        <p className="text-[13px] leading-snug text-slate-700"><span className="text-slate-600">{wide ? kindOf(w) : 'Works'} for {worksFor(w, games)}. </span>{w.does}</p>
+        <p className="text-[13px] leading-snug text-slate-700"><span className="text-slate-600">{(() => { const scope = worksFor(w, games); return `${wide ? kindOf(w) : 'Works'} for ${scope}${/[?.!]$/.test(scope) ? ' ' : '. '}`; })()}</span>{w.does}</p>
       </div>
       <div className={cn('col-start-2 text-[13px] leading-5 tabular-nums [overflow-wrap:anywhere]', wide && 'lg:col-start-3', ON_WHITE[light].ink)}>
         <p>{light === 'working' && <b className="font-semibold">Now: </b>}{light === 'working' ? lineOf(w, games, ago).replace(/^./, (c) => c.toLowerCase()) : lineOf(w, games, ago)}</p>
@@ -87,9 +82,9 @@ export function WorkerRow({ w, games, ago, now, onOpen, wide }: { w: Worker; gam
 }
 
 /** The same in one line: the name, and what it does now or did last. */
-export function WorkerLine({ w, games, ago, now, onOpen }: Omit<Parameters<typeof WorkerRow>[0], 'wide'>) {
+export function WorkerLine({ w, games, ago, now, onOpen, hideYou = false }: Omit<Parameters<typeof WorkerRow>[0], 'wide'> & { hideYou?: boolean }) {
   const light = lightOf(w);
-  const fixMark = light === 'needs' ? whoFixes(`${w.id} ${w.name} ${w.detail} ${w.failing ?? ''}`, now) : waitsForYes(w) ? { owner: 'you' as const, label: 'You' as const, note: '' } : null;
+  const fixMark = light === 'needs' ? whoFixes(`${w.id} ${w.name} ${w.detail} ${w.failing ?? ''}`, now) : !hideYou && waitsForYes(w) ? { owner: 'you' as const, label: 'You' as const, note: '' } : null;
   return (
     <li className={cn('relative grid min-h-11 grid-cols-[0.625rem_minmax(0,1fr)_1rem] items-center gap-x-3 gap-y-1 px-4 py-2 hover:bg-slate-50 sm:grid-cols-[0.625rem_15rem_minmax(0,1fr)_1rem]', light === 'needs' && 'bg-red-50/60 hover:bg-red-50')}>
       <LightDot light={light} />
@@ -160,7 +155,14 @@ export function WorkWindow({ work, place, onBack, onNext, onClose }: { work: Wor
               <DialogTitle className="font-display text-lg font-semibold text-slate-950">{[w.gameName, w.verdict].filter(Boolean).join(': ')}</DialogTitle>
               <DialogDescription className={cn('text-[13px] text-slate-700', !w.why && 'sr-only')}>{w.why ? `${w.by}: ${w.why}` : `Who made this ${w.word}, and what Good and Bad do`}</DialogDescription>
             </div>
-            {w.item && <ul key={w.id}><ItemCard item={w.item} facts={factsOf(w)}>{w.game && w.shelf && <MarkItem game={w.game} shelf={w.shelf} item={w.item} maker={w.by} />}{w.item.marks && w.game && w.shelf && <MarkWords game={w.game} shelf={w.shelf} word={w.word} madeBy={w.item.madeBy || w.by} number={!w.item.lines.some((l) => l.mark === 'wrong')} />}</ItemCard></ul>}
+            {w.item && (
+              <ul key={w.id}>
+                <ItemCard item={w.item} facts={factsOf(w)}>
+                  {w.game && w.shelf && <MarkItem game={w.game} shelf={w.shelf} item={w.item} maker={w.by} />}
+                  {w.item.marks && w.game && w.shelf && <MarkWords game={w.game} shelf={w.shelf} word={w.word} madeBy={w.item.madeBy || w.by} number={!w.item.lines.some((l) => l.mark === 'wrong')} />}
+                </ItemCard>
+              </ul>
+            )}
             {place && (
               <div className="sticky bottom-0 flex items-center justify-between border-t border-slate-200 bg-white px-4 py-2.5">
                 <Button variant="outline" size="sm" className="h-9" disabled={!onBack} onClick={onBack}><ArrowLeft className="h-4 w-4" aria-hidden />Previous</Button>
@@ -231,12 +233,12 @@ function LastWork({ step, game, games, ago }: { step: WayStep; game: HarnessGame
 export function stepStands(s: Pick<WayStep, 'key' | 'light' | 'says' | 'workers' | 'number' | 'words' | 'behind'>): Array<[string, string, Light?]> {
   const broken = s.workers.filter((w) => lightOf(w) === 'needs').length;
   const yes = s.workers.filter(waitsForYes).length;
-  const all = some(s.workers.length, 'agent or program', 'agents and programs');
+  const all = some(s.workers.length, 'tool');
   const off = s.workers.filter((w) => placeOf(w) === 'off').length;
-  const good = s.behind ? 'Mostly.' : s.key === 'game' ? `Yes. ${[s.number, s.words].filter(Boolean).join(' ')}. ${s.says}.` : s.workers.length === 0 ? `Yes. ${s.says}.` : `Yes. None of the ${all} here is broken.${off ? ` ${off} ${off === 1 ? 'is' : 'are'} switched off.` : ''}`;
+  const good = s.behind ? 'Mostly.' : s.key === 'game' ? `Yes. ${[s.number, s.words].filter(Boolean).join(' ')}. ${s.says}.` : s.workers.length === 0 ? `Yes. ${s.says}.` : `No problems found in ${all}.${off ? ` ${off} switched off.` : ''}`;
   return [
-    ['Is it all right?', s.light === 'needs' ? (broken > 0 ? `No. ${broken} of ${all} ${broken === 1 ? 'is' : 'are'} broken.` : `No. ${s.says}.`) : s.light === 'off' ? `${s.says}.` : good, s.light],
-    ...(broken + yes > 0 ? [['You have to do', broken > 0 ? 'Press the red name and read why.' : `Say yes or no to ${some(yes, 'new automatic helper')}: ${listed(s.workers.filter(waitsForYes).map((w) => w.name))}.`] as [string, string]] : []),
+    ['Status', s.light === 'needs' ? (broken > 0 ? `${broken} of ${all} ${broken === 1 ? 'is' : 'are'} broken.` : `${s.says}.`) : s.light === 'off' ? `${s.says}.` : good, s.light],
+    ...(broken + yes > 0 ? [['For you', broken > 0 ? 'Press the red name and read why.' : `Review ${some(yes, 'new automatic tool')}: ${listed(s.workers.filter(waitsForYes).map((w) => w.name))}.`] as [string, string]] : []),
   ];
 }
 
@@ -261,51 +263,51 @@ export function Way({ steps, game, open, onStep, games, now, onWorker, onQuestio
   const ago = (iso: string) => formatRelative(iso, now);
   const at = steps.findIndex((s) => s.key === open);
   return (
-    <section className="hq-flow p-3 sm:p-5" aria-label="From source to player">
+    <section className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 sm:p-5" aria-label="From source to player">
       {children}
       <ol className="grid gap-x-5 gap-y-2 xl:grid-cols-6">
         {steps.map((s, i) => {
           const on = s.key === open;
-          const does = whoSay(s.workers);
           const first = s.workers.some((w) => lightOf(w) === 'needs') ? undefined : s.workers.find(waitsForYes);
+          const cardLight: Light | 'warn' = s.behind && s.light !== 'needs' ? 'warn' : s.light;
+          const cardStatus = s.behind && s.light !== 'needs' ? `Out of date · ${s.says}` : s.says;
           return [
             <li key={s.key} className="relative min-w-0 xl:row-start-1">
               <button
                 type="button" aria-expanded={on} onClick={() => onStep(on ? null : s.key)}
-                className={cn('grid h-full w-full grid-cols-[minmax(0,1fr)_auto] content-start items-center gap-x-3 rounded-xl border bg-ink-2 px-3.5 py-3 text-left transition-colors hover:border-white/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand xl:flex xl:flex-col xl:items-stretch',
-                  on ? 'border-white bg-ink-3' : s.light === 'needs' ? 'border-red-400/70' : s.light === 'working' ? 'border-brand/50' : 'border-white/15', s.skipped && 'border-dashed')}
+                className={cn('grid h-full w-full grid-cols-[minmax(0,1fr)_auto] content-start items-center gap-x-3 rounded-xl border bg-white px-3.5 py-3 text-left transition-colors hover:border-slate-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand xl:flex xl:flex-col xl:items-stretch',
+                  on ? 'border-slate-950 ring-1 ring-slate-950' : cardLight === 'needs' ? 'border-red-300 bg-red-50/30' : cardLight === 'warn' ? 'border-orange-300' : cardLight === 'working' ? 'border-emerald-300' : 'border-slate-200', s.skipped && 'border-dashed')}
               >
-                <span className="text-[13px] font-medium text-white/80 xl:flex xl:items-center xl:justify-between">{s.title}<ChevronDown className={cn('hidden h-4 w-4 shrink-0 text-white/80 transition-transform xl:block', on && 'rotate-180')} aria-hidden /></span>
-                <ChevronDown className={cn('col-start-2 row-start-1 h-4 w-4 shrink-0 text-white/80 transition-transform xl:hidden', on && 'rotate-180')} aria-hidden />
+                <span className="text-[13px] font-medium text-slate-600 xl:flex xl:items-center xl:justify-between">{s.title}<ChevronDown className={cn('hidden h-4 w-4 shrink-0 text-slate-500 transition-transform xl:block', on && 'rotate-180')} aria-hidden /></span>
+                <ChevronDown className={cn('col-start-2 row-start-1 h-4 w-4 shrink-0 text-slate-500 transition-transform xl:hidden', on && 'rotate-180')} aria-hidden />
                 <span className="max-xl:col-span-2 leading-5 xl:mt-1.5 xl:block">
-                  {s.number !== null && <span className="mr-1.5 font-display text-xl font-semibold leading-7 tabular-nums text-white xl:mr-0 xl:block xl:text-[1.625rem] xl:leading-8">{s.number}</span>}
-                  <span className={cn('text-sm leading-5 text-white', s.number === null && 'xl:text-[15px] xl:font-medium')}>{s.words}</span>
+                  {s.number !== null && <span className="mr-1.5 font-display text-xl font-semibold leading-7 tabular-nums text-slate-950 xl:mr-0 xl:block xl:text-[1.625rem] xl:leading-8">{s.number}</span>}
+                  <span className={cn('text-sm leading-5 text-slate-900', s.number === null && 'xl:text-[15px] xl:font-medium')}>{s.words}</span>
                 </span>
-                <span className="text-[13px] leading-[1.125rem] text-white/75 max-xl:col-span-2 xl:mt-1 xl:block xl:flex-1">{s.more}</span>
-                <span className="flex flex-wrap items-center gap-x-2 text-[13px] max-xl:col-span-2 max-xl:mt-1.5 xl:mt-3 xl:min-h-[5.75rem] xl:content-start xl:border-t xl:border-white/10 xl:pt-2.5">
-                  <span className="flex items-baseline gap-x-2"><LightDot light={s.light} dark /><span className={cn('leading-5', ON_DARK[s.light].ink)}>{s.says}</span></span>
-                  {does && <span className="w-full leading-5 text-white/65 max-xl:hidden">{does}</span>}
+                <span className="text-[13px] leading-[1.125rem] text-slate-600 max-xl:col-span-2 xl:mt-1 xl:block xl:flex-1">{s.more}</span>
+                <span className="flex flex-wrap items-center gap-x-2 text-[13px] max-xl:col-span-2 max-xl:mt-1.5 xl:mt-3 xl:content-start xl:border-t xl:border-slate-100 xl:pt-2.5">
+                  <span className="flex items-baseline gap-x-2"><LightDot light={cardLight} /><span className={cn('leading-5', ON_WHITE[cardLight].ink)}>{cardStatus}</span></span>
                 </span>
               </button>
               {i < steps.length - 1 && (
                 <svg viewBox="0 0 20 12" aria-hidden className="absolute -right-5 top-[3.25rem] hidden h-3 w-5 overflow-visible xl:block">
-                  <path d="M3 6H16" className="hq-wire" data-on={s.light === 'working' ? 'working' : s.light === 'fine' ? 'today' : 'still'} />
-                  <path d="M12.5 2.5l4 3.5-4 3.5" className="hq-wire" data-on={s.light === 'working' ? 'working' : s.light === 'fine' ? 'today' : 'still'} strokeLinecap="round" strokeLinejoin="round" />
+                  <path d="M3 6H16" fill="none" strokeWidth="1.5" className={cardLight === 'working' ? 'stroke-emerald-600' : 'stroke-slate-300'} />
+                  <path d="M12.5 2.5l4 3.5-4 3.5" fill="none" strokeWidth="1.5" className={cardLight === 'working' ? 'stroke-emerald-600' : 'stroke-slate-300'} strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               )}
             </li>,
             on && (
-              <li key="detail" className="relative min-w-0 rounded-xl bg-white text-slate-950 xl:col-span-full xl:row-start-2 xl:mt-2">
-                <span aria-hidden className="absolute -top-1.5 hidden h-3 w-3 rotate-45 bg-white xl:block" style={{ left: `calc(${((at + 0.5) / steps.length) * 100}% - 6px)` }} />
+              <li key="detail" className="relative min-w-0 rounded-xl border border-slate-200 bg-white text-slate-950 shadow-sm xl:col-span-full xl:row-start-2 xl:mt-2">
+                <span aria-hidden className="absolute -top-1.5 hidden h-3 w-3 rotate-45 border-l border-t border-slate-200 bg-white xl:block" style={{ left: `calc(${((at + 0.5) / steps.length) * 100}% - 6px)` }} />
                 <dl className="grid gap-x-4 gap-y-1.5 border-b border-slate-200 px-4 py-3 text-sm leading-snug text-slate-800 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
                   <dt className="font-semibold text-slate-950 max-sm:-mb-1">What happens here</dt><dd>{s.skipped ? `Nothing. ${s.says}: every language shows the same.` : WAY[i]!.note}</dd>
-                  {!s.skipped && stepStands(s).map(([label, text, light]) => [<dt key={label} className="font-semibold text-slate-950 max-sm:-mb-1 max-sm:mt-1">{label}</dt>, <dd key={`${label}-text`} className={cn(light && 'flex gap-2.5', light === 'needs' && 'font-semibold text-red-700')}>{light && (s.behind && light !== 'needs' ? <ToneMark tone="soon" /> : <span className="mt-1.5 flex h-2 shrink-0 items-center"><LightDot light={light} /></span>)}<span>{text}{light && s.key === 'source' && s.note && <> {s.note}{onFacts && <> <button type="button" onClick={onFacts} className="rounded font-medium text-slate-950 underline decoration-slate-400 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">See which</button></>}</>}{label === 'You have to do' && first && <> <button type="button" onClick={() => onWorker(first.id)} className="rounded font-medium text-slate-950 underline decoration-slate-400 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">Read what it does</button></>}</span></dd>])}
+                  {!s.skipped && stepStands(s).map(([label, text, light]) => [<dt key={label} className="font-semibold text-slate-950 max-sm:-mb-1 max-sm:mt-1">{label}</dt>, <dd key={`${label}-text`} className={cn(light && 'flex gap-2.5', light === 'needs' && 'font-semibold text-red-700')}>{light && (s.behind && light !== 'needs' ? <ToneMark tone="soon" /> : <span className="mt-1.5 flex h-2 shrink-0 items-center"><LightDot light={light} /></span>)}<span>{text}{light && s.key === 'source' && s.note && <> {s.note}{onFacts && <> <button type="button" onClick={onFacts} className="rounded font-medium text-slate-950 underline decoration-slate-400 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">See which</button></>}</>}{label === 'For you' && first && <> <button type="button" onClick={() => onWorker(first.id)} className="rounded font-medium text-slate-950 underline decoration-slate-400 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">Review tool</button></>}</span></dd>])}
                 </dl>
                 {s.note && s.key !== 'source' && <p className="border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-800">{s.note}</p>}
                 {!s.skipped && s.key !== 'game' && (
                   <>
-                    {s.workers.length > 0 && <h3 className="px-4 pt-3 text-sm font-semibold text-slate-950">Who does it</h3>}
-                    {s.workers.length ? <WorkerList workers={s.workers} games={games} ago={ago} onOpen={onWorker} wide /> : <p className="px-4 py-3 text-sm text-slate-700">{s.says}. No agent of HQ works here.</p>}
+                    {s.workers.length > 0 && <h3 className="px-4 pt-3 text-sm font-semibold text-slate-950">Who does it ({s.workers.length})</h3>}
+                    {s.workers.length ? <WorkerList workers={s.workers} games={games} ago={ago} onOpen={onWorker} wide /> : <p className="px-4 py-3 text-sm text-slate-700">{s.says}. No tool of HQ works here.</p>}
                     {s.workers.length > 0 && <div className="border-t border-slate-200"><Fold flat title="What they did last" says="The newest three, and where each one is now"><LastWork step={s} game={game} games={games} ago={ago} /></Fold></div>}
                   </>
                 )}
