@@ -57,10 +57,10 @@ const show = async (page: React.ReactElement, until: () => unknown) => {
   return document.body.textContent!.replace(/\s+/g, ' ');
 };
 const today = () => show(<Now data={data} picture="steps" onPicture={vi.fn()} agent={null} onAgent={vi.fn()} onPage={vi.fn()} />, () => screen.queryByText(/things need you today|thing needs you today|thing is broken|things are broken/));
-const how = () => show(<Now data={data} diagram picture="steps" onPicture={vi.fn()} agent={null} onAgent={vi.fn()} onPage={vi.fn()} />, () => screen.queryByRole('button', { name: /^Made by/ }));
-const list = () => show(<AllGames now={NOW} onOpen={vi.fn()} />, () => screen.queryAllByText(/13 days ready, more come tonight/)[0] ?? null);
-const days = () => show(<DaysReady rows={[]} onOpen={vi.fn()} />, () => screen.queryAllByText(/13 days ready, more come tonight/)[0] ?? null);
-const one = (game: string) => show(<GamePage data={data} game={game} agent={null} onAgent={vi.fn()} onBack={vi.fn()} onQuestions={vi.fn()} />, () => screen.queryByRole('button', { name: /^In the game/ }));
+const how = () => show(<Now data={data} diagram picture="steps" onPicture={vi.fn()} agent={null} onAgent={vi.fn()} onPage={vi.fn()} />, () => screen.queryByRole('button', { name: /^2\. Written/ }));
+const list = () => show(<AllGames now={NOW} onOpen={vi.fn()} />, () => screen.queryAllByText(/Refilling tonight/)[0] ?? null);
+const days = () => show(<DaysReady rows={[]} onOpen={vi.fn()} />, () => screen.queryAllByText(/Refilling tonight/)[0] ?? null);
+const one = (game: string) => show(<GamePage data={data} game={game} agent={null} onAgent={vi.fn()} onBack={vi.fn()} onQuestions={vi.fn()} />, () => screen.queryByRole('button', { name: /^5\. In the games/ }));
 const agents = (who: 'all' | 'needs' = 'all') => show(<AgentsList data={data} who={who} onWho={vi.fn()} game={null} onGame={vi.fn()} open={null} onOpen={vi.fn()} />, () => screen.queryByText('Job lost'));
 const step = (name: RegExp) => screen.getByRole('button', { name }).textContent!;
 
@@ -69,30 +69,30 @@ it('says the same days left, with the same last day, on every page', async () =>
   for (const page of [b, c]) expect(page).toMatch(/Pebble Shot.*?13 days, to 15 Jan.*Krill Days.*?23 days, to 25 Jan/);
   expect(b).toMatch(/All \d+ games are live\. 2 daily games are filling up\./);
   expect(c).toContain('Every daily game has 13 days or more ready. 2 of 2 are short.');
-  for (const page of [b, c]) expect(page).toMatch(/Pebble Shot.*?13 days ready, more come tonight.*?Krill Days/);
+  for (const page of [b, c]) expect(page).toMatch(/Pebble Shot.*?Refilling tonight.*?Krill Days/);
   await one('sky-shot');
-  expect(step(/^In the game/)).toMatch(/13days ready, to 15 Jan.*Short: 13 of 30 days\. For now it is filled only up to 13 days/);
+  expect(step(/^5\. In the games/)).toMatch(/13days ready, to 15 Jan.*Short: 13 of 30 days\. For now it is filled only up to 13 days/);
   await one('krill');
-  expect(step(/^In the game/)).toMatch(/23days ready, to 25 Jan.*Short: 23 of 30 days, more are added by themselves/);
+  expect(step(/^5\. In the games/)).toMatch(/23days ready, to 25 Jan.*Short: 23 of 30 days, more are added by themselves/);
 });
 it('says the same started, checked, on the way and removed in the diagram and on the page of the game', async () => {
   await today();
-  expect(screen.queryByRole('button', { name: /^Made by/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^2\. Written/ })).toBeNull();
   await how();
-  expect([step(/^Made by/), step(/^Checked by/)]).toEqual([expect.stringMatching(/50started today/), expect.stringMatching(/37checked today30 passed, 7 removed\. 13 still on the way/)]);
+  expect([step(/^2\. Written/), step(/^3\. Checked/)]).toEqual([expect.stringMatching(/50started today/), expect.stringMatching(/37checked today30 passed, 7 removed\. 13 still on the way/)]);
   // One game has one number for its day, the one in its title: what came in.
   await one('moon');
-  expect([step(/^Made by/), step(/^Checked by/)]).toEqual([expect.stringMatching(/9new questions today/), expect.stringMatching(/7 removed today\. 13 still on the way/)]);
-  expect(step(/^Made by/) + step(/^Checked by/)).not.toMatch(/50|37|30/);
+  expect([step(/^2\. Written/), step(/^3\. Checked/)]).toEqual([expect.stringMatching(/9new questions today/), expect.stringMatching(/7 removed today\. 13 still on the way/)]);
+  expect(step(/^2\. Written/) + step(/^3\. Checked/)).not.toMatch(/50|37|30/);
 });
 it('says the same number of what is in a game, without what is only stored', async () => {
   const row = (page: string, name: string) => within(screen.getByRole('button', { name }).closest('li')!).queryByText(/320|900/)?.textContent ?? page;
   expect(row(await list(), 'Tic Tac Toe')).toBe('320 boards');
   expect(await list()).not.toContain('4,680');
   await one('football-grid');
-  expect(step(/^In the game/)).toMatch(/320boards players can get(?!4,680)/);
+  expect(step(/^5\. In the games/)).toMatch(/320boards players can get(?!4,680)/);
   await one('moon');
-  expect(step(/^In the game/)).toMatch(/900questions players can get/);
+  expect(step(/^5\. In the games/)).toMatch(/900questions players can get/);
   await today();
   fireEvent.click(screen.getByRole('button', { name: /^Show all games/ }));
   expect(row('', 'Moon Quiz')).toMatch(/^900 questions/);
@@ -102,12 +102,12 @@ it('counts the same broken things on Today, in the picture and on Agents, and no
   expect(screen.getByRole('status').textContent).toBe('3 things need you today.');
   expect(screen.getByRole('heading', { name: /^What you have to do/ }).textContent).toBe('What you have to do: 3 1 broken, 2 decisions');
   await how();
-  expect(step(/^Comes from/)).toContain('1 broken');
+  expect(step(/^1\. Football data/)).toContain('1 broken');
   await agents();
   const count = (title: RegExp) => Number(screen.getByRole('heading', { name: title }).textContent!.match(/(\d+)$/)![1]);
-  const [, all, programs] = document.body.textContent!.match(/(?:of|our) (\d+)(?: agents and (\d+) programs?)? (?:is|are) broken/)!;
+  const [, all] = document.body.textContent!.match(/of (\d+) automatic tools (?:is|are) broken/)!;
   expect([count(/^Needs you/), count(/^At work now/)]).toEqual([2, 1]);
-  expect(count(/^Needs you/) + count(/^At work now/) + count(/^Resting/) + Number(document.body.textContent!.match(/Switched off: (\d+)/)?.[1] ?? 0)).toBe(Number(all) + Number(programs ?? 0));
+  expect(count(/^Needs you/) + count(/^At work now/) + Number(document.body.textContent!.match(/Other tools:\s*(\d+)/)?.[1] ?? 0)).toBe(Number(all));
   await agents('needs');
   expect(screen.getAllByText('Job lost')).toHaveLength(1);
 });

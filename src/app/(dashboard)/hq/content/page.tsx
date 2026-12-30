@@ -163,35 +163,53 @@ function PageRow({ page, onPage, badges }: { page: PageKey; onPage: (page: PageK
     </DropdownMenuItem>
   );
   return (
-    <nav aria-label="Content pages" className="flex min-w-0 flex-wrap items-center gap-1">
-      {MAIN_PAGES.map((p) => (
-        <button key={p.key} type="button" aria-current={active === p.key ? 'page' : undefined} onClick={() => onPage(p.key)} className={cn(LINK, 'shrink-0 whitespace-nowrap', /* On a phone it stands in More, so that the pages take two rows. */ p.key === 'how' && active !== 'how' && 'max-sm:hidden', active === p.key ? 'bg-slate-950 text-white' : 'text-slate-700 hover:bg-slate-200/70 hover:text-slate-950')}>
-          {p.label}
-        </button>
-      ))}
-      <DropdownMenu>
-        <DropdownMenuTrigger aria-current={inMore ? 'page' : undefined} className={cn(LINK, 'inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap', inMore ? 'bg-slate-950 text-white' : 'text-slate-700 hover:bg-slate-200/70 hover:text-slate-950')}>
-          <span>{inMore ? pageLabel(active) : 'More'}</span><ChevronDown className="h-4 w-4" aria-hidden />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="center" collisionPadding={16} className="max-h-[min(40rem,82dvh)] w-[min(60rem,calc(100vw-2rem))] overflow-y-auto p-2">
-          <div className="grid gap-x-2 max-sm:divide-y max-sm:divide-slate-100 max-sm:[&_[role=menuitem]]:py-[3px] sm:grid-cols-2 sm:gap-y-2 lg:grid-cols-4">
-            {MORE_PAGES.map((g) => (
-              <div key={g.title}>
-                <DropdownMenuLabel className="text-[12px] font-medium text-slate-500 max-sm:hidden">{g.title}</DropdownMenuLabel>
-                {g.pages.map((p) => item(p))}
-                {g.title === 'Behind it' && active !== 'how' && (
-                  <DropdownMenuItem onSelect={() => onPage('how')} className="flex-col items-start gap-0 rounded-md sm:hidden"><span className="text-sm font-medium text-slate-950">How it works</span><span className="text-[12px] leading-snug text-slate-600">The drawings: how a question gets to a player</span></DropdownMenuItem>
-                )}
-                {g.title === 'Behind it' && (
-                  <DropdownMenuItem asChild className="flex-col items-start gap-0 rounded-md">
-                    <Link href="/hq/content/old"><span className="text-sm font-medium text-slate-950">Old view</span><span className="text-[12px] leading-snug text-slate-600">The Content page as it was before</span></Link>
-                  </DropdownMenuItem>
-                )}
-              </div>
-            ))}
-          </div>
-        </DropdownMenuContent>
-      </DropdownMenu>
+    <nav aria-label="Content pages" className="min-w-0">
+      <div className="sm:hidden">
+        <select
+          aria-label="Section"
+          value={active}
+          onChange={(e) => {
+            if (e.target.value === '__old') window.location.assign('/hq/content/old');
+            else onPage(e.target.value as PageKey);
+          }}
+          className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-950 focus-visible:outline-2 focus-visible:outline-brand"
+        >
+          {MAIN_PAGES.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
+          {MORE_PAGES.map((g) => (
+            <optgroup key={g.title} label={g.title}>
+              {g.pages.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
+              {g.title === 'Behind it' && <option value="__old">Old view</option>}
+            </optgroup>
+          ))}
+        </select>
+      </div>
+      <div className="hidden min-w-0 flex-wrap items-center gap-1 sm:flex">
+        {MAIN_PAGES.map((p) => (
+          <button key={p.key} type="button" aria-current={active === p.key ? 'page' : undefined} onClick={() => onPage(p.key)} className={cn(LINK, 'shrink-0 whitespace-nowrap', active === p.key ? 'bg-slate-950 text-white' : 'text-slate-700 hover:bg-slate-200/70 hover:text-slate-950')}>
+            {p.label}
+          </button>
+        ))}
+        <DropdownMenu>
+          <DropdownMenuTrigger aria-current={inMore ? 'page' : undefined} className={cn(LINK, 'inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap', inMore ? 'bg-slate-950 text-white' : 'text-slate-700 hover:bg-slate-200/70 hover:text-slate-950')}>
+            <span>{inMore ? pageLabel(active) : 'More'}</span><ChevronDown className="h-4 w-4" aria-hidden />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="center" collisionPadding={16} className="max-h-[min(40rem,82dvh)] w-[min(60rem,calc(100vw-2rem))] overflow-y-auto p-2">
+            <div className="grid gap-x-2 sm:grid-cols-2 sm:gap-y-2 lg:grid-cols-4">
+              {MORE_PAGES.map((g) => (
+                <div key={g.title}>
+                  <DropdownMenuLabel className="text-[12px] font-medium text-slate-500">{g.title}</DropdownMenuLabel>
+                  {g.pages.map((p) => item(p))}
+                  {g.title === 'Behind it' && (
+                    <DropdownMenuItem asChild className="flex-col items-start gap-0 rounded-md">
+                      <Link href="/hq/content/old"><span className="text-sm font-medium text-slate-950">Old view</span><span className="text-[12px] leading-snug text-slate-600">The Content page as it was before</span></Link>
+                    </DropdownMenuItem>
+                  )}
+                </div>
+              ))}
+            </div>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
     </nav>
   );
 }

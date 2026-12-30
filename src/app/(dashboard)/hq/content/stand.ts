@@ -112,9 +112,11 @@ export function standOf({ lines, broken, brokenNames = [], decide, known, paused
     ? 'bad'
     : paused || !known || (lines !== null && all === 0)
       ? 'off'
-      : decide > 0 || old > 0 || unknown.length > 0
+      : old > 0 || unknown.length > 0
         ? 'soon'
-        : 'good';
+        : decide > 0
+          ? 'none'
+          : 'good';
   return { tone, title, subline, rows };
 }
 

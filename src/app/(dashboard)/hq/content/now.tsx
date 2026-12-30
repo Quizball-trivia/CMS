@@ -42,7 +42,8 @@ export function gamesToday(lines: readonly HarnessGameLine[], made: Pick<Harness
   const isNew = (r: GameToday) => r.fresh.n > 0;
   const isUnknown = (r: GameToday) => r.days === null && r.live == null;
   const goalsUnknown = goals === null;
-  const needsSomething = (r: GameToday) => Boolean(r.days?.short || r.days?.urgent || r.live === 0 || isUnknown(r) || ((goalsUnknown || goals > 0) && r.key === 'guess-the-goal'));
+  // Waiting goals are already in Today's top inbox, so Guess the Goal is only lifted here when empty, unknown, or goals failed to load.
+  const needsSomething = (r: GameToday) => Boolean(r.days?.short || r.days?.urgent || r.live === 0 || isUnknown(r) || (goalsUnknown && r.key === 'guess-the-goal'));
   return {
     needs: rows.filter(needsSomething).sort((a, b) => left(a) - left(b) || a.name.localeCompare(b.name)),
     rest: [
@@ -67,22 +68,23 @@ function ByGame({ rows, goals = 0, stale = false, now, onGame }: { rows: ReturnT
       : (r.days?.short || r.days?.urgent || r.live === 0)
         ? (knownFix(`${r.key} ${r.name}${r.days?.short || r.days?.urgent ? ` ${r.days.left} days left` : ''}`, now) ?? (r.days?.filling ? null : whoFixes(`${r.key} ${r.name}`, now)))
         : null;
+    const showLowWarn = Boolean(r.days && !r.days.urgent && (r.days.left < 14 || !r.days.filling));
     return (
       <li key={r.key} className="relative flex min-h-11 items-center gap-x-3 px-4 py-2 hover:bg-slate-50 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_1rem] md:gap-x-3">
         <span className="min-w-0 max-md:flex-1">
           <button type="button" onClick={() => onGame(r.key)} className="block min-w-0 rounded text-left text-sm font-semibold text-slate-950 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-brand">{r.name}</button>
           {needsMark && needsMark.owner !== 'you' && <FixBadge mark={needsMark} className="mt-0.5" />}
-          {!needsMark && r.days?.filling && (r.days.short || r.days.urgent) && <span className="block text-[12px] text-slate-600">More come tonight</span>}
+          {!needsMark && r.days?.filling && (r.days.short || r.days.urgent) && <span className="block text-[12px] text-slate-600">Refilling tonight</span>}
         </span>
-        <span className="text-[13px] tabular-nums text-slate-700">{r.fresh.n > 0 ? <b className="font-semibold text-slate-950">{n(r.fresh.n)} new {r.unit[r.fresh.n === 1 ? 0 : 1]}</b> : r.key === 'guess-the-goal' && goals === null ? 'Could not check waiting goals' : goals && goals > 0 && r.key === 'guess-the-goal' ? <b className="font-semibold text-slate-950">{n(goals)} {goals === 1 ? 'needs' : 'need'} approval</b> : moving > 0 ? `${n(moving)} on the way` : <span className="max-md:hidden">nothing new</span>}</span>
-        <span className={cn('shrink-0 text-right text-[13px] tabular-nums whitespace-nowrap md:text-left', r.days?.urgent ? 'font-semibold text-red-700' : unknown ? 'text-slate-600' : 'text-slate-700')}>{r.days ? <>{r.days.short && !r.days.urgent && <TriangleAlert className="mr-1 inline h-3.5 w-3.5 align-[-2px] text-slate-600" role="img" aria-label="Fewer days than we want:" />}{n(r.days.left)} {r.days.left === 1 ? 'day' : 'days'}<span className="max-md:hidden"> ready</span></> : unknown ? 'We do not know how much is left' : <>{n(r.live!)}<span className={cn(r.fresh.n > 0 && 'max-md:hidden')}> {r.unit[r.live === 1 ? 0 : 1]}</span>{r.fresh.n > 0 && <span className="md:hidden"> in all</span>}</>}</span>
+        <span className="text-[13px] tabular-nums text-slate-700">{r.fresh.n > 0 ? <b className="font-semibold text-slate-950">{n(r.fresh.n)} new {r.unit[r.fresh.n === 1 ? 0 : 1]}</b> : r.key === 'guess-the-goal' && goals === null ? 'Could not check waiting goals' : moving > 0 ? `${n(moving)} on the way` : <span className="max-md:hidden">nothing new</span>}</span>
+        <span className={cn('shrink-0 text-right text-[13px] tabular-nums whitespace-nowrap md:text-left', r.days?.urgent ? 'font-semibold text-red-700' : unknown ? 'text-slate-600' : 'text-slate-700')}>{r.days ? <>{showLowWarn && <TriangleAlert className="mr-1 inline h-3.5 w-3.5 align-[-2px] text-amber-700" role="img" aria-label="Under 14 days ready:" />}{n(r.days.left)} {r.days.left === 1 ? 'day' : 'days'}<span className="max-md:hidden"> ready</span></> : unknown ? 'We do not know how much is left' : <>{n(r.live!)}<span className={cn(r.fresh.n > 0 && 'max-md:hidden')}> {r.unit[r.live === 1 ? 0 : 1]}</span>{r.fresh.n > 0 && <span className="md:hidden"> in all</span>}</>}</span>
         <ChevronRight className="h-4 w-4 shrink-0 text-slate-400 max-md:-ml-2" aria-hidden />
       </li>
     );
   };
   return (
     <Panel className="overflow-hidden">
-      {(rows.needs.length > 0 || all) && <div className="hidden gap-x-3 border-b border-slate-200 px-4 py-2 text-[13px] font-medium text-slate-600 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_1rem]" aria-hidden><span>Game</span><span>New today</span><span>Players can get</span></div>}
+      {(rows.needs.length > 0 || all) && <div className="hidden gap-x-3 border-b border-slate-200 px-4 py-2 text-[13px] font-medium text-slate-600 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_1rem]" aria-hidden><span>Game</span><span>New today</span><span>Ready</span></div>}
       {rows.needs.length > 0 ? <ul className="divide-y divide-slate-100">{rows.needs.map(row)}</ul> : <p className="px-4 py-4 text-sm text-slate-700">{rows.rest.length === 0 ? 'No games were returned.' : stale ? 'Could not check every game just now.' : 'No game needs anything right now.'}</p>}
       {rows.rest.length > 0 && (
         <>
@@ -186,7 +188,7 @@ export function Now({ data, diagram = false, picture, onPicture, agent, onAgent,
         <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
           <div>
             <h2 id="by-game" className="font-display text-lg font-semibold text-slate-950">The games today</h2>
-            <p className="text-sm text-slate-600">Games that need attention.{lines && desk && runningOut(lines.games, desk).some((g) => g.days.short) && <> <span className="whitespace-nowrap"><TriangleAlert className="mr-1 inline h-3.5 w-3.5 align-[-2px]" aria-hidden />fewer than 30 days ready.</span></>}</p>
+            <p className="text-sm text-slate-600">Games that need attention.{lines && desk && runningOut(lines.games, desk).some((g) => g.days.left < 14 || !g.days.filling) && <> <span className="whitespace-nowrap"><TriangleAlert className="mr-1 inline h-3.5 w-3.5 align-[-2px] text-amber-700" aria-hidden />under 14 days ready.</span></>}</p>
           </div>
           <button type="button" onClick={() => onPage('questions')} className="flex min-h-9 items-center gap-1 rounded text-sm font-medium text-slate-950 underline decoration-slate-300 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">Read the new questions<ChevronRight className="h-4 w-4" aria-hidden /></button>
         </div>
