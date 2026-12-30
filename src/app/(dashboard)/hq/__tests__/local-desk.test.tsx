@@ -408,6 +408,37 @@ describe('LocalDesk Decisions 1-7', () => {
     expect(formatProofBox({ quote: 'From our match records, no public page — Tarnwick 2-1 Orvel, 1998-05-02.', sourceUrl: '', sourceTitle: 'x' }, 'ka').text).toBe('Tarnwick 2-1 Orvel, 1998-05-02.');
   });
 
+  it('confirms no idea and saves no note while a list is loading, because that would stop the loading', async () => {
+    const props = noopProps();
+    props.onCreateIdea.mockResolvedValue({
+      id: 'idea-1', seatConnected: true, status: 'planned', message: null, messageKa: null, createdAt: '2026-12-30T10:00:00Z',
+      plan: { country: 'Georgia', game: 'moneyDrop', count: 5, difficulty: 'mixed', examples: [{ en: 'Tarnwick', ka: 'Tarnwick' }], question: null },
+    });
+    const page = (refreshing: boolean) => <LocalDesk data={makeData({ canOrder: true, agent: { ...makeData().agent, helperState: 'done' } })} refreshing={refreshing} {...props} />;
+    const { rerender } = render(page(false));
+    fireEvent.click(screen.getByRole('button', { name: /^Change$/ }));
+    fireEvent.change(screen.getByPlaceholderText(/one line for the team/i), { target: { value: 'Wrong year' } });
+    rerender(page(true));
+    const save = screen.getByRole('button', { name: 'Save note' }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    fireEvent.submit(save.closest('form')!);
+    expect(props.onReview).not.toHaveBeenCalled();
+    rerender(page(false));
+    fireEvent.click(screen.getByRole('button', { name: /my own idea/i }));
+    const make = screen.getByRole('button', { name: 'Make plan' });
+    fireEvent.change(make.closest('form')!.querySelector('input')!, { target: { value: 'Coastal Cup finals' } });
+    fireEvent.click(make);
+    const yes = () => screen.getByRole('button', { name: 'Yes, make them' }) as HTMLButtonElement;
+    await waitFor(() => expect(yes().disabled).toBe(false));
+    rerender(page(true));
+    expect(yes().disabled).toBe(true);
+    fireEvent.click(yes());
+    expect(props.onConfirmIdea).not.toHaveBeenCalled();
+    rerender(page(false));
+    fireEvent.click(yes());
+    await waitFor(() => expect(props.onConfirmIdea).toHaveBeenCalledWith('idea-1'));
+  });
+
   it('shows no orders and no own ideas while the server does not build them', () => {
     render(<LocalDesk data={makeData({ canOrder: undefined })} onSelectCountry={vi.fn()} onReview={vi.fn()} onUndoDecision={vi.fn()} onCreateOrder={vi.fn()} onCancelOrder={vi.fn()} onCreateIdea={vi.fn()} onConfirmIdea={vi.fn()} onCancelIdea={vi.fn()} />);
     expect(screen.queryByRole('button', { name: /what we need/i })).toBeNull();

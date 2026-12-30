@@ -278,7 +278,7 @@ export function LocalDesk({
       action: 'good' | 'change' | 'not_good',
       opts?: { reason?: LocalDeskReviewPayload['reason']; note?: string; reasonLabel?: string },
     ) => {
-      if (!currentItem || mutating || refreshFailed) return;
+      if (!currentItem || busy) return;
       const item = currentItem;
       setSavingReview(true);
       setReviewError(null);
@@ -316,7 +316,7 @@ export function LocalDesk({
         setSavingReview(false);
       }
     },
-    [currentItem, mutating, refreshFailed, onReview, onRefresh, t],
+    [currentItem, busy, onReview, onRefresh, t],
   );
 
   // Rule 2 & 3 & Decision 7: undo strictly by server-returned decisionId; server returns fresh `desk`.
@@ -430,7 +430,7 @@ export function LocalDesk({
   // Step 4: real "My own idea" endpoint — inline notice inside drawer
   const handleSubmitIdea = async () => {
     const prompt = ideaText.trim();
-    if (prompt.length < 3 || mutating) return;
+    if (prompt.length < 3 || busy) return;
     setIdeaSubmitting(true);
     setIdeaNotice(null);
     try {
@@ -451,7 +451,7 @@ export function LocalDesk({
   };
 
   const handleConfirmIdea = async () => {
-    if (!ideaResult || !ideaResult.plan || mutating) return;
+    if (!ideaResult || !ideaResult.plan || busy) return;
     setIdeaSubmitting(true);
     setIdeaNotice(null);
     try {
@@ -468,7 +468,7 @@ export function LocalDesk({
   };
 
   const handleCancelIdea = async () => {
-    if (!ideaResult || mutating) return;
+    if (!ideaResult || busy) return;
     setIdeaSubmitting(true);
     setIdeaNotice(null);
     try {
@@ -903,7 +903,7 @@ export function LocalDesk({
               />
               <Button
                 type="submit"
-                disabled={mutating || changeNote.trim().length < 2}
+                disabled={busy || changeNote.trim().length < 2}
                 className="h-10 gap-1.5 bg-slate-950 text-white hover:bg-slate-800"
               >
                 <Send className="h-3.5 w-3.5" aria-hidden />
@@ -921,7 +921,7 @@ export function LocalDesk({
                   <button
                     key={r.id}
                     type="button"
-                    disabled={mutating}
+                    disabled={busy}
                     onClick={() =>
                       void submitReview('not_good', {
                         reason: r.id,
@@ -1190,7 +1190,7 @@ export function LocalDesk({
                 />
                 <Button
                   type="submit"
-                  disabled={mutating || ideaText.trim().length < 3}
+                  disabled={busy || ideaText.trim().length < 3}
                   className="h-10 bg-slate-950 text-white hover:bg-slate-800"
                 >
                   {ideaSubmitting ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden /> : null}
@@ -1226,7 +1226,7 @@ export function LocalDesk({
                   <Button
                     type="button"
                     size="sm"
-                    disabled={mutating}
+                    disabled={busy}
                     onClick={() => void handleConfirmIdea()}
                     className="bg-slate-950 text-white hover:bg-slate-800"
                   >
@@ -1236,7 +1236,7 @@ export function LocalDesk({
                     type="button"
                     size="sm"
                     variant="outline"
-                    disabled={mutating}
+                    disabled={busy}
                     onClick={() => void handleCancelIdea()}
                   >
                     {t.ideaCancel}
