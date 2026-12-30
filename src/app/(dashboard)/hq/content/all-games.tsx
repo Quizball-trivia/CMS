@@ -64,7 +64,7 @@ export function shortDays(list: readonly DayGame[], names = false): string {
   const short = list.filter((g) => g.days.short);
   if (short.length === 0) return '';
   const allAuto = short.every((g) => g.days.filling && !stopsEarly(g.days));
-  if (allAuto && !names) return `${short.length} daily ${short.length === 1 ? 'game is' : 'games are'} being refilled.`;
+  if (allAuto && !names) return `${short.length} daily ${short.length === 1 ? 'game is short of days and refills itself' : 'games are short of days and refill themselves'}.`;
   return `${short.length} of ${list.length} daily games ${short.length === 1 ? 'is' : 'are'} short of days${names ? `: ${listed(short.map((g) => `${g.name} (${g.days.left} left)`))}` : ''}.`;
 }
 /** Pure: what to know about the calendars: is there anything to do, and who is short. */

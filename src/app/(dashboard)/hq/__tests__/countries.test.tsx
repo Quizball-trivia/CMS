@@ -413,7 +413,7 @@ describe('what each game has about the country', () => {
   it('says each game in a few words, and never more than was read', () => {
     const short = (over: Partial<CountryLocal> = {}, asked: AskedContent[] = []) => Object.fromEntries([...table(moon(over), kickOff(), asked)].map(([k, r]) => [k, r.short]));
     expect(short()).toEqual({
-      'zone-match': '1 category, 40 questions', 'football-grid': '12 boards, no daily puzzle', auction: '120 footballers', tenable: 'Questions on 4 of the next 30 days', 'football-race': 'Questions on 1 of the next 30 days',
+      'zone-match': '1 category, 40 questions', 'football-grid': '12 boards, no daily puzzle', auction: '120 footballers', tenable: 'Appears on 4 of the next 30 days', 'football-race': 'Appears on 1 of the next 30 days',
       'shared-player': 'Not in the next 30 days', pistas: 'Countries are not counted for this game yet', 'party-quiz': '60 questions', 'daily-challenges': 'Nothing yet',
     });
     const quiz = { 'free-kicks': [], 'party-quiz': [], 'daily-challenges': [] };
@@ -870,7 +870,7 @@ describe('the page about a country', () => {
     expect(screen.queryByRole('img', { name: 'Good to know' })).toBeNull();
     expect(screen.queryByRole('img', { name: 'Neither good nor bad' })).toBeNull();
     // Country rail and phone chooser both show the missing count for the loaded country.
-    expect(within(screen.getByRole('navigation', { name: 'Countries' })).getByText(/2 need content/)).toBeTruthy();
-    expect(within(screen.getByRole('combobox', { name: 'Country' })).getByRole('option', { name: /Moonland · 2 need content/ })).toBeTruthy();
+    expect(within(screen.getByRole('navigation', { name: 'Countries' })).getByText(/2 without content/)).toBeTruthy();
+    expect(within(screen.getByRole('combobox', { name: 'Country' })).getByRole('option', { name: /Moonland · 2 without content/ })).toBeTruthy();
   });
 });

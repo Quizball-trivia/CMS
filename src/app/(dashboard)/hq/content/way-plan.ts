@@ -161,7 +161,7 @@ export function wayOf({ team, game, desk, lines, made, football, refused, checke
         if (game && base.light === 'needs') Object.assign(base, { light: 'fine', says: 'Uses the facts we saved before' });
         // On the page of one game every number is about that game.
         if (game && fromFacts) return { ...base, number: null, words: 'Our football database', more: reads.some((r) => /web pages/i.test(r)) ? 'And web pages, read while writing' : undefined };
-        if (fromFacts && people) return { ...base, number: n(people), words: 'footballers we know', more: base.behind ? sourcesBehind(watched) : 'And web pages, read while writing' };
+        if (fromFacts && people) return { ...base, number: n(people), words: people === 1 ? 'footballer we know' : 'footballers we know', more: base.behind ? sourcesBehind(watched) : 'And web pages, read while writing' };
         return { ...base, number: null, words: reads.join(', ') || 'Web pages', ...(workers.length === 0 && { light: 'fine' as const, says: 'Read while writing' }) };
       }
       case 'make': {

@@ -523,7 +523,7 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
 
       {unsure.length > 0 && (
         <Section
-          title="Waiting for you"
+          title={`Not sure yet (${countOf(waiting.unsure, waiting.atLeast)})`}
           description="Right approves it for the next update. Wrong keeps it refused."
         >
           <Panel className="overflow-hidden">
@@ -544,7 +544,7 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
       )}
 
       <Section
-        title="Most refused right answers by game"
+        title="Games with the most right answers still refused"
         description={allGamesOpenCount > 3 ? `Top 3 of ${n(allGamesOpenCount)} games with refused right answers.` : undefined}
       >
         {topThree.length === 0 ? (
