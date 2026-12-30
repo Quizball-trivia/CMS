@@ -68,6 +68,7 @@ function SeatCard({ a, now, personal = false }: { a: Seat; now: number; personal
         <Allowance key={r.key} row={r} softPct={a.softPct} personal={personal} />
       ))}
       {a.provider === 'codex' && rows.length === 0 && <p className="text-[12px] text-slate-500">GPT does not tell us how much of its limit is used.</p>}
+      <GptWeek seat={a} />
       <SeatEmail seat={a} weeklyReset={weeklyResetOf(rows)} />
       <p className="flex flex-wrap items-center justify-between gap-x-2 text-[12px] tabular-nums text-slate-600">
         {!personal && (
@@ -190,6 +191,27 @@ export function LimitsTop({ data, now, onAgents }: { data: HarnessOverview; now:
       ))}</ul>
       {weeks.length > 0 && <p className="mt-2 text-[13px] text-slate-600">The black line shows how much of that AI’s week is gone.</p>}
     </PageTop>
+  );
+}
+
+const WORK: Record<string, string> = { urgent: 'refused answers and reports', new: 'new questions', facts: 'facts of the daily games', rounds: 'new daily rounds', rest: 'other work', stored: 'second readings' };
+
+/** The one GPT account is spent in an order over the week: what has used its share, and what a second Claude read instead. */
+function GptWeek({ seat }: { seat: Seat }) {
+  const waits = (seat.windows?.seven_day?.waits ?? []).map((w) => WORK[w] ?? w);
+  const gap = seat.gap?.instead ? seat.gap : null;
+  const one = seat.gap?.oneMaker ? seat.gap : null;
+  if (!waits.length && !gap && !one) return null;
+  return (
+    <div className="space-y-1 text-[12px] text-slate-600">
+      {waits.length > 0 && <p>Over their share for now, so they wait or go to Claude: {waits.join(', ')}.</p>}
+      {one && <p className="font-medium text-amber-800">No second maker for {one.oneMaker} of {one.checks} checks in 24 hours: a Claude checked what a Claude wrote.</p>}
+      {gap && (
+        <p>
+          In 7 days a second Claude read {gap.instead} questions instead of GPT.{gap.again > 0 && ` GPT read ${gap.again} of them again and objected to ${gap.objected}.`}
+        </p>
+      )}
+    </div>
   );
 }
 

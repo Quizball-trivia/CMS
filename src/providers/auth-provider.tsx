@@ -11,6 +11,8 @@ import {
 import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { authService } from '@/services';
+import { harnessApi } from '@/lib/harness-api';
+import { cmsRole } from '@/lib/freecroco/access';
 import { clearAnalyticsBoardStorage } from '@/lib/analytics/board-cache';
 import { clearHqAnalyticsStorage } from '@/lib/analytics/hq-cache';
 import { AUTH_TOKEN_KEY, REFRESH_TOKEN_KEY, AUTH_EXPIRY_KEY } from '@/lib/constants';
@@ -91,6 +93,20 @@ export function AuthProvider({ children }: AuthProviderProps) {
     }
   }, [storeSession]);
 
+  const resolveEffectiveUser = useCallback(async (userData: User): Promise<User> => {
+    // Only ask /local-desk/me when the ordinary role check would send the account to /no-access.
+    if (cmsRole(userData.role) !== 'none') return userData;
+    try {
+      const probe = await harnessApi.localDeskMe();
+      if (probe?.localEditor) {
+        return { ...userData, role: 'local_editor' };
+      }
+    } catch {
+      // 403 / 404: ordinary user without local-editor grant -> stays 'user' -> /no-access
+    }
+    return userData;
+  }, []);
+
   const checkAuth = useCallback(async () => {
     try {
       const token = localStorage.getItem(AUTH_TOKEN_KEY);
@@ -112,7 +128,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       }
 
       const userData = await authService.getMe();
-      setUser(userData);
+      setUser(await resolveEffectiveUser(userData));
     } catch {
       // Token invalid or expired
       clearSession();
@@ -120,7 +136,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     } finally {
       setIsLoading(false);
     }
-  }, [refreshSession, clearSession]);
+  }, [refreshSession, clearSession, resolveEffectiveUser]);
 
   useEffect(() => {
     checkAuth();
@@ -174,8 +190,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
     // Fetch full user profile after login
     const userData = await authService.getMe();
-    setUser(userData);
-  }, [storeSession, queryClient]);
+    setUser(await resolveEffectiveUser(userData));
+  }, [storeSession, queryClient, resolveEffectiveUser]);
 
   const logout = useCallback(async () => {
     try {

@@ -43,6 +43,7 @@ import { QuestionCheckerPage } from './question-checker';
 import { NeedsYou } from './questions';
 import { RankedRunway } from './ranked-runway';
 import { Refused } from './refused';
+import { OldMistakes } from './old-mistakes';
 import { StandsStill } from './stands-still';
 import { LiveCheck } from './live-check';
 import { LimitsTop, Seats } from './seats';
@@ -411,6 +412,7 @@ export default function HqContentPage() {
           {opened.has('days') && (
             <div hidden={page !== 'days'} className="space-y-9">
               <DaysReady rows={data.runway} onOpen={(game) => go('games', { game })}>
+                <Fold title="Old mistakes" says="Stored days that today’s football facts say are wrong, with Make again and Undo"><OldMistakes /></Fold>
                 <Fold title="Puzzles for the next days" says="What the Day Builder makes now, and which puzzles are ready to go into a day"><DayBuilder allPaused={data.settings.paused} /></Fold>
                 <Fold title="Every date, game by game" says="The full table, also with games that are closed or not open yet"><GameMap onOpenTab={goPage} /></Fold>
               </DaysReady>

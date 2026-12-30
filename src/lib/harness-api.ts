@@ -1,6 +1,17 @@
 // Data layer for the HQ Content tab (`/admin/harness`), through the shared apiClient like hq-api.ts.
+import type {
+  LocalDeskCancelOrderResult,
+  LocalDeskConfirmIdeaResult,
+  LocalDeskCreateOrderPayload,
+  LocalDeskCreateOrderResult,
+  LocalDeskData,
+  LocalDeskIdeaResult,
+  LocalDeskReviewPayload,
+  LocalDeskReviewResult,
+  LocalDeskUndoResult,
+} from '@/app/(dashboard)/hq/local/local-desk.types';
 import { apiClient } from '@/services';
-import type { HarnessOutputBoard, HarnessReadsBoard, HarnessAgentLatest, HarnessAgentsWork, HarnessMade, HarnessMadeQuery, HarnessMadeText, HarnessGameLines, HarnessGameLineDetail, HarnessShelfPage, HarnessAnswerChecks, HarnessTransfers, HarnessTransferScout, HarnessTransfersQuery, HarnessTriedAnswer, HarnessFlow, HarnessFootball, HarnessFootballClubDetail, HarnessFootballPeople, HarnessMakers, HarnessRefused, HarnessRefusedAnswer, HarnessReportedPage, HarnessShowEmail, HarnessContentDay, HarnessContentMap, HarnessEngTask, HarnessEngTaskStatus, HarnessEngTasks, HarnessDayRound, HarnessDays, HarnessFeedback, HarnessFeedbackPastEmails, HarnessFeedbackRead, HarnessIdeaKind, HarnessMarket, HarnessGameChange, HarnessGameChanges, HarnessGames, HarnessReport, HarnessReports, HarnessCreateEvent, HarnessCreateRequest, HarnessItemAction, HarnessOverview, HarnessPriority, HarnessSettings, HarnessUpdateSettingsRequest, HarnessOutreach, HarnessOutreachMessage, HarnessOutreachSettings, HarnessOutreachUpdate, HarnessInvestorStatus, HarnessReplyDecision, HarnessItemMark, HarnessMarks, HarnessShelfItem, QuestionChecker, QuestionPutBack, HarnessAnswerFind, HarnessAnswerTester, HarnessTrial, HarnessTrialGame, HarnessTrialTitle, CountryGame, CountryLevel, CountryList, CountryView, AskCategory, AskContentBody, AskedContent, ContentDesk, CountryAsked, GoalBoards, GoalDecision, GoalState, HarnessDoubtChecker } from '@/types';
+import type { HarnessHurtBoard, HarnessHurtDay, HarnessOutputBoard, HarnessReadsBoard, HarnessAgentLatest, HarnessAgentsWork, HarnessMade, HarnessMadeQuery, HarnessMadeText, HarnessGameLines, HarnessGameLineDetail, HarnessShelfPage, HarnessAnswerChecks, HarnessTransfers, HarnessTransferScout, HarnessTransfersQuery, HarnessTriedAnswer, HarnessFlow, HarnessFootball, HarnessFootballClubDetail, HarnessFootballPeople, HarnessMakers, HarnessRefused, HarnessRefusedAnswer, HarnessReportedPage, HarnessShowEmail, HarnessContentDay, HarnessContentMap, HarnessEngTask, HarnessEngTaskStatus, HarnessEngTasks, HarnessDayRound, HarnessDays, HarnessFeedback, HarnessFeedbackPastEmails, HarnessFeedbackRead, HarnessIdeaKind, HarnessMarket, HarnessGameChange, HarnessGameChanges, HarnessGames, HarnessReport, HarnessReports, HarnessCreateEvent, HarnessCreateRequest, HarnessItemAction, HarnessOverview, HarnessPriority, HarnessSettings, HarnessUpdateSettingsRequest, HarnessOutreach, HarnessOutreachMessage, HarnessOutreachSettings, HarnessOutreachUpdate, HarnessInvestorStatus, HarnessReplyDecision, HarnessItemMark, HarnessMarks, HarnessShelfItem, QuestionChecker, QuestionPutBack, HarnessAnswerFind, HarnessAnswerTester, HarnessTrial, HarnessTrialGame, HarnessTrialTitle, CountryGame, CountryLevel, CountryList, CountryView, AskCategory, AskContentBody, AskedContent, ContentDesk, CountryAsked, GoalBoards, GoalDecision, GoalState, HarnessDoubtChecker } from '@/types';
 
 const BASE = '/admin/harness';
 
@@ -158,6 +169,38 @@ export const harnessApi = {
   countries(days: number): Promise<CountryList> {
     return apiClient.get<CountryList>(`${BASE}/countries?days=${days}`);
   },
+  /** HQ -> Local content (Tato's desk): access probe, fast prepared read, review/undo, orders, and ideas. */
+  localDeskMe(): Promise<{ localEditor: boolean; role: string }> {
+    return apiClient.get<{ localEditor: boolean; role: string }>(`${BASE}/local-desk/me`);
+  },
+  localDesk(country?: string, filter?: 'open' | 'failed'): Promise<LocalDeskData> {
+    const params = new URLSearchParams();
+    if (country) params.set('country', country);
+    if (filter) params.set('filter', filter);
+    const qs = params.toString();
+    return apiClient.get<LocalDeskData>(`${BASE}/local-desk${qs ? `?${qs}` : ''}`);
+  },
+  localDeskReview(itemId: string, body: LocalDeskReviewPayload): Promise<LocalDeskReviewResult> {
+    return apiClient.post(`${BASE}/local-desk/review/${encodeURIComponent(itemId)}`, body);
+  },
+  localDeskUndoDecision(decisionId: string): Promise<LocalDeskUndoResult> {
+    return apiClient.delete(`${BASE}/local-desk/decisions/${encodeURIComponent(decisionId)}`);
+  },
+  localDeskCreateOrder(body: LocalDeskCreateOrderPayload): Promise<LocalDeskCreateOrderResult> {
+    return apiClient.post(`${BASE}/local-desk/orders`, body);
+  },
+  localDeskCancelOrder(orderId: string): Promise<LocalDeskCancelOrderResult> {
+    return apiClient.post(`${BASE}/local-desk/orders/${encodeURIComponent(orderId)}/cancel`, {});
+  },
+  localDeskCreateIdea(body: { prompt: string; country?: string }): Promise<LocalDeskIdeaResult> {
+    return apiClient.post(`${BASE}/local-desk/ideas`, body);
+  },
+  localDeskConfirmIdea(ideaId: string): Promise<LocalDeskConfirmIdeaResult> {
+    return apiClient.post(`${BASE}/local-desk/ideas/${encodeURIComponent(ideaId)}/confirm`, {});
+  },
+  localDeskCancelIdea(ideaId: string): Promise<{ ideaId: string; status: 'cancelled' }> {
+    return apiClient.post(`${BASE}/local-desk/ideas/${encodeURIComponent(ideaId)}/cancel`, {});
+  },
   country(market: string, days: number): Promise<CountryView> {
     return apiClient.get<CountryView>(`${BASE}/countries/${market}?days=${days}`);
   },
@@ -194,6 +237,13 @@ export const harnessApi = {
   /** How much of what players get was read by a checker. */
   reads(): Promise<HarnessReadsBoard> {
     return apiClient.get<HarnessReadsBoard>(`${BASE}/reads`);
+  },
+  /** Stored days with an old mistake; one is made again, or put back as it was. */
+  hurtDays(): Promise<HarnessHurtBoard> {
+    return apiClient.get<HarnessHurtBoard>(`${BASE}/hurt-days`);
+  },
+  changeHurtDay({ game, day, version, plan }: Pick<HarnessHurtDay, 'game' | 'day' | 'version' | 'plan'>, what: 'remake' | 'undo') {
+    return apiClient.post<{ asked?: boolean; undone?: boolean }>(`${BASE}/hurt-days/${encodeURIComponent(game)}/${encodeURIComponent(day)}/${what}`, what === 'undo' ? { version, plan } : { version });
   },
   switchMaker(id: string, on: boolean) {
     return apiClient.put<{ id: string; on: boolean }>(`${BASE}/makers/${encodeURIComponent(id)}/on`, { on });

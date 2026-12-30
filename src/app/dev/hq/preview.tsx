@@ -11,6 +11,7 @@ import HqContentPage from '@/app/(dashboard)/hq/content/page';
 import HqEngineeringPage from '@/app/(dashboard)/hq/engineering/page';
 import HqFeedbackPage from '@/app/(dashboard)/hq/feedback/page';
 import HqGamesPage from '@/app/(dashboard)/hq/games/page';
+import HqLocalDeskPage from '@/app/(dashboard)/hq/local/page';
 import HqHomePage from '@/app/(dashboard)/hq/page';
 import HqTableDerbyPage from '@/app/(dashboard)/hq/partners/table-derby/page';
 import HqRevenuePage from '@/app/(dashboard)/hq/revenue/page';
@@ -153,6 +154,166 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
     footballClub: (id: unknown) => saved(`football&club=${encodeURIComponent(String(id))}`),
     // Levels of the countries live here until a reload.
     countries: async () => ((await saved('countries')) as SavedCountries).list,
+    localDeskMe: async () => ({ localEditor: true, role: 'local_editor' }),
+    localDesk: async (country?: unknown, filter?: unknown) => {
+      const raw = (await saved('local-desk')) as Record<string, unknown>;
+      const chosen = typeof country === 'string' && country ? country : 'ge';
+      const activeFilter = filter === 'failed' ? 'failed' : 'open';
+      const allQueue = Array.isArray(raw.reviewQueue)
+        ? (raw.reviewQueue as Array<{ country: string; blockedReason?: string; checks?: Array<{ state: string }> }>)
+        : [];
+      const isFailed = (item: { blockedReason?: string; checks?: Array<{ state: string }> }) =>
+        Boolean(item.blockedReason || item.checks?.some((c) => c.state === 'failed'));
+      const openCounts: Record<string, number> = { ge: 0, tr: 0, es: 0, it: 0, uk: 0, fr: 0, de: 0, br: 0 };
+      const failedCounts: Record<string, number> = { ge: 0, tr: 0, es: 0, it: 0, uk: 0, fr: 0, de: 0, br: 0 };
+      for (const item of allQueue) {
+        if (isFailed(item)) failedCounts[item.country] = (failedCounts[item.country] ?? 0) + 1;
+        else openCounts[item.country] = (openCounts[item.country] ?? 0) + 1;
+      }
+      const filtered = allQueue.filter((i) => i.country === chosen && (activeFilter === 'failed' ? isFailed(i) : !isFailed(i)));
+      const activeCounts = activeFilter === 'failed' ? failedCounts : openCounts;
+      const countries = Array.isArray(raw.countries)
+        ? (raw.countries as Array<Record<string, unknown>>).map((c) => ({
+            ...c,
+            reviewCount: openCounts[String(c.code)] ?? 0,
+          }))
+        : [];
+      const needs = Array.isArray(raw.needs)
+        ? (raw.needs as Array<Record<string, unknown>>).map((n) => {
+            const game = String(n.game ?? '');
+            const makerAvailable = game !== 'missingXi' && game !== 'ticTacToe';
+            const count = Number(n.count ?? 0);
+            return {
+              ...n,
+              orderBatchMax: Math.min(5, Math.max(1, count)),
+              places: Number(n.places ?? 1),
+              makerAvailable,
+              makerNote: makerAvailable ? null : `${game === 'missingXi' ? 'Missing XI' : 'Tic Tac Toe'} cannot start from HQ yet.`,
+              makerNoteKa: makerAvailable ? null : 'HQ-დან ჯერ ვერ იწყება.',
+            };
+          })
+        : [];
+      const rawSummary = (raw.madeSummary ?? {}) as Record<string, number>;
+      return {
+        ...raw,
+        selectedCountry: chosen,
+        filter: activeFilter,
+        pageSize: 20,
+        reviewTotal: activeCounts[chosen] ?? 0,
+        openTotal: openCounts[chosen] ?? 0,
+        failedTotal: failedCounts[chosen] ?? 0,
+        hasMore: false,
+        reviewCountsByCountry: activeCounts,
+        openCountsByCountry: openCounts,
+        failedCountsByCountry: failedCounts,
+        reviewedToday: 0,
+        countries,
+        needs,
+        reviewQueue: filtered,
+        orders: Array.isArray(raw.orders) ? raw.orders : [],
+        nightlyCap: raw.nightlyCap ?? {
+          nightDay: new Date().toISOString().slice(0, 10),
+          maxTotal: 20,
+          usedTotal: 0,
+          remainingTotal: 20,
+          maxPerGameCountry: 5,
+          usedByGameCountry: {},
+        },
+        madeSummary: {
+          liveDays: rawSummary.liveDays ?? 0,
+          builtSwitchedOffDays: rawSummary.builtSwitchedOffDays ?? 0,
+          openQuestions: rawSummary.openQuestions ?? rawSummary.waitingChecks ?? 0,
+          failedQuestions: rawSummary.failedQuestions ?? rawSummary.failedChecks ?? 0,
+        },
+        agent: {
+          name: "Tato's Scout",
+          seatConnected: false,
+          seatLabel: 'Your agent has no AI account yet',
+          seatLabelKa: 'შენს აგენტს AI ანგარიში ჯერ არ აქვს',
+          isOn: false,
+          status: 'unconnected',
+          weeklyUsed: null,
+          weeklyLimit: null,
+          resetsAt: null,
+          resetsAtKa: null,
+        },
+      };
+    },
+    localDeskReview: async (itemId: unknown, body: unknown) => {
+      const b = body as { game: string; market: string; action: string; reason?: string };
+      const desk = await harnessApi.localDesk(b.market);
+      return {
+        decisionId: `preview-dec-${Date.now()}`,
+        itemId: String(itemId),
+        game: b.game,
+        market: b.market,
+        action: b.action,
+        mark: b.action === 'good' ? 'good' : 'bad',
+        hardStop: b.reason === 'fact_wrong',
+        removedMarkets: b.reason === 'fact_wrong' ? [b.market] : [],
+        reportedToCheckLine: false,
+        reportId: null,
+        by: 'Preview editor',
+        reviewTotal: desk.reviewTotal,
+        reviewCountsByCountry: desk.reviewCountsByCountry,
+        reviewedToday: 1,
+        desk: { ...desk, reviewedToday: 1 },
+      };
+    },
+    localDeskUndoDecision: async (decisionId: unknown) => {
+      const desk = await harnessApi.localDesk('ge');
+      return {
+        decisionId: String(decisionId),
+        itemId: '',
+        game: 'moneyDrop',
+        market: 'ge',
+        country: 'ge',
+        undone: true,
+        restoredMarkets: [],
+        reviewTotal: desk.reviewTotal,
+        reviewCountsByCountry: desk.reviewCountsByCountry,
+        reviewedToday: 0,
+        desk,
+      };
+    },
+    localDeskCreateOrder: async (body: unknown) => {
+      const b = body as { game: string; market: string; count: number; difficulty?: string; topic?: string };
+      const desk = await harnessApi.localDesk(b.market);
+      return {
+        id: `preview-order-${Date.now()}`,
+        name: `${b.market.toUpperCase()} · ${b.count}`,
+        game: b.game,
+        gameName: b.game,
+        gameNameKa: b.game,
+        market: b.market,
+        wanted: b.count,
+        difficulty: b.difficulty ?? 'mixed',
+        topic: b.topic ?? '',
+        state: 'queued',
+        nightDay: new Date().toISOString().slice(0, 10),
+        by: 'Preview editor',
+        createdAt: new Date().toISOString(),
+        desk,
+      };
+    },
+    localDeskCancelOrder: async (orderId: unknown) => {
+      const desk = await harnessApi.localDesk('ge');
+      return { id: String(orderId), state: 'cancelled', market: 'ge', desk };
+    },
+    localDeskCreateIdea: async () => ({
+      id: `preview-idea-${Date.now()}`,
+      seatConnected: false,
+      status: 'no_seat',
+      message: 'Your agent has no AI account yet',
+      messageKa: 'შენს აგენტს AI ანგარიში ჯერ არ აქვს',
+      plan: null,
+      createdAt: new Date().toISOString(),
+    }),
+    localDeskConfirmIdea: async (ideaId: unknown) => {
+      const desk = await harnessApi.localDesk('ge');
+      return { ideaId: String(ideaId), status: 'ordered', desk };
+    },
+    localDeskCancelIdea: async (ideaId: unknown) => ({ ideaId: String(ideaId), status: 'cancelled' }),
     country: async (market: unknown) => ((await saved('countries')) as SavedCountries).views[String(market)],
     countryGame: async (market: unknown, game: unknown) => withLevels(((await saved('countries')) as SavedCountries).games[`${String(market)}/${String(game)}`]),
     setCountryLevels: async (market: unknown, game: unknown, body: unknown) => {
@@ -282,7 +443,7 @@ function scheduleUninstall(): void {
 }
 
 /** HQ pages the preview can show, by the path they have in the real dashboard. */
-const PREVIEW_PATH = /^\/hq(?:\/(content-gaps|content\/old|content|games|agents|feedback|engineering|revenue|studio|competitions|marketing|partners\/table-derby|partners|investors))?\/?(\?.*)?$/;
+const PREVIEW_PATH = /^\/hq(?:\/(content-gaps|content\/old|content|local|games|agents|feedback|engineering|revenue|studio|competitions|marketing|partners\/table-derby|partners|investors))?\/?(\?.*)?$/;
 
 /**
  * Every link out of a preview page is a full page load: an HQ page opens as its preview (/hq/games → /dev/hq/games),
@@ -300,6 +461,7 @@ function leaveByFullLoad(event: React.MouseEvent): void {
 const PAGES = {
   home: HqHomePage,
   content: HqContentPage,
+  local: HqLocalDeskPage,
   games: HqGamesPage,
   'content-gaps': HqContentGapsPage,
   agents: HqAgentsPage,

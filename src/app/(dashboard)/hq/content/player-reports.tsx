@@ -31,18 +31,20 @@ function Reported({ item, name, onSettled }: { item: HarnessReportedItem; name: 
   const fine = usePlayerReportFine();
   const busy = wrong.isPending || fine.isPending;
   const failed = (e: unknown) => void toast.error(errorMessage(e, 'Could not save it'));
+  const said = item.kinds.filter((k) => k !== 'strange');
   const callFine = () => fine.mutate({ game: item.game, shelf: item.shelf, itemId: item.itemId }, { onSuccess: onSettled });
   return (
     <li className="flex items-start gap-4 px-4 py-3 max-md:flex-col max-md:gap-2">
       <div className="min-w-0 flex-1 text-[13px] text-slate-600">
         <p className="text-sm font-semibold text-slate-950">{item.title}</p>
-        <p className="mt-0.5">{name}. Players said: {item.kinds.map((k) => KIND[k] ?? k).join(', ')}</p>
+        <p className="mt-0.5">{name}.{said.length > 0 && ` Players said: ${said.map((k) => KIND[k] ?? k).join(', ')}`}</p>
+        {item.kinds.includes('strange') && <p className="mt-0.5">Players answer it as if it were wrong{item.picked ? `: ${item.picked.right} of ${item.picked.all} chose our answer, ${item.picked.wrong} the same other one` : ''}.</p>}
         {item.comments.map((c, i) => <p key={i} className="mt-0.5 break-words text-slate-900">“{c}”</p>)}
       </div>
       <div className="w-60 shrink-0 text-[13px] text-slate-600 max-md:w-auto">
         <p className={cn('font-medium', STATE[item.state].tone)}>{STATE[item.state].label}</p>
         {item.said && <p>{item.said}</p>}
-        <p>{item.players === 1 ? '1 player' : `${item.players} players`}, last {formatTbilisi(item.lastAt)}</p>
+        <p>{item.players > 0 && `${item.players === 1 ? '1 player' : `${item.players} players`}, `}last {formatTbilisi(item.lastAt)}</p>
       </div>
       <div className="flex w-48 shrink-0 justify-end gap-2 max-md:w-auto">
         {item.state !== 'fine' && <Button size="sm" variant="outline" disabled={busy} onClick={callFine}>{fine.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}It is fine</Button>}

@@ -1,9 +1,11 @@
 // Role-aware access for the dashboard. The server enforces the same split; this is UX so a partner
 // staff member never lands on (or sees links to) screens that would only answer 403.
 
-export type CmsRole = 'admin' | 'partner_staff' | 'none';
+export type CmsRole = 'admin' | 'partner_staff' | 'local_editor' | 'none';
 
 export const PARTNER_STAFF_ROLE = 'partner_staff';
+export const LOCAL_EDITOR_ROLE = 'local_editor';
+export const LOCAL_DESK_ROOT = '/hq/local';
 export const FREECROCO_ROOT = '/freecroco';
 /** Staff accounts are granted by Quizball admins; a partner editor must never grant access. */
 export const FREECROCO_STAFF = `${FREECROCO_ROOT}/staff`;
@@ -20,7 +22,9 @@ export const ADMIN_HOME = '/hq';
  *  member, now a plain user) has no CMS access at all. */
 export function cmsRole(role: string | null | undefined): CmsRole {
   if (role === 'admin') return 'admin';
-  return role === PARTNER_STAFF_ROLE ? 'partner_staff' : 'none';
+  if (role === PARTNER_STAFF_ROLE) return 'partner_staff';
+  if (role === LOCAL_EDITOR_ROLE) return 'local_editor';
+  return 'none';
 }
 
 interface RouteRule {
@@ -31,6 +35,7 @@ interface RouteRule {
 // One map for the sidebar and the layout guard. A route is a path prefix on segment boundaries;
 // the longest match wins, and anything unlisted is admin-only.
 export const ROUTE_ROLES: readonly RouteRule[] = [
+  { route: LOCAL_DESK_ROOT, roles: ['admin', 'local_editor'] },
   { route: FREECROCO_ROOT, roles: ['admin', 'partner_staff'] },
   { route: FREECROCO_STAFF, roles: ['admin'] },
   ...FREECROCO_ADMIN_ONLY.map((route) => ({ route, roles: ['admin'] as const })),
@@ -55,7 +60,9 @@ export const NO_ACCESS = '/no-access';
 
 export function homeForRole(role: string | null | undefined): string {
   const r = cmsRole(role);
-  return r === 'partner_staff' ? FREECROCO_ROOT : r === 'admin' ? ADMIN_HOME : NO_ACCESS;
+  if (r === 'partner_staff') return FREECROCO_ROOT;
+  if (r === 'local_editor') return LOCAL_DESK_ROOT;
+  return r === 'admin' ? ADMIN_HOME : NO_ACCESS;
 }
 
 /** Where the layout guard sends the user, or null when the path is theirs to see. */
