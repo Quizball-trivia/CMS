@@ -360,7 +360,7 @@ it('shows passed Kick Off questions that still wait in MadeOverview even when no
     };
     render(<MadeOverview data={made} today="2026-12-25" onFilter={vi.fn()} />);
     const row = screen.getByRole('button', { name: /^Kick Off/ });
-    expect(row.textContent).toContain('10 of them wait for the final check');
+    expect(row.textContent).toContain('10 of them still wait for the final check');
     expect(row.textContent).not.toContain('none yet');
   } finally {
     h.lines = undefined;

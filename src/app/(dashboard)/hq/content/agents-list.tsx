@@ -76,7 +76,7 @@ export function AgentsList({ data, who, onWho, game, onGame, open, onOpen }: Age
   const says = teamSays(mine, data.settings.paused, Boolean(work.data && fresh && !flow.error && !makers.error && !work.error));
   const picked = who !== 'all' || q !== '';
   const { needs, busy, rest: all } = groupsOf(mine);
-  const [rest, off] = [all.filter((w) => !isWho(w, 'off')), all.filter((w) => isWho(w, 'off'))];
+  const [rest, off, unseen] = [all.filter((w) => !isWho(w, 'off') && !isWho(w, 'silent')), all.filter((w) => isWho(w, 'off')), all.filter((w) => isWho(w, 'silent'))];
   const otherMain = rest.length + off.length;
   const otherTotal = otherMain + hidden.length;
   const line = (w: Worker) => <WorkerLine key={w.id} w={w} {...row} />;
@@ -108,6 +108,7 @@ export function AgentsList({ data, who, onWho, game, onGame, open, onOpen }: Age
         <>
           <Group id="needs-you" title="Needs you" n={needs.length} forYou none="Nobody.">{needs.map(needLine)}</Group>
           <Group id="at-work" title="At work now" n={busy.length} light="working" none="Nobody this minute.">{busy.map(line)}</Group>
+          {unseen.length > 0 && <Panel className="overflow-hidden"><Fold flat title={<>HQ cannot see: <span className="tabular-nums">{unseen.length}</span></>} says="They work, but do not tell HQ how it went"><ul className="divide-y divide-slate-100">{unseen.map(line)}</ul></Fold></Panel>}
           {otherTotal > 0 && (
             <Panel className="overflow-hidden">
               <Fold
@@ -117,7 +118,7 @@ export function AgentsList({ data, who, onWho, game, onGame, open, onOpen }: Age
               >
                 {rest.length > 0 && (
                   <div>
-                    <p className="border-b border-slate-100 bg-slate-50 px-4 py-2 text-[12px] font-semibold text-slate-600">Waiting for work, started by a person, or not seen by HQ ({rest.length})</p>
+                    <p className="border-b border-slate-100 bg-slate-50 px-4 py-2 text-[12px] font-semibold text-slate-600">Waiting for work or started by a person ({rest.length})</p>
                     <ul className="divide-y divide-slate-100">{rest.map(line)}</ul>
                   </div>
                 )}

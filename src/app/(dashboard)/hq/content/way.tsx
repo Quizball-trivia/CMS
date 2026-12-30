@@ -151,18 +151,22 @@ export function WorkWindow({ work, place, onBack, onNext, onClose }: { work: Wor
   const handId = isKickOffCopy(id) || (w?.shelf === 'bank' && isQuestionId(id)) ? id! : null;
   // Taken out in this window: its title and what Good and Bad do say so at once, whatever the list behind still holds.
   const out = Boolean(useQuestionByHand(work ? handId : null).data?.taken);
+  const [turned, setTurned] = useState<string | null>(null);
+  if (out && turned !== handId) setTurned(handId);
+  // Taken out, or put back, since the window opened: what the list said of it is over.
+  const over = handId !== null && turned === handId;
   return (
     <Dialog open={work !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent {...focusBack} className="max-h-[94dvh] gap-0 overflow-y-auto sm:max-h-[84dvh] bg-white p-0 sm:max-w-2xl">
         {w && (
           <>
             <div className="border-b border-slate-200 px-4 py-3 pr-12">
-              <DialogTitle className="font-display text-lg font-semibold text-slate-950">{out ? 'Out of the games' : [w.gameName, w.verdict].filter(Boolean).join(': ')}</DialogTitle>
+              <DialogTitle className="font-display text-lg font-semibold text-slate-950">{out ? 'Out of the games' : over ? 'Back in the games' : [w.gameName, w.verdict].filter(Boolean).join(': ')}</DialogTitle>
               <DialogDescription className={cn('text-[13px] text-slate-700', !w.why && 'sr-only')}>{w.why ? `${w.by}: ${w.why}` : `Who made this ${w.word}, and what Good and Bad do`}</DialogDescription>
             </div>
             {w.item && (
               <ul key={w.id}>
-                <ItemCard item={w.item} facts={factsOf(w)}>
+                <ItemCard item={over ? { ...w.item, note: '' } : w.item} facts={over ? factsOf(w).filter(([label]) => label !== 'In the game since') : factsOf(w)}>
                   {handId && <TakeOut key={handId} id={handId} live={w.item.live} lang="en" shown={{ title: w.item.title, options: w.item.lines.map((l) => ({ text: l.text, right: l.mark === 'right' })) }} />}
                   {w.game && w.shelf && <MarkItem game={w.game} shelf={w.shelf} item={w.item} maker={w.by} />}
                   {w.item.marks && !out && w.game && w.shelf && <MarkWords game={w.game} shelf={w.shelf} word={w.word} madeBy={w.item.madeBy || w.by} number={!w.item.lines.some((l) => l.mark === 'wrong')} />}

@@ -144,7 +144,7 @@ export function gameTop({ name, unit, live, today, days, missing = 0, broken }: 
   const unknown = !days && live === null;
   return {
     tone: bad ? 'bad' : missing > 0 ? 'soon' : unknown ? 'off' : days?.short ? 'none' : 'good',
-    title: [{ text: bad ? `${name} needs you:` : missing > 0 ? `${name} has` : `${name} ·` }, { text: `${holds}${!days && today > 0 ? ` (${n(today)} new today)` : ''}`, bad: empty || lone }, ...(missing > 0 ? [{ text: `${n(missing)} right answers are missing.` }] : []), ...(broken ? [{ text: `“${broken}” is broken.`, bad: true }] : [])],
+    title: [{ text: bad ? `${name} needs you:` : missing > 0 ? `${name} has` : `${name} ·` }, { text: `${holds}${!days && today > 0 ? ` (${n(today)} added today)` : ''}`, bad: empty || lone }, ...(missing > 0 ? [{ text: `${n(missing)} right answers are missing.` }] : []), ...(broken ? [{ text: `“${broken}” is broken.`, bad: true }] : [])],
     todo: empty || lone ? 'press “Ask for content”: nobody adds days by itself.' : broken ? 'open the red step and read why.' : null,
     note: bad ? null : days?.short ? (days.filling ? `${fillWord(days)}.` : 'Nothing adds days by itself.') : missing > 0 ? 'A player who types a missing answer can be told it is wrong.' : null,
   };

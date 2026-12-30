@@ -32,7 +32,7 @@ import { dayName, FILTERS, MadeFilters, MadeList, MadeOverview, stuckByAge, toda
 import { inScope, isMarket, MarketNote, MarketSwitcher, type MarketScope } from './markets';
 import { Now } from './now';
 import { GamePage } from './one-game';
-import { n as num, newToday, overviewTotal, some, takenIn, writtenTitle } from './numbers';
+import { n as num, overviewTotal, some, takenIn, writtenTitle } from './numbers';
 import { playName } from './play';
 import { twoNumbers } from './way-plan';
 import { addressOf, FOOTBALL_VIEWS, HAS_MARKET, MAIN_PAGES, isDay, MORE_PAGES, pageLabel, pageOf, PICTURES, type PageKey } from './pages';
@@ -238,7 +238,6 @@ function Questions({ data, filter: asked, every, onFilter, onOver, onGameDay, on
   const line = lines?.find((g) => g.key === asked.game);
   const mine = made?.games.find((g) => g.key === asked.game);
   const why = line && mine && day === today ? twoNumbers(line, mine.live, takenIn(mine)) : undefined;
-  const kickOffLine = lines?.find((g) => g.key === 'zone-match');
   // What passed the checks, as on How it works. What came into a game that day stands on the game's own page.
   const visibleSum = made ? overviewTotal(made.games, null) : null;
   const stuckAges = made ? stuckByAge(made.days, today) : [];
@@ -252,7 +251,7 @@ function Questions({ data, filter: asked, every, onFilter, onOver, onGameDay, on
       : visibleSum === 0
         ? `Nothing written ${whenPhrase} has passed the checks.`
         : day === today
-          ? `${num(visibleSum!)} ${unitWord(visibleSum!)} written today have passed the checks.`
+          ? `${num(visibleSum!)} ${unitWord(visibleSum!)} written today have passed the first checks.`
           : `${num(visibleSum!)} ${unitWord(visibleSum!)} written ${whenPhrase} passed the checks.`
     : 'What the agents made';
   const needsOwnerNotes = [

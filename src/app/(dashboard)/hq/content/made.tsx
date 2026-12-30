@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Loader2, TriangleAlert, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { useHarnessGameLines, useHarnessMade, useHarnessMadeTexts } from '@/hooks';
+import { useHarnessMade, useHarnessMadeTexts } from '@/hooks';
 import { formatRelative, formatTbilisi, HQ_TIMEZONE } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
 import type { HarnessMade, HarnessMadeItem, HarnessMadeState, HarnessMadeStep, HarnessMadeStepKey } from '@/types';
@@ -16,7 +16,7 @@ import { MarkItem } from './marks';
 import { Fold } from './fold';
 import { LANGUAGES } from './plain';
 import { playName } from './play';
-import { kickOffWaiting, newToday, shortDay, some, takenIn, writtenIn, writtenWord } from './numbers';
+import { kickOffWaiting, shortDay, some, takenIn, writtenIn, writtenWord } from './numbers';
 import { sayMatch } from './say-match';
 import { TakeOut, isQuestionId, useQuestionByHand } from './take-out';
 import { FixBadge } from './top';
@@ -214,7 +214,7 @@ export function MadeWindow({ item, now, place, lang, onLang, onBack, onNext, onC
             <div className="flex shrink-0 items-center gap-1 border-b border-slate-200 py-2 pl-5 pr-3 sm:pl-6">
               <p className="mr-auto flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-slate-600">
                 <span className={cn('rounded px-1.5 py-0.5 text-[12px] font-semibold', ROW_STATE[gone ? 'out' : i.state][1])}>
-                  {gone ? (hand?.taken ? 'Taken out' : 'Removed') : i.state === 'live' && i.steps.some((s) => s.key === 'game' && s.state !== 'done') ? 'Passed, waiting for the final check' : ROW_STATE[i.state][0]}
+                  {gone ? (hand?.taken ? 'Taken out' : 'Removed') : i.state === 'live' && i.steps.some((s) => s.key === 'game' && s.state !== 'done') ? 'Waiting for the final check' : ROW_STATE[i.state][0]}
                 </span>
                 {gameTitle}
               </p>
@@ -414,7 +414,7 @@ export function MadeOverview({ data, today, goals, onGoals, onRetryGoals, onFilt
                   key={g.key}
                   name={playName(g)}
                   many={many}
-                  says={[wentSays(w?.out, w?.moving), waitsText].filter(Boolean).join(', ')}
+                  says={[waitsText, w?.out ? `${n(w.out)} ${waitsText ? 'others ' : ''}removed` : '', w?.moving ? `${n(w.moving)} still being made or checked` : ''].filter(Boolean).join('. ')}
                   warning={isGoal && goals === null ? 'Could not check waiting goals' : undefined}
                   action={isGoal ? goalAction : undefined}
                   onOpen={() => onFilter({ day, game: g.key })}

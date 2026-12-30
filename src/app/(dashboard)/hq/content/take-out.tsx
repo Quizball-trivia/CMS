@@ -43,7 +43,7 @@ async function storedNow(id: string): Promise<Stored> {
 export function TakeOut({ id, shown, lang, live = true, waits = false }: { /** Not in the game yet. */ waits?: boolean; id: string; /** Shown as in the game. What the list has as switched off is only put back here. */ live?: boolean; /** What the window above shows, in `lang`. */ shown: Reads; lang: string }) {
   const queryClient = useQueryClient();
   const { data, isFetching, isError, refetch } = useQuestionByHand(id);
-  const now = useQuery({ queryKey: [...harnessKeys.all, 'question-reads-now', id, data?.version ?? ''], queryFn: () => storedNow(data!.id), enabled: data !== undefined, retry: 1, staleTime: 0 });
+  const now = useQuery({ queryKey: [...harnessKeys.all, 'question-reads-now', id, data?.version ?? ''], queryFn: () => storedNow(data!.id), enabled: data !== undefined && !isKickOffCopy(id), retry: 1, staleTime: 0 });
   // `out`: what the message is about. Somebody else may have turned it round since: then it is not said any more.
   const [word, setSaid] = useState<{ text: string; bad?: boolean; out?: boolean } | null>(null);
   const over = word !== null && word.out !== undefined && data !== undefined && word.out !== (data.status === 'archived');
@@ -74,10 +74,12 @@ export function TakeOut({ id, shown, lang, live = true, waits = false }: { /** N
     if (acted && !busy && (document.activeElement === document.body || document.activeElement === null)) button.current?.focus();
   }, [acted, busy]);
   // A server from before the versions could take out a question that was corrected meanwhile: no button there.
-  const can = Boolean(data?.can && data.version && live);
+  const copy = isKickOffCopy(id);
+  const can = Boolean(data?.can && data.version && (!copy || data.reads) && live);
   if (!data || (!can && !data.taken && !said)) return null;
   const spin = acting && <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden />;
-  const reads = now.data && now.isSuccess ? readIn(now.data, lang) : null;
+  // Kick Off's players read its copy, everybody else the question.
+  const reads = copy ? data.reads ?? null : now.data && now.isSuccess ? readIn(now.data, lang) : null;
   const changed = reads && !readsSame(reads, shown) ? reads : null;
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-y border-slate-100 py-2.5">
@@ -89,10 +91,10 @@ export function TakeOut({ id, shown, lang, live = true, waits = false }: { /** N
           <p className="text-sm text-slate-800"><b className="font-semibold text-red-700">Out of the games.</b> Taken out by {data.taken.by}, {formatTbilisi(data.taken.at)}.</p>
           <Button ref={button} type="button" size="sm" variant="outline" disabled={busy} onClick={() => back.mutate(data.taken!.at)}>{spin}Put it back</Button>
         </>
-      ) : can && now.isSuccess && (
+      ) : can && (copy || now.isSuccess) && (
         <>
           <Button ref={button} type="button" size="sm" variant="outline" className="border-red-300 text-red-700 hover:bg-red-50 hover:text-red-800" disabled={busy} onClick={() => out.mutate()}>{spin}Take it out</Button>
-          <p className="min-w-0 flex-1 basis-60 text-[13px] text-slate-600"><b className="font-semibold text-slate-900">Is it wrong?</b> {waits ? 'Then it will not go into the game.' : 'New games stop asking it. A game or a daily puzzle that is already made can still show it.'} You can put it back.</p>
+          <p className="min-w-0 flex-1 basis-60 text-[13px] text-slate-600"><b className="font-semibold text-slate-900">Is it wrong?</b> {waits ? 'Take it out, and it does not go into the game.' : 'New games stop asking it. A game or a daily puzzle that is already made can still show it.'} You can put it back.</p>
         </>
       )}
       <p role="status" className={said ? `w-full text-[13px] ${said.bad ? 'text-red-700' : 'text-slate-700'}` : 'sr-only'}>{said?.text}</p>

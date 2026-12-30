@@ -286,10 +286,10 @@ describe('the week of an AI', () => {
 it('says over one game whether it is all right, and what to do', () => {
   const days = (left: number, over: object = {}) => ({ left, to: '9 Jan', wants: 30, keeps: 30, short: left < 30, urgent: left < 7, filling: true, ...over });
   const of = (over: Partial<Parameters<typeof gameTop>[0]>) => { const t = gameTop({ name: 'Krill', unit: ['question', 'questions'], live: 900, today: 9, days: null, broken: null, ...over }); return [t.tone, t.title.map((p) => p.text).join(' '), t.todo ?? t.note]; };
-  expect(of({})).toEqual(['good', 'Krill · 900 live questions (9 new today)', null]);
+  expect(of({})).toEqual(['good', 'Krill · 900 live questions (9 added today)', null]);
   expect(of({ days: days(20) })).toEqual(['none', 'Krill · 20 days ready, to 9 Jan', 'Refills by itself.']);
   expect(of({ days: days(3, { filling: false }) })).toEqual(['bad', 'Krill needs you: 3 days ready, to 9 Jan', 'press “Ask for content”: nobody adds days by itself.']);
-  expect(of({ broken: '3. Checked' })).toEqual(['bad', 'Krill needs you: 900 live questions (9 new today) “3. Checked” is broken.', 'open the red step and read why.']);
+  expect(of({ broken: '3. Checked' })).toEqual(['bad', 'Krill needs you: 900 live questions (9 added today) “3. Checked” is broken.', 'open the red step and read why.']);
 });
 it('says of a step what happens there, whether it is all right and what to do', () => {
   const step = (...workers: Worker[]) => stepStands({ key: 'make', light: workers.some((w) => w.state === 'failed') ? 'needs' : 'fine', says: '', number: null, words: '', workers }).map(([, text]) => text);
@@ -302,7 +302,7 @@ it('says who wrote a question, and what each button does', () => {
   expect(whoMade({ writer: 'Krill Writer', checkers: ['Fact Checker', 'Quality Judge'], madeBy: 'Question bank' })).toEqual({ wrote: 'Krill Writer, an AI agent', checked: 'Fact Checker, Quality Judge' });
   expect(whoMade({ madeBy: 'Question bank' })).toEqual({ wrote: 'HQ does not know. It came from our own stock of questions.', checked: 'Not written down' });
   expect(whoMade({ madeBy: 'Code, from our records' }).wrote).toBe('A program, from our football records');
-  expect(marksDo({ game: 'moon', shelf: 'all', word: 'question', madeBy: 'Krill Writer' })).toEqual({ good: 'Shows the agents what you like.', bad: 'Shows the agents what you do not like. This question stays in the game.' });
+  expect(marksDo({ game: 'moon', shelf: 'all', word: 'question', madeBy: 'Krill Writer' })).toEqual({ good: 'A note to the team and the agents: more like this.', bad: 'A note to the team and the agents. It does not stop this question: it stays in the game.' });
   expect(marksDo({ game: 'guess-the-goal', shelf: 'all', word: 'goal', madeBy: 'Krill' }).bad).toMatch(/^It takes a goal out of the game by itself/);
   expect(whoOf([{ key: 'write', who: 'Krill' }, { key: 'facts', who: 'Fact Checker' }, { key: 'languages', who: 'Localizer' }] as never)).toEqual({ writer: 'Krill', checkers: ['Fact Checker'] });
 });
@@ -314,7 +314,7 @@ it('says where the questions are that passed, when the server tells it', () => {
   expect(step.note).toBe('10 questions passed today. 4 of them came into the game today, 5 wait until two AIs have answered them without seeing our answer, and 1 does not go into this game. 9 came in today: these 4, and 5 written on earlier days.');
   // Kick Off keeps one number (in the game), while showing passed questions that still wait.
   const kickOffWaiting = { ...counts({ all: 10, moving: 0, live: 10, out: 0 }), games: [{ key: 'zone-match', name: 'Kick Off', n: 10, live: 10, moving: 0, out: 0, taken: { in: 0, waits: 10, not: 0 } }] } as unknown as Input['made'];
-  expect(way([], { game: game({ key: 'zone-match', made: [{ day: 'b', n: 0 }] }), made: kickOffWaiting }).at('game').note).toBe('10 of them wait for the final check.');
+  expect(way([], { game: game({ key: 'zone-match', made: [{ day: 'b', n: 0 }] }), made: kickOffWaiting }).at('game').note).toBe('10 of them still wait for the final check.');
   const kickOffDone = { ...counts({ all: 9, moving: 0, live: 9, out: 0 }), games: [{ key: 'zone-match', name: 'Kick Off', n: 9, live: 9, moving: 0, out: 0, taken: { in: 9, waits: 0, not: 0 } }] } as unknown as Input['made'];
   expect(way([], { game: game({ key: 'zone-match', made: [{ day: 'b', n: 9 }] }), made: kickOffDone }).at('game').note).toBeUndefined();
 });

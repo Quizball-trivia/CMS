@@ -145,9 +145,9 @@ describe('football database', () => {
   });
 
   it('never works out how many Kick Off questions wait when the server does not say', () => {
-    expect(kickOffWaiting(10, null)).toEqual({ waits: null, says: '10 passed today, HQ does not know how many of them wait' });
+    expect(kickOffWaiting(10, null)).toEqual({ waits: null, says: '10 passed, HQ does not know how many of them wait' });
     expect(kickOffWaiting(0, null)).toEqual({ waits: 0, says: '' });
-    expect(kickOffWaiting(10, { waits: 4 } as unknown as Parameters<typeof kickOffWaiting>[1])).toEqual({ waits: 4, says: '4 of them wait for the final check' });
+    expect(kickOffWaiting(10, { waits: 4 } as unknown as Parameters<typeof kickOffWaiting>[1])).toEqual({ waits: 4, says: '4 of them still wait for the final check' });
   });
 
   it('shows the reported failure reason for every broken job, behind Details when it is long', () => {

@@ -436,7 +436,13 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
   const faults = useMemo(() => checkFaults(data.checks?.[0]), [data.checks]);
   const truth = useMemo(() => refusedTruth(data, nameOf, extraAttention, liveCheckDown, faults), [data, nameOf, extraAttention, liveCheckDown, faults]);
   const redMark = liveCheckDown ? whoFixes(liveCheckDown, undefined, /login/i.test(liveCheckDown) ? 'you' : 'nobody') : null;
-  const { looksRight, unsure, capped } = useMemo(() => splitPersonAnswers(data.answers), [data.answers]);
+  // Put off by hand: it goes to the end of its list, until the page is opened again.
+  const [later, setLater] = useState<ReadonlySet<string>>(new Set());
+  const { looksRight, unsure, capped } = useMemo(() => {
+    const { looksRight: a, unsure: b, capped: c } = splitPersonAnswers(data.answers);
+    const last = (list: HarnessRefusedAnswer[]) => [...list.filter((x) => !later.has(x.id)), ...list.filter((x) => later.has(x.id))];
+    return { looksRight: last(a), unsure: last(b), capped: c };
+  }, [data.answers, later]);
   const waiting = refusedWaitCounts(data);
   const topThree = useMemo(() => topRefusedGames(data, nameOf), [data, nameOf]);
   const allGamesOpenCount = byGameOpen ? Object.values(byGameOpen).filter((c) => c > 0).length : games.filter((g) => (g.open ?? g.likely) > 0).length;
@@ -459,12 +465,10 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
             <dt className="text-[12px] text-slate-500 sm:text-[13px] sm:text-slate-600">Why we ask you</dt>
             <dd className="break-words text-slate-700">{a.action.trim() ? whyItWaits({ reason: a.reason.replace(a.action.trim(), '').trim(), action: '' }) : whyItWaits(a)}</dd>
           </div>
-          {a.action.trim() && (
-            <div>
+          <div>
               <dt className="text-[12px] text-slate-500 sm:text-[13px] sm:text-slate-600">If you accept</dt>
-              <dd className="break-words text-slate-900">{a.action.trim()}</dd>
-            </div>
-          )}
+              <dd className="break-words text-slate-900">{a.action.trim() || `“${a.answer}” counts as a right answer to this question.`}</dd>
+          </div>
         </dl>
       </div>
       <div className="flex shrink-0 items-center gap-2 max-md:w-full max-md:[&>button]:flex-1">
@@ -475,6 +479,7 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
         <Button size="sm" variant="outline" className="max-sm:h-10 max-sm:px-4" disabled={busy !== null} aria-label={`Keep refused: ${a.answer}`} onClick={() => decideCard(a, 'wrong')}>
           Keep refused
         </Button>
+        <Button size="sm" variant="ghost" className="max-sm:h-10" aria-label={`Later: ${a.answer}`} onClick={() => setLater(new Set([...later, a.id]))}>Later</Button>
       </div>
     </li>
   );

@@ -178,7 +178,7 @@ export function wayOf({ team, game, desk, lines, made, football, refused, checke
         const own = workers.length === 0 && { light: 'fine' as const, says: 'Runs with each new one' };
         const way = day && day.moving + day.person > 0 && `${n(day.moving + day.person)} not finished yet`;
         if (day && !game) return { ...base, number: n(day.checked), words: 'of them checked', more: [`${n(day.passed)} passed, ${n(day.out)} removed`, way].filter(Boolean).join('. '), ...own };
-        if (day && game?.key === 'zone-match') return { ...base, number: n(day.passed), words: 'of today\'s passed', more: [day.out > 0 && `${n(day.out)} removed`, way].filter(Boolean).join('. ') || undefined };
+        if (day && game?.key === 'zone-match') return { ...base, number: n(day.passed), words: 'of them passed the first checks', more: [day.out > 0 && `${n(day.out)} removed`, way].filter(Boolean).join('. ') || undefined };
         const more = day ? [day.out > 0 && `${n(day.out)} removed today`, way].filter(Boolean).join('. ') || undefined : undefined;
         return { ...base, words: workers.some((w) => w.agent) ? 'Each one is read before players see it' : 'Programs check the rules, no agent reads each one', more, ...own };
       }
@@ -201,7 +201,7 @@ export function wayOf({ team, game, desk, lines, made, football, refused, checke
       }
       case 'again': {
         const after = 'Wrong ones are fixed or sent to you.';
-        if (night && !game) return { ...base, number: null, words: 'Older questions are checked every night', more: `${n(night.asked)} last night. ${after}` };
+        if (night && !game) return { ...base, number: null, words: checker?.on ? 'Older questions are checked at night' : 'The night check is switched off', more: `${n(night.asked)} on ${shortDay(night.day)}. ${after}` };
         if (night && RECHECKED.has(game!.key)) return { ...base, number: null, words: 'Checked at night, a few each time', more: after };
         if (typed) return { ...base, number: n(typed.judged), words: `refused answers checked on ${shortDay(typed.day)}`, more: `${n(typed.right)} ${typed.right === 1 ? 'was' : 'were'} right after all` };
         return { ...base, number: null, words: workers.length ? 'Checks what players get' : 'Nobody rechecks this game yet', more: workers.length ? after : undefined };
