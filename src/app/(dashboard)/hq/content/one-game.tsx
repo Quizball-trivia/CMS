@@ -20,6 +20,7 @@ import { playName } from './play';
 import { QualityPanel, shareText } from './quality';
 import { useSwitches } from './switches';
 import { PageTop, type Tone, type TitlePart } from './top';
+import { isKickOffCopy } from './take-out';
 import { useFillNow } from './use-desk';
 import { useHq } from './use-hq';
 import { useWay } from './use-way';
@@ -116,7 +117,7 @@ function Items({ game, shelf, start }: { game: HarnessGameLineDetail; shelf: Har
                 return (
                   <li key={`${i.shelf ?? ''}:${i.id}`} className="relative flex items-center gap-3 px-4 py-2.5 hover:bg-slate-50">
                     <div className="min-w-0 flex-1">
-                      <button type="button" onClick={() => show(k)} className="line-clamp-2 rounded text-left text-sm font-medium leading-snug text-slate-950 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-brand">{board ? <><span className="font-normal text-slate-500">Rows: </span>{board.down.map((d) => d.name).join(', ')}</> : i.title}</button>
+                      <button type="button" onClick={() => show(k)} className={cn(board && 'line-clamp-3', 'rounded text-left text-sm font-medium leading-snug text-slate-950 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-brand')}>{board ? <><span className="font-normal text-slate-500">Rows: </span>{board.down.map((d) => d.name).join(', ')}</> : i.title}</button>
                       {!i.live && <p className="text-[13px] font-medium text-slate-600">Removed from the game</p>}
                       {says && <p className={cn('text-[13px]', !board && 'truncate', answer && !board ? 'text-emerald-800' : 'text-slate-600')}>{says}</p>}
                     </div>
@@ -129,7 +130,7 @@ function Items({ game, shelf, start }: { game: HarnessGameLineDetail; shelf: Har
           </Panel>
         )}
       {items.isError && list.length > 0 && <RefreshErrorBanner />}
-      <WorkWindow work={work} place={open === null ? undefined : counted ? `${n(open + 1)} of ${n(total)}` : n(open + 1)} onBack={open ? () => show(open - 1) : undefined} onNext={open !== null && open < list.length - 1 ? () => show(open + 1) : undefined} onClose={() => setOpen(null)} />
+      <WorkWindow work={work} place={open === null ? undefined : counted ? `${n(open + 1)} of ${n(total)}` : n(open + 1)} onBack={open ? () => show(open - 1) : undefined} onNext={open !== null && open < list.length - 1 ? () => show(open + 1) : undefined} onClose={() => { setOpen(null); if (at && isKickOffCopy(at.id)) void items.refetch(); }} />
     </>
   );
 }
@@ -143,7 +144,7 @@ export function gameTop({ name, unit, live, today, days, missing = 0, broken }: 
   const unknown = !days && live === null;
   return {
     tone: bad ? 'bad' : missing > 0 ? 'soon' : unknown ? 'off' : days?.short ? 'none' : 'good',
-    title: [{ text: bad ? `${name} needs you:` : missing > 0 ? `${name} has` : `${name} ·` }, { text: `${holds}${!days && today > 0 ? ` (${n(today)} new today)` : ''}`, bad: empty || lone }, ...(missing > 0 ? [{ text: `${n(missing)} right answers are missing.` }] : []), ...(broken ? [{ text: `“${broken}” is broken.`, bad: true }] : [])],
+    title: [{ text: bad ? `${name} needs you:` : missing > 0 ? `${name} has` : `${name} ·` }, { text: `${holds}${!days && today > 0 ? ` (${n(today)} added today)` : ''}`, bad: empty || lone }, ...(missing > 0 ? [{ text: `${n(missing)} right answers are missing.` }] : []), ...(broken ? [{ text: `“${broken}” is broken.`, bad: true }] : [])],
     todo: empty || lone ? 'press “Ask for content”: nobody adds days by itself.' : broken ? 'open the red step and read why.' : null,
     note: bad ? null : days?.short ? (days.filling ? `${fillWord(days)}.` : 'Nothing adds days by itself.') : missing > 0 ? 'A player who types a missing answer can be told it is wrong.' : null,
   };
@@ -175,6 +176,7 @@ function OneGame({ data, game, waiting, failed: missing, back, agent, onAgent, o
   const [step, setStep] = useState<WayKey | null | undefined>(undefined);
   if (step === undefined && !pending) setStep(firstStep(steps));
   const [pick, setPick] = useState<Pick | null>(null);
+  const [why, setWhy] = useState(false);
   const reading = useRef<HTMLElement>(null);
   const judged = game.shelves.find(isJudged);
   const lately = newLately(game);
@@ -189,20 +191,14 @@ function OneGame({ data, game, waiting, failed: missing, back, agent, onAgent, o
       <div>
         {back}
         <div className="mt-1 flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
-          <PageTop tone={top.tone} title={top.title} todo={top.todo} note={top.note} />
+          <PageTop tone={top.tone} title={top.title} todo={top.todo} note={[top.note, q && `An AI reader has read ${n(q.read)} of them: ${shareText(q.good, q.read)} good, ${shareText(q.bad, q.read)} weak.`].filter(Boolean).join(' ') || null} />
           {days?.short && days.filling && <Button variant="outline" className="h-9" disabled={fill.isPending} onClick={() => fill.mutate({ key: game.key, name: playName(game) })}>{fill.isPending && <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden />}Add days sooner</Button>}
         </div>
+        {failed > 0 && <p className="mt-3 flex flex-wrap items-center gap-x-3 rounded-xl border border-slate-200 bg-white px-4 py-2 text-[13px] text-slate-800"><span><b className="font-semibold text-slate-950">{failed >= 500 ? '500 or more tasks' : some(failed, 'task')} of the agents failed</b> in the last 24 hours.</span><button type="button" onClick={() => { setWhy(true); document.getElementById('what-failed')?.scrollIntoView({ block: 'center' }); }} className="min-h-8 rounded font-medium text-slate-950 underline decoration-slate-400 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-brand">See what failed</button></p>}
       </div>
 
       <section ref={reading} aria-label={days ? 'What players get' : `The ${game.unit[1]} in the game`} className="scroll-mt-4 space-y-3">
         {missing ?? (waiting ? <Panel className="flex min-h-[36rem] items-start gap-2 px-4 py-5 text-sm text-slate-600"><Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden />Loading the {game.unit[1]}. All the rest of this page is here already.</Panel> : <InTheGame game={game} pick={pick} onPick={setPick} />)}
-      </section>
-
-      <section aria-labelledby="how-made" className="space-y-3">
-        <h2 id="how-made" className="font-display text-lg font-semibold text-slate-950">How a {game.unit[0] === 'board' ? 'board' : 'question'} is made</h2>
-        {pending ? <div className="hq-flow flex min-h-[17rem] items-center justify-center text-sm text-white/75"><Loader2 className="mr-2 h-4 w-4 motion-safe:animate-spin" aria-hidden />Loading…</div>
-          : <Way steps={steps} game={game} open={step ?? null} onStep={setStep} games={games} now={now} onWorker={onAgent} onQuestions={onQuestions} />}
-        {!waiting && <GameSwitches game={game.key} />}
       </section>
 
       {!waiting && (
@@ -211,12 +207,12 @@ function OneGame({ data, game, waiting, failed: missing, back, agent, onAgent, o
           <Panel className="overflow-hidden">
             <Fold title={`New ${game.unit[1]}`} says={lately === null ? `${some(newToday(game).n, game.unit[0], game.unit[1])} today` : lately ? `${some(lately, game.unit[0], game.unit[1])} in the last 14 days` : game.lastMadeAt ? `None in the last 14 days. The last came ${formatRelative(game.lastMadeAt, now)}` : 'None in the last 14 days'}>{lately === null ? <p className="text-sm text-slate-700">The whole list was loaded anew not long ago, so every {game.unit[0]} carries the date of that day. {n(inGame(game).live ?? game.stock)} {game.unit[1]} are in the game now.</p> : <Panel className="p-4"><MadeChart game={game} /></Panel>}</Fold>
             {failed > 0 && (
-              <Fold title="What went wrong" says={`${n(failed)} failed in 24 hours`}>
+              <div id="what-failed"><Fold open={why} onOpen={setWhy} title="What failed" says={`${some(failed, 'task')} of the agents in 24 hours`}>
                 <ul className="space-y-1.5 text-[13px] text-slate-800">{game.problems.map((p) => <li key={`${p.step}${p.agentName}${p.why}`}><b className="font-semibold">{p.step}, {agentName(p.agentName)}, {some(p.n, 'time')}:</b> {p.why}</li>)}</ul>
-              </Fold>
+              </Fold></div>
             )}
             {q && <Fold title="How good they are" says={`The Quality Reader, an AI agent, read ${n(q.read)}: ${shareText(q.good, q.read)} good, ${shareText(q.bad, q.read)} weak, the rest in between`}><QualityPanel quality={q} unit={game.unit} now={now} onOpen={judged && ((group) => { setPick({ shelf: judged.key, group }); reading.current?.scrollIntoView({ block: 'start' }); })} /></Fold>}
-            <Fold title="Every maker, step by step" says={`${game.makers.length === 1 ? 'The one way' : `The ${game.makers.length} ways`} content gets into this game, drawn in full`}>
+            <Fold title="Who makes and checks them" says={game.makers.length === 1 ? 'The whole way, step by step' : `${game.makers.length} different ways, step by step`}>
               <p className="mb-3 text-sm text-slate-700">The numbers say how often each one worked in the last 24 hours. One time can bring many questions.</p>
               <div className="hq-flow space-y-6 px-5 py-5">{game.makers.map((m) => <Lane key={m.key} maker={m} game={game} now={now} brief />)}</div>
               
@@ -226,6 +222,13 @@ function OneGame({ data, game, waiting, failed: missing, back, agent, onAgent, o
           </Panel>
         </section>
       )}
+      <section aria-labelledby="how-made" className="space-y-3">
+        <h2 id="how-made" className="font-display text-lg font-semibold text-slate-950">How a {game.unit[0] === 'board' ? 'board' : 'question'} is made</h2>
+        {pending ? <div className="hq-flow flex min-h-[17rem] items-center justify-center text-sm text-white/75"><Loader2 className="mr-2 h-4 w-4 motion-safe:animate-spin" aria-hidden />Loading…</div>
+          : <Way steps={steps} game={game} open={step ?? null} onStep={setStep} games={games} now={now} onWorker={onAgent} onQuestions={onQuestions} />}
+        {!waiting && <GameSwitches game={game.key} />}
+      </section>
+
       <AgentPanel switches={switches} worker={[...everybody(team.agents), ...everybody(team.programs)].find((w) => w.id === agent) ?? null} games={games} now={now} onClose={() => onAgent(null)} />
       {dialog}
     </div>

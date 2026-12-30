@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { ChevronDown, ChevronRight, Loader2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Loader2, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useGoalBoards, useHarnessGameLines, useWarmHarnessGames } from '@/hooks';
 import { cn } from '@/lib/utils';
@@ -25,12 +25,11 @@ import { whoFixes } from './who-fixes';
 
 /** How much there is of the days a game should have, with a clear 30-day goal mark. */
 export function DaysBar({ days, className }: { days: Days; className?: string }) {
-  const scale = Math.max(40, days.wants, days.left);
-  const goalPct = (100 * days.wants) / scale;
+  // The end of the bar is the goal: full means enough.
+  const scale = days.wants;
   return (
     <span className={cn('relative block h-2.5 rounded-sm bg-slate-200/80', className)} aria-hidden>
       <span className={cn('block h-full rounded-sm', days.urgent && !days.filling ? 'bg-red-600' : days.short ? 'bg-slate-500' : 'bg-emerald-600')} style={{ width: `${Math.max(2, Math.min(100, (100 * days.left) / scale))}%` }} />
-      <span className="absolute -inset-y-0.5 w-0.5 rounded-full bg-slate-900" style={{ left: `${Math.min(99, goalPct)}%` }} />
     </span>
   );
 }
@@ -64,8 +63,8 @@ export function shortDays(list: readonly DayGame[], names = false): string {
   const short = list.filter((g) => g.days.short);
   if (short.length === 0) return '';
   const allAuto = short.every((g) => g.days.filling && !stopsEarly(g.days));
-  if (allAuto && !names) return `${short.length} daily ${short.length === 1 ? 'game is short of days and refills itself' : 'games are short of days and refill themselves'}.`;
-  return `${short.length} of ${list.length} daily games ${short.length === 1 ? 'is' : 'are'} short of days${names ? `: ${listed(short.map((g) => `${g.name} (${g.days.left} left)`))}` : ''}.`;
+  if (allAuto && !names) return `${short.length} daily ${short.length === 1 ? 'game has less than 30 days ready and refills by itself' : 'games have less than 30 days ready and refill by themselves'}.`;
+  return `${short.length} daily ${short.length === 1 ? 'game has' : 'games have'} less than 30 days ready${names ? `: ${listed(short.map((g) => `${g.name} (${g.days.left} left)`))}` : ''}.`;
 }
 /** Pure: what to know about the calendars: is there anything to do, and who is short. */
 export function shortLine(list: readonly DayGame[]): string {
@@ -111,7 +110,7 @@ export function DaysTop({ id, list, known, about, all, goals = 0, onGoals }: { /
   const title = !known
     ? 'Daily games'
     : all && !lone
-      ? [`All ${all} games are live.`, shortTail].filter(Boolean).join(' ')
+      ? [`${all} games are live.`, shortTail].filter(Boolean).join(' ')
       : [{ text: `${daysTitle(list)}.`, bad: lone }];
   const todoProps = goals > 0 && !lone
     ? { todo: `${some(goals, 'goal needs', 'goals need')} approval for Guess the Goal.` }
@@ -143,7 +142,7 @@ export function Calendars({ games, desk, few = false, onOpen, onPoint }: { games
   const list = all ? every : every.filter((g) => !full.includes(g));
   return (
     <Panel className="overflow-hidden">
-      <div className={cn(HEAD, CALENDAR, list.length === 0 && 'lg:hidden')} aria-hidden><span>Daily game</span><span>Days ready · 30-day goal</span><span>Lasts</span><span>Status</span><span>New today</span><span /></div>
+      <div className={cn(HEAD, CALENDAR, list.length === 0 && 'lg:hidden')} aria-hidden><span>Daily game</span><span>Days ready · 30-day goal</span><span>Ready until</span><span>Status</span><span>New today</span><span /></div>
       {list.length > 0 && <p className="border-b border-slate-100 px-4 py-1.5 text-[12px] font-medium text-slate-500 lg:hidden">Daily games · goal: 30 days</p>}
       <ol>
         {list.map(({ key, name, days }) => {
@@ -158,8 +157,8 @@ export function Calendars({ games, desk, few = false, onOpen, onPoint }: { games
           return (
             <li key={key} onPointerEnter={() => onPoint?.(key)} onFocus={() => onPoint?.(key)} className={cn('relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-5 gap-y-1 border-b border-slate-100 px-4 py-2 min-h-12 last:border-b-0 hover:bg-slate-50', CALENDAR)}>
               <button type="button" onClick={() => onOpen(key)} className={OPEN}>{name}</button>
-              <DaysBar days={days} className="max-lg:hidden" />
-              <span className="text-[13px] tabular-nums text-slate-600 max-lg:text-right"><b className={cn('text-sm font-semibold', days.urgent && !days.filling ? 'text-red-700' : 'text-slate-950')}>{daysWords(days)}</b>{days.to && `, to ${days.to}`}<ChevronRight className="ml-1 inline h-4 w-4 align-[-3px] text-slate-400 lg:hidden" aria-hidden /></span>
+              <DaysBar days={days} className="max-lg:order-last max-lg:col-span-2 max-lg:h-1.5" />
+              <span className="text-[13px] tabular-nums text-slate-600 max-lg:text-right">{days.left < 14 && !days.urgent && <TriangleAlert className="mr-1 inline h-3.5 w-3.5 align-[-2px] text-amber-700" role="img" aria-label="Less than 14 days left:" />}<b className={cn('text-sm font-semibold', days.urgent && !days.filling ? 'text-red-700' : 'text-slate-950')}>{daysWords(days)}</b>{days.to && `, to ${days.to}`}<ChevronRight className="ml-1 inline h-4 w-4 align-[-3px] text-slate-400 lg:hidden" aria-hidden /></span>
               <span className={cn('flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-slate-700 max-lg:col-span-2 max-lg:justify-end', (few || !(days.short && days.filling && !stopsEarly(days))) && 'max-lg:hidden')}><span className="max-lg:hidden">{desk ? <StandWord days={days} /> : '…'}</span>{!few && days.short && days.filling && !stopsEarly(days) && <Fill game={g} />}</span>
               {mobileStatus && <span className={cn('text-[13px] leading-snug max-lg:col-span-2 lg:hidden', days.urgent && !days.filling ? 'font-medium text-red-700' : 'text-slate-600')}>{mobileStatus}</span>}
               <NewToday g={g} />
@@ -197,6 +196,7 @@ function Libraries({ games, desk, onOpen, onPoint }: { games: readonly Listed[];
               <span className="text-[13px] text-slate-700 max-lg:hidden">{fillsWith(g, desk?.games[g.key]?.keeps ?? null)?.says}</span>
               <NewToday g={g} />
               <ChevronRight className="h-4 w-4 text-slate-400 max-lg:hidden" aria-hidden />
+              <span className="col-span-2 text-[13px] leading-snug text-slate-600 lg:hidden">{[newToday(g).n > 0 && newToday(g).says + ' today', fillsWith(g, desk?.games[g.key]?.keeps ?? null)?.says].filter(Boolean).join(' · ')}</span>
             </li>
           );
         })}
@@ -247,7 +247,7 @@ export function AllGames({ now, onOpen, onGoals }: { now: number; onOpen: (game:
         <CameOut />
         <WasRead />
         {off.length > 0 && (
-          <Fold title="Not shown to players" says={`${some(off.length, 'game')} that players cannot open`}>
+          <Fold title={`${n(off.length)} more ${off.length === 1 ? 'game' : 'games'}, hidden from players`} says="Not finished, or switched off">
             <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">{off.map((g) => <button key={g.key} type="button" onClick={() => onOpen(g.key)} className="min-h-9 rounded text-slate-950 underline decoration-slate-300 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-brand">{g.name}</button>)}</p>
           </Fold>
         )}

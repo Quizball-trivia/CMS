@@ -35,7 +35,8 @@ export default function HqLocalDeskPage() {
   // Rule 1: NO cache on the desk query (staleTime 0, gcTime 0, always refetch on country/filter/game change).
   const { data, error, isFetching, refetch } = useQuery({
     queryKey,
-    queryFn: () => harnessApi.localDesk(selectedCountry, filter, selectedGame),
+    // The country once shown is asked for by its name: otherwise the server picks another one as soon as this one is done.
+    queryFn: () => harnessApi.localDesk(selectedCountry ?? lastData?.selectedCountry, filter, selectedGame),
     // Offline it fails and is said, it never waits in silence with an old card on screen.
     networkMode: 'always',
     staleTime: 0,

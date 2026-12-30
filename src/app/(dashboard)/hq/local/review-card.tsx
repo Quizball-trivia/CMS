@@ -6,10 +6,11 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { Panel } from '../hq-ui';
-import { CHECK_OPEN, COPY, PLAIN_FAIL_REASONS, formatCheckDetail, formatProofBox, minutesIn, plainDates, reasonsFor, saidAs, withAnswer } from './local-desk.copy';
+import { CHECK_OPEN, COPY, failReason, formatCheckDetail, formatProofBox, minutesIn, plainDates, reasonsFor } from './local-desk.copy';
 import { ORDERS_COPY } from './local-desk-orders.copy';
 import type { DeskLang, LocalDeskReviewPayload, ReviewItem } from './local-desk.types';
 import { PlayerPreviewCard, questionOf } from './player-preview';
+import { markedText, shownIn } from './proof-names';
 
 export type ReviewStep = 'none' | 'change' | 'not_good' | 'fact_wrong';
 
@@ -43,17 +44,22 @@ export function ReviewCard({
 
   const { view, heading, prompt, answers } = questionOf(item, itemLang);
   const failed = item.checks.filter((ck) => ck.state === 'failed');
-  const open = item.checks.filter((ck) => ck.state === 'open');
+  const sourceCheck = item.checks.find((ck) => ck.key === 'a');
+  // What is open with the source is said beside the answer.
+  const open = item.checks.filter((ck) => ck.state === 'open' && ck.key !== 'a');
   const onlyLevel = open.length === 1 && open[0]!.key === 'e';
   const blocked = isBlocked(item);
-  const why = [...new Set(failed.map((ck) => PLAIN_FAIL_REASONS[ck.key][lang]))].join(' · ');
+  const why = [...new Set(failed.map((ck) => failReason(ck, lang)))].join(' · ');
   // The source is in one language, the answer on the page may be in the other: either will do.
   const inEnglish = questionOf(item, 'en');
-  const wanted = answers ?? [view.expected];
   const wantedEn = inEnglish.answers ?? [inEnglish.view.expected];
+  const wanted = (answers ?? [view.expected]).map((shown, i) => ({ shown, en: wantedEn[i] ?? shown }));
   const box = formatProofBox(item.proof, lang);
   const proofText = item.proof.sourceUrl ? box.text : plainDates(box.text, lang);
-  const notNamed = wanted.filter((a, i) => !saidAs(proofText, a) && !saidAs(proofText, wantedEn[i] ?? a)).length;
+  const { missing, marks } = shownIn(proofText, wanted, item.proof.sourceTitle, item.game === 'careerPath');
+  // Green says: the source was checked, and it names every answer. Anything less is amber, with what is missing.
+  const proven = sourceCheck?.state === 'passed' && missing.length === 0;
+  const SHOW = 5;
 
   const search = [heading, view.subheading, answers && item.game === 'missingXi' ? t.lineUpWords : prompt].filter(Boolean).join(' ');
 
@@ -83,7 +89,7 @@ export function ReviewCard({
             <p className="font-semibold">{t.blockedBannerTitle(why || t.blockedBannerFallback)}</p>
             {failed.length > 0 ? failed.map((ck) => {
               const detail = formatCheckDetail(ck.detail, ck.state, lang);
-              return detail && <p key={ck.key} className="mt-0.5 text-xs text-red-900">{failed.length > 1 ? `${PLAIN_FAIL_REASONS[ck.key][lang]}: ${detail}` : detail[0]!.toUpperCase() + detail.slice(1)}</p>;
+              return detail && <p key={ck.key} className="mt-0.5 text-xs text-red-900">{failed.length > 1 ? `${failReason(ck, lang)}: ${detail}` : detail[0]!.toUpperCase() + detail.slice(1)}</p>;
             }) : <p className="mt-0.5 text-xs text-red-900">{lang === 'ka' ? item.blockedReasonKa : item.blockedReason}</p>}
             <p className="mt-1 text-xs text-red-900">{t.blockedBannerHint}</p>
           </div>
@@ -94,17 +100,22 @@ export function ReviewCard({
       <PlayerPreviewCard item={item} uiLang={lang} lang={itemLang} onLang={(question) => setChosen({ page: lang, question })} />
 
       {/* Green only when our own proof shows the answer. */}
-      <section data-testid="expected-answer" className={cn('mt-3 rounded-lg border px-3 py-2.5', notNamed > 0 ? 'border-amber-300 bg-amber-50 text-amber-950' : 'border-emerald-300 bg-emerald-50 text-emerald-950')}>
-        {notNamed > 0 && (
-          <p data-testid="not-named" className="mb-2 flex items-start gap-1.5 text-sm font-medium">
+      <section data-testid="expected-answer" className={cn('mt-3 rounded-lg border px-3 py-2.5', !proven ? 'border-amber-300 bg-amber-50 text-amber-950' : 'border-emerald-300 bg-emerald-50 text-emerald-950')}>
+        {!proven && (
+          <div data-testid="not-proven" className="mb-2 flex items-start gap-1.5 text-sm font-medium">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-            <span>{t.notNamed(notNamed, wanted.length)} <a href={`https://www.google.com/search?q=${encodeURIComponent(search)}`} target="_blank" rel="noopener noreferrer" className="inline-block underline underline-offset-2">{t.searchWeb}</a></span>
-          </p>
+            <p>
+              {sourceCheck?.state !== 'passed' && `${sourceCheck?.state === 'failed' ? t.sourceFailed : t.sourceOpen} ${sourceCheck?.state === 'open' ? formatCheckDetail(sourceCheck.detail, 'open', lang) ?? '' : ''} `}
+              {missing.length > 0 && `${t.notNamed(missing.slice(0, SHOW).join(', '), Math.max(0, missing.length - SHOW))} `}
+              {t.lookUp}{' '}
+              <a href={`https://www.google.com/search?q=${encodeURIComponent(search)}`} target="_blank" rel="noopener noreferrer" className="inline-block underline underline-offset-2">{t.searchWeb}</a>
+            </p>
+          </div>
         )}
         {answers ? (
           <>
             <h3 className="text-xs font-medium">{t.expectedAll(answers.length)}</h3>
-            <ol className="mt-1 max-h-80 list-inside list-decimal gap-x-6 overflow-y-auto text-sm font-medium columns-2">
+            <ol className="mt-1 list-inside list-decimal gap-x-6 text-sm font-medium columns-2">
               {answers.map((entry, i) => <li key={`${i}-${entry}`} className="break-inside-avoid py-0.5">{entry}</li>)}
             </ol>
           </>
@@ -117,10 +128,10 @@ export function ReviewCard({
       </section>
 
       <section ref={proofRef} data-testid="proof" className="mt-3 scroll-mt-20 text-sm leading-relaxed text-slate-800">
-        <h3 className="text-xs font-semibold text-slate-950">{notNamed === wanted.length ? t.noProof : t.proofTitle}</h3>
+        <h3 className="text-xs font-semibold text-slate-950">{missing.length >= wanted.length || !item.proof.sourceUrl ? t.noProof : t.proofTitle}</h3>
         <p className="whitespace-pre-line">
           {box.label !== t.proofLabel && <span className="font-medium">{box.label}: </span>}
-          {(answers ? [{ text: proofText, hit: false }] : withAnswer(proofText, [view.expected, item.previewEn.expected])).map((part, i) => (part.hit ? <mark key={i} className="rounded bg-emerald-100 px-0.5 font-semibold text-emerald-950">{part.text}</mark> : <span key={i}>{part.text}</span>))}
+          {markedText(proofText, marks).map((part, i) => (part.hit ? <mark key={i} className="rounded bg-emerald-100 px-0.5 font-semibold text-emerald-950">{part.text}</mark> : <span key={i}>{part.text}</span>))}
         </p>
         {minutesIn(box.text).slice(0, 1).map((m) => <p key={m.said} className="text-xs text-slate-600">{t.minuteNote(m.said, m.minute)}</p>)}
         {box.url ? (
@@ -137,8 +148,8 @@ export function ReviewCard({
         ))}
       </section>
 
-      {(open.length > 0 ? !(blocked && onlyLevel) : !blocked && notNamed === 0) && <section data-testid="not-checked" className="mt-3 border-t border-slate-200 pt-3 text-sm text-slate-800">
-        {open.length > 0 && !(onlyLevel && notNamed === 0) ? (
+      {(open.length > 0 ? !(blocked && onlyLevel) : !blocked && proven) && <section data-testid="not-checked" className="mt-3 border-t border-slate-200 pt-3 text-sm text-slate-800">
+        {open.length > 0 && !(onlyLevel && proven) ? (
           <>
             <h3 className="text-xs font-semibold text-slate-950">{t.checksAttention}</h3>
             <ul className="space-y-1">

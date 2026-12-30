@@ -257,6 +257,8 @@ describe('HqLocalDeskPage stateless server-driven view (local-desk-4.md cases 1-
     // Return to Georgia and finish Georgia's final card
     fireEvent.click(screen.getByRole('tab', { name: /georgia/i }));
     await waitFor(() => expect(screen.getByText('GE Card One: FC Tarnwick 1998')).not.toBeNull());
+    // Another card has just taken the place of the last one: its first moment belongs to nobody.
+    await new Promise((r) => { setTimeout(r, 450); });
     fireEvent.click(screen.getByRole('button', { name: /^approve for/i }));
     await waitFor(() => expect(screen.getByText(/nothing left to check/i)).not.toBeNull());
     expect(screen.getByRole('tab', { name: /georgia/i }).textContent).toContain('0');
@@ -422,5 +424,26 @@ describe('HqLocalDeskPage stateless server-driven view (local-desk-4.md cases 1-
     expect(apiMocks.localDeskReview).toHaveBeenCalledTimes(1);
     bring();
     await waitFor(() => expect(screen.getByText(/nothing left to check/i)).not.toBeNull());
+  });
+
+  it('the last question of a chosen game: the page stays in its country, with the way back', async () => {
+    const other = { ...G1, id: '22222222-1111-4111-8111-111111111111', game: 'careerPath' as const };
+    queues.ge = [G1, other];
+    // As the server does: without a country the first that has something, and only that game.
+    apiMocks.localDesk.mockImplementation(async (country?: string, _filter?: string, game?: string) => {
+      const of = (c: string) => (queues[c] ?? []).filter((q) => !game || q.game === game);
+      const chosen = country ?? ['ge', 'tr'].find((c) => of(c).length) ?? 'ge';
+      return { ...buildResponse(chosen), reviewQueue: of(chosen), selectedGame: game ?? null, openCountsByGame: { moneyDrop: queues[chosen]!.filter((q) => q.game === 'moneyDrop').length, careerPath: queues[chosen]!.filter((q) => q.game === 'careerPath').length } };
+    });
+    renderPage();
+    await waitFor(() => expect(screen.getByText('GE Card One: FC Tarnwick 1998')).not.toBeNull());
+    fireEvent.change(screen.getByLabelText('Game filter'), { target: { value: 'moneyDrop' } });
+    await waitFor(() => expect(apiMocks.localDesk).toHaveBeenLastCalledWith('ge', 'open', 'moneyDrop'));
+    await waitFor(() => expect((screen.getByRole('button', { name: /^approve for georgia$/i }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole('button', { name: /^approve for georgia$/i }));
+    await waitFor(() => expect(screen.getByText('Nothing left in Money Drop for Georgia.')).not.toBeNull());
+    expect(screen.queryByText('TR Card One: FC Mirek 2005')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Undo last decision' })).toBeTruthy();
+    expect(apiMocks.localDesk.mock.calls.slice(1).every(([c]) => c === 'ge')).toBe(true);
   });
 });

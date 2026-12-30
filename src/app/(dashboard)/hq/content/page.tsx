@@ -32,7 +32,7 @@ import { dayName, FILTERS, MadeFilters, MadeList, MadeOverview, stuckByAge, toda
 import { inScope, isMarket, MarketNote, MarketSwitcher, type MarketScope } from './markets';
 import { Now } from './now';
 import { GamePage } from './one-game';
-import { n as num, newToday, overviewTotal, some, takenIn, writtenTitle } from './numbers';
+import { n as num, overviewTotal, some, takenIn, writtenTitle } from './numbers';
 import { playName } from './play';
 import { twoNumbers } from './way-plan';
 import { addressOf, FOOTBALL_VIEWS, HAS_MARKET, MAIN_PAGES, isDay, MORE_PAGES, pageLabel, pageOf, PICTURES, type PageKey } from './pages';
@@ -238,10 +238,8 @@ function Questions({ data, filter: asked, every, onFilter, onOver, onGameDay, on
   const line = lines?.find((g) => g.key === asked.game);
   const mine = made?.games.find((g) => g.key === asked.game);
   const why = line && mine && day === today ? twoNumbers(line, mine.live, takenIn(mine)) : undefined;
-  const kickOffLine = lines?.find((g) => g.key === 'zone-match');
-  const kickOffToday = day === today && kickOffLine ? newToday(kickOffLine).n : null;
-  const kickOffOne = asked.game === 'zone-match' && kickOffToday !== null ? kickOffToday : null;
-  const visibleSum = made ? overviewTotal(made.games, kickOffToday) : null;
+  // What passed the checks, as on How it works. What came into a game that day stands on the game's own page.
+  const visibleSum = made ? overviewTotal(made.games, null) : null;
   const stuckAges = made ? stuckByAge(made.days, today) : [];
   const whenLower = dayName(day, today).toLowerCase();
   const whenPhrase = /^\w{3} \d/.test(whenLower) ? `on ${whenLower}` : whenLower;
@@ -253,7 +251,7 @@ function Questions({ data, filter: asked, every, onFilter, onOver, onGameDay, on
       : visibleSum === 0
         ? `Nothing written ${whenPhrase} has passed the checks.`
         : day === today
-          ? `${num(visibleSum!)} new ${unitWord(visibleSum!)} passed the checks today.`
+          ? `${num(visibleSum!)} ${unitWord(visibleSum!)} written today have passed the first checks.`
           : `${num(visibleSum!)} ${unitWord(visibleSum!)} written ${whenPhrase} passed the checks.`
     : 'What the agents made';
   const needsOwnerNotes = [
@@ -268,7 +266,7 @@ function Questions({ data, filter: asked, every, onFilter, onOver, onGameDay, on
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <PageTop
           tone={topTone}
-          title={kickOffOne !== null ? `Kick Off: ${some(kickOffOne, 'new question')} in the game today.` : over ? overTitle : made ? `${filter.game ? `${playName({ key: filter.game, name: made.games.find((g) => g.key === filter.game)?.name ?? filter.game.replaceAll('-', ' ') })}: ` : ''}${writtenTitle(made.counts, whenLower, Boolean(filter.game))}` : 'What the agents made'}
+          title={over ? overTitle : made ? `${filter.game ? `${playName({ key: filter.game, name: made.games.find((g) => g.key === filter.game)?.name ?? filter.game.replaceAll('-', ' ') })}: ` : ''}${writtenTitle(made.counts, whenLower, Boolean(filter.game))}` : 'What the agents made'}
           about={over ? overAbout : filter.game ? '' : 'Press a question to read its checks and answer.'}
           note={why}
           todo={stuck > 0 && `decide on ${some(stuck, 'question', 'questions')} that could not be checked.`}

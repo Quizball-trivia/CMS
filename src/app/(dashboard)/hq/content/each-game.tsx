@@ -171,7 +171,7 @@ export function MadeChart({ game }: { game: HarnessGameLine }) {
   );
 }
 
-const host = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; } };
+export const host = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; } };
 export interface Board { across: string[]; down: Array<{ name: string; answers: number[] }> }
 /** Pure: a 3×3 board out of its text, "A, B, C × D, E, F" and a line for each row, "A: D 5, E 7, F 9". Null: something else. */
 export function boardOf(item: Pick<HarnessShelfItem, 'title' | 'lines'>): Board | null {
