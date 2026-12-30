@@ -426,28 +426,40 @@ export function FootballView({ data, now, onOpen, onPrograms, onTransfers, trans
           <ChevronRight className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
         </button>
       )}
+      {(facts.length > 0 || Boolean(missing)) && (() => {
+        const missingRows = [...facts, ...(missing ? [{ name: 'Right answers in Tic Tac Toe', since: `${n(missing)} missing answers`, who: missingWho }] : [])];
+        const marks = missingRows.map((x) => whoFixes(`${x.name} ${x.since}`, now));
+        const allBeingFixed = marks.length > 0 && marks.every((m) => m.owner === 'fixing');
+        return (
+          <Section
+            title="What is missing"
+            description={BEHIND}
+            actions={allBeingFixed ? <FixBadge mark={{ owner: 'fixing', label: 'Being fixed', note: marks.length === 1 ? '' : `All ${marks.length}` }} /> : undefined}
+          >
+            <Panel>
+              <dl className="divide-y divide-slate-100">
+                {missingRows.map((x, i) => {
+                  const mark = marks[i]!;
+                  return (
+                    <div key={x.name} className="flex items-baseline justify-between gap-4 px-4 py-3 text-sm max-sm:flex-col max-sm:gap-1.5">
+                      <dt className="min-w-0 space-y-0.5">
+                        <span className="block font-semibold text-slate-950">{x.name}</span>
+                        {x.who && <span className="block text-[13px] font-normal text-slate-600">{x.who}</span>}
+                        {allBeingFixed ? (mark.note && <span className="block text-[12.5px] font-normal text-slate-600">{mark.note}</span>) : <FixBadge mark={mark} className="mt-1" />}
+                      </dt>
+                      <dd className="shrink-0 tabular-nums text-slate-700">{x.since}</dd>
+                    </div>
+                  );
+                })}
+              </dl>
+            </Panel>
+          </Section>
+        );
+      })()}
+
       <Section title="Do our games know this footballer?">
         <FindFootballer onOpen={onOpen} />
       </Section>
-
-      {(facts.length > 0 || Boolean(missing)) && (
-        <Section title="What is missing" description={BEHIND}>
-          <Panel>
-            <dl className="divide-y divide-slate-100">
-              {[...facts, ...(missing ? [{ name: 'Right answers in Tic Tac Toe', since: `${n(missing)} missing`, who: missingWho }] : [])].map((x) => (
-                <div key={x.name} className="flex items-baseline justify-between gap-4 px-4 py-3 text-sm max-sm:flex-col max-sm:gap-1.5">
-                  <dt className="min-w-0 space-y-1">
-                    <span className="block font-semibold text-slate-950">{x.name}</span>
-                    {x.who && <span className="block text-[13px] font-normal text-slate-600">{x.who}</span>}
-                    <FixBadge mark={whoFixes(`${x.name} ${x.since}`, now)} />
-                  </dt>
-                  <dd className="shrink-0 tabular-nums text-slate-700">{x.since}</dd>
-                </div>
-              ))}
-            </dl>
-          </Panel>
-        </Section>
-      )}
 
       <Section title="New since yesterday" description={comes.length > 0 ? `New ${listed(comes)} come in every day.` : undefined}>
         <Panel>

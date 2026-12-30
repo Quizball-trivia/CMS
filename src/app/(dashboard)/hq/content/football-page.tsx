@@ -48,7 +48,7 @@ export function FootballTop({ data, onSources, onYes, onBack }: { data: HarnessO
         ...(broken ? [{ text: `${some(broken, 'thing is', 'things are')} broken.`, bad: true }] : []),
         ...(old ? [{ text: onBack ? `${sourcesBehind(jobs)}.` : missingSince(jobs) }] : broken ? [] : [{ text: jobs.length === 0 ? 'Sources were not checked.' : 'Nothing is broken.' }]),
       ]}
-      todo={broken ? 'look at what is broken.' : yes ? `review ${some(yes, 'new automatic tool')}.` : null}
+      todo={broken ? 'look at what is broken.' : yes ? `review ${some(yes, 'new automatic tool')} that fills gaps in football data.` : null}
       act={onSources && broken > 0 ? { label: 'See what is broken', onClick: onSources } : !broken && yes ? { label: 'Review tool', onClick: onYes } : undefined}
     />
     </>

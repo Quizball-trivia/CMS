@@ -45,7 +45,7 @@ export function StandWord({ days }: { days: Days }) {
     return <span className="inline-flex flex-wrap items-center gap-1.5 text-slate-700"><b className="rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[12px] font-semibold text-amber-950">Short</b><FixBadge mark={{ owner: 'nobody', label: 'Nobody yet', note: '' }} /></span>;
   }
   if (word === 'Short') {
-    return <span className="text-slate-700">{some(days.left, 'day')} ready, more come tonight</span>;
+    return <span className="text-slate-700">Refilling tonight</span>;
   }
   const more = stopsEarly(days) ? rest.replace(/^.*?\. /, '') : '';
   return <span className="text-slate-700">{[word, more].filter(Boolean).join(': ')}</span>;
@@ -143,7 +143,8 @@ export function Calendars({ games, desk, few = false, onOpen, onPoint }: { games
   const list = all ? every : every.filter((g) => !full.includes(g));
   return (
     <Panel className="overflow-hidden">
-      <div className={cn(HEAD, CALENDAR, list.length === 0 && 'lg:hidden')} aria-hidden><span>Daily game</span><span>Days ready · 30d goal</span><span>Lasts</span><span>Status</span><span>New today</span><span /></div>
+      <div className={cn(HEAD, CALENDAR, list.length === 0 && 'lg:hidden')} aria-hidden><span>Daily game</span><span>Days ready · 30-day goal</span><span>Lasts</span><span>Status</span><span>New today</span><span /></div>
+      {list.length > 0 && <p className="border-b border-slate-100 px-4 py-1.5 text-[12px] font-medium text-slate-500 lg:hidden">Daily games · goal: 30 days</p>}
       <ol>
         {list.map(({ key, name, days }) => {
           const g = lines.get(key)!;
@@ -152,7 +153,7 @@ export function Calendars({ games, desk, few = false, onOpen, onPoint }: { games
             : days.short && !days.filling
               ? 'Short · Nobody yet'
               : days.short
-                ? `${some(days.left, 'day')} ready, more come tonight`
+                ? 'Refilling tonight'
                 : '';
           return (
             <li key={key} onPointerEnter={() => onPoint?.(key)} onFocus={() => onPoint?.(key)} className={cn('relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-5 gap-y-1 border-b border-slate-100 px-4 py-2 min-h-12 last:border-b-0 hover:bg-slate-50', CALENDAR)}>
@@ -190,6 +191,7 @@ function Libraries({ games, desk, onOpen, onPoint }: { games: readonly Listed[];
               <span className="min-w-0">
                 <button type="button" onClick={() => onOpen(g.key)} className={OPEN}>{g.name}</button>
                 {g.also.length > 0 && <span className="block text-[13px] leading-snug text-slate-600">Also in {listed(g.also.map((x) => x.name))}</span>}
+                {g.key === 'daily-challenges' && g.also.length === 0 && <span className="block text-[13px] leading-snug text-slate-600">Uses a question pool, so it never runs out</span>}
               </span>
               <span className="text-[13px] tabular-nums text-slate-600 max-lg:text-right"><b className="text-sm font-semibold text-slate-950">{live === null ? 'Not counted yet' : `${n(live)} ${g.unit[live === 1 ? 0 : 1]}`}</b><ChevronRight className="ml-1 inline h-4 w-4 align-[-3px] text-slate-400 lg:hidden" aria-hidden /></span>
               <span className="text-[13px] text-slate-700 max-lg:hidden">{fillsWith(g, desk?.games[g.key]?.keeps ?? null)?.says}</span>

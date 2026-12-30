@@ -35,22 +35,16 @@ export function isWho(w: Worker, who: Who): boolean {
 }
 /** Pure: is anybody broken, how many are there, and what does a person have to do about them. */
 export function teamSays(workers: readonly Worker[], paused = false): { tone: Tone; title: TitlePart[]; who: string; todo: string | null; go: Who | null } {
-  const agents = workers.filter((w) => w.agent).length;
-  const who = `${some(agents, 'agent')} and ${some(workers.length - agents, 'program')}`;
+  const who = `${some(workers.length, 'automatic tool')}`;
   const [broken, yes] = [workers.filter((w) => isWho(w, 'needs')).length, workers.filter((w) => isWho(w, 'yes')).length];
   return {
     tone: broken > 0 ? 'bad' : paused ? 'off' : yes > 0 ? 'none' : 'good', who,
-    title: [broken > 0 ? { text: `${broken} of ${workers.length} ${broken === 1 ? 'is' : 'are'} broken.`, bad: true } : { text: paused ? 'All agents are paused.' : `None of our ${who} is broken.` }],
-    todo: [broken > 0 && `look at the ${broken} that ${broken === 1 ? 'is' : 'are'} broken`, yes > 0 && `review ${some(yes, 'new automatic tool')}`].filter(Boolean).join(', ').replace(/.$/, '$&.') || null,
+    title: [broken > 0 ? { text: `${broken} of ${workers.length} automatic tools ${broken === 1 ? 'is' : 'are'} broken.`, bad: true } : { text: paused ? `All ${workers.length} automatic tools are paused.` : `All ${workers.length} automatic tools are working.` }],
+    todo: broken > 0 ? `look at the ${broken} that ${broken === 1 ? 'is' : 'are'} broken.` : null,
     go: broken > 0 ? 'needs' : yes > 0 ? 'yes' : null,
   };
 }
 const has = (w: Worker, q: string) => `${w.name} ${w.does} ${w.ai}`.toLowerCase().includes(q);
-
-/** Who rests, and why: each kind behind one closed line. */
-const RESTS: ReadonlyArray<{ key: Who; title: string; says: string }> = [
-  { key: 'self', title: 'Work by themselves', says: 'They start when there is something to do' }, { key: 'hand', title: 'Started by a person', says: 'They do nothing by themselves' },
-];
 /** Pure: the three groups of the page. Everybody stands in exactly one. */
 export function groupsOf(workers: readonly Worker[]): { needs: Worker[]; busy: Worker[]; rest: Worker[] } {
   const needs = workers.filter((w) => isWho(w, 'needs') || isWho(w, 'yes'));
@@ -81,7 +75,10 @@ export function AgentsList({ data, who, onWho, game, onGame, open, onOpen }: Age
   const picked = who !== 'all' || q !== '';
   const { needs, busy, rest: all } = groupsOf(mine);
   const [rest, off] = [all.filter((w) => !isWho(w, 'off')), all.filter((w) => isWho(w, 'off'))];
+  const otherMain = rest.length + off.length;
+  const otherTotal = otherMain + hidden.length;
   const line = (w: Worker) => <WorkerLine key={w.id} w={w} {...row} />;
+  const needLine = (w: Worker) => <WorkerLine key={w.id} w={w} {...row} hideYou />;
   return (
     <div className="space-y-6">
       {!work.data ? <RefreshErrorBanner>What the agents do now could not be loaded.</RefreshErrorBanner>
@@ -107,15 +104,36 @@ export function AgentsList({ data, who, onWho, game, onGame, open, onOpen }: Age
         </section>
       ) : (
         <>
-          <Group id="needs-you" title="Needs you" n={needs.length} forYou none="Nobody.">{needs.map(line)}</Group>
+          <Group id="needs-you" title="Needs you" n={needs.length} forYou none="Nobody.">{needs.map(needLine)}</Group>
           <Group id="at-work" title="At work now" n={busy.length} light="working" none="Nobody this minute.">{busy.map(line)}</Group>
-          {rest.length > 0 && <section aria-labelledby="resting" className="space-y-2.5">
-            <GroupName id="resting" title="Resting" n={rest.length} light="fine" />
+          {otherTotal > 0 && (
             <Panel className="overflow-hidden">
-              {RESTS.map((r) => ({ ...r, who: rest.filter((w) => isWho(w, r.key) || (r.key === 'self' && isWho(w, 'silent'))) })).filter((r) => r.who.length > 0).map((r) => <Fold key={r.key} flat title={<>{r.title}: <span className="tabular-nums">{r.who.length}</span></>} says={r.says}>{r.key === 'self' && r.who.some((w) => isWho(w, 'silent')) && <p className="border-b border-slate-100 bg-slate-50 px-4 py-2.5 text-[13px] text-slate-700">{r.who.filter((w) => isWho(w, 'silent')).length} of them run inside a game or on another server, and do not tell HQ how it went.</p>}<ul className="divide-y divide-slate-100">{r.who.map(line)}</ul></Fold>)}
+              <Fold
+                flat
+                title={<>Other tools: <span className="tabular-nums">{otherMain}</span></>}
+                says={hidden.length > 0 ? `Idle, manual, or switched off · plus ${hidden.length} for upcoming games` : 'Idle, manual, or switched off'}
+              >
+                {rest.length > 0 && (
+                  <div>
+                    <p className="border-b border-slate-100 bg-slate-50 px-4 py-2 text-[12px] font-semibold text-slate-600">Idle and manual ({rest.length})</p>
+                    <ul className="divide-y divide-slate-100">{rest.map(line)}</ul>
+                  </div>
+                )}
+                {off.length > 0 && (
+                  <div className={rest.length > 0 ? 'border-t border-slate-200' : undefined}>
+                    <p className="border-b border-slate-100 bg-slate-50 px-4 py-2 text-[12px] font-semibold text-slate-600">Switched off ({off.length})</p>
+                    <ul className="divide-y divide-slate-100">{off.map(line)}</ul>
+                  </div>
+                )}
+                {hidden.length > 0 && (
+                  <div className={rest.length + off.length > 0 ? 'border-t border-slate-200' : undefined}>
+                    <p className="border-b border-slate-100 bg-slate-50 px-4 py-2 text-[12px] font-semibold text-slate-600">For hidden or upcoming games ({hidden.length})</p>
+                    <ul className="divide-y divide-slate-100">{inOrder(hidden).map(line)}</ul>
+                  </div>
+                )}
+              </Fold>
             </Panel>
-          </section>}
-          {off.length + hidden.length > 0 && <Panel className="overflow-hidden">{off.length > 0 && <Fold flat title={`Switched off: ${off.length}`} says="They do nothing until somebody switches them on"><ul className="divide-y divide-slate-100">{off.map(line)}</ul></Fold>}{hidden.length > 0 && <Fold flat title={`For games players cannot open: ${hidden.length}`} says="They run, and are not counted above"><ul className="divide-y divide-slate-100">{inOrder(hidden).map(line)}</ul></Fold>}</Panel>}
+          )}
         </>
       )}
       <AgentPanel switches={switches} worker={everyone.find((w) => w.id === open) ?? null} games={games} now={now} onClose={() => onOpen(null)} />

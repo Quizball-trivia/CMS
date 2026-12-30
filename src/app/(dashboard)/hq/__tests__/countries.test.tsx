@@ -488,7 +488,7 @@ describe('the page about a country', () => {
     h.country.mockResolvedValue(moon());
     h.countryGame.mockResolvedValue(kickOff({ rows: [row('ice', 'Ice Cup', { correct: 20 })] }));
   });
-  const about = () => screen.findByRole('heading', { name: 'Has something' });
+  const about = () => screen.findByRole('heading', { name: 'Ready' });
   type Window = ReturnType<typeof within>;
   /** The window, opened from the idea of easier questions in the Ice Cup. */
   const easy = async (): Promise<Window> => {
@@ -512,7 +512,7 @@ describe('the page about a country', () => {
   it('has what is missing first, each with a button to ask, and what people play one press away', async () => {
     h.country.mockResolvedValue(moon({ ahead: { 'grid-daily': 0, tenable: 4, 'football-race': 0, 'shared-player': 0 } }));
     show();
-    const missing = (await screen.findByRole('heading', { name: 'Nothing yet' })).closest('section')!;
+    const missing = (await screen.findByRole('heading', { name: 'Needs content' })).closest('section')!;
     expect(within(missing).getAllByRole('button', { name: /^Ask for / }).map((b) => b.getAttribute('aria-label'))).toEqual(['Ask for days: Horserace']);
     const open = () => ['country-has', 'country-plays', 'country-likes'].filter((id) => !document.getElementById(id)!.hidden);
     expect(open()).toEqual(['country-has']);
@@ -866,10 +866,11 @@ describe('the page about a country', () => {
     h.country.mockResolvedValue(moon({ categories: [written] }));
     h.desk.mockResolvedValue(fullDesk());
     render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Countries code="aa" game={null} onOpen={onOpen} askAbove /></QueryClientProvider>);
-    expect(await screen.findByText('Waiting to go live')).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Waiting to go live' })).toBeTruthy();
     expect(screen.queryByRole('img', { name: 'Good to know' })).toBeNull();
     expect(screen.queryByRole('img', { name: 'Neither good nor bad' })).toBeNull();
-    // Country rail shows the orange/green status word for the loaded country.
+    // Country rail and phone chooser both show the missing count for the loaded country.
     expect(within(screen.getByRole('navigation', { name: 'Countries' })).getByText(/2 missing/)).toBeTruthy();
+    expect(within(screen.getByRole('combobox', { name: 'Country' })).getByRole('option', { name: /Moonland · 2 missing/ })).toBeTruthy();
   });
 });

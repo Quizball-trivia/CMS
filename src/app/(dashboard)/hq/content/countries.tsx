@@ -346,7 +346,10 @@ function Country({ askAbove, list, code, days, onDays, game, onGame, onCountry }
           <div className="flex items-center justify-between gap-3">
             <h2 className="min-w-0 truncate font-display text-2xl font-semibold text-slate-950 max-xl:sr-only">{name}</h2>
             <select aria-label="Country" value={code} onChange={(e) => pick(e.target.value)} className="h-11 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 text-base font-semibold text-slate-950 focus-visible:outline-2 focus-visible:outline-brand md:max-w-md xl:hidden">
-              {list.countries.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+              {list.countries.map((c) => {
+                const st = railStatuses.get(c.code)?.label ?? (c.missing !== undefined ? (c.missing > 0 ? `${c.missing} missing` : c.making && c.making > 0 ? 'Waiting' : 'Fine') : '');
+                return <option key={c.code} value={c.code}>{st ? `${c.name} · ${st}` : c.name}</option>;
+              })}
             </select>
             {!askAbove && v && code !== 'other' && desk && <Button aria-label="Ask for content" className="max-xl:h-11" disabled={off !== undefined} aria-describedby={off} onClick={() => onAsk({ game: picked && desk.games[askIn(picked.key)]?.offer.kind ? askIn(picked.key) : 'zone-match' })}><Plus className="h-4 w-4" aria-hidden /><span>Ask<span className="max-sm:sr-only"> for content</span></span></Button>}
           </div>
