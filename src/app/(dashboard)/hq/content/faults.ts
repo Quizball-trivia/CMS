@@ -68,8 +68,8 @@ export function lastNight(faults: readonly Fault[], takenAt: string | null): { b
 const FELT: Readonly<Record<string, readonly [(v: string) => string, (v: string) => string]>> = {
   clue_players_missing_from_tic_tac_toe: [(v) => `Tic Tac Toe accepts ${v} more right answers`, (v) => `Tic Tac Toe can refuse ${v} more right answers`],
   current_season_thin: [(v) => `${v} more clubs have enough footballers this season`, (v) => `${v} more clubs have too few footballers this season`],
-  seasons_missing: [(v) => `Footballers added for ${v} more league seasons`, (v) => `${v} more league seasons have hardly any footballers`],
-  nationality_missing: [(v) => `The country of ${v} more footballers is known`, (v) => `The country of ${v} more footballers is missing`],
+  seasons_missing: [(v) => `${v} fewer league ${v === '1' ? 'season' : 'seasons'} with hardly any footballers`, (v) => `${v} more league ${v === '1' ? 'season' : 'seasons'} with hardly any footballers`],
+  nationality_missing: [(v) => `${v} fewer ${v === '1' ? 'footballer' : 'footballers'} with no country listed`, (v) => `${v} more ${v === '1' ? 'footballer' : 'footballers'} with no country listed`],
 };
 const LINES = 3;
 /** Pure: the last night in plain lines; what got better comes first (at most three), and a worse number is never dropped behind them. */

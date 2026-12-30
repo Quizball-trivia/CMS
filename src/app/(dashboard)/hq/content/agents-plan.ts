@@ -58,7 +58,7 @@ const REFUSALS: Pick<AgentPlan, 'does' | 'steps' | 'reads'> = {
 
 export const AGENT_PLAN: Readonly<Record<string, AgentPlan>> = {
   'content-planner': {
-    group: 'plans', does: 'Decides what to ask about next, where questions are short.',
+    group: 'plans', does: 'Decides what to ask about next, where we have too few questions.',
     steps: ['Our program sees that a category has too few questions.', 'The planner names the stories, players and matches to ask about.', 'It passes the list to the Question Maker.'],
     reads: 'How many questions each category has, and what was asked before.', checkedBy: 'Nobody checks the plan. Every question made from it is checked.', serves: { lines: ['questions'] },
     off: { stops: 'Nobody plans what the Question Maker writes about next, and new orders for it wait.', goesOn: 'The Kick Off Writer and the day makers choose for themselves.' },

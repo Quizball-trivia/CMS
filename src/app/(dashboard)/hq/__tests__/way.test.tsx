@@ -295,7 +295,7 @@ it('says of a step what happens there, whether it is all right and what to do', 
   const step = (...workers: Worker[]) => stepStands({ key: 'make', light: workers.some((w) => w.state === 'failed') ? 'needs' : 'fine', says: '', number: null, words: '', workers }).map(([, text]) => text);
   expect(step(worker('a', 'writes'), worker('b', 'writes', { state: 'off' }))).toEqual(['No problems found in 2 tools. 1 switched off.']);
   expect(step(worker('a', 'writes'), worker('b', 'writes', { state: 'failed' }))).toEqual(['1 of 2 tools is broken.', 'Press the red name and read why.']);
-  expect(step(worker('a', 'writes', { program: { waits: 'yes', connected: false, state: 'silent' } as never }))[1]).toBe('Review 1 new automatic tool: a.');
+  expect(step(worker('a', 'writes', { program: { waits: 'yes', connected: false, state: 'silent' } as never }))[1]).toBe('Review 1 new agent: a.');
   expect(stepStands({ key: 'source', light: 'fine', says: '', number: null, words: '', workers: [worker('a', 'facts')], behind: true })[0]![1]).toBe('Mostly.');
 });
 it('says who wrote a question, and what each button does', () => {
@@ -366,15 +366,15 @@ describe('the list of agents', () => {
   });
   it('puts everybody in one place, so the numbers add up', async () => {
     await open();
-    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('1 of 4 automatic tools is broken.');
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('1 of 4 agents is broken.');
     expect(screen.getByText(/look at the 1 that is broken/)).toBeTruthy();
     const heads = screen.getAllByRole('heading', { level: 3 }).map((x) => x.textContent);
     expect(heads).toEqual(['Needs you2', 'At work now1']);
     expect(within(screen.getByRole('region', { name: /^Needs you/ })).getByText('Ready to turn on. Needs approval')).toBeTruthy();
     // No warning sign on a good headline when nothing is broken and a tool only awaits approval, and single headline without "agents and programs".
     const calm = teamSays([worker('a', 'writes', { program: { waits: 'yes', connected: false, state: 'silent' } as never })]);
-    expect([calm.tone, calm.title[0]?.text]).toEqual(['none', 'No problems found in 1 automatic tool.']);
-    fireEvent.click(screen.getByRole('button', { name: /^Other tools: 1/ }));
+    expect([calm.tone, calm.title[0]?.text]).toEqual(['none', 'No problems found in 1 agent.']);
+    fireEvent.click(screen.getByRole('button', { name: /^Other agents: 1/ }));
     expect(screen.getByText('Translator')).toBeTruthy();
     const all = [worker('a', 'writes', { state: 'failed' }), worker('b', 'writes', { state: 'working' }), worker('c', 'writes', { state: 'hand' }), worker('d', 'writes')];
     const { needs, busy, rest } = groupsOf(all);
@@ -415,7 +415,7 @@ it('sorts the faults of the football data by who settles them, and tells an unch
   expect(dayBefore({ count: 3, history: [{ day: '2031-01-01', count: 5 }, { day: '2031-01-03', count: 3 }] })).toBeNull();
   expect(previousCount({ count: 3, history: [{ day: '2031-01-01', count: 5 }, { day: '2031-01-03', count: 3 }] })).toEqual({ count: 5, day: '2031-01-01', isDayBefore: false });
   const lines = newsOf({ better: [{ id: 'seasons_missing', title: '', before: 100, now: 80 }], worse: [{ id: 'current_season_thin', title: '', before: 10, now: 12 }] }, 2);
-  expect(lines.map((l) => [l.good, l.text])).toEqual([[true, '2 new transfers confirmed'], [true, 'Footballers added for 20 more league seasons'], [false, '2 more clubs have too few footballers this season']]);
+  expect(lines.map((l) => [l.good, l.text])).toEqual([[true, '2 new transfers confirmed'], [true, '20 fewer league seasons with hardly any footballers'], [false, '2 more clubs have too few footballers this season']]);
   const withManyBetter = newsOf({
     better: [
       { id: 'seasons_missing', title: '', before: 100, now: 80 },

@@ -100,7 +100,7 @@ function Items({ game, shelf, start }: { game: HarnessGameLineDetail; shelf: Har
             <input type="checkbox" checked={removed} onChange={(e) => { setRemoved(e.target.checked); setOpen(null); }} className="h-4 w-4 accent-slate-950" />Include {n(off)} removed
           </label>
         )}
-        {shelf.href && <Button asChild size="sm" variant="outline" className="ml-auto h-9"><Link href={shelf.href}>Open editor</Link></Button>}
+        {shelf.href && <Button asChild size="sm" variant="outline" className="ml-auto h-9"><Link href={shelf.href}>Add or edit</Link></Button>}
       </div>
       {items.isPending ? <Panel className="flex min-h-[36rem] items-start gap-2 px-4 py-5 text-sm text-slate-600"><Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden />Loading…</Panel>
         : items.isError && list.length === 0 ? <LoadErrorState error={items.error} fallback="These could not be loaded" onRetry={() => void items.refetch()} />

@@ -62,11 +62,11 @@ function CountryRail({ list, code, statuses, onPick }: { list: CountryList; code
   return (
     <Panel className="flex min-h-0 flex-col overflow-hidden">
       <nav aria-label="Countries" className="flex min-h-0 flex-col">
-        <p className="border-b border-slate-100 px-3 pb-1.5 pt-2.5 text-[12px] text-slate-600">{list.counted > 0 ? 'Most players (with guests)' : 'Country'}</p>
+        <p className="border-b border-slate-100 px-3 pb-1.5 pt-2.5 text-[12px] text-slate-600">{list.counted > 0 ? 'Most players first' : 'Country'}</p>
         <ul ref={box} className="relative min-h-0 overflow-y-auto overscroll-contain">
           {list.countries.map((c) => {
             const on = c.code === code;
-            const st = statuses.get(c.code) ?? (c.missing !== undefined ? (c.missing > 0 ? { label: `${c.missing} missing`, tone: 'warn' as const } : c.making && c.making > 0 ? { label: 'Waiting', tone: 'warn' as const } : { label: 'Fine', tone: 'good' as const }) : null);
+            const st = statuses.get(c.code) ?? (c.missing !== undefined ? (c.missing > 0 ? { label: `Empty in ${c.missing} ${c.missing === 1 ? 'place' : 'places'}`, tone: 'warn' as const } : c.making && c.making > 0 ? { label: 'Waiting', tone: 'warn' as const } : { label: 'Fine', tone: 'good' as const }) : null);
             const stTone = st ? (on ? (st.tone === 'good' ? 'text-emerald-300' : st.tone === 'warn' ? 'text-amber-300' : 'text-white/75') : (st.tone === 'good' ? 'text-emerald-700' : st.tone === 'warn' ? 'text-orange-600' : 'text-slate-600')) : '';
             return (
               <li key={c.code}>
@@ -331,7 +331,7 @@ function Country({ askAbove, list, code, days, onDays, game, onGame, onCountry }
     const rows = aboutRows(cached, desk ? { ...desk, old: Boolean(deskError) } : null, undefined, undefined);
     const bareHere = rows.filter((r) => r.much === 'nothing' && !(r.key === 'daily-challenges' && rows.some((x) => x.key === 'party-quiz' && x.much === 'nothing'))).length;
     const begunHere = rows.filter((r) => r.much === 'making').length;
-    railStatuses.set(cached.code, bareHere > 0 ? { label: `${bareHere} missing`, tone: 'warn' } : begunHere > 0 ? { label: 'Waiting', tone: 'warn' } : { label: 'Fine', tone: 'good' });
+    railStatuses.set(cached.code, bareHere > 0 ? { label: `Empty in ${bareHere} ${bareHere === 1 ? 'place' : 'places'}`, tone: 'warn' } : begunHere > 0 ? { label: 'Waiting', tone: 'warn' } : { label: 'Fine', tone: 'good' });
   }
   const visibleBare = about.filter((r) => r.much === 'nothing' && !(r.key === 'daily-challenges' && about.some((x) => x.key === 'party-quiz' && x.much === 'nothing'))).length;
   // Another country starts at its top, wherever the last one was left.
@@ -348,7 +348,7 @@ function Country({ askAbove, list, code, days, onDays, game, onGame, onCountry }
             <h2 className="min-w-0 truncate font-display text-2xl font-semibold text-slate-950 max-xl:sr-only">{name}</h2>
             <select aria-label="Country" value={code} onChange={(e) => pick(e.target.value)} className="h-11 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 text-base font-semibold text-slate-950 focus-visible:outline-2 focus-visible:outline-brand md:max-w-md xl:hidden">
               {list.countries.map((c) => {
-                const st = railStatuses.get(c.code)?.label ?? (c.missing !== undefined ? (c.missing > 0 ? `${c.missing} missing` : c.making && c.making > 0 ? 'Waiting' : 'Fine') : '');
+                const st = railStatuses.get(c.code)?.label ?? (c.missing !== undefined ? (c.missing > 0 ? `Empty in ${c.missing} ${c.missing === 1 ? 'place' : 'places'}` : c.making && c.making > 0 ? 'Waiting' : 'Fine') : '');
                 return <option key={c.code} value={c.code}>{st ? `${c.name} · ${st}` : c.name}</option>;
               })}
             </select>
