@@ -16,7 +16,7 @@ describe('who fixes it', () => {
       expect(by(text).note).not.toBe('');
     }
     // The name of a game alone says nothing about a new fault in it.
-    for (const text of ['horserace Horserace has nothing after today', 'card-detective has nothing after today', 'Connections cannot be opened']) expect(by(text).owner).toBe('nobody');
+    for (const text of ['horserace Horserace has nothing after today', 'card-detective has nothing after today', 'Connections cannot be opened', 'wikidata_only_links Only Wikidata knows this club']) expect(by(text).owner).toBe('nobody');
     expect(by('same_man_twice')).toMatchObject({ owner: 'fixing', label: 'Being fixed' });
   });
 

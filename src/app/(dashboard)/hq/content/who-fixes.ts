@@ -29,7 +29,7 @@ export const STALE_DAYS = 7;
 export const PRESENT_TRUTH: readonly FixEntry[] = [
   { id: 'repeats', match: /repeat|16\.2\s*%|same question/i, owner: 'fixing', note: 'A new check is live, its first week is being counted', dated: '2026-12-30' },
   { id: 'short-rooms', match: /(connections|darts)\b.*(runs out|nothing after|days? (?:left|ready))/i, owner: 'fixing', note: 'More boards are being made and checked', dated: '2026-12-29' },
-  { id: 'wikidata', match: /wikidata/i, owner: 'fixing', note: 'Repaired on 30 Dec, read again every night from now on', dated: '2026-12-31', until: '2027-01-02' },
+  { id: 'wikidata', match: /(^|source-)wikidata\b/i, owner: 'fixing', note: 'A repaired reader works since 30 Dec, its first nights are being watched', dated: '2026-12-31', until: '2027-01-02' },
   { id: 'squad-list', match: /tm-crawl|squad list/i, owner: 'fixing', note: 'Another source took its place', dated: '2026-12-29' },
   { id: 'season-numbers', match: /transfermarkt_seasons|season numbers|seasons_missing|games and goals per season/i, owner: 'fixing', note: 'A permitted source is being connected', dated: '2026-12-31' },
   { id: 'lineups-and-records', match: /source-last_match|source-match_records|line-ups|match records|^results\b|football facts|sources? (?:is|are) out of date/i, owner: 'fixing', note: 'A permitted source is being connected (fussballdaten.de)', dated: '2026-12-31' },

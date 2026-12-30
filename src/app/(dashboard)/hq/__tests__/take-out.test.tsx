@@ -26,7 +26,7 @@ describe('taking a question out by hand', () => {
     api.questionByHand.mockResolvedValueOnce(inGames).mockResolvedValueOnce(taken).mockResolvedValue(inGames);
     api.takeQuestionOut.mockResolvedValue(taken); api.undoTakeQuestionOut.mockResolvedValue({ id: ID, left: null });
     show();
-    await press('Take it out of the game');
+    await press('Take it out of the games');
     await waitFor(() => expect(screen.getByRole('status').textContent).toBe('It is out of the games.'));
     expect(api.takeQuestionOut).toHaveBeenCalledWith(ID, '7/8');
     expect(screen.getByText(/Taken out by Ada/)).toBeTruthy();
@@ -35,13 +35,13 @@ describe('taking a question out by hand', () => {
     await press('Put it back');
     await waitFor(() => expect(api.undoTakeQuestionOut).toHaveBeenCalledWith(ID, '2030-01-02T10:00:00.123Z'));
     await waitFor(() => expect(screen.getByRole('status').textContent).toBe('It is back in the games.'));
-    expect(await screen.findByRole('button', { name: 'Take it out of the game' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Take it out of the games' })).toBeTruthy();
   });
 
   it('says why it did not work and shows what is true now', async () => {
     api.questionByHand.mockResolvedValueOnce(inGames).mockResolvedValue(taken); api.takeQuestionOut.mockRejectedValue(new Error('It is not in the games'));
     show();
-    await press('Take it out of the game');
+    await press('Take it out of the games');
     await waitFor(() => expect(screen.getByRole('status').textContent).toBe('It is not in the games'));
     expect(await screen.findByRole('button', { name: 'Put it back' })).toBeTruthy();
   });
@@ -49,9 +49,9 @@ describe('taking a question out by hand', () => {
   it('offers no button from an old answer when reading it again fails', async () => {
     api.questionByHand.mockResolvedValueOnce(inGames).mockRejectedValueOnce(new Error('no connection')).mockResolvedValue(taken); api.takeQuestionOut.mockResolvedValue(taken);
     show();
-    await press('Take it out of the game');
+    await press('Take it out of the games');
     expect(await screen.findByText(/could not be loaded/)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Take it out of the game' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Take it out of the games' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByRole('button', { name: 'Put it back' })).toBeTruthy();
   });
@@ -62,11 +62,11 @@ describe('taking a question out by hand', () => {
     bank.getById.mockReturnValue(new Promise((r) => { come = r; }));
     show();
     await waitFor(() => expect(bank.getById).toHaveBeenCalled());
-    expect(screen.queryByRole('button', { name: 'Take it out of the game' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Take it out of the games' })).toBeNull();
     come(reads('Which moon club won in 2041?', 'Dust United'));
     expect(await screen.findByText(/It was corrected since/)).toBeTruthy();
     expect(screen.getByText(/Dust United \(right\)/)).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Take it out of the game' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Take it out of the games' })).toBeTruthy();
   });
 
   it('sees a corrected wrong option and a corrected translation, and English where a language is missing', () => {
@@ -81,19 +81,19 @@ describe('taking a question out by hand', () => {
   it('drops its message when somebody else turned it round, and never offers an old answer while it reads again', async () => {
     api.questionByHand.mockResolvedValueOnce(inGames).mockResolvedValueOnce(taken).mockResolvedValue(inGames); api.takeQuestionOut.mockResolvedValue(taken);
     const { client } = show();
-    await press('Take it out of the game');
+    await press('Take it out of the games');
     await waitFor(() => expect(screen.getByRole('status').textContent).toBe('It is out of the games.'));
     bank.getById.mockReturnValue(new Promise(() => {}));
     void client.refetchQueries({ predicate: (q) => q.queryKey.includes('question-by-hand') || q.queryKey.includes('question-reads-now') });
     await waitFor(() => expect(screen.getByRole('status').textContent).toBe(''));
-    expect((screen.getByRole('button', { name: 'Take it out of the game' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Take it out of the games' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('stays shut while a call for the question runs, also after walking away and back', async () => {
     api.questionByHand.mockResolvedValue(inGames); api.takeQuestionOut.mockReturnValue(new Promise(() => {}));
     const { client, unmount } = show();
-    await press('Take it out of the game'); unmount(); show(client);
-    const again = await screen.findByRole('button', { name: 'Take it out of the game' });
+    await press('Take it out of the games'); unmount(); show(client);
+    const again = await screen.findByRole('button', { name: 'Take it out of the games' });
     expect((again as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(again);
     expect(api.takeQuestionOut).toHaveBeenCalledTimes(1);
@@ -104,7 +104,7 @@ describe('taking a question out by hand', () => {
     const copy = 'zq-0123456789abcdef';
     const at = (live: boolean) => <QueryClientProvider client={new QueryClient()}><TakeOut id={copy} live={live} shown={shown} lang="en" /></QueryClientProvider>;
     const { unmount } = render(at(true));
-    await press('Take it out of the game');
+    await press('Take it out of the games');
     await waitFor(() => expect(api.takeQuestionOut).toHaveBeenCalledWith(ID, '7/8'));
     expect(api.questionByHand).toHaveBeenCalledWith(copy);
     unmount();
