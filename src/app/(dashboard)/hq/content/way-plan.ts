@@ -168,7 +168,7 @@ export function wayOf({ team, game, desk, lines, made, football, refused, checke
         return { ...base, number: null, words: reads.join(', ') || 'Web pages', ...(workers.length === 0 && { light: 'fine' as const, says: 'Read while writing' }) };
       }
       case 'make': {
-        if (day && !game) return { ...base, number: n(day.all), words: 'items begun today', more: 'Questions, footballers and goals, for all games' };
+        if (day && !game) return { ...base, number: n(day.all), words: 'items begun today', more: day.moving + day.person > 0 ? `${n(day.checked)} checked, ${n(day.moving + day.person)} not finished yet` : 'Questions, footballers and goals, for all games' };
         const own = game?.makers.filter((m) => m.state !== 'off') ?? [];
         if (own.length > 0 && own.every((m) => m.onlyAnswers)) return { ...base, number: null, words: `No new ${game!.unit[1]}, only new right answers` };
         const lately = game && newLately(game);
@@ -180,7 +180,7 @@ export function wayOf({ team, game, desk, lines, made, football, refused, checke
       case 'check': {
         const own = workers.length === 0 && { light: 'fine' as const, says: 'Runs with each new one' };
         const way = day && day.moving + day.person > 0 && `${n(day.moving + day.person)} not finished yet`;
-        if (day && !game) return { ...base, number: n(day.checked), words: 'of them checked', more: [`${n(day.passed)} passed, ${n(day.out)} removed`, way].filter(Boolean).join('. '), ...own };
+        if (day && !game) return { ...base, number: n(day.checked), words: 'of them checked', more: `${n(day.passed)} passed, ${n(day.out)} removed`, ...own };
         if (day && game?.key === 'zone-match') return { ...base, number: n(day.passed), words: 'of them passed the first checks', more: [day.out > 0 && `${n(day.out)} removed`, way].filter(Boolean).join('. ') || undefined };
         const more = day ? [day.out > 0 && `${n(day.out)} removed today`, way].filter(Boolean).join('. ') || undefined : undefined;
         return { ...base, words: workers.some((w) => w.agent) ? 'Each one is read before players see it' : 'Programs check the rules, no agent reads each one', more, ...own };

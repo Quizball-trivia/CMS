@@ -276,6 +276,11 @@ export function refusedWaitCounts(data: Pick<HarnessRefused, 'answers'>): { look
 export const whyItWaits = (a: Pick<HarnessRefusedAnswer, 'reason' | 'action'>): string =>
   [a.reason.trim(), !a.reason.includes(a.action.trim()) && a.action.trim()].filter(Boolean).join(' ') || 'The server did not say why.';
 
+/** What a yes changes, for this one answer: the server's own words when it knows them. */
+export const ifApproved = (a: Pick<HarnessRefusedAnswer, 'action' | 'answer' | 'question'>, game: string): string =>
+  a.action.trim() || `${game} counts “${a.answer}” as right for “${a.question}”, once the nightly tests pass.`;
+const WHAT_BUTTONS_DO = 'Approve: once the nightly tests pass, the game takes this answer from then on. Past scores stay. Keep refused: it leaves this list, and nothing changes in the game. Skip: it moves to the end of this list. You can change a decision later.';
+
 const countOf = (v: number, atLeast: boolean) => `${atLeast ? 'at least ' : ''}${n(v)}`;
 const Count = (v: number, atLeast: boolean) => `${atLeast ? 'At least ' : ''}${n(v)}`;
 
@@ -400,9 +405,9 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
   const [unsureShown, setUnsureShown] = useState(3);
   const [allDays, setAllDays] = useState(false);
   const [progOpen, setProgOpen] = useState(false);
-  const [lastDecision, setLastDecision] = useState<{ answer: string; choice: 'right' | 'wrong' } | null>(null);
+  const [lastDecision, setLastDecision] = useState<{ of: HarnessRefusedAnswer; choice: 'right' | 'wrong' } | null>(null);
   // Said only after the server has it.
-  const decideCard = (a: HarnessRefusedAnswer, choice: 'right' | 'wrong') => onDecide(a, choice === 'right' ? 'ready' : 'held', () => setLastDecision({ answer: a.answer, choice }));
+  const decideCard = (a: HarnessRefusedAnswer, choice: 'right' | 'wrong') => onDecide(a, choice === 'right' ? 'ready' : 'held', () => setLastDecision({ of: a, choice }));
   const weeks = useMemo(() => weeksOf(data.days), [data.days]);
   const days = useMemo(() => byDay(data.days.filter((d) => !game || d.game === game)), [data.days, game]);
   const games = useMemo(() => byGame(weeks.now).filter((g) => g.refused > 0 || g.judged > 0), [weeks]);
@@ -437,22 +442,22 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
   const truth = useMemo(() => refusedTruth(data, nameOf, extraAttention, liveCheckDown, faults), [data, nameOf, extraAttention, liveCheckDown, faults]);
   const redMark = liveCheckDown ? whoFixes(liveCheckDown, undefined, /login/i.test(liveCheckDown) ? 'you' : 'nobody') : null;
   // Put off by hand: it goes to the end of its list, until the page is opened again.
-  const [later, setLater] = useState<ReadonlySet<string>>(new Set());
+  const [later, setLater] = useState<readonly string[]>([]);
   const { looksRight, unsure, capped } = useMemo(() => {
     const { looksRight: a, unsure: b, capped: c } = splitPersonAnswers(data.answers);
-    const last = (list: HarnessRefusedAnswer[]) => [...list.filter((x) => !later.has(x.id)), ...list.filter((x) => later.has(x.id))];
+    const last = (list: HarnessRefusedAnswer[]) => [...list].sort((x, y) => later.indexOf(x.id) - later.indexOf(y.id));
     return { looksRight: last(a), unsure: last(b), capped: c };
   }, [data.answers, later]);
   const waiting = refusedWaitCounts(data);
   const topThree = useMemo(() => topRefusedGames(data, nameOf), [data, nameOf]);
   const allGamesOpenCount = byGameOpen ? Object.values(byGameOpen).filter((c) => c > 0).length : games.filter((g) => (g.open ?? g.likely) > 0).length;
   const answerRow = (a: HarnessRefusedAnswer) => (
-    <li key={a.id} className="flex items-start gap-4 px-4 py-3 max-md:flex-col max-md:gap-2.5">
-      <div className="min-w-0 flex-1 space-y-1.5 text-sm">
+    <li key={a.id} className="space-y-3 px-4 py-4">
+      <div className="min-w-0 max-w-3xl space-y-1.5 text-sm">
         <p className="flex flex-wrap items-center gap-2 text-[12px] text-slate-600">
           <span>{nameOf(a.game)} · typed {a.players === 1 ? 'once' : `${n(a.players)} times`} · {dayLabel(a.day)}</span>
         </p>
-        <dl className="space-y-1.5 text-[13px] [&>div]:sm:grid [&>div]:sm:grid-cols-[6.5rem_minmax(0,1fr)] [&>div]:sm:gap-2">
+        <dl className="space-y-1.5 text-[13px] [&>div]:sm:grid [&>div]:sm:grid-cols-[7rem_minmax(0,1fr)] [&>div]:sm:gap-2">
           <div>
             <dt className="text-[12px] text-slate-500 sm:text-[13px] sm:text-slate-600">Asked</dt>
             <dd className="break-words text-slate-900">{a.question}</dd>
@@ -465,23 +470,21 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
             <dt className="text-[12px] text-slate-500 sm:text-[13px] sm:text-slate-600">Why we ask you</dt>
             <dd className="break-words text-slate-700">{a.action.trim() ? whyItWaits({ reason: a.reason.replace(a.action.trim(), '').trim(), action: '' }) : whyItWaits(a)}</dd>
           </div>
-          {a.action.trim() && (
-            <div>
-              <dt className="text-[12px] text-slate-500 sm:text-[13px] sm:text-slate-600">To repair it</dt>
-              <dd className="break-words text-slate-900">{a.action.trim()}</dd>
-            </div>
-          )}
+          <div>
+            <dt className="text-[12px] text-slate-500 sm:text-[13px] sm:text-slate-600">If you approve</dt>
+            <dd className="break-words text-slate-900">{ifApproved(a, nameOf(a.game))}</dd>
+          </div>
         </dl>
       </div>
-      <div className="flex shrink-0 items-center gap-2 max-md:w-full max-md:[&>button]:flex-1">
-        <Button size="sm" variant="outline" className="max-sm:h-10 max-sm:px-4 hover:border-emerald-500 hover:bg-emerald-50 hover:text-emerald-900" disabled={busy !== null} aria-label={`Accept it: ${a.answer}`} onClick={() => decideCard(a, 'right')}>
+      <div className="flex flex-wrap items-center gap-2 max-sm:[&>button]:flex-auto max-sm:[&>button]:px-3">
+        <Button size="sm" variant="outline" className="max-sm:h-10 max-sm:px-4 border-emerald-600 text-emerald-900 hover:border-emerald-700 hover:bg-emerald-50 hover:text-emerald-900" disabled={busy !== null} aria-label={`Approve answer: ${a.answer}`} onClick={() => decideCard(a, 'right')}>
           {busy === a.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-          <Check className="h-3.5 w-3.5" aria-hidden />Accept it
+          <Check className="h-3.5 w-3.5" aria-hidden /><span>Approve<span className="max-sm:hidden"> answer</span></span>
         </Button>
         <Button size="sm" variant="outline" className="max-sm:h-10 max-sm:px-4" disabled={busy !== null} aria-label={`Keep refused: ${a.answer}`} onClick={() => decideCard(a, 'wrong')}>
           Keep refused
         </Button>
-        <Button size="sm" variant="ghost" className="max-sm:h-10" aria-label={`Later: ${a.answer}`} onClick={() => setLater(new Set([...later, a.id]))}>Later</Button>
+        <Button size="sm" variant="ghost" className="max-sm:h-10" aria-label={`Skip for now: ${a.answer}`} onClick={() => setLater([...later.filter((x) => x !== a.id), a.id])}><span>Skip<span className="max-sm:hidden"> for now</span></span></Button>
       </div>
     </li>
   );
@@ -498,7 +501,7 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
 
       {lastDecision && (
         <p role="status" className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-800">
-          <b className="font-semibold text-slate-950">{lastDecision.answer}</b>: {lastDecision.choice === 'right' ? 'accepted. The nightly update tries it on the games.' : 'stays refused.'} <span className="text-slate-600">To change it, open Details below.</span>
+          <b className="font-semibold text-slate-950">{lastDecision.of.answer}</b>: {lastDecision.choice === 'right' ? 'approved. The game takes it after the nightly tests pass.' : 'stays refused.'} {data.answers.find((x) => x.id === lastDecision.of.id)?.state !== 'added' && <button type="button" disabled={busy !== null} onClick={() => decideCard(lastDecision.of, lastDecision.choice === 'right' ? 'wrong' : 'right')} className="min-h-9 rounded font-medium text-slate-950 underline decoration-slate-400 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">{lastDecision.choice === 'right' ? 'No, keep it refused' : 'No, approve it'}</button>}
         </p>
       )}
 
@@ -506,8 +509,8 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
 
       {(looksRight.length > 0 || unsure.length === 0) && (
         <Section
-          title={`Looks right (${countOf(waiting.looksRight, waiting.atLeast)})`}
-          description="Accept it: your yes is enough to approve the answer. The nightly update adds it if it passes the games’ own checks. Keep refused: it stays refused."
+          title={`Our checkers say it is right: ${countOf(waiting.looksRight, waiting.atLeast)}`}
+          description={WHAT_BUTTONS_DO}
         >
           {looksRight.length === 0 ? (
             <EmptyState>
@@ -526,7 +529,7 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
                   onClick={() => setRightShown(rightShown + 15)}
                   className="w-full border-t border-slate-100 px-4 py-2.5 text-left text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
                 >
-                  Show more ({n(looksRight.length - rightShown)})
+                  Show {n(Math.min(15, looksRight.length - rightShown))} more
                 </button>
               )}
             </Panel>
@@ -536,8 +539,8 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
 
       {unsure.length > 0 && (
         <Section
-          title={`Not sure yet (${countOf(waiting.unsure, waiting.atLeast)})`}
-          description="Accept it: your yes is enough to approve the answer. The nightly update adds it if it passes the games’ own checks. Keep refused: it stays refused."
+          title={`Our checkers are not sure: ${countOf(waiting.unsure, waiting.atLeast)}`}
+          description={WHAT_BUTTONS_DO}
         >
           <Panel className="overflow-hidden">
             <ul className="divide-y divide-slate-100">
@@ -549,7 +552,7 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
                 onClick={() => setUnsureShown(unsureShown + 15)}
                 className="w-full border-t border-slate-100 px-4 py-2.5 text-left text-[13px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
               >
-                Show the next {n(Math.min(15, unsure.length - unsureShown))} of {n(unsure.length - unsureShown)}
+                Show {n(Math.min(15, unsure.length - unsureShown))} more
               </button>
             )}
           </Panel>
@@ -557,8 +560,8 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
       )}
 
       <Section
-        title="Right answers that games still refuse"
-        description={`Already found. The nightly update repairs up to 100 of the proven ones at a time.${allGamesOpenCount > 3 ? ` The 3 games with the most, of ${n(allGamesOpenCount)}.` : ''}`}
+        title="Right answers not in the games yet"
+        description={`The nightly update adds up to 100 proven ones at a time. Those above that our checkers call right are counted here too.${allGamesOpenCount > 3 ? ` The 3 games with the most, of ${n(allGamesOpenCount)}.` : ''}`}
       >
         {topThree.length === 0 ? (
           <EmptyState>
@@ -574,7 +577,7 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
               {topThree.map((g) => (
                 <li key={g.game} className="flex items-baseline justify-between gap-4 px-4 py-3 text-sm">
                   <span className="font-semibold text-slate-950">{g.name}</span>
-                  <span className="shrink-0 tabular-nums text-amber-800">{n(g.open)} still refused</span>
+                  <span className="shrink-0 tabular-nums text-amber-800">{n(g.open)} waiting</span>
                 </li>
               ))}
             </ul>
@@ -701,7 +704,7 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
                         {a.stateBy && <p>By {a.stateBy}, {formatTbilisi(a.stateAt)}</p>}
                       </div>
                       <div className="flex w-32 shrink-0 justify-end gap-2 max-md:w-auto">
-                        {a.verdict !== 'wrong' && a.state !== 'added' && a.state !== 'ready' && <Button size="sm" disabled={busy !== null} onClick={() => { setLastDecision(null); onDecide(a, 'ready'); }}>{busy === a.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Accept it</Button>}
+                        {a.verdict !== 'wrong' && a.state !== 'added' && a.state !== 'ready' && <Button size="sm" disabled={busy !== null} onClick={() => { setLastDecision(null); onDecide(a, 'ready'); }}>{busy === a.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Approve answer</Button>}
                         {a.state === 'ready' && <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => { setLastDecision(null); onDecide(a, 'held'); }}>{busy === a.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Hold</Button>}
                       </div>
                     </div>
