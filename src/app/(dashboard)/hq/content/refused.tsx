@@ -244,14 +244,16 @@ const SHOWS: Array<{ key: string; label: string; fits: (a: HarnessRefusedAnswer)
   { key: '', label: 'All', fits: () => true },
 ];
 
+/** Pure: the games do not know this footballer or coach at all: a yes changes nothing until the football data has him. */
+export const notInGames = (a: Pick<HarnessRefusedAnswer, 'action'>): boolean => /is not in the games[’'] own list/i.test(a.action);
+
 /** Pure: ONLY answers a person really must judge — not already fixed/rejected/approved, not wrong, not already settled, and not owned by an automated rule or program. */
 export function needsPersonAnswers(answers: readonly HarnessRefusedAnswer[]): HarnessRefusedAnswer[] {
   return answers.filter((a) =>
     a.verdict !== 'wrong'
     && (a.state === 'held' || a.state === 'found')
     && !a.stateBy
-    // The games do not know this footballer or coach at all: a yes changes nothing until the football data has him.
-    && !/is not in the games[’'] own list/i.test(a.action)
+    && !notInGames(a)
     && (!a.owner || /^(person|owner|human)$/i.test(a.owner.trim()))
   );
 }
@@ -708,7 +710,7 @@ export function RefusedView({ data, nameOf, busy, onDecide, game, onGame, ofGame
                         {a.stateBy && <p>By {a.stateBy}, {formatTbilisi(a.stateAt)}</p>}
                       </div>
                       <div className="flex w-32 shrink-0 justify-end gap-2 max-md:w-auto">
-                        {a.verdict !== 'wrong' && a.state !== 'added' && a.state !== 'ready' && <Button size="sm" disabled={busy !== null} onClick={() => { setLastDecision(null); onDecide(a, 'ready'); }}>{busy === a.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Approve answer</Button>}
+                        {a.verdict !== 'wrong' && a.state !== 'added' && a.state !== 'ready' && !notInGames(a) && <Button size="sm" disabled={busy !== null} onClick={() => { setLastDecision(null); onDecide(a, 'ready'); }}>{busy === a.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Approve answer</Button>}
                         {a.state === 'ready' && <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => { setLastDecision(null); onDecide(a, 'held'); }}>{busy === a.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Hold</Button>}
                       </div>
                     </div>
