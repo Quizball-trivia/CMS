@@ -299,9 +299,9 @@ function Country({ askAbove, list, code, days, onDays, game, onGame, onCountry }
   const picks = kickOff.error ? undefined : kickOff.data;
   // Until the desk has answered, the buttons would come in later and move the page.
   const about = v && (desk || deskError) ? aboutRows(v, desk ? { ...desk, old: Boolean(deskError) } : null, picks, asked) : [];
-  const gamesIn = (rows: typeof about) => rows.reduce((t, r) => t + r.games, 0);
-  const [bare, begun] = [gamesIn(about.filter((r) => r.much === 'nothing')), gamesIn(about.filter((r) => r.much === 'making'))];
-  const dark = about.filter((r) => r.much === 'unknown' || r.much === 'unread').map((r) => r.name);
+  const namesOf = (much: string) => about.filter((r) => r.much === much).map((r) => r.name);
+  const [unread, uncounted] = [namesOf('unread'), namesOf('unknown')];
+  const dark = [...unread, ...uncounted];
   // An idea says what is missing or liked now, so nothing comes from a read that failed or is old.
   const sure = !deskError && !wish.error;
   const ideas = v && desk && wish.data && sure ? ideasFor(view.error && v.local ? { ...v, local: { ...v.local, old: true } } : v, desk, picks, wish.data, now) : [];
@@ -332,9 +332,13 @@ function Country({ askAbove, list, code, days, onDays, game, onGame, onCountry }
     const rows = aboutRows(cached, desk ? { ...desk, old: Boolean(deskError) } : null, undefined, undefined);
     const bareHere = rows.filter((r) => r.much === 'nothing' && !(r.key === 'daily-challenges' && rows.some((x) => x.key === 'party-quiz' && x.much === 'nothing'))).length;
     const begunHere = rows.filter((r) => r.much === 'making').length;
-    railStatuses.set(cached.code, bareHere > 0 ? { label: needsSays(bareHere), tone: 'warn' } : begunHere > 0 ? { label: 'Waiting', tone: 'warn' } : { label: 'All games ready', tone: 'good' });
+    railStatuses.set(cached.code, bareHere > 0 ? { label: needsSays(bareHere), tone: 'warn' } : rows.some((r) => r.much === 'unread') ? { label: 'Not all could be read', tone: 'warn' } : begunHere > 0 ? { label: 'Waiting', tone: 'warn' } : { label: 'All games ready', tone: 'good' });
   }
   const visibleBare = about.filter((r) => r.much === 'nothing' && !(r.key === 'daily-challenges' && about.some((x) => x.key === 'party-quiz' && x.much === 'nothing'))).length;
+  // Counted by the lines on screen, as in the list of countries: two games that share their questions are one line.
+  const begun = about.filter((r) => r.much === 'making').length;
+  const ready = about.filter((r) => r.much === 'good' || r.much === 'little').length;
+  const countedRows = ready + begun + visibleBare + unread.length;
   // Another country starts at its top, wherever the last one was left.
   const pick = (next: string) => { onCountry(next); if (top.current && top.current.getBoundingClientRect().top < 0) goTo(top.current, 'auto'); };
   return (
@@ -362,8 +366,8 @@ function Country({ askAbove, list, code, days, onDays, game, onGame, onCountry }
             {askAbove && here === WHERE.have && about.length > 0 && (
               <PageTop
                 tone={Boolean(v.local && partUnread(v.local)) || Boolean(deskError) || Boolean(wish.error) ? 'soon' : visibleBare + begun === 0 && dark.length === 0 ? 'good' : 'none'}
-                title={visibleBare + begun === 0 && dark.length === 0 ? `All ${gamesIn(about)} games ready.` : `${gamesIn(about) - bare - begun - dark.length} games ready${visibleBare > 0 ? `, ${visibleBare} ${visibleBare === 1 ? 'needs' : 'need'} content` : ''}.`}
-                about={[begun > 0 ? `${begun} waiting to go live.` : '', v.local && partUnread(v.local) ? `Could not read ${names(dark)}.` : ''].filter(Boolean).join(' ')}
+                title={ready === countedRows && dark.length === 0 ? `All ${countedRows} games ready.` : `${ready} of ${countedRows} games ready.`}
+                about={[visibleBare > 0 ? `${visibleBare} ${visibleBare === 1 ? 'needs' : 'need'} content.` : '', begun > 0 ? `${begun} ${begun === 1 ? 'has' : 'have'} new questions waiting to go live.` : '', unread.length > 0 ? `Could not read ${names(unread)}.` : '', uncounted.length > 0 ? `Not counted: ${names(uncounted)}.` : ''].filter(Boolean).join(' ')}
               />
             )}
 

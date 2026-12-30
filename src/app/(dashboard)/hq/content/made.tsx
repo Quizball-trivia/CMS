@@ -36,7 +36,7 @@ const STEPS: ReadonlyArray<{ key: HarnessMadeStepKey; label: string; long: strin
 ];
 export const FILTERS: ReadonlyArray<{ key: HarnessMadeState | null; label: string }> = [
   { key: 'live', label: 'Passed' },
-  { key: 'moving', label: 'On the way' },
+  { key: 'moving', label: 'Not finished yet' },
   { key: 'out', label: 'Removed' },
   { key: 'person', label: 'Waits for a person' },
   { key: null, label: 'All' },
@@ -214,7 +214,7 @@ export function MadeWindow({ item, now, place, lang, onLang, onBack, onNext, onC
           <>
             <div className="flex shrink-0 items-center gap-1 border-b border-slate-200 py-2 pl-5 pr-3 sm:pl-6">
               <p className="mr-auto flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-slate-600">
-                <span className={cn('rounded px-1.5 py-0.5 text-[12px] font-semibold', ROW_STATE[gone ? 'out' : i.state][1])}>
+                <span className={cn('rounded px-1.5 py-0.5 text-[12px] font-semibold', i.state === 'live' && !gone && i.steps.some((s) => s.key === 'game' && s.state !== 'done') ? ROW_STATE.person[1] : ROW_STATE[gone ? 'out' : i.state][1])}>
                   {gone ? (hand?.taken ? 'Taken out' : 'Removed') : i.state === 'live' && i.steps.some((s) => s.key === 'game' && s.state !== 'done') ? 'Waiting for the final check' : ROW_STATE[i.state][0]}
                 </span>
                 {gameTitle}
@@ -332,9 +332,10 @@ export function dayName(day: string, today: string): string {
 }
 export const todayInGeorgia = (now: number): string => new Date(now + 4 * 3_600_000).toISOString().slice(0, 10);
 
+const othersRemoved = (v: number) => `${n(v)} ${v === 1 ? 'other' : 'others'} removed`;
 /** Pure: how a day of one game, or of all, went: "117 passed, 3 removed, 2 on the way". */
 export function wentSays(out: number | null | undefined, moving: number | null | undefined): string {
-  return [out ? `${n(out)} removed` : '', moving ? `${n(moving)} on the way` : ''].filter(Boolean).join(', ');
+  return [out ? othersRemoved(out) : '', moving ? `${n(moving)} not finished yet` : ''].filter(Boolean).join(', ');
 }
 const LINE = 'group flex min-h-13 w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand';
 function OverLine({ name, many, says, warning, mark, action, onOpen }: { name: string; many: string; says: string; warning?: string; mark?: FixMark; action?: { label: string; onClick: () => void }; onOpen: () => void }) {
@@ -417,7 +418,7 @@ export function MadeOverview({ data, today, goals, onGoals, onRetryGoals, onFilt
                   key={g.key}
                   name={playName(g)}
                   many={many}
-                  says={[waitsText, w?.out ? `${n(w.out)} others removed` : '', w?.moving ? `${n(w.moving)} still being made or checked` : ''].filter(Boolean).join('. ')}
+                  says={[waitsText, w?.out ? othersRemoved(w.out) : '', w?.moving ? `${n(w.moving)} still being made or checked` : ''].filter(Boolean).join('. ')}
                   warning={isGoal && goals === null ? 'Could not check waiting goals' : undefined}
                   action={isGoal ? goalAction : undefined}
                   onOpen={() => onFilter({ day, game: g.key })}
@@ -447,14 +448,14 @@ export function MadeOverview({ data, today, goals, onGoals, onRetryGoals, onFilt
                 ? (stuckInfo.age === 1 ? `${n(stuckInfo.count)} stuck since yesterday` : `${n(stuckInfo.count)} stuck for ${stuckInfo.age} days`)
                 : undefined;
               const saysParts = [
-                d.out ? `${n(d.out)} removed` : '',
+                d.out ? othersRemoved(d.out) : '',
                 waitingPerson > 0 ? `${n(waitingPerson)} ${waitingPerson === 1 ? 'waits' : 'wait'} for a person` : '',
               ].filter(Boolean).join(', ');
               return (
                 <OverLine
                   key={d.day}
                   name={dayName(d.day, today).replace('Yesterday', `Yesterday, ${shortDay(d.day)}`)}
-                  many={some(d.live, 'item')}
+                  many={d.live > 0 ? `${n(d.live)} passed` : 'none passed'}
                   says={warning ? saysParts : d.person === undefined ? saysParts : wentSays(d.out, Math.max(0, d.n - d.live - d.out - waitingPerson))}
                   warning={warning}
                   mark={stuckInfo ? { owner: 'nobody', label: 'Nobody yet', note: '' } : waitingPerson > 0 ? { owner: 'you', label: 'You', note: '' } : undefined}

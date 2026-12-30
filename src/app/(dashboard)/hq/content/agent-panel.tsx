@@ -202,7 +202,8 @@ export function AgentPanel({ worker, games, now, onClose, switches }: { worker: 
           className="w-full gap-0 overflow-y-auto bg-white p-0 data-[state=open]:duration-200 data-[state=closed]:duration-150 motion-reduce:data-[state=closed]:animate-none motion-reduce:data-[state=open]:animate-none sm:max-w-xl"
           onCloseAutoFocus={(e) => {
             e.preventDefault();
-            if (last) document.getElementById(cardId(last.id))?.focus({ preventScroll: true });
+            // Its line may be folded away by now: then to the open step it belongs to.
+            if (last) (document.getElementById(cardId(last.id)) ?? document.querySelector<HTMLElement>('[data-open-step]'))?.focus({ preventScroll: true });
           }}
         >
           {w && <Body key={w.id} w={w} games={games} now={now} actions={actions} agentSwitch={agentSwitch} switches={switches} />}

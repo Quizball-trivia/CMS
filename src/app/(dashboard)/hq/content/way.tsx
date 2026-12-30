@@ -197,14 +197,14 @@ const sameGame = (a: string | null, b: string) => a === b || (a === 'ranked' && 
 function LastWork({ step, game, games, ago }: { step: WayStep; game: HarnessGameLineDetail | null; games: HarnessFlow['games']; ago: (iso: string) => string }) {
   const [open, setOpen] = useState<Work | null>(null);
   const agents = step.workers.filter((w) => w.agent).slice(0, 4);
-  const { outputs, pending } = useHarnessAgentsLatest(agents.map((w) => w.id));
+  const { outputs, pending, failed } = useHarnessAgentsLatest(agents.map((w) => w.id));
   const inGame = step.key === 'game';
   // Where a question stands is read off the question itself, so this never says another thing than the page of questions.
   const made = useHarnessMade({}).data?.pages.flatMap((p) => p.items);
   const stands = (id: string) => { const i = made?.find((x) => x.id.replace(/^\w+:/, '') === id); return i && rowSays(i); };
   const live = useHarnessMade({ state: 'live', ...(game && { game: game.key }) });
   const nameOf = (id: string) => step.workers.find((w) => w.id === id)?.name ?? '';
-  const byAgents = outputs.filter((o) => !game || sameGame(o.game, game.key)).map((o): Work => ({ id: `${o.agent}:${o.id}`, at: o.at, title: o.item.title, verdict: stands(o.item.id) ?? verdictWord(o.verdict), tone: o.tone, why: o.why, item: o.item, game: o.game, shelf: o.shelf, by: nameOf(o.agent), word: wordOf(o.item, o.game), gameName: !game && o.game ? playName({ key: o.game, name: games.find((g) => g.key === o.game)?.name ?? '' }) : undefined }));
+  const byAgents = outputs.filter((o) => !game || sameGame(o.game, game.key)).map((o): Work => ({ id: `${o.agent}:${o.id}`, at: o.at, title: o.item.title, verdict: stands(o.item.id) ?? (o.verdict === 'Passed' ? 'Passed this check' : verdictWord(o.verdict)), tone: o.tone, why: o.why, item: o.item, game: o.game, shelf: o.shelf, by: nameOf(o.agent), word: wordOf(o.item, o.game), gameName: !game && o.game ? playName({ key: o.game, name: games.find((g) => g.key === o.game)?.name ?? '' }) : undefined }));
   const newest = inGame
     ? (live.data?.pages[0]?.items ?? []).map((i): Work => ({ id: i.id, at: i.at, title: i.item.title, verdict: rowSays(i), tone: 'good', why: '', item: { ...i.item, ...whoOf(i.steps) }, game: i.game, shelf: i.shelf, by: i.item.madeBy || i.gameName, word: wordOf(i.item, i.game), gameName: playName({ key: i.game, name: i.gameName }) }))
     : [];
@@ -216,6 +216,7 @@ function LastWork({ step, game, games, ago }: { step: WayStep; game: HarnessGame
   const own = [...newest.filter((x, i) => newest.findIndex((y) => y.game === x.game) === i), ...newest.filter((x, i) => newest.findIndex((y) => y.game === x.game) !== i)];
   const list = inGame ? [...own, ...stored] : [...byTime.filter(isFirst), ...byTime.filter((x) => !isFirst(x))].slice(0, LAST).sort((a, b) => b.at.localeCompare(a.at));
   if (pending && list.length === 0) return <p className="flex min-h-40 items-center gap-2 px-4 text-sm text-slate-600"><Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden />Loading its last work…</p>;
+  if (list.length === 0 && failed) return <p role="alert" className="px-4 py-3 text-sm text-amber-900">Its last work could not be loaded. It is asked for again by itself.</p>;
   if (list.length === 0) {
     const last = step.workers.filter((w) => w.program && w.lastAt).sort((a, b) => b.lastAt!.localeCompare(a.lastAt!))[0];
     return <p className="px-4 py-3 text-sm text-slate-700">{last ? `${last.name} worked last, ${ago(last.lastAt!)}. What a program did stands in its own window: press its name.` : 'Nothing to show yet.'}</p>;
@@ -273,6 +274,10 @@ export interface WayProps {
 export function Way({ steps, game, open, onStep, games, now, onWorker, onQuestions, onFacts, children }: WayProps) {
   const ago = (iso: string) => formatRelative(iso, now);
   const at = steps.findIndex((s) => s.key === open);
+  // Which lists of agents a person opened or closed. Untouched, one is open only when somebody in the step is broken.
+  const [who, setWho] = useState<Partial<Record<WayKey, boolean>>>({});
+  // Pinned while its window is open: the agent can recover meanwhile, and the way back must still be there.
+  const openWorker = (step: WayKey) => (id: string) => { setWho((was) => ({ ...was, [step]: true })); onWorker(id); };
   return (
     <section className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 sm:p-5" aria-label="From source to player">
       {children}
@@ -285,7 +290,7 @@ export function Way({ steps, game, open, onStep, games, now, onWorker, onQuestio
           return [
             <li key={s.key} className="relative min-w-0 xl:row-start-1">
               <button
-                type="button" aria-expanded={on} onClick={() => onStep(on ? null : s.key)}
+                type="button" data-open-step={on || undefined} aria-expanded={on} onClick={() => onStep(on ? null : s.key)}
                 className={cn('grid h-full w-full grid-cols-[minmax(0,1fr)_auto] content-start items-center gap-x-3 rounded-xl border bg-white px-3.5 py-3 text-left transition-colors hover:border-slate-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand xl:flex xl:flex-col xl:items-stretch',
                   on ? 'border-slate-950 ring-1 ring-slate-950' : cardLight === 'needs' ? 'border-red-300 bg-red-50/30' : cardLight === 'warn' ? 'border-orange-300' : cardLight === 'working' ? 'border-emerald-300' : 'border-slate-200', s.skipped && 'border-dashed')}
               >
@@ -312,14 +317,13 @@ export function Way({ steps, game, open, onStep, games, now, onWorker, onQuestio
                 <span aria-hidden className="absolute -top-1.5 hidden h-3 w-3 rotate-45 border-l border-t border-slate-200 bg-white xl:block" style={{ left: `calc(${((at + 0.5) / steps.length) * 100}% - 6px)` }} />
                 <dl className="grid gap-x-4 gap-y-1.5 border-b border-slate-200 px-4 py-3 text-sm leading-snug text-slate-800 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
                   <dt className="font-semibold text-slate-950 max-sm:-mb-1">What happens here</dt><dd>{s.skipped ? `Nothing. ${s.says}: every language shows the same.` : WAY[i]!.note}</dd>
-                  {!s.skipped && stepStands(s).map(([label, text, light]) => [<dt key={label} className="font-semibold text-slate-950 max-sm:-mb-1 max-sm:mt-1">{label}</dt>, <dd key={`${label}-text`} className={cn(light && 'flex gap-2.5', light === 'needs' && 'font-semibold text-red-700')}>{light && (s.behind && light !== 'needs' ? <ToneMark tone="soon" /> : <span className="mt-1.5 flex h-2 shrink-0 items-center"><LightDot light={light} /></span>)}<span>{text}{light && s.key === 'source' && s.note && <> {s.note}{onFacts && <> <button type="button" onClick={onFacts} className="rounded font-medium text-slate-950 underline decoration-slate-400 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">See which</button></>}</>}{label === 'For you' && first && <> <button type="button" onClick={() => onWorker(first.id)} className="rounded font-medium text-slate-950 underline decoration-slate-400 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">Review agent</button></>}</span></dd>])}
+                  {!s.skipped && stepStands(s).map(([label, text, light]) => [<dt key={label} className="font-semibold text-slate-950 max-sm:-mb-1 max-sm:mt-1">{label}</dt>, <dd key={`${label}-text`} className={cn(light && 'flex gap-2.5', light === 'needs' && 'font-semibold text-red-700')}>{light && (s.behind && light !== 'needs' ? <ToneMark tone="soon" /> : <span className="mt-1.5 flex h-2 shrink-0 items-center"><LightDot light={light} /></span>)}<span>{text}{light && s.key === 'source' && s.note && <> {s.note}{onFacts && <> <button type="button" onClick={onFacts} className="rounded font-medium text-slate-950 underline decoration-slate-400 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">See which</button></>}</>}{label === 'For you' && first && <> <button type="button" onClick={() => openWorker(s.key)(first.id)} className="rounded font-medium text-slate-950 underline decoration-slate-400 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">Review agent</button></>}</span></dd>])}
                 </dl>
                 {s.note && s.key !== 'source' && <p className="border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-800">{s.note}</p>}
                 {!s.skipped && s.key !== 'game' && (
                   <>
-                    {s.workers.length > 0 && <h3 className="px-4 pt-3 text-sm font-semibold text-slate-950">Who does it ({s.workers.length})</h3>}
-                    {s.workers.length ? <WorkerList workers={s.workers} games={games} ago={ago} onOpen={onWorker} wide /> : <p className="px-4 py-3 text-sm text-slate-700">{s.says}. No tool of HQ works here.</p>}
-                    {s.workers.length > 0 && <div className="border-t border-slate-200"><Fold flat title="What they did last" says="The newest three, and where each one is now"><LastWork step={s} game={game} games={games} ago={ago} /></Fold></div>}
+                    {s.workers.length > 0 && <><h3 className="px-4 pt-3 text-sm font-semibold text-slate-950">Recent work, and where each one is now</h3><LastWork step={s} game={game} games={games} ago={ago} /></>}
+                    {s.workers.length ? <div className="border-t border-slate-200"><Fold flat open={who[s.key] ?? s.workers.some((w) => lightOf(w) === 'needs')} onOpen={(on) => setWho((was) => ({ ...was, [s.key]: on }))} title={`Who does it: ${some(s.workers.length, 'agent')}`} says="What each one does, and its switch"><WorkerList workers={s.workers} games={games} ago={ago} onOpen={openWorker(s.key)} wide /></Fold></div> : <p className="px-4 py-3 text-sm text-slate-700">{s.says}. No tool of HQ works here.</p>}
                   </>
                 )}
                 {s.key === 'game' && (

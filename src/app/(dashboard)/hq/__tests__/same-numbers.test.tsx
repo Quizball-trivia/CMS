@@ -69,9 +69,9 @@ it('says the same days left, with the same last day, on every page', async () =>
   for (const page of [b, c]) expect(page).toMatch(/Pebble Shot.*?13 days, to 15 Jan.*Krill Days.*?23 days, to 25 Jan/);
   expect(b).toMatch(/\d+ games are live\. 2 daily games have less than 30 days ready\./);
   expect(c).toContain('Every daily game has 13 days or more ready. 2 of 2 are short.');
-  for (const page of [b, c]) expect(page).toMatch(/Pebble Shot.*?For now it is filled only up to 13 days.*?Krill Days/);
+  for (const page of [b, c]) expect(page).toMatch(/Pebble Shot.*?Refills by itself, up to 13 days.*?Krill Days/);
   await one('sky-shot');
-  expect(step(/^5\. In the games/)).toMatch(/13days ready, to 15 Jan.*Short: 13 of 30 days\. For now it is filled only up to 13 days/);
+  expect(step(/^5\. In the games/)).toMatch(/13days ready, to 15 Jan.*Short: 13 of 30 days\. It refills by itself, but only up to 13 days/);
   await one('krill');
   expect(step(/^5\. In the games/)).toMatch(/23days ready, to 25 Jan.*Short: 23 of 30 days, more are added by themselves/);
 });
@@ -79,7 +79,7 @@ it('says the same started, checked, on the way and removed in the diagram and on
   await today();
   expect(screen.queryByRole('button', { name: /^2\. Written/ })).toBeNull();
   await how();
-  expect([step(/^2\. Written/), step(/^3\. Checked/)]).toEqual([expect.stringMatching(/50items begun today/), expect.stringMatching(/37of them checked30 passed, 7 removed\. 13 not finished yet/)]);
+  expect([step(/^2\. Written/), step(/^3\. Checked/)]).toEqual([expect.stringMatching(/50items begun today37 checked, 13 not finished yet/), expect.stringMatching(/37of them checked30 passed, 7 removed(?!.*not finished)/)]);
   // One game has one number for its day, the one in its title: what came in.
   await one('moon');
   expect([step(/^2\. Written/), step(/^3\. Checked/)]).toEqual([expect.stringMatching(/9new questions today/), expect.stringMatching(/7 removed today\. 13 not finished yet/)]);
