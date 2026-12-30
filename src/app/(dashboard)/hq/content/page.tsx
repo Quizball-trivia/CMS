@@ -43,6 +43,7 @@ import { QuestionCheckerPage } from './question-checker';
 import { NeedsYou } from './questions';
 import { RankedRunway } from './ranked-runway';
 import { Refused } from './refused';
+import { KickOffCopies } from './kick-off-copies';
 import { OldMistakes } from './old-mistakes';
 import { StandsStill } from './stands-still';
 import { LiveCheck } from './live-check';
@@ -289,6 +290,7 @@ function Questions({ data, filter: asked, every, onFilter, onOver, onGameDay, on
         {over && made ? <MadeOverview data={made} today={today} goals={goals} decide={checker?.counts.person ?? 0} onDecide={onDecide} onGoals={onGoals} onRetryGoals={() => void goalsQuery.refetch()} onFilter={(f) => (f.game ? onGameDay(f) : onOver(f.day))} /> : <MadeList filter={filter} onFilter={onFilter} now={now} onGame={onGame} />}
       </section>
       <Panel className="overflow-hidden"><Fold title="Where a new question goes" says={releaseStatus(data) === 'published' ? 'Into the games once every check passed. Kick Off gives each one a last test first, and new goals need approval' : 'To a waiting list, where a person reads it first'}><WhereNewGo data={data} /></Fold></Panel>
+      <KickOffCopies />
     </div>
   );
 }

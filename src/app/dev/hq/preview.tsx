@@ -21,9 +21,10 @@ import { EnvironmentBanner, Header, Sidebar } from '@/components/layout';
 import { contentGapsApi } from '@/lib/content-gaps-api';
 import { harnessApi } from '@/lib/harness-api';
 import { hqApi } from '@/lib/hq-api';
+import { kickOffApi, type KickOffCategoryDetail } from '@/lib/kick-off-api';
 import { questionsService } from '@/services/questions.service';
 import { AuthContext } from '@/providers/auth-provider';
-import type { AskContentBody, AskedContent, ContentDesk, CountryGame, CountryLevel, CountryList, CountryView, HarnessAgentLatest, HarnessMade, HarnessMadeQuery, HarnessContentDay, HarnessContentMap, HarnessEngTask, HarnessFeedback, HarnessGameChange, HarnessGameLineDetail, HarnessGameLines, HarnessGames, HarnessShelfPage, HarnessMaker, HarnessMakers, HarnessTransfers, HarnessTransferScout, HarnessOverview, HarnessRefused, HarnessRefusedAnswer, HarnessReports, HqAnalytics, HqMainNumbers, HqMoney, HqPurchase, HqStripeMoney, HqTableDerby, GoalBoards, GoalCard, GoalDecision } from '@/types';
+import type { AskContentBody, AskedContent, ContentDesk, CountryGame, CountryLevel, CountryList, CountryView, HarnessAgentLatest, HarnessMade, HarnessMadeQuery, HarnessContentDay, HarnessContentMap, HarnessEngTask, HarnessFeedback, HarnessGameChange, HarnessGameLineDetail, HarnessGameLines, HarnessGames, HarnessShelfPage, HarnessMaker, HarnessMakers, HarnessTransfers, HarnessTransferScout, HarnessOverview, HarnessRefused, HarnessRefusedAnswer, HarnessReports, HqAnalytics, HqMainNumbers, HqMoney, HqPurchase, HqStripeMoney, HqTableDerby, GoalBoards, GoalCard, GoalDecision, KickOffCopies, KickOffCopy } from '@/types';
 
 export interface HqSnapshot {
   takenAt: string;
@@ -117,8 +118,21 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
       lastSignInAt: null,
     },
   ];
+  // Kick Off's copies beside their questions: { board, lists: { answer: [...] }, questions: { id: question }, category }.
+  type SavedCopies = { board: KickOffCopies; lists: Record<string, KickOffCopy[]>; questions: Record<string, unknown>; category: KickOffCategoryDetail };
+  const copies = saved('kick-off-copies').catch(() => null) as Promise<SavedCopies | null>;
+  patch(kickOffApi, {
+    category: async () => structuredClone((await copies)?.category) ?? notThere(),
+    setEnabled: async (id: unknown, enabled: unknown) => {
+      const item = (await copies)?.category.items.find((i) => i.id === id);
+      if (item) item.enabled = Boolean(enabled);
+      return { id, enabled };
+    },
+  });
   patch(questionsService, {
     getById: async (id: unknown) => {
+      const known = (await copies)?.questions[String(id)];
+      if (known) return structuredClone(known);
       type Said = { title: string; lines: Array<{ text: string; mark?: string }> };
       const item = ((await saved('made')) as HarnessMade).items.find((i) => i.item.id === id)?.item;
       const text = ((await saved('made-texts')) as Record<string, Record<string, Said>>)[String(id)] ?? (item && { en: { title: item.title, lines: item.lines as Said['lines'] } });
@@ -458,6 +472,19 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
     madeTexts: async (id: unknown) => ({ texts: ((await saved('made-texts')) as Record<string, unknown>)[String(id)] ?? {} }),
     questionChecker: () => saved('question-checker'),
     doubtChecker: () => saved('doubt-checker').catch(notThere),
+    setPolicy: async (key: unknown, value: unknown) => {
+      const all = await copies;
+      if (key !== 'copies.mode' || !all) return offline();
+      all.board.mode = value as KickOffCopies['mode'];
+      if (value !== 'off') all.board.stopped = null;
+      return { key, value };
+    },
+    kickOffCopies: async (query: unknown) => {
+      const all = await copies;
+      if (!all) return notThere();
+      const { found } = (query ?? {}) as { found?: string };
+      return { ...structuredClone(all.board), copies: found ? structuredClone(all.lists[found] ?? []) : [], next: null };
+    },
     output: () => saved('output').catch(notThere),
     reads: () => saved('reads').catch(notThere),
     agentsWork: () => saved('agents-work'),

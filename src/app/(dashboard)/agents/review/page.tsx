@@ -395,6 +395,10 @@ function ReviewItem({ item }: { item: AgentReviewItem }) {
   const update = useUpdateReviewQuestion();
   const [open, setOpen] = useState(false);
   const [edit, setEdit] = useState<{ prompt: I18nField; payload: AgentQuestionPayload | null } | null>(null);
+  const queue = useReviewQueue();
+  // The server refused it: somebody changed it. The list loads itself anew every few seconds, so this stays until it is pressed away:
+  // nobody approves a text that changed under their eyes.
+  const [changed, setChanged] = useState(false);
   const busy = approve.isPending || reject.isPending || regenerate.isPending || update.isPending;
 
   const startEdit = () => {
@@ -430,9 +434,12 @@ function ReviewItem({ item }: { item: AgentReviewItem }) {
   const legacyWarnings = Array.isArray(item.warnings) ? (item.warnings as string[]) : [];
 
   const handleApprove = () =>
-    approve.mutate(item.id, {
+    approve.mutate({ id: item.id, seen: item.seen }, {
       onSuccess: () => toast.success('Approved — question is now live'),
-      onError: () => toast.error('Failed to approve'),
+      onError: (e) => {
+        if ((e as { status?: number }).status === 409) setChanged(true);
+        else toast.error('Failed to approve');
+      },
     });
   const handleReject = () =>
     reject.mutate(item.id, {
@@ -508,7 +515,7 @@ function ReviewItem({ item }: { item: AgentReviewItem }) {
               <Button size="sm" variant="outline" onClick={handleReject} disabled={busy} className="text-red-600 hover:bg-red-50">
                 <X className="h-4 w-4" /> Reject
               </Button>
-              <Button size="sm" onClick={handleApprove} disabled={busy} className="bg-emerald-600 hover:bg-emerald-700">
+              <Button size="sm" onClick={handleApprove} disabled={busy || changed} className="bg-emerald-600 hover:bg-emerald-700">
                 {approve.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Approve
               </Button>
             </>
@@ -516,6 +523,14 @@ function ReviewItem({ item }: { item: AgentReviewItem }) {
         </div>
       </div>
 
+      {changed && (
+        <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
+          Somebody changed this question. Load it again.
+          <Button size="sm" variant="outline" disabled={queue.isFetching} onClick={() => void queue.refetch().then((r) => { if (r.isSuccess) setChanged(false); })}>
+            {queue.isFetching && <Loader2 className="h-4 w-4 animate-spin" />} Load it again
+          </Button>
+        </div>
+      )}
       {open && edit ? (
         <div className="space-y-3 bg-slate-50 px-4 py-3 pl-11">
           <div>

@@ -1488,6 +1488,29 @@ export interface HarnessHurtBoard {
   more: number;
   days: HarnessHurtDay[];
 }
+/** gone, off: its question was deleted, or is not played. answer: what is right in one is wrong in the other. wording: the right answer reads differently. texts: other words in `languages`. unclear: the two cannot be compared. */
+export type KickOffCopyFound = 'gone' | 'off' | 'answer' | 'wording' | 'texts' | 'unclear';
+export type KickOffCopyMode = 'off' | 'dry' | 'on';
+/** A copy in Kick Off that does not fit its question in the bank. `kept`: a person called it good, so it does not go out by itself. */
+export interface KickOffCopy { id: string; questionId: string | null; found: KickOffCopyFound; says: string | null; languages: string[]; kept: boolean; foundAt: string | null; question: string }
+export interface KickOffCopies {
+  /** The numbers are not those of all copies yet; `says` tells how far it is. */
+  counting: boolean;
+  says: string;
+  mode: KickOffCopyMode;
+  /** So many go out by themselves in 24 hours, no more. */
+  most: number;
+  markedAt: string | null;
+  /** Null: it never looked. */
+  walk: { night: string; after: string; done: boolean } | null;
+  /** It switched itself off. */
+  stopped: { at: string; off: number; more: number } | null;
+  off24: number;
+  /** Live copies by what was found, also `same`, `alone` (never had a question) and `not looked at yet`. */
+  counts: Array<{ found: string; kept: boolean; n: number }>;
+  copies: KickOffCopy[];
+  next: string | null;
+}
 export interface HarnessOutputBoard {
   at: string;
   /** When the slow numbers were counted: what is still wanted, and the lists of names. */
