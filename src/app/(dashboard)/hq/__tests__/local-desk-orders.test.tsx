@@ -347,6 +347,21 @@ describe('ideas and orders', () => {
     expect(Object.keys(ORDERS_COPY.ka)).toEqual(Object.keys(ORDERS_COPY.en));
   });
 
+  it('the keys that decide on a question do nothing while the orders are open', async () => {
+    const preview = { heading: 'Money Drop', prompt: 'Who won?', options: ['Tarnwick', 'Orvel'], expected: 'Tarnwick' };
+    const own = { ...handlers(), onReview: vi.fn().mockResolvedValue({ decisionId: 'd', market: 'ge' }) };
+    render(<LocalDesk {...own} data={data({ canOrder: true, reviewTotal: 1, reviewQueue: [{
+      id: 'q', country: 'ge', game: 'moneyDrop', gameName: 'Money Drop', gameNameKa: 'ფულის წვეთი', level: 'easy', where: '', whereKa: '', madeBy: '', madeAt: '', madeAtKa: '',
+      previewEn: preview, previewKa: preview, proof: { quote: 'Tarnwick won', sourceTitle: 'Finals', sourceUrl: 'https://orvel.example/final' }, checks: [],
+    }] })} />);
+    fireEvent.click(screen.getByRole('tab', { name: /ideas and orders/i }));
+    for (const key of ['a', 'r', '1']) fireEvent.keyDown(window, { key });
+    expect(own.onReview).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('tab', { name: /questions to check/i }));
+    fireEvent.keyDown(window, { key: 'a' });
+    await waitFor(() => expect(own.onReview).toHaveBeenCalledTimes(1));
+  });
+
   it('a proof of several pages has a link to each', () => {
     const preview = { heading: 'Money Drop', prompt: 'Who won?', options: ['Tarnwick', 'Orvel'], expected: 'Tarnwick' };
     const pages = [{ url: 'https://orvel.example/final', title: 'Finals' }, { url: 'https://orvel.example/squads', title: 'Squads' }];
