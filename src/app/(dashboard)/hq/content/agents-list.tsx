@@ -35,12 +35,12 @@ export function isWho(w: Worker, who: Who): boolean {
 }
 /** Pure: is anybody broken, how many are there, and what does a person have to do about them. */
 export function teamSays(workers: readonly Worker[], paused = false, /** False: something about them could not be loaded, or is old. */ known = true): { tone: Tone; title: TitlePart[]; who: string; todo: string | null; go: Who | null } {
-  const who = `${some(workers.length, 'automatic tool')}`;
+  const who = `${some(workers.length, 'agent')}`;
   const [broken, yes, off] = (['needs', 'yes', 'off'] as const).map((key) => workers.filter((w) => isWho(w, key)).length) as [number, number, number];
   const aside = [off > 0 && `${off} switched off`, yes > 0 && `${yes} waiting for your approval`].filter(Boolean).join(', ');
   return {
     tone: broken > 0 ? 'bad' : paused || !known || workers.length === 0 ? 'off' : yes > 0 ? 'none' : 'good', who,
-    title: [broken > 0 ? { text: `${broken} of ${workers.length} automatic tools ${broken === 1 ? 'is' : 'are'} broken.`, bad: true } : { text: paused ? 'The AI agents are paused. Programs without AI may go on.' : workers.length === 0 ? 'No automatic tools were returned.' : !known ? 'Not everything about the tools could be loaded.' : `No problems found in ${who}.` }, ...(broken === 0 && !paused && known && aside ? [{ text: `${aside}.` }] : [])],
+    title: [broken > 0 ? { text: `${broken} of ${workers.length} agents ${broken === 1 ? 'is' : 'are'} broken.`, bad: true } : { text: paused ? 'The agents that use AI are paused. The others may go on.' : workers.length === 0 ? 'No agents were returned.' : !known ? 'Not everything about the agents could be loaded.' : `No problems found in ${who}.` }, ...(broken === 0 && !paused && known && aside ? [{ text: `${aside}.` }] : [])],
     todo: broken > 0 ? `look at the ${broken} that ${broken === 1 ? 'is' : 'are'} broken.` : null,
     go: broken > 0 ? 'needs' : yes > 0 ? 'yes' : null,
   };
@@ -95,7 +95,7 @@ export function AgentsList({ data, who, onWho, game, onGame, open, onOpen }: Age
         </select>
         <label className="relative block min-w-0 max-sm:flex-1 sm:w-64">
           <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-500" aria-hidden />
-          <input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Find a name" aria-label="Find an agent or program" className="h-10 w-full rounded-lg border border-slate-300 bg-white pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-brand" />
+          <input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Find a name" aria-label="Find an agent" className="h-10 w-full rounded-lg border border-slate-300 bg-white pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-brand" />
         </label>
       </div>
       {picked ? (
@@ -111,12 +111,12 @@ export function AgentsList({ data, who, onWho, game, onGame, open, onOpen }: Age
             <Panel className="overflow-hidden">
               <Fold
                 flat
-                title={<>Other tools: <span className="tabular-nums">{otherMain}</span></>}
-                says={hidden.length > 0 ? `Idle, manual, or switched off · plus ${hidden.length} for upcoming games` : 'Idle, manual, or switched off'}
+                title={<>Other agents: <span className="tabular-nums">{otherMain}</span></>}
+                says={hidden.length > 0 ? `Waiting, started by hand, or off · plus ${hidden.length} for upcoming games` : 'Waiting, started by hand, or off'}
               >
                 {rest.length > 0 && (
                   <div>
-                    <p className="border-b border-slate-100 bg-slate-50 px-4 py-2 text-[12px] font-semibold text-slate-600">Idle and manual ({rest.length})</p>
+                    <p className="border-b border-slate-100 bg-slate-50 px-4 py-2 text-[12px] font-semibold text-slate-600">Waiting or started by hand ({rest.length})</p>
                     <ul className="divide-y divide-slate-100">{rest.map(line)}</ul>
                   </div>
                 )}

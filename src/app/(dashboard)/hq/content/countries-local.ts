@@ -170,7 +170,7 @@ export function aboutRows(view: CountryView, desk: Desk | null, kickOff: Country
     // Only a read that is fresh knows that nothing is left.
     const noneLeft = left === undefined && off === null && Boolean(desk?.games[game]) && !desk?.old;
     return row({
-      key: game, name: called(game, name), much: muchOf(days, GOOD_DAYS), short: days ? `On ${days} ${next}` : `Not in the next ${local.days} days`, says: days ? on(days) : noneLeft ? none : nothing,
+      key: game, name: called(game, name), much: muchOf(days, GOOD_DAYS), short: days ? `Questions on ${days} ${next}` : `Not in the next ${local.days} days`, says: days ? on(days) : noneLeft ? none : nothing,
       also: off !== null ? [off] : left == null || desk?.old ? [] : [stock(left)], ask: left === undefined ? null : { game, amount: 1 }, button: 'Ask for days',
     });
   };

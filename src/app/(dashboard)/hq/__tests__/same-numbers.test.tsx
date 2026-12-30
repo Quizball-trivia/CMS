@@ -105,9 +105,9 @@ it('counts the same broken things on Today, in the picture and on Agents, and no
   expect(step(/^1\. Football data/)).toContain('1 broken');
   await agents();
   const count = (title: RegExp) => Number(screen.getByRole('heading', { name: title }).textContent!.match(/(\d+)$/)![1]);
-  const [, all] = document.body.textContent!.match(/of (\d+) automatic tools (?:is|are) broken/)!;
+  const [, all] = document.body.textContent!.match(/of (\d+) agents (?:is|are) broken/)!;
   expect([count(/^Needs you/), count(/^At work now/)]).toEqual([2, 1]);
-  expect(count(/^Needs you/) + count(/^At work now/) + Number(document.body.textContent!.match(/Other tools:\s*(\d+)/)?.[1] ?? 0)).toBe(Number(all));
+  expect(count(/^Needs you/) + count(/^At work now/) + Number(document.body.textContent!.match(/Other agents:\s*(\d+)/)?.[1] ?? 0)).toBe(Number(all));
   await agents('needs');
   expect(screen.getAllByText('Job lost')).toHaveLength(1);
 });

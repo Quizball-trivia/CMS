@@ -129,7 +129,7 @@ export function Now({ data, diagram = false, picture, onPicture, agent, onAgent,
       <h2 className="font-display text-2xl font-semibold text-slate-950">How a question gets to a player</h2>
             <div className="space-y-3">
               <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
-                <p className="text-sm text-slate-600">{picture === 'steps' ? 'All games together. Press a step to see who does it and how it goes.' : picture === 'paths' ? 'Where the questions of every game come from. Press anything to see its whole path.' : 'How a mistake is found, repaired and learned from.'}</p>
+                <p className="text-sm text-slate-600">{picture === 'steps' ? 'All games together. Open a step to see who does it.' : picture === 'paths' ? 'Where the questions of every game come from. Press anything to see its whole path.' : 'How a mistake is found, repaired and learned from.'}</p>
                 <div role="group" aria-label="How to draw it" className="flex rounded-lg bg-slate-200/70 p-0.5">
                   {PICTURES.map((p) => (
                     <button key={p.key} type="button" aria-pressed={picture === p.key} onClick={() => onPicture(p.key)} className={cn('h-8 rounded-md px-3 text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-brand', picture === p.key ? 'bg-white text-slate-950 shadow-sm' : 'text-slate-600 hover:text-slate-950')}>{p.label}</button>
@@ -200,8 +200,6 @@ export function Now({ data, diagram = false, picture, onPicture, agent, onAgent,
           <LoadErrorState error={linesQuery.error} fallback="The games could not be loaded" onRetry={() => void linesQuery.refetch()} />
         )}
       </section>
-
-      <p className="text-[13px]"><button type="button" onClick={() => onPage('how')} className="inline-flex min-h-9 items-center gap-1 rounded font-medium text-slate-950 underline decoration-slate-300 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">How a question gets to a player<ChevronRight className="h-4 w-4" aria-hidden /></button></p>
 
       <AgentPanel switches={switches} worker={[...everybody(team.agents), ...everybody(team.programs)].find((w) => w.id === agent) ?? null} games={games} now={now} onClose={() => onAgent(null)} />
       {dialog}

@@ -64,7 +64,7 @@ export function shortDays(list: readonly DayGame[], names = false): string {
   const short = list.filter((g) => g.days.short);
   if (short.length === 0) return '';
   const allAuto = short.every((g) => g.days.filling && !stopsEarly(g.days));
-  if (allAuto && !names) return `${short.length} daily ${short.length === 1 ? 'game is' : 'games are'} filling up.`;
+  if (allAuto && !names) return `${short.length} daily ${short.length === 1 ? 'game is' : 'games are'} being refilled.`;
   return `${short.length} of ${list.length} daily games ${short.length === 1 ? 'is' : 'are'} short of days${names ? `: ${listed(short.map((g) => `${g.name} (${g.days.left} left)`))}` : ''}.`;
 }
 /** Pure: what to know about the calendars: is there anything to do, and who is short. */
@@ -182,7 +182,7 @@ const LIBRARY = 'lg:grid-cols-[minmax(11rem,4fr)_minmax(12rem,3fr)_minmax(11rem,
 function Libraries({ games, desk, onOpen, onPoint }: { games: readonly Listed[]; desk?: ContentDesk; onOpen: (game: string) => void; onPoint?: (game: string) => void }) {
   return (
     <Panel className="overflow-hidden">
-      <div className={cn(HEAD, LIBRARY)} aria-hidden><span>Game</span><span>In the game</span><span>Who adds more</span><span>New today</span><span /></div>
+      <div className={cn(HEAD, LIBRARY)} aria-hidden><span>Game</span><span>In the game</span><span>How it refills</span><span>New today</span><span /></div>
       <ul>
         {games.map((g) => {
           const { live } = inGame(g);

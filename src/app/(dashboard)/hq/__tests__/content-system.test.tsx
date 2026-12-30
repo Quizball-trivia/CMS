@@ -401,7 +401,7 @@ describe('refused answers', () => {
     expect(screen.queryByText('Vorn')).toBeNull();
     expect(screen.getByRole('button', { name: 'Show more (1)' })).toBeTruthy();
     // Unsure item is strictly separated by verdict (even when its reason says "seems right") and never called "probably wrong".
-    expect(screen.getByRole('heading', { name: /^You decide/ })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /^Waiting for you/ })).toBeTruthy();
     expect(screen.getByText('Pim')).toBeTruthy();
     expect(screen.queryByText('Auto Ans')).toBeNull();
     expect(screen.queryByText(/Works on it:/)).toBeNull();
