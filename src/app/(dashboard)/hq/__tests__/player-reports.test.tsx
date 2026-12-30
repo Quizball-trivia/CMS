@@ -50,6 +50,28 @@ describe('what players reported', () => {
     expect(row.getByText(/^last /)).toBeTruthy();
   });
 
+  it('says in English what the words come to, beside the words themselves', () => {
+    show([item({ comments: ['ეს გვარი არასწორია'], read: { class: 'picture_or_name', english: 'The player says that the surname is wrong.', answer: null, language: 'ka' } })]);
+    const row = screen.getByRole('listitem');
+    expect(row.textContent).toContain('Wrong picture or name: The player says that the surname is wrong.');
+    expect(within(row).getByText('“ეს გვარი არასწორია”')).toBeTruthy();
+    cleanup();
+    // Forgotten after 90 days, not read, a class of a newer server, and an older server.
+    show([item({ comments: [], read: { class: 'not_about_content', english: '', answer: null, language: null } })]);
+    expect(screen.getByText('Not about the question')).toBeTruthy();
+    cleanup();
+    show([item({ read: { class: 'something_new' as never, english: 'The player says so.', answer: null, language: 'en' } })]);
+    expect(screen.getByText('The player says so.')).toBeTruthy();
+    for (const read of [null, undefined]) { cleanup(); show([item({ read })]); expect(screen.getByRole('listitem').textContent).not.toMatch(/The player says|Not about/); }
+  });
+
+  it('counts what was closed because it was not about a question', () => {
+    show([item()], { words: { on: true, notAbout: 12 } });
+    expect(screen.getByText(/^12 reports in 30 days were about luck/)).toBeTruthy();
+    cleanup();
+    for (const words of [undefined, { on: false, notAbout: 12 }, { on: true, notAbout: 0 }]) { show([item()], { words }); expect(screen.queryByText(/about luck/)).toBeNull(); cleanup(); }
+  });
+
   it('marks it bad on the right list, or closes it, and reads the page again', () => {
     show();
     fireEvent.click(screen.getByRole('button', { name: 'It is wrong' }));

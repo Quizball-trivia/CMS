@@ -299,7 +299,7 @@ export default function FeedbackPage() {
       >
         <div className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
           <HeroStat label="All feedback" value={data ? data.total.toLocaleString() : '…'} note={data && data.total > items.length ? `the newest ${items.length} are below` : undefined} />
-          <HeroStat label="Last 7 days" value={data ? data.stats.last7Days.toLocaleString() : '…'} note={data ? `${data.stats.last30Days.toLocaleString()} in 30 days` : undefined} />
+          <HeroStat label="Last 7 days" value={data ? data.stats.last7Days.toLocaleString() : '…'} note={data ? `${data.stats.last30Days.toLocaleString()} in 30 days${data.stats.inReports ? `, and ${data.stats.inReports.toLocaleString()} in reports from games` : ''}` : undefined} />
           <HeroStat label="Bugs reported" value={data ? data.stats.bugs.toLocaleString() : '…'} tone={data && data.stats.bugs > 0 ? 'attention' : undefined} />
           <HeroStat label="Put into English" value={data ? data.stats.translated.toLocaleString() : '…'} note={data?.waiting ? `${data.waiting} not read yet` : 'Georgian stays as written'} />
         </div>

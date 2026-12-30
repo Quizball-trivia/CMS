@@ -17,6 +17,11 @@ import { errorMessage, Panel, Section } from '../hq-ui';
 const KIND: Record<string, string> = {
   answer_right: 'My answer was right', question_wrong: 'The question or answer is wrong', translation_wrong: 'Bad translation', picture_or_name_wrong: 'Wrong picture or name', other: 'Something else',
 };
+/** What an AI made of the words. Another one of a newer server is shown by its sentence alone. */
+const ABOUT: Partial<Record<string, string>> = {
+  fact_or_question_wrong: 'Something in the question is wrong', wrong_answer_accepted: 'A wrong answer was taken', answer_refused: 'A right answer was refused', translation: 'Bad translation',
+  picture_or_name: 'Wrong picture or name', app_fault: 'The app did not work', unclear: 'Not clear', not_about_content: 'Not about the question',
+};
 const STATE: Record<HarnessReportedItem['state'], { label: string; tone: string }> = {
   person: { label: 'Waits for you', tone: 'text-amber-800' },
   waiting: { label: 'Not checked yet', tone: 'text-slate-900' },
@@ -39,6 +44,11 @@ function Reported({ item, name, onSettled }: { item: HarnessReportedItem; name: 
         <p className="text-sm font-semibold text-slate-950">{item.title}</p>
         <p className="mt-0.5">{name}.{said.length > 0 && ` Players said: ${said.map((k) => KIND[k] ?? k).join(', ')}`}</p>
         {item.kinds.includes('strange') && <p className="mt-0.5">Players answer it as if it were wrong{item.picked ? `: ${item.picked.right} of ${item.picked.all} chose our answer, ${item.picked.wrong} the same other one` : ''}.</p>}
+        {item.read && (
+          <p className="mt-0.5 break-words text-slate-900">
+            {ABOUT[item.read.class] && <span className="font-medium">{ABOUT[item.read.class]}{item.read.english && ': '}</span>}{item.read.english}
+          </p>
+        )}
         {item.comments.map((c, i) => <p key={i} className="mt-0.5 break-words text-slate-900">“{c}”</p>)}
       </div>
       <div className="w-60 shrink-0 text-[13px] text-slate-600 max-md:w-auto">
@@ -61,6 +71,7 @@ export function PlayerReportsView({ data, list, page, onPage, stale, failed, onR
   return (
     <Section title="Players say something is wrong" count={data.states.person ?? 0} countTone="attention"
       description="“It is wrong” marks it bad: some games then leave it out by themselves, in the others the team takes it out. “It is fine” closes it.">
+      {data.on && data.words?.on && data.words.notAbout > 0 && <p className="text-[13px] text-slate-600">{data.words.notAbout === 1 ? '1 report' : `${data.words.notAbout} reports`} in 30 days {data.words.notAbout === 1 ? 'was' : 'were'} about luck, ratings or other players, not about a question. Two AIs agreed and closed {data.words.notAbout === 1 ? 'it' : 'them'}.</p>}
       {!data.on && <p className="text-[13px] text-amber-800">The Report Reader is switched off: new reports are kept, but nobody reads them.</p>}
       <Panel>
         {!list ? (

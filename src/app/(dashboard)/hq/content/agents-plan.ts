@@ -145,6 +145,16 @@ export const AGENT_PLAN: Readonly<Record<string, AgentPlan>> = {
   },
   'refusal-reader-claude': { group: 'reads', ...REFUSALS, does: 'Reads the same refused answers a second time, on Claude. Both must agree.', checkedBy: 'The other reader, an AI of another company.', serves: TYPED, off: { stops: 'Refused answers wait for its reading, so right answers we miss are found later.', goesOn: 'The other reader, and every game.' } },
   'refusal-reader-codex': { group: 'reads', ...REFUSALS, checkedBy: 'The other reader, an AI of another company.', serves: TYPED, off: { stops: 'Refused answers wait for its reading, so right answers we miss are found later.', goesOn: 'The other reader, and every game.' } },
+  'words-reader-claude': {
+    group: 'reads', does: 'Reads what players write with a report, in any language, and says in one English sentence what it is about.',
+    steps: ['It gets the words, without names, addresses or numbers. It has no web and no other tool.', 'It says what kind of complaint it is.', 'Our program does the rest: a refused answer goes to the check of refused answers, a mistake to the two checkers.', 'What is not about a question is read again by the other reader.'],
+    reads: 'What players write with the button in the game.', checkedBy: 'The other reader, an AI of another company.', serves: 'all', off: { stops: 'Nothing: the other reader reads alone, and a person closes what is not about a question.', goesOn: 'Reports, and every game.' },
+  },
+  'words-reader-codex': {
+    group: 'reads', does: 'Reads again what the first reader called not about a question, without knowing that.',
+    steps: ['It gets the same words, and is not told what the other one said.', 'When both say it is not about a question, the report is closed.', 'When it sees a mistake, the mistake counts.'],
+    reads: 'What players write with the button in the game.', checkedBy: 'The other reader, an AI of another company.', serves: 'all', off: { stops: 'No report is closed without a person.', goesOn: 'The first reader, and every game.' },
+  },
   localizer: {
     group: 'translates', does: 'Writes each question in 11 more languages.',
     steps: ['It gets an English question that passed both checks.', 'It writes it in 11 languages, with the names fans use there.', 'Our program looks that no language, year or option is missing.'],
@@ -238,7 +248,7 @@ export const PROGRAM_PLAN: Readonly<Record<string, ProgramPlan>> = {
   'ttt-morning-live': answers(TTT, 'Finds right answers that are missing, builds a new checked list and switches it on. It stops itself when a right answer would get lost.'),
   'ttt-refusals': answers(TTT, 'Tells the game which clubs and countries a footballer never had, so a wrong answer is refused at once.'), 'ttt-pages': answers(TTT), 'ttt-difficulty': answers(TTT), 'footballer-matching': answers(TTT),
   'match-proof': answers(TTT, 'Copies the proof that a footballer played for a club from the football database to the live game.'),
-  'report-reader': { group: 'answers', serves: 'all', does: 'Reads what players report with the button in the game, and asks the checkers about it.' },
+  'report-reader': { group: 'answers', serves: 'all', does: 'Reads what players report with the button in the game, and asks the checkers about it. What players wrote goes to two readers first.' },
   'ttt-labels': answers(TTT, 'Gives each board the label easy, normal or hard that players showed it has.'),
   'kickoff-labels': { group: 'answers', serves: ['zone-match'], does: 'Corrects easy, medium and hard by how many players got a question right.' },
   'pass-chain-prod': answers(['daily-challenges'], 'Adds clubs and footballers that are proven and missing in Pass Chain, one of the Daily challenges.'),

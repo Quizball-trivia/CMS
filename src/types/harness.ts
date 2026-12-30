@@ -647,7 +647,7 @@ export interface HarnessFeedback {
   items: HarnessFeedbackItem[];
   total: number;
   /** Counted over all the feedback, not only what is listed. */
-  stats: { last7Days: number; last30Days: number; bugs: number; translated: number };
+  stats: { last7Days: number; last30Days: number; bugs: number; translated: number; /** Written with a report in a game in the last 30 days, and not about our content. Missing on an older server. */ inReports?: number };
   /** Not read by the Feedback Reader yet. */
   waiting: number;
   /** Arrived since the recap was written. */
@@ -1587,6 +1587,7 @@ export interface HarnessRefusedCause {
   ready: number;
 }
 /** One thing players reported, a question or a whole match or day, and what became of it. */
+export type HarnessWordClass = 'fact_or_question_wrong' | 'wrong_answer_accepted' | 'answer_refused' | 'translation' | 'picture_or_name' | 'app_fault' | 'unclear' | 'not_about_content';
 export interface HarnessReportedItem {
   game: string;
   shelf: string;
@@ -1599,6 +1600,8 @@ export interface HarnessReportedItem {
   lastAt: string;
   /** The latest few. */
   comments: string[];
+  /** What the words come to, by an AI that read them (the weightiest where players say several things). Null: not read. Missing on an older server. */
+  read?: { class: HarnessWordClass; english: string; answer: string | null; language: string | null } | null;
   /** Only where players' answers themselves look wrong (`strange`): how many chose our answer, the commonest other one, and any. */
   picked?: { right: number; wrong: number; all: number } | null;
   /** It is an item of ours that a Bad mark does something to. */
@@ -1619,6 +1622,8 @@ export interface HarnessPlayerReports {
   states: Partial<Record<HarnessReportedItem['state'], number>>;
   spentCents: number;
   dayCents: number;
+  /** Whether AIs read what players write, and how many of the last 30 days had nothing to do with our content. Missing on an older server. */
+  words?: { on: boolean; notAbout: number };
 }
 export interface HarnessRefused {
   days: HarnessRefusedDay[];
