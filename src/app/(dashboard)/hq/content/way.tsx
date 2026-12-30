@@ -76,7 +76,7 @@ export function WorkerRow({ w, games, ago, now, onOpen, wide }: { w: Worker; gam
       </div>
       <div className={cn('col-start-2 text-[13px] leading-5 tabular-nums [overflow-wrap:anywhere]', wide && 'lg:col-start-3', ON_WHITE[light].ink)}>
         <p>{light === 'working' && <b className="font-semibold">Now: </b>}{light === 'working' ? lineOf(w, games, ago).replace(/^./, (c) => c.toLowerCase()) : lineOf(w, games, ago)}</p>
-        {fixMark && <FixBadge mark={fixMark} className="mt-1" />}
+        {waitsForYes(w) && light !== 'needs' ? <span aria-hidden className="mt-2 inline-flex h-9 items-center gap-1.5 rounded-lg bg-slate-950 px-3 text-[13px] font-medium text-white">Review this {w.agent ? 'agent' : 'program'}<ChevronRight className="h-4 w-4" /></span> : fixMark && <FixBadge mark={fixMark} className="mt-1" />}
       </div>
     </li>
   );

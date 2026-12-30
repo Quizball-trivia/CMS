@@ -10,7 +10,7 @@ import { BEHIND, isBroken, jobsOf, sourcesBehind } from './trouble';
 
 export const WAY = [
   { key: 'source', title: '1. Football data', note: 'Programs save who played where, who won and who scored. Questions and answers are made from this.' },
-  { key: 'make', title: '2. Written', note: 'Agents and programs write new questions, puzzles and lists of right answers.' },
+  { key: 'make', title: '2. Writing', note: 'Agents and programs write new questions, puzzles and lists of right answers.' },
   { key: 'check', title: '3. Checked', note: 'Other agents check the facts and the quality of each question. Nothing new goes into a game before this.' },
   { key: 'translate', title: '4. Translated', note: 'Each question is written in English, then in 11 more languages, and every translation is read again.' },
   { key: 'game', title: '5. In the games', note: 'What players get now and on the next days.' },
