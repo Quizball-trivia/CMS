@@ -1600,8 +1600,10 @@ export interface HarnessReportedItem {
   lastAt: string;
   /** The latest few. */
   comments: string[];
-  /** What the words come to, by an AI that read them (the weightiest where players say several things). Null: not read. Missing on an older server. */
-  read?: { class: HarnessWordClass; english: string; answer: string | null; language: string | null } | null;
+  /** What players wrote, thing by thing, by an AI that read it: what is open first. The sentence goes after 90 days. Missing on an older server. */
+  complaints?: Array<{ class: HarnessWordClass; english: string | null; name: string | null; language: string | null; open: boolean }>;
+  /** It is out of the game already, and only waits for what players say besides. Missing on an older server. */
+  out?: boolean;
   /** Only where players' answers themselves look wrong (`strange`): how many chose our answer, the commonest other one, and any. */
   picked?: { right: number; wrong: number; all: number } | null;
   /** It is an item of ours that a Bad mark does something to. */
@@ -1622,8 +1624,8 @@ export interface HarnessPlayerReports {
   states: Partial<Record<HarnessReportedItem['state'], number>>;
   spentCents: number;
   dayCents: number;
-  /** Whether AIs read what players write, and how many of the last 30 days had nothing to do with our content. Missing on an older server. */
-  words?: { on: boolean; notAbout: number };
+  /** Whether AIs read what players write; how many reports were closed in the last 30 days because they had nothing to do with our content; what the reading cost today, of at most how much; and what still waits to be read. Missing on an older server. */
+  words?: { on: boolean; notAbout: number; spentCents: number; dayCents: number; unread: number };
 }
 export interface HarnessRefused {
   days: HarnessRefusedDay[];

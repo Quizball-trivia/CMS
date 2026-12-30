@@ -44,11 +44,11 @@ function Reported({ item, name, onSettled }: { item: HarnessReportedItem; name: 
         <p className="text-sm font-semibold text-slate-950">{item.title}</p>
         <p className="mt-0.5">{name}.{said.length > 0 && ` Players said: ${said.map((k) => KIND[k] ?? k).join(', ')}`}</p>
         {item.kinds.includes('strange') && <p className="mt-0.5">Players answer it as if it were wrong{item.picked ? `: ${item.picked.right} of ${item.picked.all} chose our answer, ${item.picked.wrong} the same other one` : ''}.</p>}
-        {item.read && (
-          <p className="mt-0.5 break-words text-slate-900">
-            {ABOUT[item.read.class] && <span className="font-medium">{ABOUT[item.read.class]}{item.read.english && ': '}</span>}{item.read.english}
+        {(item.complaints ?? []).map((c, i) => (
+          <p key={`${c.class} ${i}`} className={cn('mt-0.5 break-words', c.open ? 'text-slate-900' : 'text-slate-500')}>
+            {ABOUT[c.class] && <span className="font-medium">{ABOUT[c.class]}{c.english && ': '}</span>}{c.english}{!c.open && ' (answered)'}
           </p>
-        )}
+        ))}
         {item.comments.map((c, i) => <p key={i} className="mt-0.5 break-words text-slate-900">“{c}”</p>)}
       </div>
       <div className="w-60 shrink-0 text-[13px] text-slate-600 max-md:w-auto">
@@ -57,8 +57,8 @@ function Reported({ item, name, onSettled }: { item: HarnessReportedItem; name: 
         <p>{item.players > 0 && `${item.players === 1 ? '1 player' : `${item.players} players`}, `}last {formatTbilisi(item.lastAt)}</p>
       </div>
       <div className="flex w-48 shrink-0 justify-end gap-2 max-md:w-auto">
-        {item.state !== 'fine' && <Button size="sm" variant="outline" disabled={busy} onClick={callFine}>{fine.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}It is fine</Button>}
-        {item.canMark && item.state !== 'out' && <Button size="sm" disabled={busy} onClick={() => wrong.mutate({ itemId: item.itemId, mark: 'bad', reasons: ['wrong'], title: item.title }, { onSuccess: onSettled, onError: failed })}>{wrong.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}It is wrong</Button>}
+        {item.state !== 'fine' && <Button size="sm" variant="outline" disabled={busy} onClick={callFine}>{fine.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}{item.out ? 'Done, keep it out' : 'It is fine'}</Button>}
+        {item.canMark && item.state !== 'out' && !item.out && <Button size="sm" disabled={busy} onClick={() => wrong.mutate({ itemId: item.itemId, mark: 'bad', reasons: ['wrong'], title: item.title }, { onSuccess: onSettled, onError: failed })}>{wrong.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}It is wrong</Button>}
       </div>
     </li>
   );
@@ -71,7 +71,8 @@ export function PlayerReportsView({ data, list, page, onPage, stale, failed, onR
   return (
     <Section title="Players say something is wrong" count={data.states.person ?? 0} countTone="attention"
       description="“It is wrong” marks it bad: some games then leave it out by themselves, in the others the team takes it out. “It is fine” closes it.">
-      {data.on && data.words?.on && data.words.notAbout > 0 && <p className="text-[13px] text-slate-600">{data.words.notAbout === 1 ? '1 report' : `${data.words.notAbout} reports`} in 30 days {data.words.notAbout === 1 ? 'was' : 'were'} about luck, ratings or other players, not about a question. Two AIs agreed and closed {data.words.notAbout === 1 ? 'it' : 'them'}.</p>}
+      {data.on && data.words?.on && data.words.notAbout > 0 && <p className="text-[13px] text-slate-600">{data.words.notAbout === 1 ? '1 report' : `${data.words.notAbout} reports`} in 30 days {data.words.notAbout === 1 ? 'was' : 'were'} about luck, ratings or other players, not about a question. Two AIs agreed, and {data.words.notAbout === 1 ? 'it was' : 'they were'} closed.</p>}
+      {data.on && data.words?.on && <p className="text-[13px] text-slate-600">Reading what players write cost ${(data.words.spentCents / 100).toFixed(2)} today, of at most ${(data.words.dayCents / 100).toFixed(2)}. The two checkers have their own money: ${(data.spentCents / 100).toFixed(2)} of ${(data.dayCents / 100).toFixed(2)}.{data.words.unread > 0 && ` ${data.words.unread} ${data.words.unread === 1 ? 'comment waits' : 'comments wait'} to be read.`}</p>}
       {!data.on && <p className="text-[13px] text-amber-800">The Report Reader is switched off: new reports are kept, but nobody reads them.</p>}
       <Panel>
         {!list ? (

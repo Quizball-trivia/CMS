@@ -50,26 +50,37 @@ describe('what players reported', () => {
     expect(row.getByText(/^last /)).toBeTruthy();
   });
 
-  it('says in English what the words come to, beside the words themselves', () => {
-    show([item({ comments: ['ეს გვარი არასწორია'], read: { class: 'picture_or_name', english: 'The player says that the surname is wrong.', answer: null, language: 'ka' } })]);
+  it('says in English what players wrote, thing by thing, beside the words themselves', () => {
+    show([item({ comments: ['ეს გვარი არასწორია'], complaints: [
+      { class: 'picture_or_name', english: 'The player says that the surname is wrong.', name: null, language: 'ka', open: true },
+      { class: 'fact_or_question_wrong', english: 'The player says that the year is wrong.', name: null, language: 'ka', open: false },
+      // Forgotten after 90 days, and a class of a newer server.
+      { class: 'not_about_content', english: null, name: null, language: null, open: false }, { class: 'something_new' as never, english: 'The player says so.', name: null, language: 'en', open: true },
+    ] })]);
     const row = screen.getByRole('listitem');
-    expect(row.textContent).toContain('Wrong picture or name: The player says that the surname is wrong.');
-    expect(within(row).getByText('“ეს გვარი არასწორია”')).toBeTruthy();
-    cleanup();
-    // Forgotten after 90 days, not read, a class of a newer server, and an older server.
-    show([item({ comments: [], read: { class: 'not_about_content', english: '', answer: null, language: null } })]);
-    expect(screen.getByText('Not about the question')).toBeTruthy();
-    cleanup();
-    show([item({ read: { class: 'something_new' as never, english: 'The player says so.', answer: null, language: 'en' } })]);
+    for (const words of ['Wrong picture or name: The player says that the surname is wrong.', 'Something in the question is wrong: The player says that the year is wrong. (answered)', 'Not about the question (answered)', '“ეს გვარი არასწორია”']) expect(row.textContent).toContain(words);
     expect(screen.getByText('The player says so.')).toBeTruthy();
-    for (const read of [null, undefined]) { cleanup(); show([item({ read })]); expect(screen.getByRole('listitem').textContent).not.toMatch(/The player says|Not about/); }
+    cleanup();
+    show([item({ complaints: undefined })]);
+    expect(screen.getByRole('listitem').textContent).not.toMatch(/The player says|Not about/);
   });
 
-  it('counts what was closed because it was not about a question', () => {
-    show([item()], { words: { on: true, notAbout: 12 } });
-    expect(screen.getByText(/^12 reports in 30 days were about luck/)).toBeTruthy();
+  it('never brings a question back that is out already: the button says so', () => {
+    show([item({ out: true, said: 'Codex: wrong. Still open: A player says that something in the app does not work' })]);
+    expect(screen.queryAllByRole('button').map((b) => b.textContent)).toEqual(['Done, keep it out']);
+    fireEvent.click(screen.getByRole('button', { name: 'Done, keep it out' }));
+    expect(hooks.fine).toHaveBeenCalledOnce();
+  });
+
+  it('counts what was closed because it was not about a question, and shows the money of the readers on a line of its own', () => {
+    const words = { on: true, notAbout: 12, spentCents: 34, dayCents: 100, unread: 2 };
+    show([item()], { words, spentCents: 120 });
+    expect(screen.getByText(/^12 reports in 30 days were about luck.*they were closed\.$/)).toBeTruthy();
+    expect(screen.getByText('Reading what players write cost $0.34 today, of at most $1.00. The two checkers have their own money: $1.20 of $5.00. 2 comments wait to be read.')).toBeTruthy();
     cleanup();
-    for (const words of [undefined, { on: false, notAbout: 12 }, { on: true, notAbout: 0 }]) { show([item()], { words }); expect(screen.queryByText(/about luck/)).toBeNull(); cleanup(); }
+    for (const none of [undefined, { ...words, on: false }]) { show([item()], { words: none }); expect(screen.queryByText(/about luck|Reading what players/)).toBeNull(); cleanup(); }
+    show([item()], { words: { ...words, notAbout: 0, unread: 0 } });
+    expect(screen.queryByText(/about luck|to be read/)).toBeNull();
   });
 
   it('marks it bad on the right list, or closes it, and reads the page again', () => {

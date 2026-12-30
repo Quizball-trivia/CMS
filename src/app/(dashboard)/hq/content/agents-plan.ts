@@ -147,12 +147,12 @@ export const AGENT_PLAN: Readonly<Record<string, AgentPlan>> = {
   'refusal-reader-codex': { group: 'reads', ...REFUSALS, checkedBy: 'The other reader, an AI of another company.', serves: TYPED, off: { stops: 'Refused answers wait for its reading, so right answers we miss are found later.', goesOn: 'The other reader, and every game.' } },
   'words-reader-claude': {
     group: 'reads', does: 'Reads what players write with a report, in any language, and says in one English sentence what it is about.',
-    steps: ['It gets the words, without names, addresses or numbers. It has no web and no other tool.', 'It says what kind of complaint it is.', 'Our program does the rest: a refused answer goes to the check of refused answers, a mistake to the two checkers.', 'What is not about a question is read again by the other reader.'],
+    steps: ['It gets the words, without names, addresses or numbers. It has no web and no other tool.', 'It says what kind of complaint it is.', 'Our program does the rest: a refused answer goes to the check of refused answers when our own records have that refusal, a mistake to the two checkers.', 'What is not about a question is read again by the other reader.', 'Two texts of ours stand among the players’ texts. If it gets one of those wrong, nothing it said counts.'],
     reads: 'What players write with the button in the game.', checkedBy: 'The other reader, an AI of another company.', serves: 'all', off: { stops: 'Nothing: the other reader reads alone, and a person closes what is not about a question.', goesOn: 'Reports, and every game.' },
   },
   'words-reader-codex': {
     group: 'reads', does: 'Reads again what the first reader called not about a question, without knowing that.',
-    steps: ['It gets the same words, and is not told what the other one said.', 'When both say it is not about a question, the report is closed.', 'When it sees a mistake, the mistake counts.'],
+    steps: ['It gets one comment alone, and is not told what the other one said.', 'When both say it is not about a question, the report is closed.', 'When it sees a mistake, the mistake counts.'],
     reads: 'What players write with the button in the game.', checkedBy: 'The other reader, an AI of another company.', serves: 'all', off: { stops: 'No report is closed without a person.', goesOn: 'The first reader, and every game.' },
   },
   localizer: {
