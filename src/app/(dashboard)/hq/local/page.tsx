@@ -106,7 +106,9 @@ export default function HqLocalDeskPage() {
     void refetch();
   };
 
+  // The one that is chosen already is no choice: the question on screen stays, and the next one is the one after it.
   const handleSelectCountry = useCallback((country: string) => {
+    if (country === openCountryRef.current && activeGameRef.current === undefined) return;
     openCountryRef.current = country;
     activeGameRef.current = undefined;
     activeKeyRef.current = keyOf(country, activeFilterRef.current, undefined);
@@ -116,6 +118,7 @@ export default function HqLocalDeskPage() {
   }, []);
 
   const handleSelectFilter = useCallback((nextFilter: DeskQueueFilter) => {
+    if (nextFilter === activeFilterRef.current) return;
     activeFilterRef.current = nextFilter;
     activeKeyRef.current = keyOf(selectedCountry, nextFilter, activeGameRef.current);
     fromTheStart();
@@ -123,6 +126,7 @@ export default function HqLocalDeskPage() {
   }, [selectedCountry]);
 
   const handleSelectGame = useCallback((nextGame: ReviewableGameKey | undefined) => {
+    if (nextGame === activeGameRef.current) return;
     activeGameRef.current = nextGame;
     activeKeyRef.current = keyOf(selectedCountry, activeFilterRef.current, nextGame);
     fromTheStart();

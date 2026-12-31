@@ -559,6 +559,20 @@ describe('HqLocalDeskPage stateless server-driven view (local-desk-4.md cases 1-
       await place('2 of 40', 'seen question 3');
     });
 
+    it('a click on the list or the country that is open already changes nothing: the next one is still the next one', async () => {
+      await openList(/^looked at \(41\)$/i);
+      await place('1 of 41', 'seen question 1');
+      next(4);
+      await place('5 of 41', 'seen question 5');
+      const asked = apiMocks.localDesk.mock.calls.length;
+      fireEvent.click(screen.getByRole('button', { name: /^looked at \(41\)$/i }));
+      fireEvent.click(screen.getByRole('tab', { name: /georgia/i }));
+      await settled();
+      expect(apiMocks.localDesk.mock.calls.length).toBe(asked);
+      takeOut();
+      await place('5 of 40', 'seen question 6');
+    });
+
     it('undone in another list, it is said that the question is not in this one', async () => {
       await openList(/^looked at \(41\)$/i);
       await place('1 of 41', 'seen question 1');
