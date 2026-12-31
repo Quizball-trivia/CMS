@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { Panel } from '../hq-ui';
-import { CHECK_OPEN, LIST_WORDS, failReason, formatCheckDetail, formatProofBox, minutesIn, plainDates, reasonsFor, wordsFor } from './local-desk.copy';
+import { CHECK_OPEN, LIST_WORDS, LIVE_WORDS, failReason, formatCheckDetail, formatProofBox, minutesIn, plainDates, reasonsFor, wordsFor } from './local-desk.copy';
 import { ORDERS_COPY } from './local-desk-orders.copy';
 import type { DeskGate, DeskLang, LocalDeskReviewPayload, ReviewItem } from './local-desk.types';
 import { PlayerPreviewCard, questionOf } from './player-preview';
@@ -30,6 +30,7 @@ export function ReviewCard({
   onStep,
   onDecide,
   onBringBack,
+  onReadIt,
 }: {
   item: ReviewItem;
   lang: DeskLang;
@@ -48,6 +49,8 @@ export function ReviewCard({
   onStep: (step: ReviewStep) => void;
   /** It is out: the only thing to decide is whether it comes back. */
   onBringBack?: () => void;
+  /** It was changed since its checks, and one person who read it can open it. */
+  onReadIt?: () => void;
   onDecide: (action: LocalDeskReviewPayload['action'], opts?: Pick<LocalDeskReviewPayload, 'reason' | 'note'>) => void;
 }) {
   const t = wordsFor(lang, gate);
@@ -104,6 +107,32 @@ export function ReviewCard({
   );
   return (
     <Panel className="p-3 sm:p-4">
+      {item.held && (
+        <div data-testid="held-why" className="mb-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-sm text-amber-950">
+          <p className="font-semibold">{LIVE_WORDS[lang].heldWhy[item.held.why]}</p>
+          {/* Written by a check, in English only. */}
+          {item.held.said.map((why) => <p key={why} lang="en" className="mt-0.5">{why}</p>)}
+          {onReadIt && item.held.read && (
+            <div data-testid="to-read" className="mt-2 space-y-2">
+              {item.held.read.parts.map(({ part, lines }) => (
+                <div key={part}>
+                  <p className="font-medium">{LIVE_WORDS[lang].unread[part]}</p>
+                  <dl className="mt-1 divide-y divide-amber-200 rounded-md border border-amber-200 bg-white px-2.5 text-slate-950">
+                    {lines.map((l, i) => (
+                      <div key={`${i}-${l.label}`} className="py-1.5 sm:grid sm:grid-cols-[8rem_minmax(0,1fr)] sm:gap-3">
+                        <dt className="text-xs text-slate-600 sm:pt-0.5">{part === 'facts' ? l.label : languageName(l.label, lang)}</dt>
+                        <dd lang={part === 'facts' ? 'en' : l.label} dir="auto" className="break-words">{l.text}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
+              ))}
+              <p>{LIVE_WORDS[lang].readHint}</p>
+              <Button type="button" disabled={busy} onClick={onReadIt} className="h-11 w-full bg-slate-950 text-white hover:bg-slate-800 sm:w-auto">{saving ? t.saving : LIVE_WORDS[lang].readIt}</Button>
+            </div>
+          )}
+        </div>
+      )}
       {item.against?.length ? (
         <ul data-testid="taken-out" className="mb-3 space-y-2 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm text-slate-900">
           {item.against.map((no) => (
@@ -304,6 +333,10 @@ export function ReviewCard({
       </Dialog>
     </Panel>
   );
+}
+
+function languageName(code: string, lang: DeskLang): string {
+  try { return new Intl.DisplayNames([lang], { type: 'language' }).of(code) ?? code; } catch { return code; }
 }
 
 export const isBlocked = (item: ReviewItem) => Boolean(item.blockedReason) || item.checks.some((ck) => ck.state === 'failed');

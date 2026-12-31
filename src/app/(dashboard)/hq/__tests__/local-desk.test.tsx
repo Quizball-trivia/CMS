@@ -847,6 +847,44 @@ describe('a country whose questions go live after our checks', () => {
     expect(screen.queryByRole('button', { name: /undo/i })).toBeNull();
   });
 
+  it('what is held back says why, with what a check found, and can be taken out but not called fine', () => {
+    const onSelectFilter = vi.fn();
+    const { rerender } = render(<LocalDesk data={live()} {...noopProps()} onSelectFilter={onSelectFilter} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Show why' }));
+    expect(onSelectFilter).toHaveBeenCalledWith('held');
+    const item = { ...makeData().reviewQueue[0]!, held: { why: 'said' as const, said: ['It says 3-1, our football database has 2-1.'] } };
+    rerender(<LocalDesk data={live({ reviewQueue: [item] })} filter="held" {...noopProps()} onSelectFilter={onSelectFilter} />);
+    expect(screen.getByTestId('held-why').textContent).toMatch(/a check did not confirm it.*our football database has 2-1/);
+    expect(screen.queryByRole('button', { name: 'Fine, next' })).toBeNull();
+    expect(screen.getByRole('button', { name: /^take out for georgia$/i })).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the live ones' }));
+    expect(onSelectFilter).toHaveBeenLastCalledWith('open');
+    fireEvent.click(pageIn('ქართული'));
+    expect(screen.getByTestId('held-why').textContent).toMatch(/შემოწმებამ ვერ დაადასტურა/);
+  });
+
+  it('a changed question shows all that nobody has checked, and opens by "I read it, it is right" for just that, with an undo', async () => {
+    const read = { whole: 'b'.repeat(32), parts: [{ part: 'clue' as const, lines: [{ label: 'en', text: 'He was born in Orvel.' }, { label: 'tr', text: 'Orvel doğumlu.' }] }, { part: 'facts' as const, lines: [{ label: 'score', text: '3-1' }] }] };
+    const item = { ...makeData().reviewQueue[0]!, textHash: 'a'.repeat(32), held: { why: 'changed' as const, said: [], read } };
+    const onReadIt = vi.fn().mockRejectedValueOnce(Object.assign(new Error('Conflict'), { status: 409 })).mockResolvedValue({ itemId: item.id, market: 'ge', decisionId: 'd9', live: true, desk: null, refreshFailed: false });
+    const onUndoDecision = vi.fn().mockResolvedValue({});
+    const props = { ...noopProps(), onSelectFilter: vi.fn(), onUndoDecision };
+    const { rerender } = render(<LocalDesk data={live({ reviewQueue: [item] })} filter="held" {...props} onReadIt={onReadIt} />);
+    expect(screen.getByTestId('to-read').textContent).toMatch(/The clue.*English.*He was born in Orvel\..*Turkish.*Orvel doğumlu\..*The facts.*score.*3-1/);
+    fireEvent.click(screen.getByRole('button', { name: 'I read it, it is right' }));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/changed meanwhile/));
+    expect(screen.queryByRole('button', { name: /undo/i })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'I read it, it is right' }));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/is live again\. You read it/));
+    expect(onReadIt).toHaveBeenLastCalledWith(item.id, { game: item.game, market: 'ge', text: 'a'.repeat(32), whole: 'b'.repeat(32), parts: ['clue', 'facts'] });
+    fireEvent.click(screen.getByRole('button', { name: /undo/i }));
+    await waitFor(() => expect(onUndoDecision).toHaveBeenCalledWith('d9'));
+    // Where one person's word is not enough there is nothing to press.
+    rerender(<LocalDesk data={live({ reviewQueue: [{ ...item, held: { why: 'changed', said: [] } }] })} filter="held" {...props} onReadIt={onReadIt} />);
+    expect(screen.queryByRole('button', { name: 'I read it, it is right' })).toBeNull();
+    expect(screen.getByTestId('held-why').textContent).toMatch(/it was changed/);
+  });
+
   it('where a person says yes first, what is live has a list too, and can be taken out there', async () => {
     const onReview = vi.fn().mockResolvedValue({ decisionId: 'd', market: 'ge', hardStop: false, reportedToCheckLine: false });
     render(<LocalDesk data={makeData({ gate: 'wait_for_good', live: { total: 7, seen: 7, out: 0, held: 0 } })} filter="seen" {...noopProps()} onReview={onReview} onSelectFilter={vi.fn()} />);

@@ -9,7 +9,7 @@ import type {
   LocalDeskIdeaChange,
   LocalDeskOrder,
   DeskLook,
-  DeskQueueFilter, LocalDeskBringBackPayload, LocalDeskBringBackResult, LocalDeskReviewPayload,
+  DeskQueueFilter, LocalDeskBringBackPayload, LocalDeskBringBackResult, LocalDeskReadItPayload, LocalDeskReadItResult, LocalDeskReviewPayload,
   LocalDeskReviewResult,
   LocalDeskUndoResult,
 } from '@/app/(dashboard)/hq/local/local-desk.types';
@@ -224,6 +224,9 @@ export const harnessApi = {
   },
   localDeskBringBack(itemId: string, body: LocalDeskBringBackPayload): Promise<LocalDeskBringBackResult> {
     return apiClient.post(`${BASE}/local-desk/bring-back/${encodeURIComponent(itemId)}`, body);
+  },
+  localDeskReadIt(itemId: string, body: LocalDeskReadItPayload): Promise<LocalDeskReadItResult> {
+    return apiClient.post(`${BASE}/local-desk/read-it/${encodeURIComponent(itemId)}`, body);
   },
   localDeskUndoDecision(decisionId: string): Promise<LocalDeskUndoResult> {
     return apiClient.delete(`${BASE}/local-desk/decisions/${encodeURIComponent(decisionId)}`);

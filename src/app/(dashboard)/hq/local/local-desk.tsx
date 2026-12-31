@@ -23,6 +23,8 @@ import type {
   DeskOrderHandlers,
   DeskQueueFilter,
   LocalDeskBringBackPayload,
+  LocalDeskReadItPayload,
+  LocalDeskReadItResult,
   LocalDeskBringBackResult,
   LocalDeskData,
   LocalDeskReviewPayload,
@@ -75,6 +77,7 @@ export function LocalDesk({
   onReview,
   onUndoDecision,
   onBringBack,
+  onReadIt,
   onCreateOrder,
   onAskPress,
   onGiveUpPress,
@@ -102,6 +105,7 @@ export function LocalDesk({
   /** `missing`: the question is not in the list on screen. */
   onUndoDecision: (decisionId: string) => Promise<LocalDeskUndoResult & { missing?: boolean }>;
   onBringBack?: (itemId: string, body: LocalDeskBringBackPayload) => Promise<LocalDeskBringBackResult>;
+  onReadIt?: (itemId: string, body: LocalDeskReadItPayload) => Promise<LocalDeskReadItResult>;
   /** For admins only: with it the page has a second tab, for everything that is not checking a question. */
   manage?: ReactNode;
 }) {
@@ -204,8 +208,8 @@ export function LocalDesk({
       count: gameCounts[g] ?? 0,
     }));
   }, [gameCounts, selectedGame]);
-  // Somebody said yes to these already: they are looked through, and taken out when they are wrong.
-  const approved = filter === 'seen';
+  // Somebody said yes to these already, or a check holds them: they are looked through, and taken out when they are wrong.
+  const approved = filter === 'seen' || filter === 'held';
   const currentBlocked = approved || Boolean(currentItem && isBlocked(currentItem));
 
   const countryBatches = useMemo(
@@ -279,6 +283,26 @@ export function LocalDesk({
         const say = (code: DeskLang) => LIST_WORDS[code].broughtBack(GAME_LABELS[item.game][code], goesLive);
         setConfirmed({ market: item.country, label: { en: say('en'), ka: say('ka') } });
       }
+    } catch (err) {
+      setConfirmed(null);
+      setReviewError(statusOf(err) === 409 ? t.alreadyDone : t.saveFailed);
+      await onRefresh?.();
+    } finally {
+      setSavingReview(false);
+    }
+  };
+
+  const readIt = async () => {
+    const read = currentItem?.held?.read;
+    if (!currentItem?.textHash || !read || !onReadIt || busy || tooSoon()) return;
+    const item = currentItem;
+    setSavingReview(true);
+    setReviewError(null);
+    try {
+      const { decisionId, live: isLive } = await onReadIt(item.id, { game: item.game, market: item.country, text: currentItem.textHash, whole: read.whole, parts: read.parts.map((p) => p.part) });
+      const say = (code: DeskLang) => LIVE_WORDS[code].readDone(GAME_LABELS[item.game][code], isLive);
+      setConfirmed({ decisionId, market: item.country, label: { en: say('en'), ka: say('ka') } });
+      cardTopRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
     } catch (err) {
       setConfirmed(null);
       setReviewError(statusOf(err) === 409 ? t.alreadyDone : t.saveFailed);
@@ -621,7 +645,7 @@ export function LocalDesk({
       ) : !currentItem && refreshFailed ? null : !currentItem ? (
         <Panel className="px-4 py-10 text-center">
           <p className="text-base font-semibold text-slate-950">
-            {selectedGame ? t.gameEmptyTitle(GAME_LABELS[selectedGame][lang], activeCountryName) : filter === 'out' ? lists.outNoneTitle(activeCountryName) : filter === 'seen' && !live ? lists.liveNoneTitle(activeCountryName) : filter === 'failed' ? t.failedEmptyTitle(activeCountryName) : live && filter === 'seen' ? live.seenNoneTitle : live && !data.live?.total ? live.noneTitle(activeCountryName) : t.reviewEmptyTitle(activeCountryName)}
+            {selectedGame ? t.gameEmptyTitle(GAME_LABELS[selectedGame][lang], activeCountryName) : filter === 'out' ? lists.outNoneTitle(activeCountryName) : filter === 'held' ? LIVE_WORDS[lang].heldNoneTitle(activeCountryName) : filter === 'seen' && !live ? lists.liveNoneTitle(activeCountryName) : filter === 'failed' ? t.failedEmptyTitle(activeCountryName) : live && filter === 'seen' ? live.seenNoneTitle : live && !data.live?.total ? live.noneTitle(activeCountryName) : t.reviewEmptyTitle(activeCountryName)}
           </p>
           <p className="mt-1 text-sm text-slate-600">
             {selectedGame ? t.gameEmptyBody : filter === 'out' ? lists.outNoneBody : filter === 'seen' && !live ? lists.liveNoneBody : filter === 'failed' ? t.failedEmptyBody : live && filter === 'seen' ? live.seenNoneBody : t.reviewEmptyBody}
@@ -643,11 +667,12 @@ export function LocalDesk({
           onLook={lookAt}
           onStep={setReviewAction}
           onBringBack={currentItem.against?.length ? () => void bringBack() : undefined}
+          onReadIt={onReadIt && currentItem.held?.read && currentItem.textHash ? () => void readIt() : undefined}
           onDecide={(action, opts) => void submitReview(action, opts)}
         />
       )}
 
-      {live && Boolean(data.live?.held) && <p data-testid="held-back" className="text-xs text-slate-600">{live.held(data.live!.held)}</p>}
+      {live && Boolean(data.live?.held) && <p data-testid="held-back" className="text-xs text-slate-600">{live.held(data.live!.held)}{onSelectFilter && <>{' '}<button type="button" disabled={busy} onClick={() => onSelectFilter(filter === 'held' ? 'open' : 'held')} className="min-h-8 font-medium text-slate-950 underline underline-offset-2 disabled:opacity-50">{filter === 'held' ? live.heldBack : live.heldShow}</button></>}</p>}
       </>)}
 
       {managing && (

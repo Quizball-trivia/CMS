@@ -111,6 +111,8 @@ export default function HqLocalDeskPage() {
     if (country === openCountryRef.current && activeGameRef.current === undefined) return;
     openCountryRef.current = country;
     activeGameRef.current = undefined;
+    // What is held back is looked at in one country, and only from its own page.
+    if (activeFilterRef.current === 'held') { activeFilterRef.current = 'open'; setFilter('open'); }
     activeKeyRef.current = keyOf(country, activeFilterRef.current, undefined);
     fromTheStart();
     setSelectedCountry(country);
@@ -231,6 +233,12 @@ export default function HqLocalDeskPage() {
           const res = await harnessApi.localDeskBringBack(itemId, body);
           // Somebody said no meanwhile: it stands elsewhere in this list now, and that has to be read.
           await applyMutationDesk(res.desk, after, res.left > 0 ? itemId : undefined);
+          return res;
+        }}
+        onReadIt={async (itemId, body) => {
+          await queryClient.cancelQueries({ queryKey: ['hq', 'local-desk'] });
+          const res = await harnessApi.localDeskReadIt(itemId, body);
+          await applyMutationDesk(res.desk, after);
           return res;
         }}
         onCreateOrder={async (body) => {
