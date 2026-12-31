@@ -1,4 +1,4 @@
-import type { OrderStage } from './local-desk.types';
+import type { IdeasMissingWhy, OrderStage } from './local-desk.types';
 
 const REFUSED = {
   fact: { en: 'fact not confirmed', ka: 'ფაქტი არ დადასტურდა' },
@@ -22,7 +22,8 @@ export const DECLINE_REASONS = [
 export const ORDERS_COPY = {
   en: {
     tabCheck: 'Questions to check', tabOrders: 'Ideas and orders',
-    ideasTitle: 'Ideas for you', ideasWait: 'An idea waits for your yes: nothing is made before it.', ideasNone: 'No new ideas now. New ones come each morning.', whyNow: 'Why now', examples: 'Two examples, not checked yet', clubs: (names: string) => `About: ${names}`,
+    ideasTitle: 'Ideas for you', ideasWait: 'An idea waits for your yes: nothing is made before it.', ideasNone: 'No new ideas now. New ones come each morning.', whyNow: 'Why now', examples: 'Two examples, not checked yet', clubs: (names: string) => `About: ${names}`, fromDay: (day: string) => `From an earlier morning: ${day}`, missingTitle: 'No new ideas came this morning for:',
+    missing: { no_worker: 'the AI helper that makes them is not running', accounts: 'the AI accounts are used up', login: 'an AI account has to be logged in again', shut: 'HQ is paused or used all its AI runs of today', tries: 'it was tried, and nothing good came', waiting: 'they are still being made' } satisfies Record<IdeasMissingWhy, string>,
     questions: (n: number) => (n === 1 ? '1 question' : `${n} questions`),
     accept: 'Accept', change: 'Change', decline: 'Decline',  acceptChanged: 'Order it like this',
     accepted: 'Ordered. The questions come to "Questions to check" when they have passed every check.', declined: 'Declined. This idea will not come back.', whyDeclined: 'Why? It helps with the next ideas.', thanks: 'Thank you, noted.',
@@ -44,7 +45,8 @@ export const ORDERS_COPY = {
   },
   ka: {
     tabCheck: 'შესამოწმებელი კითხვები', tabOrders: 'იდეები და შეკვეთები',
-    ideasTitle: 'იდეები შენთვის', ideasWait: 'იდეა შენს თანხმობას ელოდება: მანამდე არაფერი მზადდება.', ideasNone: 'ახალი იდეები ახლა არ არის. ახლები ყოველ დილით მოდის.', whyNow: 'რატომ ახლა', examples: 'ორი მაგალითი, ჯერ შეუმოწმებელი', clubs: (names: string) => `კლუბები: ${names}`,
+    ideasTitle: 'იდეები შენთვის', ideasWait: 'იდეა შენს თანხმობას ელოდება: მანამდე არაფერი მზადდება.', ideasNone: 'ახალი იდეები ახლა არ არის. ახლები ყოველ დილით მოდის.', whyNow: 'რატომ ახლა', examples: 'ორი მაგალითი, ჯერ შეუმოწმებელი', clubs: (names: string) => `კლუბები: ${names}`, fromDay: (day: string) => `წინა დილის იდეა: ${day}`, missingTitle: 'ამ დილით ახალი იდეები არ მოვიდა:',
+    missing: { no_worker: 'AI დამხმარე, რომელიც მათ ამზადებს, გათიშულია', accounts: 'AI ანგარიშები ამოიწურა', login: 'ერთ-ერთ AI ანგარიშში თავიდან უნდა შევიდნენ', shut: 'HQ შეჩერებულია ან დღევანდელი AI ლიმიტი ამოიწურა', tries: 'ვცადეთ, მაგრამ კარგი არაფერი გამოვიდა', waiting: 'ჯერ კიდევ მზადდება' } satisfies Record<IdeasMissingWhy, string>,
     questions: (n: number) => `${n} კითხვა`,
     accept: 'მიღება', change: 'შეცვლა', decline: 'უარყოფა',  acceptChanged: 'ასე შეუკვეთე',
     accepted: 'შეკვეთილია. კითხვები „შესამოწმებელ კითხვებში“ მოვა, როცა ყველა შემოწმებას გაივლის.', declined: 'უარყოფილია. ეს იდეა აღარ დაბრუნდება.', whyDeclined: 'რატომ? შემდეგ იდეებს ეს დაეხმარება.', thanks: 'მადლობა, ჩანიშნულია.',

@@ -168,6 +168,9 @@ export interface DeskIdea {
   examples: Array<Record<DeskLang, string>>;
 }
 
+/** Why a country has no new ideas by noon. */
+export type IdeasMissingWhy = 'no_worker' | 'accounts' | 'login' | 'shut' | 'tries' | 'waiting';
+
 export interface NightlyCapInfo {
   nightDay: string;
   maxTotal: number;
@@ -198,6 +201,8 @@ export interface LocalDeskData {
   /** The games something that runs now can make. */
   makers?: OrderableGameKey[];
   ideas?: DeskIdea[];
+  /** From noon on: whose ideas of this morning did not come. Missing on an older server. */
+  ideasMissing?: Array<{ country: string; why: IdeasMissingWhy }>;
   takenAt: string;
   targetDays: number;
   alarmDays: number;

@@ -204,13 +204,19 @@ export function DeskOrders({ data, lang, busy, onBusy, onCreateOrder, onAskPress
             <h2 className="text-sm font-semibold text-slate-950">{t.ideasTitle}</h2>
             <p className="text-xs text-slate-600">{t.ideasWait}</p>
           </div>
+          {(data.ideasMissing ?? []).length > 0 && (
+            <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-950">
+              <p className="font-medium">{t.missingTitle}</p>
+              <ul className="mt-1 space-y-0.5 text-xs">{data.ideasMissing!.map((m) => <li key={m.country}>{flag(m.country)}: {t.missing[m.why] ?? m.why}</li>)}</ul>
+            </div>
+          )}
           {ideas.length === 0 && <p className="text-sm text-slate-600">{t.ideasNone}</p>}
           {ideas.map((idea) => {
             const room = leftFor(idea.country);
             return (
               <Panel key={idea.id} className="space-y-3 p-4">
                 <div>
-                  <p className="text-xs text-slate-600">{flag(idea.country)} · {GAME_LABELS[idea.game][lang]} · {t.questions(idea.count)} · {LEVEL_LABELS[idea.difficulty][lang]}</p>
+                  <p className="text-xs text-slate-600">{flag(idea.country)} · {GAME_LABELS[idea.game][lang]} · {t.questions(idea.count)} · {LEVEL_LABELS[idea.difficulty][lang]}{idea.day < cap.nightDay ? ` · ${t.fromDay(`${idea.day.slice(8)}.${idea.day.slice(5, 7)}.${idea.day.slice(0, 4)}`)}` : ''}</p>
                   <h3 className="mt-1 text-base font-semibold text-slate-950">{idea.title[lang]}</h3>
                   <p className="mt-1 text-sm text-slate-700"><span className="font-medium">{t.whyNow}:</span> {idea.why[lang]}</p>
                   <p className="mt-1 text-xs text-slate-500">{idea.clubs?.length ? `${t.clubs(idea.clubs.join(', '))} · ` : ''}{t.searches(idea.topic)}</p>
