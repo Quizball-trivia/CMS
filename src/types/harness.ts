@@ -1510,6 +1510,21 @@ export interface KickOffCopies {
   counts: Array<{ found: string; kept: boolean; n: number }>;
   copies: KickOffCopy[];
   next: string | null;
+  /** What the reader may do: keep copies and take them out, and move the switch. */
+  can: { decide: boolean; switch: boolean };
+}
+export interface KickOffCopyText { prompt: Record<string, string | undefined>; options: Array<{ text: Record<string, string | undefined>; right: boolean }> }
+/** One copy beside its question, as both are now. A decision about it is sent with `hash` and `revision`: the server refuses it for any other version. */
+export interface KickOffCopyPair {
+  id: string;
+  enabled: boolean;
+  hash: string;
+  revision: string;
+  /** A person kept this very version. */
+  kept: boolean;
+  /** Null: the question was deleted. */
+  bank: (KickOffCopyText & { status: string }) | null;
+  copy: KickOffCopyText & { value: number | null; unit: Record<string, string | undefined> };
 }
 export interface HarnessOutputBoard {
   at: string;

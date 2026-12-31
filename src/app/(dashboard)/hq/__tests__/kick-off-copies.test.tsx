@@ -2,14 +2,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { KickOffCopies as Board, KickOffCopy } from '@/types';
+import type { KickOffCopies as Board, KickOffCopy, KickOffCopyPair } from '@/types';
 
-const h = vi.hoisted(() => ({ kickOffCopies: vi.fn(), setPolicy: vi.fn(), setMark: vi.fn(), gameItems: vi.fn() }));
-const k = vi.hoisted(() => ({ category: vi.fn(), setEnabled: vi.fn() }));
-const bank = vi.hoisted(() => ({ getById: vi.fn() }));
+const h = vi.hoisted(() => ({ kickOffCopies: vi.fn(), setPolicy: vi.fn(), kickOffCopy: vi.fn(), keepKickOffCopy: vi.fn() }));
+const k = vi.hoisted(() => ({ setEnabled: vi.fn() }));
 vi.mock('@/lib/harness-api', () => ({ harnessApi: h }));
 vi.mock('@/lib/kick-off-api', () => ({ kickOffApi: k }));
-vi.mock('@/services/questions.service', () => ({ questionsService: bank }));
 vi.mock('@/services', () => ({ apiClient: {}, ApiClientError: class extends Error {} }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 const { KickOffCopies, modeWords, shortWords, tally, versionIn, whyWords } = await import('../content/kick-off-copies');
@@ -17,12 +15,13 @@ const { KickOffCopies, modeWords, shortWords, tally, versionIn, whyWords } = awa
 const count = (found: string, n: number, kept = false) => ({ found, kept, n });
 const board = (over: Partial<Board> = {}): Board => ({
   counting: false, says: 'All 1450 copies looked at', mode: 'dry', most: 25, markedAt: '2027-03-01T01:00:00Z', walk: { night: '2027-03-01', after: '', done: true }, stopped: null, off24: 0,
-  counts: [count('same', 1400), count('answer', 2), count('answer', 1, true), count('off', 4), count('texts', 40), count('wording', 3)], copies: [], next: null, ...over,
+  counts: [count('same', 1400), count('answer', 2), count('answer', 1, true), count('off', 4), count('texts', 40), count('wording', 3)], copies: [], next: null, can: { decide: true, switch: true }, ...over,
 });
 const row = (over: Partial<KickOffCopy> = {}): KickOffCopy => ({ id: 'zq-0000000000000001', questionId: 'q-1', found: 'answer', says: 'Another option is right: the bank says “Orbit Town”, Kick Off “Dust United”', languages: ['en'], kept: false, foundAt: null, question: 'Which moon club won?', ...over });
 const OPTIONS = ['Crater City', 'Dust United', 'Orbit Town'];
-const question = { category_id: 'cat-1', prompt: { en: 'Which moon club won?', es: '¿Quién ganó?' }, payload: { options: OPTIONS.map((en, i) => ({ text: { en }, is_correct: i === 2 })) } };
-const item = (over = {}) => ({ id: 'zq-0000000000000001', enabled: true, prompt: { en: 'Which moon club won?' }, options: OPTIONS.map((en) => ({ en })), correctIndex: 1, value: null, unit: {}, hash: 'h1', revision: '7', ...over });
+const options = (right: number) => OPTIONS.map((en, i) => ({ text: { en }, right: i === right }));
+const pair = (over: Partial<KickOffCopyPair> = {}): KickOffCopyPair => ({ id: 'zq-0000000000000001', enabled: true, hash: 'h1', revision: '7', kept: false, bank: { status: 'published', prompt: { en: 'Which moon club won?', es: '¿Quién ganó?' }, options: options(2) }, copy: { prompt: { en: 'Which moon club won?' }, options: options(1), value: null, unit: {} }, ...over });
+const refuse = (message: string) => Object.assign(new Error(message), { status: 409 });
 /** The board, and a list for each kind that is asked for. */
 const serve = (b: Board, lists: Record<string, KickOffCopy[]> = {}) => h.kickOffCopies.mockImplementation(async ({ found }: { found?: string } = {}) => ({ ...b, copies: found ? lists[found] ?? [] : [] }));
 const show = () => render(<QueryClientProvider client={new QueryClient()}><KickOffCopies /></QueryClientProvider>);
@@ -31,7 +30,7 @@ const open = async () => { fireEvent.click(await screen.findByRole('button', { n
 const button = (name: string | RegExp) => screen.findByRole('button', { name });
 const openRow = async (name: RegExp) => { fireEvent.click(await button(name)); return within((await screen.findByRole('heading', { name: 'Its copy in Kick Off' })).closest('li')!); };
 
-beforeEach(() => { bank.getById.mockResolvedValue(question); k.category.mockResolvedValue({ id: 'cat-1', name: {}, items: [item()] }); });
+beforeEach(() => { h.kickOffCopy.mockResolvedValue(pair()); });
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
 
 describe('copies in Kick Off that no longer fit their question', () => {
@@ -48,6 +47,7 @@ describe('copies in Kick Off that no longer fit their question', () => {
     expect(whyWords(row({ found: 'texts', languages: ['es', 'ka', 'tr', 'ru'] }))).toBe('It reads differently in 4 languages.');
     // A text that is missing is not shown in English: that is what differs.
     expect(versionIn({ prompt: { en: 'Who?' }, options: [] }, 'es').title).toBe('(not written)');
+    expect(versionIn({ prompt: { en: 'How many?' }, options: [], value: 11, unit: { en: 'cups' } }, 'es').options).toEqual([{ text: '11 cups', right: true }]);
   });
 
   it('is not there with an older server, and says so when it cannot load', async () => {
@@ -85,53 +85,96 @@ describe('copies in Kick Off that no longer fit their question', () => {
     const side = (name: string) => at.getByRole('heading', { name }).parentElement!.textContent;
     expect(side('The question')).toContain('Orbit Town (right answer)');
     expect(side('Its copy in Kick Off')).toContain('Dust United (right answer)');
-    k.setEnabled.mockResolvedValue({});
-    k.category.mockResolvedValue({ id: 'cat-1', name: {}, items: [item({ enabled: false, revision: '8' })] });
+    k.setEnabled.mockResolvedValueOnce({ revision: '8' }).mockResolvedValueOnce({ revision: '9' });
     fireEvent.click(at.getByRole('button', { name: 'Take it out' }));
     await waitFor(() => expect(at.getByRole('status').textContent).toBe('It is out of Kick Off. New matches do not ask it.'));
     expect(k.setEnabled).toHaveBeenCalledWith('zq-0000000000000001', false, 'h1', '7');
     expect(at.queryByRole('button', { name: 'Keep it' })).toBeNull();
-    // Its version now, not the one from before it went out.
     fireEvent.click(at.getByRole('button', { name: 'Put it back' }));
-    await waitFor(() => expect(k.setEnabled).toHaveBeenLastCalledWith('zq-0000000000000001', true, 'h1', '8'));
-    await waitFor(() => expect(at.getByRole('status').textContent).toBe('It is back in Kick Off, and it stays there.'));
+    await waitFor(() => expect(at.getByRole('status').textContent).toContain('It is back in Kick Off as you see it here.'));
+    // The version from the screen, and the change that took it out. Nothing is read again in between.
+    expect(k.setEnabled).toHaveBeenLastCalledWith('zq-0000000000000001', true, 'h1', '8');
+    expect(h.kickOffCopy).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps one with a Good mark, takes that back, and shows what the server refuses', async () => {
+  it('does not put back a copy that was rewritten since: it says so, and shows the new one first', async () => {
+    serve(board({ counts: [count('answer', 1)] }), { answer: [row()] });
+    show();
+    await open();
+    let at = await openRow(/^Which moon club won\?/);
+    k.setEnabled.mockResolvedValueOnce({ revision: '8' }).mockRejectedValueOnce(refuse('This question changed since you opened it. Reload it and look again.'));
+    fireEvent.click(at.getByRole('button', { name: 'Take it out' }));
+    fireEvent.click(await at.findByRole('button', { name: 'Put it back' }));
+    await waitFor(() => expect(at.getByRole('status').textContent).toContain('changed since you opened it'));
+    expect((at.getByRole('button', { name: 'Put it back' }) as HTMLButtonElement).disabled).toBe(true);
+    h.kickOffCopy.mockResolvedValue(pair({ enabled: false, hash: 'h2', revision: '9', copy: { prompt: { en: 'Which moon club lost?' }, options: options(0), value: null, unit: {} } }));
+    fireEvent.click(at.getByRole('button', { name: 'Load it again' }));
+    expect(await screen.findByText('Which moon club lost?')).toBeTruthy();
+    at = within(screen.getByText('Which moon club lost?').closest('li')!);
+    expect([at.getByRole('status').textContent, at.queryByRole('button', { name: 'Put it back' })]).toEqual(['It is out of Kick Off already.', null]);
+  });
+
+  it('gives no way back when an older server does not say what taking it out changed', async () => {
     serve(board({ counts: [count('answer', 1)] }), { answer: [row()] });
     show();
     await open();
     const at = await openRow(/^Which moon club won\?/);
-    h.setMark.mockResolvedValue({ itemId: row().id, marks: [] });
-    fireEvent.click(at.getByRole('button', { name: 'Keep it' }));
-    await waitFor(() => expect(at.getByRole('status').textContent).toBe('You kept it. It does not go out by itself.'));
-    expect(h.setMark).toHaveBeenCalledWith('zone-match', 'kickoff', expect.objectContaining({ itemId: row().id, mark: 'good', title: 'Which moon club won?', lines: [{ text: 'Crater City', mark: 'wrong' }, { text: 'Dust United', mark: 'right' }, { text: 'Orbit Town', mark: 'wrong' }] }));
-    fireEvent.click(at.getByRole('button', { name: 'Undo' }));
-    await waitFor(() => expect(h.setMark).toHaveBeenLastCalledWith('zone-match', 'kickoff', expect.objectContaining({ mark: null })));
-    k.setEnabled.mockRejectedValue(new Error('This question changed since you opened it. Reload it and look again.'));
-    fireEvent.click(await at.findByRole('button', { name: 'Take it out' }));
-    await waitFor(() => expect(at.getByRole('status').textContent).toContain('This question changed since you opened it'));
-    expect(at.getByRole('button', { name: 'Take it out' })).toBeTruthy();
+    k.setEnabled.mockResolvedValue({});
+    fireEvent.click(at.getByRole('button', { name: 'Take it out' }));
+    await waitFor(() => expect(at.getByRole('status').textContent).toContain('It is out of Kick Off.'));
+    expect(at.queryByRole('button', { name: 'Put it back' })).toBeNull();
   });
 
-  it('offers only what works: no Keep for one that does not go out, no Take out for one it cannot find', async () => {
-    serve(board({ counts: [count('texts', 1)] }), { texts: [row({ found: 'texts', says: 'It reads differently: es', languages: ['es'] })] });
-    const words = show();
+  it('keeps the version on the screen and no other, and only once it is loaded', async () => {
+    serve(board({ counts: [count('answer', 1)] }), { answer: [row()] });
+    h.kickOffCopy.mockRejectedValueOnce(new Error('down'));
+    show();
     await open();
-    let at = await openRow(/^Which moon club won\?/);
+    fireEvent.click(await button(/^Which moon club won\?/));
+    expect((await screen.findByRole('alert')).textContent).toContain('The two could not be loaded.');
+    expect([screen.queryByRole('button', { name: 'Keep it' }), screen.queryByRole('button', { name: 'Take it out' })]).toEqual([null, null]);
+    fireEvent.click(await button('Try again'));
+    h.keepKickOffCopy.mockResolvedValueOnce({}).mockResolvedValueOnce({}).mockRejectedValueOnce(refuse('This copy changed since you opened it. Load it again.'));
+    fireEvent.click(await button('Keep it'));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('It is kept as you see it here. If it is rewritten, it is looked at anew.'));
+    expect(h.keepKickOffCopy).toHaveBeenCalledWith('zq-0000000000000001', 'h1', true);
+    fireEvent.click(await button('Do not keep it'));
+    await waitFor(() => expect(h.keepKickOffCopy).toHaveBeenLastCalledWith('zq-0000000000000001', 'h1', false));
+    fireEvent.click(await button('Keep it'));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('This copy changed since you opened it. Load it again.'));
+    expect((screen.getByRole('button', { name: 'Take it out' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole('button', { name: 'Load it again' })).toBeTruthy();
+  });
+
+  it('shows a copy whose question was deleted whole, in every language, and can take it out', async () => {
+    serve(board({ counts: [count('gone', 1)] }), { gone: [row({ questionId: null, found: 'gone', says: 'Its question was deleted', languages: [] })] });
+    h.kickOffCopy.mockResolvedValue(pair({ bank: null }));
+    show();
+    await open();
+    const at = await openRow(/^Which moon club won\?/);
+    expect(at.getByText('It was deleted.')).toBeTruthy();
+    expect(at.getByText('Dust United')).toBeTruthy();
+    expect((at.getByRole('button', { name: 'Take it out' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('offers no Keep for one that does not go out by itself, and shows a missing language as missing', async () => {
+    serve(board({ counts: [count('texts', 1)] }), { texts: [row({ found: 'texts', says: 'It reads differently: es', languages: ['es'] })] });
+    show();
+    await open();
+    const at = await openRow(/^Which moon club won\?/);
     expect(at.getByText('¿Quién ganó?')).toBeTruthy();
     expect(at.getAllByText('(not written)').length).toBeGreaterThan(0);
     expect([at.queryByRole('button', { name: 'Keep it' }), at.queryByRole('button', { name: 'Take it out' }) !== null]).toEqual([null, true]);
-    words.unmount();
-    serve(board({ counts: [count('gone', 1)] }), { gone: [row({ questionId: null, found: 'gone', says: 'Its question was deleted' })] });
-    h.gameItems.mockResolvedValue({ items: [{ id: row().id, title: 'Which moon club won?', lines: [{ text: 'Dust United', mark: 'right' }] }] });
+  });
+
+  it('shuts what the reader may not do', async () => {
+    serve(board({ counts: [count('answer', 1)], can: { decide: false, switch: false } }), { answer: [row()] });
     show();
     await open();
-    at = await openRow(/^Which moon club won\?/);
-    expect(at.getByText('It was deleted.')).toBeTruthy();
-    expect(at.getByText('Dust United')).toBeTruthy();
-    expect([at.queryByRole('button', { name: 'Keep it' }) !== null, at.queryByRole('button', { name: 'Take it out' })]).toEqual([true, null]);
-    expect(at.getByRole('status').textContent).toBe('It goes out by itself when this is On.');
+    const at = await openRow(/^Which moon club won\?/);
+    const shut = (name: string) => (screen.getByRole('button', { name }) as HTMLButtonElement).disabled;
+    expect(['Keep it', 'Take it out', 'Off', 'On'].map(shut)).toEqual([true, true, true, true]);
+    expect(at.getByRole('status').textContent).toBe('Only the HQ team can decide here.');
   });
 
   it('asks before it is switched on, and not before it is switched off', async () => {

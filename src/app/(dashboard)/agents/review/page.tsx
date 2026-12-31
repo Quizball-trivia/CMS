@@ -388,33 +388,62 @@ function PayloadEditor({
   return <p className="text-xs text-slate-400">No editable fields for this question type.</p>;
 }
 
-function ReviewItem({ item }: { item: AgentReviewItem }) {
+/** Pure: tells two versions of a draft apart: by what the server says of it, or, with an older one, by what it reads. */
+const versionOf = (i: AgentReviewItem): string => JSON.stringify(i.seen ?? [i.prompt, i.payload]);
+
+/** `reload`: reads the queue again and gives back what came, or null when it did not work. */
+function ReviewItem({ item: newest, reload }: { item: AgentReviewItem; reload: () => Promise<AgentReviewItem[] | null> }) {
   const approve = useApproveQuestion();
   const reject = useRejectQuestion();
   const regenerate = useRegenerateQuestion();
   const update = useUpdateReviewQuestion();
   const [open, setOpen] = useState(false);
   const [edit, setEdit] = useState<{ prompt: I18nField; payload: AgentQuestionPayload | null } | null>(null);
-  const queue = useReviewQueue();
-  // The server refused it: somebody changed it. The list loads itself anew every few seconds, so this stays until it is pressed away:
-  // nobody approves a text that changed under their eyes.
-  const [changed, setChanged] = useState(false);
+  // The list loads itself anew every few seconds. An open row keeps showing what it showed when it was opened, and only that is
+  // approved; when something newer came, or the server says so, it has to be loaded again first.
+  const [held, setHeld] = useState<AgentReviewItem | null>(null);
+  const [refused, setRefused] = useState(false);
+  const [loading, setLoading] = useState(false);
+  /** What came is what was saved here just now: no word about that. */
+  const [mine, setMine] = useState(false);
+  const item = held ?? newest;
+  // Loaded again, the row has the new version a moment before the list does: the one it replaced is no news.
+  const [replaced, setReplaced] = useState<string | null>(null);
+  const [mineNow, listed] = [versionOf(item), versionOf(newest)];
+  if (replaced !== null && listed !== replaced) setReplaced(null);
+  const changed = refused || (mineNow !== listed && listed !== replaced);
+  const show = (on: boolean) => { setOpen(on); setHeld(on ? newest : null); };
+  const loadAgain = async () => {
+    setLoading(true);
+    const now = (await reload())?.find((i) => i.id === newest.id);
+    setLoading(false);
+    // Not in the queue any more: the row goes by itself. Not loaded: the word stays.
+    if (!now) return;
+    setEdit(null); setRefused(false); setHeld(open ? now : null);
+    setReplaced(open && versionOf(now) !== listed ? listed : null);
+  };
   const busy = approve.isPending || reject.isPending || regenerate.isPending || update.isPending;
 
   const startEdit = () => {
-    setOpen(true);
+    if (!held) show(true);
     setEdit(structuredClone({ prompt: item.prompt ?? { en: '', ka: '' }, payload: item.payload }));
   };
   const saveEdit = () => {
     if (!edit) return;
+    setMine(true);
     update.mutate(
       { id: item.id, data: { prompt: edit.prompt as { en: string; ka: string }, payload: (edit.payload ?? undefined) as Record<string, unknown> | undefined } },
       {
         onSuccess: () => {
           toast.success('Question updated');
           setEdit(null);
+          // What was saved is a new version: that is read, and shown.
+          void loadAgain().finally(() => setMine(false));
         },
-        onError: () => toast.error('Failed to save changes'),
+        onError: () => {
+          setMine(false);
+          toast.error('Failed to save changes');
+        },
       }
     );
   };
@@ -437,7 +466,7 @@ function ReviewItem({ item }: { item: AgentReviewItem }) {
     approve.mutate({ id: item.id, seen: item.seen }, {
       onSuccess: () => toast.success('Approved — question is now live'),
       onError: (e) => {
-        if ((e as { status?: number }).status === 409) setChanged(true);
+        if ((e as { status?: number }).status === 409) setRefused(true);
         else toast.error('Failed to approve');
       },
     });
@@ -454,11 +483,11 @@ function ReviewItem({ item }: { item: AgentReviewItem }) {
 
   return (
     <div className="border-b border-slate-100 last:border-0">
-      <div className="flex items-start gap-3 px-4 py-3">
-        <button onClick={() => setOpen((v) => !v)} className="mt-0.5 shrink-0 text-slate-400 hover:text-slate-600">
+      <div className="flex flex-wrap items-start gap-3 px-4 py-3">
+        <button onClick={() => { setEdit(null); show(!open); }} aria-expanded={open} aria-label={open ? 'Close the answers' : 'Open the answers'} className="mt-0.5 shrink-0 text-slate-400 hover:text-slate-600">
           {open ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
         </button>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 max-sm:basis-3/4">
           <p className="break-words text-sm font-medium text-slate-900">
             {/* EN-only drafts (pre-Translate-All) show English as the title */}
             {getLocalizedTextByLang(item.prompt, 'ka', '') || getLocalizedTextByLang(item.prompt, 'en', '—')}
@@ -494,28 +523,28 @@ function ReviewItem({ item }: { item: AgentReviewItem }) {
             )}
           </p>
         </div>
-        <div className="flex shrink-0 gap-2">
+        <div className="flex shrink-0 flex-wrap gap-2 max-sm:w-full max-sm:pl-7">
           {edit ? (
             <>
               <Button size="sm" variant="outline" onClick={() => setEdit(null)} disabled={busy}>
                 Cancel
               </Button>
-              <Button size="sm" onClick={saveEdit} disabled={busy} className="bg-slate-900 hover:bg-slate-800">
+              <Button size="sm" onClick={saveEdit} disabled={busy || changed} className="bg-slate-900 hover:bg-slate-800">
                 {update.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save
               </Button>
             </>
           ) : (
             <>
-              <Button size="sm" variant="outline" onClick={startEdit} disabled={busy} className="text-slate-600 hover:bg-slate-50">
+              <Button size="sm" variant="outline" onClick={startEdit} disabled={busy || changed} className="text-slate-600 hover:bg-slate-50">
                 <Pencil className="h-4 w-4" /> Edit
               </Button>
-              <Button size="sm" variant="outline" onClick={handleRegenerate} disabled={busy} className="text-slate-600 hover:bg-slate-50">
+              <Button size="sm" variant="outline" onClick={handleRegenerate} disabled={busy || changed} className="text-slate-600 hover:bg-slate-50">
                 {regenerate.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />} Regenerate
               </Button>
-              <Button size="sm" variant="outline" onClick={handleReject} disabled={busy} className="text-red-600 hover:bg-red-50">
+              <Button size="sm" variant="outline" onClick={handleReject} disabled={busy || changed} className="text-red-600 hover:bg-red-50">
                 <X className="h-4 w-4" /> Reject
               </Button>
-              <Button size="sm" onClick={handleApprove} disabled={busy || changed} className="bg-emerald-600 hover:bg-emerald-700">
+              <Button size="sm" onClick={handleApprove} disabled={busy || changed || !open} title={open ? undefined : 'Open the answers first'} className="bg-emerald-600 hover:bg-emerald-700">
                 {approve.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Approve
               </Button>
             </>
@@ -523,11 +552,11 @@ function ReviewItem({ item }: { item: AgentReviewItem }) {
         </div>
       </div>
 
-      {changed && (
+      {changed && !mine && (
         <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
           Somebody changed this question. Load it again.
-          <Button size="sm" variant="outline" disabled={queue.isFetching} onClick={() => void queue.refetch().then((r) => { if (r.isSuccess) setChanged(false); })}>
-            {queue.isFetching && <Loader2 className="h-4 w-4 animate-spin" />} Load it again
+          <Button size="sm" variant="outline" disabled={loading} onClick={() => void loadAgain()}>
+            {loading && <Loader2 className="h-4 w-4 animate-spin" />} Load it again
           </Button>
         </div>
       )}
@@ -575,7 +604,7 @@ function ReviewItem({ item }: { item: AgentReviewItem }) {
   );
 }
 
-function Group({ group }: { group: AgentReviewGroup }) {
+function Group({ group, reload }: { group: AgentReviewGroup; reload: () => Promise<AgentReviewItem[] | null> }) {
   return (
     <Card className="overflow-hidden border-slate-200 shadow-sm">
       <div className="flex items-center gap-2 border-b border-slate-100 bg-slate-50/60 px-4 py-2.5">
@@ -585,7 +614,7 @@ function Group({ group }: { group: AgentReviewGroup }) {
       </div>
       <CardContent className="p-0">
         {group.items.map((item) => (
-          <ReviewItem key={item.id} item={item} />
+          <ReviewItem key={item.id} item={item} reload={reload} />
         ))}
       </CardContent>
     </Card>
@@ -625,7 +654,8 @@ function FilterPill({ active, label, count, onClick }: { active: boolean; label:
 }
 
 export default function ReviewPage() {
-  const { data, isLoading } = useReviewQueue();
+  const { data, isLoading, refetch } = useReviewQueue();
+  const reload = async () => { const r = await refetch(); return r.isSuccess ? r.data.groups.flatMap((g) => g.items) : null; };
   const [sourceFilter, setSourceFilter] = useState<'all' | 'ranked' | 'daily'>('all');
   const [typeFilter, setTypeFilter] = useState<string>('all');
 
@@ -700,7 +730,7 @@ export default function ReviewPage() {
       ) : (
         <div className="space-y-4">
           {groups.map((g) => (
-            <Group key={`${g.source}-${g.topic}`} group={g} />
+            <Group key={`${g.source}-${g.topic}`} group={g} reload={reload} />
           ))}
         </div>
       )}
