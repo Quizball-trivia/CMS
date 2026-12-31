@@ -43,6 +43,12 @@ export default function HqLocalDeskPage() {
     gcTime: 0,
     refetchOnMount: 'always',
     refetchOnWindowFocus: false,
+    // While something is being made its state changes by itself. After a failure it is asked again until it answers: the buttons are off till then.
+    refetchInterval: (query) => {
+      const failed = statusOf(query.state.error);
+      if (query.state.error) return failed === 403 || failed === 404 ? false : 30_000;
+      return query.state.data?.orders.some((o) => o.stage === 'waiting' || o.stage === 'making') ? 30_000 : false;
+    },
     retry: (count, err) => statusOf(err) !== 404 && statusOf(err) !== 403 && count < 1,
   });
 
@@ -175,20 +181,26 @@ export default function HqLocalDeskPage() {
           await applyMutationDesk(res.desk);
           return res;
         }}
+        onAskPress={(key) => harnessApi.localDeskPress(key)}
+        onGiveUpPress={(key) => harnessApi.localDeskGiveUpPress(key)}
         onCancelOrder={async (orderId) => {
           await queryClient.cancelQueries({ queryKey: ['hq', 'local-desk'] });
           const res = await harnessApi.localDeskCancelOrder(orderId);
           await applyMutationDesk(res.desk);
           return res;
         }}
-        onCreateIdea={(body) => harnessApi.localDeskCreateIdea(body)}
-        onConfirmIdea={async (ideaId) => {
+        onConfirmIdea={async (ideaId, change) => {
           await queryClient.cancelQueries({ queryKey: ['hq', 'local-desk'] });
-          const res = await harnessApi.localDeskConfirmIdea(ideaId);
+          const res = await harnessApi.localDeskConfirmIdea(ideaId, change);
           await applyMutationDesk(res.desk);
           return res;
         }}
-        onCancelIdea={(ideaId) => harnessApi.localDeskCancelIdea(ideaId)}
+        onDeclineIdea={async (ideaId, reason) => {
+          await queryClient.cancelQueries({ queryKey: ['hq', 'local-desk'] });
+          const res = await harnessApi.localDeskDeclineIdea(ideaId, reason);
+          await applyMutationDesk(null);
+          return res;
+        }}
         manage={isAdmin ? <LocalDeskEditorsBox /> : undefined}
       />
     </div>

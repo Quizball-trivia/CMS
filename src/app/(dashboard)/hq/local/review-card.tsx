@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { cn } from '@/lib/utils';
 import { Panel } from '../hq-ui';
 import { CHECK_OPEN, COPY, failReason, formatCheckDetail, formatProofBox, minutesIn, plainDates, reasonsFor } from './local-desk.copy';
+import { ORDERS_COPY } from './local-desk-orders.copy';
 import type { DeskLang, LocalDeskReviewPayload, ReviewItem } from './local-desk.types';
 import { PlayerPreviewCard, questionOf } from './player-preview';
 import { markedText, shownIn } from './proof-names';
@@ -95,6 +96,7 @@ export function ReviewCard({
         </div>
       )}
 
+      {item.order && <p className="mb-2 whitespace-pre-line text-xs text-slate-600">{ORDERS_COPY[lang].fromOrder(item.order.topic)} · {ORDERS_COPY[lang].by(item.order.by)}</p>}
       <PlayerPreviewCard item={item} uiLang={lang} lang={itemLang} onLang={(question) => setChosen({ page: lang, question })} />
 
       {/* Green only when our own proof shows the answer. */}
@@ -138,6 +140,12 @@ export function ReviewCard({
             <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden />
           </a>
         ) : box.text !== box.meta && <p className="text-xs text-slate-600">{box.meta}</p>}
+        {item.proof.pages?.slice(1).map((page) => (
+          <a key={page.url} href={page.url} target="_blank" rel="noopener noreferrer" className="flex min-h-9 items-center gap-1.5 font-medium text-slate-950 underline underline-offset-2 hover:text-slate-700">
+            {t.openSource(page.title)}
+            <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden />
+          </a>
+        ))}
       </section>
 
       {(open.length > 0 ? !(blocked && onlyLevel) : !blocked && proven) && <section data-testid="not-checked" className="mt-3 border-t border-slate-200 pt-3 text-sm text-slate-800">

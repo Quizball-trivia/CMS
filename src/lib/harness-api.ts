@@ -6,7 +6,8 @@ import type {
   LocalDeskCreateOrderResult,
   LocalDeskData,
   LocalDeskEditorItem,
-  LocalDeskIdeaResult,
+  LocalDeskIdeaChange,
+  LocalDeskOrder,
   LocalDeskReviewPayload,
   LocalDeskReviewResult,
   LocalDeskUndoResult,
@@ -206,17 +207,20 @@ export const harnessApi = {
   localDeskCreateOrder(body: LocalDeskCreateOrderPayload): Promise<LocalDeskCreateOrderResult> {
     return apiClient.post(`${BASE}/local-desk/orders`, body);
   },
+  localDeskPress(requestKey: string): Promise<{ order: LocalDeskOrder | null; givenUp: boolean }> {
+    return apiClient.get(`${BASE}/local-desk/presses/${encodeURIComponent(requestKey)}`);
+  },
+  localDeskGiveUpPress(requestKey: string): Promise<{ order: LocalDeskOrder | null; givenUp: boolean }> {
+    return apiClient.post(`${BASE}/local-desk/presses/${encodeURIComponent(requestKey)}/give-up`, {});
+  },
   localDeskCancelOrder(orderId: string): Promise<LocalDeskCancelOrderResult> {
     return apiClient.post(`${BASE}/local-desk/orders/${encodeURIComponent(orderId)}/cancel`, {});
   },
-  localDeskCreateIdea(body: { prompt: string; country?: string }): Promise<LocalDeskIdeaResult> {
-    return apiClient.post(`${BASE}/local-desk/ideas`, body);
+  localDeskConfirmIdea(ideaId: string, change: LocalDeskIdeaChange): Promise<LocalDeskConfirmIdeaResult> {
+    return apiClient.post(`${BASE}/local-desk/ideas/${encodeURIComponent(ideaId)}/confirm`, change);
   },
-  localDeskConfirmIdea(ideaId: string): Promise<LocalDeskConfirmIdeaResult> {
-    return apiClient.post(`${BASE}/local-desk/ideas/${encodeURIComponent(ideaId)}/confirm`, {});
-  },
-  localDeskCancelIdea(ideaId: string): Promise<{ ideaId: string; status: 'cancelled' }> {
-    return apiClient.post(`${BASE}/local-desk/ideas/${encodeURIComponent(ideaId)}/cancel`, {});
+  localDeskDeclineIdea(ideaId: string, reason?: string): Promise<{ ideaId: string; status: 'declined' }> {
+    return apiClient.post(`${BASE}/local-desk/ideas/${encodeURIComponent(ideaId)}/decline`, reason ? { reason } : {});
   },
   /** Admin-only management of people who can work on /hq/local. */
   localDeskEditors(): Promise<{ items: LocalDeskEditorItem[] }> {
