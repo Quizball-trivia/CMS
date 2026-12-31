@@ -49,7 +49,8 @@ describe('campaigns', () => {
   });
 
   it('an idea shows its days, the day it is about and the page that says it, and is taken as a whole', async () => {
-    const h = show({ ideas: [plan()] });
+    const h = show({ ideas: [plan({ starts: new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10) })] });
+    expect(screen.getByText(/A day runs from 04:00 to 04:00, Georgian time/)).not.toBeNull();
     expect(screen.getByText(/4 questions over 2 days/)).not.toBeNull();
     expect(screen.getByText(/Derby heroes/)).not.toBeNull();
     expect(screen.getByRole('link', { name: 'Page that says it' }).getAttribute('href')).toBe('https://orvel.example/calendar');
@@ -59,7 +60,8 @@ describe('campaigns', () => {
   });
 
   it('cannot be taken without room for all of it, or when it would begin today', () => {
-    show({ ideas: [plan(), plan({ id: 'c2', starts: '2026-12-30' })], nightlyCap: { ...data().nightlyCap, remainingTotal: 3 } });
+    const at = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+    show({ ideas: [plan({ starts: at(3) }), plan({ id: 'c2', starts: at(0) })], nightlyCap: { ...data().nightlyCap, remainingTotal: 3 } });
     for (const b of screen.getAllByRole('button', { name: 'Accept' })) expect((b as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText('Not enough questions are left tonight for all of it.')).not.toBeNull();
     expect(screen.getByText('It would begin too soon now.')).not.toBeNull();

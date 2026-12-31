@@ -217,7 +217,8 @@ export function DeskOrders({ data, lang, busy, onBusy, onCreateOrder, onAskPress
           {ideas.map((idea) => {
             if (idea.kind === 'campaign') {
               const all = idea.days.reduce((n, d) => n + d.count, 0);
-              const late = idea.starts <= cap.nightDay;
+              // Its days are those of the daily games, which begin at midnight UTC.
+              const late = idea.starts <= new Date().toISOString().slice(0, 10);
               return (
                 <Panel key={idea.id} className="space-y-3 p-4">
                   <div>
