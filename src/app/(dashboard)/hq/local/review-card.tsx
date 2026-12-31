@@ -26,7 +26,7 @@ export function ReviewCard({
   step,
   place,
   total,
-  onPlace,
+  onLook,
   onStep,
   onDecide,
   onBringBack,
@@ -44,7 +44,7 @@ export function ReviewCard({
   /** Where it stands in its list, from 0, and how to look at the others without deciding anything. */
   place: number;
   total: number;
-  onPlace: (place: number) => void;
+  onLook: (step: 'next' | 'previous') => void;
   onStep: (step: ReviewStep) => void;
   /** It is out: the only thing to decide is whether it comes back. */
   onBringBack?: () => void;
@@ -97,9 +97,9 @@ export function ReviewCard({
 
   const list = LIST_WORDS[lang];
   const looks = total > 1 && step !== 'change' && step !== 'not_good';
-  const moveTo = (to: number, label: string, icon: ReactNode, first: boolean) => (
-    <button type="button" aria-label={label} aria-keyshortcuts={first ? 'ArrowLeft' : 'ArrowRight'} disabled={busy || to < 0 || to >= total} onClick={() => onPlace(to)} className="inline-flex min-h-10 min-w-11 items-center justify-center gap-1 rounded-md border border-slate-300 bg-white px-2 text-sm font-medium text-slate-900 transition-colors hover:bg-slate-100 disabled:opacity-40 sm:px-3">
-      {first && icon}<span className="hidden sm:inline">{label}</span>{!first && icon}
+  const lookAt = (to: 'next' | 'previous', icon: ReactNode) => (
+    <button type="button" aria-label={list[to]} aria-keyshortcuts={to === 'previous' ? 'ArrowLeft' : 'ArrowRight'} disabled={busy || (to === 'previous' ? place === 0 : place >= total - 1)} onClick={() => onLook(to)} className="inline-flex min-h-10 min-w-11 items-center justify-center gap-1 rounded-md border border-slate-300 bg-white px-2 text-sm font-medium text-slate-900 transition-colors hover:bg-slate-100 disabled:opacity-40 sm:px-3">
+      {to === 'previous' && icon}<span className="hidden sm:inline">{list[to]}</span>{to === 'next' && icon}
     </button>
   );
   return (
@@ -203,9 +203,9 @@ export function ReviewCard({
           <div className="mb-2 flex items-center justify-between gap-2">
             {(!onBringBack && proofLink('sm:hidden')) || <span className="sm:hidden" />}
             <nav aria-label={list.lookThrough} className="flex items-center gap-2 sm:w-full sm:justify-between">
-              {moveTo(place - 1, list.previous, <ChevronLeft className="h-4 w-4" aria-hidden />, true)}
+              {lookAt('previous', <ChevronLeft className="h-4 w-4" aria-hidden />)}
               <span data-testid="place" className="min-w-16 text-center text-sm font-medium tabular-nums text-slate-700">{list.place(place + 1, total)}</span>
-              {moveTo(place + 1, list.next, <ChevronRight className="h-4 w-4" aria-hidden />, false)}
+              {lookAt('next', <ChevronRight className="h-4 w-4" aria-hidden />)}
             </nav>
           </div>
         )}

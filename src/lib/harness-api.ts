@@ -8,6 +8,7 @@ import type {
   LocalDeskEditorItem,
   LocalDeskIdeaChange,
   LocalDeskOrder,
+  DeskLook,
   DeskQueueFilter, LocalDeskBringBackPayload, LocalDeskBringBackResult, LocalDeskReviewPayload,
   LocalDeskReviewResult,
   LocalDeskUndoResult,
@@ -208,14 +209,13 @@ export const harnessApi = {
     country?: string,
     filter?: DeskQueueFilter,
     game?: 'moneyDrop' | 'careerPath' | 'missingXi' | 'countdown',
-    /** The place in the list, from 0: the page it stands on comes back. */
-    at?: number,
+    look: DeskLook = {},
   ): Promise<LocalDeskData> {
     const params = new URLSearchParams();
     if (country) params.set('country', country);
     if (filter) params.set('filter', filter);
     if (game) params.set('game', game);
-    if (at) params.set('at', String(at));
+    for (const [key, value] of Object.entries(look)) if (value) params.set(key, value);
     const qs = params.toString();
     return apiClient.get<LocalDeskData>(`${BASE}/local-desk${qs ? `?${qs}` : ''}`);
   },

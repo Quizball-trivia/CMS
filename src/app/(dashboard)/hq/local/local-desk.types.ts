@@ -73,8 +73,16 @@ export interface ReviewCheck {
   detail: string;
 }
 
+/**
+ * Which question of a list is asked for, by the question and never by a number: others come and go meanwhile. `at`: the `key` of
+ * the one on screen, or the one after it when it is gone; with `step` the one after or before it. `find`: by its id.
+ */
+export interface DeskLook { at?: string; step?: 'next' | 'previous'; find?: string }
+
 export interface ReviewItem {
   id: string;
+  /** Its place in the list: when it came in, and its id. */
+  key?: string;
   country: string;
   game: ReviewableGameKey;
   gameName: string;
@@ -209,6 +217,9 @@ export interface LocalDeskData {
   pageSize: number;
   /** The place in its list of the first question here. Missing on an older server, which only ever sends the first page. */
   from?: number;
+  /** Which question here is the one that was asked for, and whether the one to find is not in this list. */
+  index?: number;
+  missing?: boolean;
   reviewTotal: number;
   openTotal?: number;
   failedTotal?: number;
@@ -279,7 +290,8 @@ export interface LocalDeskUndoResult {
 }
 
 /** `seen`: what stood against it on the page. What was said since is not taken back. */
-export interface LocalDeskBringBackPayload { game: ReviewableGameKey; market: string; seen: Array<{ id: string; at: string }> }
+/** `text`: `textHash` of the card, so that nobody brings back a text they did not see. */
+export interface LocalDeskBringBackPayload { game: ReviewableGameKey; market: string; text?: string; seen: Array<{ id: string; at: string }> }
 /** `left`: how many stand against it still. */
 export interface LocalDeskBringBackResult { itemId: string; market: string; left: number; desk: LocalDeskData | null; refreshFailed?: boolean }
 

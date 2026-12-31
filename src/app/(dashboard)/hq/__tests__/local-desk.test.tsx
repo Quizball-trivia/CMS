@@ -883,34 +883,34 @@ describe('looking through a list without deciding anything', () => {
   const isOff = (name: string) => (screen.getByRole('button', { name }) as HTMLButtonElement).disabled;
 
   it('what is live has a next and a previous, says where it stands, and asks for no word on it', () => {
-    const props = { ...noopProps(), onPlace: vi.fn() };
-    const { rerender } = render(<LocalDesk data={list(cards(3))} filter="seen" place={0} {...props} />);
+    const props = { ...noopProps(), onLook: vi.fn() };
+    const { rerender } = render(<LocalDesk data={list(cards(3))} filter="seen" index={0} {...props} />);
     expect([screen.getByTestId('place').textContent, isOff('Previous'), isOff('Next')]).toEqual(['1 of 3', true, false]);
     expect(screen.queryByRole('button', { name: /fine, next|^approve/i })).toBeNull();
     fireEvent.keyDown(window, { key: 'a' }); fireEvent.keyDown(window, { key: 'ArrowLeft' });
-    expect(props.onPlace).not.toHaveBeenCalled();
+    expect(props.onLook).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
     // No waiting between two of them: nothing is decided here.
-    rerender(<LocalDesk data={list(cards(3))} filter="seen" place={1} {...props} />);
+    rerender(<LocalDesk data={list(cards(3))} filter="seen" index={1} {...props} />);
     expect(screen.getByText('Question 2?')).not.toBeNull();
     fireEvent.keyDown(window, { key: 'ArrowRight' });
-    expect(props.onPlace.mock.calls).toEqual([[1], [2]]);
-    rerender(<LocalDesk data={list(cards(3))} filter="seen" place={2} {...props} />);
+    expect(props.onLook.mock.calls).toEqual([['next'], ['next']]);
+    rerender(<LocalDesk data={list(cards(3))} filter="seen" index={2} {...props} />);
     expect([screen.getByTestId('place').textContent, isOff('Next')]).toEqual(['3 of 3', true]);
     // In the middle of a reason or a note nothing moves away.
     fireEvent.click(screen.getByRole('button', { name: /ask for an edit/i }));
     fireEvent.keyDown(window, { key: 'ArrowLeft' });
-    expect(props.onPlace).toHaveBeenCalledTimes(2);
+    expect(props.onLook).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole('navigation', { name: 'Look through this list' })).toBeNull();
     expect(props.onReview).not.toHaveBeenCalled();
   });
 
   it('so has what was taken out; one alone in its list has none', () => {
-    const props = { ...noopProps(), onPlace: vi.fn(), onBringBack: vi.fn() };
+    const props = { ...noopProps(), onLook: vi.fn(), onBringBack: vi.fn() };
     const out = cards(2, { against: [{ id: 'm', at: 'then', by: 'Tarn Editor', note: '', change: false, since: false }] });
     const { rerender } = render(<LocalDesk data={list(out)} filter="out" {...props} />);
     fireEvent.keyDown(window, { key: 'ArrowRight' });
-    expect(props.onPlace).toHaveBeenCalledWith(1);
+    expect(props.onLook).toHaveBeenCalledWith('next');
     fireEvent.click(pageIn('ქართული'));
     expect([screen.getByTestId('place').textContent, isOff('წინა'), isOff('შემდეგი')]).toEqual(['1 / 2', true, false]);
     rerender(<LocalDesk data={list(out.slice(0, 1))} filter="out" {...props} />);
@@ -918,21 +918,21 @@ describe('looking through a list without deciding anything', () => {
   });
 
   it('nothing moves while something is being saved or loaded', () => {
-    const props = { ...noopProps(), onPlace: vi.fn() };
+    const props = { ...noopProps(), onLook: vi.fn() };
     const { rerender } = render(<LocalDesk data={list(cards(3))} filter="seen" refreshing {...props} />);
     fireEvent.keyDown(window, { key: 'ArrowRight' }); fireEvent.click(screen.getByRole('button', { name: 'Next' }));
     rerender(<LocalDesk data={list(cards(3))} filter="seen" refreshFailed {...props} />);
     fireEvent.keyDown(window, { key: 'ArrowRight' });
-    expect(props.onPlace).not.toHaveBeenCalled();
+    expect(props.onLook).not.toHaveBeenCalled();
   });
 
   it('an older server sends one page and no place: no more than that page is counted', () => {
-    render(<LocalDesk data={{ ...list(cards(20)), from: undefined, reviewTotal: 41 }} filter="out" place={0} {...noopProps()} onPlace={vi.fn()} />);
+    render(<LocalDesk data={{ ...list(cards(20)), from: undefined, reviewTotal: 41 }} filter="out" index={0} {...noopProps()} onLook={vi.fn()} />);
     expect(screen.getByTestId('place').textContent).toBe('1 of 20');
   });
 
   it('an empty list of objections is none: it is decided on like any other', () => {
-    const props = { ...noopProps(), onPlace: vi.fn(), onBringBack: vi.fn() };
+    const props = { ...noopProps(), onLook: vi.fn(), onBringBack: vi.fn() };
     render(<LocalDesk data={list(cards(1, { against: [] }))} {...props} />);
     expect(screen.queryByRole('button', { name: 'Bring it back' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Fine, next' })).not.toBeNull();
@@ -950,5 +950,56 @@ describe('looking through a list without deciding anything', () => {
     // One of Turkey waits for a yes.
     render(<LocalDesk data={{ ...data, openCountsByCountry: { ge: 2, tr: 1 } }} {...noopProps()} />);
     expect(screen.getByRole('tab', { name: 'Questions' }).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('another text of the same question: the note goes, a hand is held back for a moment, and the page says so', async () => {
+    vi.useFakeTimers();
+    try {
+      const props = { ...noopProps(), onLook: vi.fn() };
+      const at = (textHash: string, prompt: string) => list(cards(1).map((c) => ({ ...c, textHash, previewEn: { ...c.previewEn, prompt } })));
+      const { rerender } = render(<LocalDesk data={at('a'.repeat(32), 'The old text?')} {...props} />);
+      expect(screen.queryByTestId('text-is-new')).toBeNull();
+      fireEvent.keyDown(window, { key: 'e' });
+      fireEvent.change(screen.getByLabelText('What should the team change?'), { target: { value: 'shorter, please' } });
+      rerender(<LocalDesk data={at('b'.repeat(32), 'The new text?')} {...props} />);
+      expect(screen.getByTestId('text-is-new').textContent).toMatch(/changed just now.*read it again/);
+      expect(screen.queryByDisplayValue('shorter, please')).toBeNull();
+      expect(screen.queryByLabelText('What should the team change?')).toBeNull();
+      vi.advanceTimersByTime(300);
+      fireEvent.keyDown(window, { key: 'a' }); fireEvent.click(screen.getByRole('button', { name: 'Fine, next' }));
+      expect(props.onReview).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(150);
+      fireEvent.keyDown(window, { key: 'a' });
+      expect(props.onReview.mock.calls[0]![1]).toMatchObject({ action: 'good', seen: 'b'.repeat(32) });
+      // Another question is another card, not a new text.
+      rerender(<LocalDesk data={list(cards(2).slice(1))} {...props} />);
+      expect(screen.queryByTestId('text-is-new')).toBeNull();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('every decision and every bringing back says which text it is for', async () => {
+    const [seen, saved] = ['c'.repeat(32), { decisionId: 'd', market: 'ge', hardStop: false, reportedToCheckLine: false }];
+    const props = { ...noopProps(), onLook: vi.fn(), onReview: vi.fn().mockResolvedValue(saved), onBringBack: vi.fn().mockRejectedValue(Object.assign(new Error('changed'), { status: 409 })), onRefresh: vi.fn() };
+    const { unmount } = render(<LocalDesk data={list(cards(1, { textHash: seen }))} {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: /^take out for/i }));
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(REJECTION_REASONS.find((r) => r.id === 'too_hard')!.label, 'i') }));
+    await screen.findByRole('status');
+    expect(props.onReview.mock.calls[0]![1]).toMatchObject({ action: 'not_good', seen });
+    unmount();
+    render(<LocalDesk data={list(cards(1, { textHash: seen, against: [{ id: 'm', at: 'then', by: 'Tarn Editor', note: '', change: false, since: false }] }))} filter="out" {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Bring it back' }));
+    // Refused, because it is another text by now: that is said, and the list comes again with it.
+    expect((await screen.findByRole('alert')).textContent).toMatch(/changed meanwhile/);
+    expect(props.onBringBack.mock.calls[0]![1]).toEqual({ game: 'moneyDrop', market: 'ge', text: seen, seen: [{ id: 'm', at: 'then' }] });
+    expect(props.onRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('an undone question that is not in the list on screen is said to be elsewhere', async () => {
+    const props = { ...noopProps(), onLook: vi.fn(), onReview: vi.fn().mockResolvedValue({ decisionId: 'd', market: 'ge', hardStop: false }), onUndoDecision: vi.fn().mockResolvedValue({ missing: true }) };
+    render(<LocalDesk data={list(cards(1))} {...props} />);
+    fireEvent.keyDown(window, { key: 'a' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo last decision' }));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Undone. The question is not in this list now.'));
+    expect(screen.queryByRole('button', { name: 'Undo last decision' })).toBeNull();
   });
 });

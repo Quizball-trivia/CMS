@@ -42,8 +42,6 @@ interface ConfirmedUndo {
   decisionId?: string;
   market: string;
   label: Record<DeskLang, string>;
-  /** Where the question stood, and in which list: undone, it stands there again. */
-  stood?: { list: string; place: number };
 }
 
 const statusOf = (error: unknown) => (error as { status?: number } | null)?.status;
@@ -72,8 +70,8 @@ export function LocalDesk({
   onSelectCountry,
   onSelectFilter,
   onSelectGame,
-  place = 0,
-  onPlace,
+  index = data.index ?? 0,
+  onLook,
   onReview,
   onUndoDecision,
   onBringBack,
@@ -97,11 +95,12 @@ export function LocalDesk({
   onSelectCountry: (country: string) => void;
   onSelectFilter?: (filter: DeskQueueFilter) => void;
   onSelectGame?: (game: ReviewableGameKey | undefined) => void;
-  /** The place in the list that is looked at, from 0. */
-  place?: number;
-  onPlace?: (place: number) => void;
+  /** Which of the questions here is looked at, and how to look at its neighbour, also over the edge of what is here. */
+  index?: number;
+  onLook?: (step: 'next' | 'previous') => void;
   onReview: (itemId: string, body: LocalDeskReviewPayload) => Promise<LocalDeskReviewResult>;
-  onUndoDecision: (decisionId: string) => Promise<LocalDeskUndoResult>;
+  /** `missing`: the question is not in the list on screen. */
+  onUndoDecision: (decisionId: string) => Promise<LocalDeskUndoResult & { missing?: boolean }>;
   onBringBack?: (itemId: string, body: LocalDeskBringBackPayload) => Promise<LocalDeskBringBackResult>;
   /** For admins only: with it the page has a second tab, for everything that is not checking a question. */
   manage?: ReactNode;
@@ -159,21 +158,23 @@ export function LocalDesk({
     setReviewError(null);
   }, [filter, selectedGame]);
 
-  // Past the end, after the last one was decided on, the one before it is looked at. An older server sends the first page alone.
-  const from = data.from ?? 0;
+  const currentItem = data.reviewQueue[index] ?? null;
+  // Only shown: it is the question that says which is the next one. An older server sends the first page alone.
+  const place = (data.from ?? 0) + index;
   const listTotal = data.from === undefined ? data.reviewQueue.length : data.reviewTotal;
-  const at = Math.max(0, Math.min(place, listTotal - 1));
-  const currentItem = data.reviewQueue[at - from] ?? null;
-  const list = `${filter}|${selectedGame ?? ''}`;
 
-  // A note belongs to the question it was written for: with another question it is gone.
-  const currentKey = currentItem ? itemKey(currentItem) : null;
+  // A note belongs to the question it was written for, and to its text: with another one it is gone.
+  const currentId = currentItem ? itemKey(currentItem) : null;
+  const currentKey = currentItem ? `${currentId}:${currentItem.textHash ?? ''}` : null;
+  const [newText, setNewText] = useState<string | null>(null);
   // When another question took the place of the one before: what a hand does right then was meant for that one.
-  const cardShown = useRef<{ key: string | null; at: number } | null>(null);
+  const cardShown = useRef<{ id: string | null; at: number } | null>(null);
   useEffect(() => {
     setReviewAction('none');
-    cardShown.current = { key: currentKey, at: cardShown.current ? Date.now() : 0 };
-  }, [currentKey]);
+    // The same question with another text, under the eyes of whoever reads it.
+    setNewText(currentId && cardShown.current?.id === currentId ? currentKey : null);
+    cardShown.current = { id: currentId, at: cardShown.current ? Date.now() : 0 };
+  }, [currentId, currentKey]);
   const tooSoon = () => Date.now() - (cardShown.current?.at ?? 0) < NEW_CARD_MS;
 
   const countryByCode = useMemo(
@@ -248,7 +249,6 @@ export function LocalDesk({
           decisionId: res.decisionId,
           market: res.market,
           label,
-          stood: { list, place: at },
         });
         setReviewAction('none');
         cardTopRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
@@ -262,7 +262,7 @@ export function LocalDesk({
         setSavingReview(false);
       }
     },
-    [currentItem, busy, onReview, onRefresh, t, nameIn, data.gate, list, at],
+    [currentItem, busy, onReview, onRefresh, t, nameIn, data.gate],
   );
 
   const bringBack = async () => {
@@ -271,11 +271,9 @@ export function LocalDesk({
     setSavingReview(true);
     setReviewError(null);
     try {
-      const { left } = await onBringBack(item.id, { game: item.game, market: item.country, seen: currentItem.against.map(({ id, at }) => ({ id, at })) });
+      const { left } = await onBringBack(item.id, { game: item.game, market: item.country, ...(item.textHash ? { text: item.textHash } : {}), seen: currentItem.against.map(({ id, at }) => ({ id, at })) });
       if (left > 0) {
         setConfirmed(null);
-        // The newest "no" stands first in this list.
-        onPlace?.(0);
         setReviewError(lists.stillOut(GAME_LABELS[item.game][lang]));
       } else {
         const say = (code: DeskLang) => LIST_WORDS[code].broughtBack(GAME_LABELS[item.game][code], goesLive);
@@ -296,9 +294,8 @@ export function LocalDesk({
     setUndoing(true);
     setReviewError(null);
     try {
-      await onUndoDecision(lastConfirmed.decisionId);
-      if (lastConfirmed.stood?.list === list) onPlace?.(lastConfirmed.stood.place);
-      setConfirmed(null);
+      const { missing } = await onUndoDecision(lastConfirmed.decisionId);
+      setConfirmed(missing ? { market: lastConfirmed.market, label: { en: LIST_WORDS.en.undoneElsewhere, ka: LIST_WORDS.ka.undoneElsewhere } } : null);
       setReviewAction('none');
       cardTopRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
     } catch (err) {
@@ -310,13 +307,13 @@ export function LocalDesk({
     } finally {
       setUndoing(false);
     }
-  }, [lastConfirmed, mutating, isFetchingCountry, refreshing, onUndoDecision, onRefresh, onPlace, list, t]);
+  }, [lastConfirmed, mutating, isFetchingCountry, refreshing, onUndoDecision, onRefresh, t]);
 
-  const lookAt = useCallback((to: number) => {
-    if (busy || to < 0 || to >= listTotal) return;
-    onPlace?.(to);
+  const lookAt = useCallback((step: 'next' | 'previous') => {
+    if (busy || (step === 'next' ? place >= listTotal - 1 : place === 0)) return;
+    onLook?.(step);
     cardTopRef.current?.scrollIntoView?.({ block: 'nearest' });
-  }, [busy, listTotal, onPlace]);
+  }, [busy, place, listTotal, onLook]);
 
   // Keyboard shortcuts for review card (disabled while mutating or loading a country)
   useEffect(() => {
@@ -329,7 +326,7 @@ export function LocalDesk({
       if (!checking || reviewAction === 'fact_wrong' || e.metaKey || e.ctrlKey || e.altKey || e.repeat || mutating || isFetchingCountry || refreshing) return;
       if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && reviewAction === 'none') {
         e.preventDefault();
-        lookAt(at + (e.key === 'ArrowRight' ? 1 : -1));
+        lookAt(e.key === 'ArrowRight' ? 'next' : 'previous');
         return;
       }
       if (tooSoon()) return;
@@ -369,7 +366,7 @@ export function LocalDesk({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [checking, currentItem, currentBlocked, reviewAction, lastConfirmed, mutating, isFetchingCountry, refreshing, refreshFailed, lang, submitReview, handleUndo, lookAt, at]);
+  }, [checking, currentItem, currentBlocked, reviewAction, lastConfirmed, mutating, isFetchingCountry, refreshing, refreshFailed, lang, submitReview, handleUndo, lookAt]);
 
   const badgeMap = data.openCountsByCountry ?? data.reviewCountsByCountry;
 
@@ -609,6 +606,10 @@ export function LocalDesk({
         </div>
       )}
 
+      {newText !== null && newText === currentKey && (
+        <p role="status" data-testid="text-is-new" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-sm font-medium text-amber-950">{lists.textIsNew}</p>
+      )}
+
       {/* PRIMARY FOCUS: One card, three buttons */}
       {isFetchingCountry ? (
         <Panel className="px-4 py-12 text-center">
@@ -628,7 +629,7 @@ export function LocalDesk({
         </Panel>
       ) : (
         <ReviewCard
-          key={itemKey(currentItem)}
+          key={currentKey}
           item={currentItem}
           lang={lang}
           countryName={activeCountryName}
@@ -637,9 +638,9 @@ export function LocalDesk({
           busy={busy}
           saving={savingReview}
           step={reviewAction}
-          place={at}
-          total={onPlace ? listTotal : 0}
-          onPlace={lookAt}
+          place={place}
+          total={onLook ? listTotal : 0}
+          onLook={lookAt}
           onStep={setReviewAction}
           onBringBack={currentItem.against?.length ? () => void bringBack() : undefined}
           onDecide={(action, opts) => void submitReview(action, opts)}
