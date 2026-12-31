@@ -252,7 +252,7 @@ export function LocalDesk({
   );
 
   const bringBack = async () => {
-    if (!currentItem?.against || !onBringBack || busy || tooSoon()) return;
+    if (!currentItem?.against?.length || !onBringBack || busy || tooSoon()) return;
     const item = currentItem;
     setSavingReview(true);
     setReviewError(null);
@@ -314,7 +314,7 @@ export function LocalDesk({
         void handleUndo();
         return;
       }
-      if (!currentItem || refreshFailed || currentItem.against) return;
+      if (!currentItem || refreshFailed || currentItem.against?.length) return;
       if (reviewAction === 'not_good' && /^[1-4]$/.test(key)) {
         const reason = reasonsFor(currentItem.game)[Number(key) - 1];
         if (reason) {
@@ -609,7 +609,7 @@ export function LocalDesk({
           saving={savingReview}
           step={reviewAction}
           onStep={setReviewAction}
-          onBringBack={currentItem.against ? () => void bringBack() : undefined}
+          onBringBack={currentItem.against?.length ? () => void bringBack() : undefined}
           onDecide={(action, opts) => void submitReview(action, opts)}
         />
       )}

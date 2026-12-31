@@ -876,3 +876,14 @@ describe('a country whose questions go live after our checks', () => {
     expect(screen.getByRole('button', { name: /^approve for georgia$/i })).not.toBeNull();
   });
 });
+
+describe('looking through a list without deciding anything', () => {
+  it('an empty list of objections is none: it is decided on like any other', () => {
+    const props = { ...noopProps(), onBringBack: vi.fn() };
+    render(<LocalDesk data={makeData({ gate: 'spot_check', reviewQueue: [{ ...makeData().reviewQueue[0]!, against: [] }] })} {...props} />);
+    expect(screen.queryByRole('button', { name: 'Bring it back' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Fine, next' })).not.toBeNull();
+    fireEvent.keyDown(window, { key: 'a' });
+    expect(props.onReview).toHaveBeenCalledTimes(1);
+  });
+});
