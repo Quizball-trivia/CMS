@@ -647,7 +647,7 @@ export interface HarnessFeedback {
   items: HarnessFeedbackItem[];
   total: number;
   /** Counted over all the feedback, not only what is listed. */
-  stats: { last7Days: number; last30Days: number; bugs: number; translated: number };
+  stats: { last7Days: number; last30Days: number; bugs: number; translated: number; /** Written with a report in a game in the last 30 days, and not about our content. Missing on an older server. */ inReports?: number };
   /** Not read by the Feedback Reader yet. */
   waiting: number;
   /** Arrived since the recap was written. */
@@ -1629,6 +1629,16 @@ export interface HarnessRefusedCause {
   ready: number;
 }
 /** One thing players reported, a question or a whole match or day, and what became of it. */
+export type HarnessWordClass = 'fact_or_question_wrong' | 'wrong_answer_accepted' | 'answer_refused' | 'translation' | 'picture_or_name' | 'app_fault' | 'unclear' | 'not_about_content';
+export interface HarnessOutstandingReport {
+  id: string;
+  kind: string | null;
+  /** The player's own words. Null: only a button, or forgotten after 90 days. */
+  comment: string | null;
+  at: string;
+  /** What an AI made of it; empty: nobody has read it. */
+  complaints: Array<{ class: string; english: string | null; name: string | null; language: string | null; why: string | null }>;
+}
 export interface HarnessReportedItem {
   game: string;
   shelf: string;
@@ -1641,6 +1651,12 @@ export interface HarnessReportedItem {
   lastAt: string;
   /** The latest few. */
   comments: string[];
+  /** Every report of it that nobody has answered, however many: `id` names it when a person closes it. Missing on an older server. */
+  outstanding?: HarnessOutstandingReport[];
+  /** What players wrote, thing by thing, by an AI that read it: what is open first. The sentence goes after 90 days. Missing on an older server. */
+  complaints?: Array<{ class: HarnessWordClass; english: string | null; name: string | null; language: string | null; open: boolean }>;
+  /** It is out of the game already, and only waits for what players say besides. Missing on an older server. */
+  out?: boolean;
   /** Only where players' answers themselves look wrong (`strange`): how many chose our answer, the commonest other one, and any. */
   picked?: { right: number; wrong: number; all: number } | null;
   /** It is an item of ours that a Bad mark does something to. */
@@ -1661,6 +1677,8 @@ export interface HarnessPlayerReports {
   states: Partial<Record<HarnessReportedItem['state'], number>>;
   spentCents: number;
   dayCents: number;
+  /** Whether AIs read what players write; how many reports were closed in the last 30 days because they had nothing to do with our content; what the reading cost today, of at most how much; and what still waits to be read. Missing on an older server. */
+  words?: { on: boolean; notAbout: number; spentCents: number; dayCents: number; unread: number; /** Different reports the AI was given today, to read once or twice, of how many; and only what was written since then is ever shown to it. */ reports: number; dayReports: number; since: string | null };
 }
 export interface HarnessRefused {
   days: HarnessRefusedDay[];
