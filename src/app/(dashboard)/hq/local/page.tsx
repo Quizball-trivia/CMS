@@ -76,8 +76,6 @@ export default function HqLocalDeskPage() {
   const handleSelectCountry = useCallback((country: string) => {
     openCountryRef.current = country;
     activeGameRef.current = undefined;
-    // Not every country has the list of those looked at.
-    if (activeFilterRef.current === 'seen') { activeFilterRef.current = 'open'; setFilter('open'); }
     activeKeyRef.current = ['hq', 'local-desk', country, activeFilterRef.current, 'all'];
     setSelectedCountry(country);
     setSelectedGame(undefined);
@@ -179,6 +177,12 @@ export default function HqLocalDeskPage() {
         onUndoDecision={async (decisionId) => {
           await queryClient.cancelQueries({ queryKey: ['hq', 'local-desk'] });
           const res = await harnessApi.localDeskUndoDecision(decisionId);
+          await applyMutationDesk(res.desk);
+          return res;
+        }}
+        onBringBack={async (itemId, body) => {
+          await queryClient.cancelQueries({ queryKey: ['hq', 'local-desk'] });
+          const res = await harnessApi.localDeskBringBack(itemId, body);
           await applyMutationDesk(res.desk);
           return res;
         }}

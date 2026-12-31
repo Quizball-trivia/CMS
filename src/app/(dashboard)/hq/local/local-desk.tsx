@@ -11,6 +11,7 @@ import {
   GAME_LABELS,
   REJECTION_REASONS,
   reasonsFor,
+  LIST_WORDS,
   LIVE_WORDS,
   wordsFor,
   countryFlag,
@@ -35,7 +36,8 @@ import { LangSwitch } from './player-preview';
 import { ReviewCard, isBlocked, type ReviewStep } from './review-card';
 
 interface ConfirmedUndo {
-  decisionId: string;
+  /** None: it is said, and there is nothing to undo. */
+  decisionId?: string;
   market: string;
   label: Record<DeskLang, string>;
 }
@@ -68,6 +70,7 @@ export function LocalDesk({
   onSelectGame,
   onReview,
   onUndoDecision,
+  onBringBack,
   onCreateOrder,
   onAskPress,
   onGiveUpPress,
@@ -90,6 +93,7 @@ export function LocalDesk({
   onSelectGame?: (game: ReviewableGameKey | undefined) => void;
   onReview: (itemId: string, body: LocalDeskReviewPayload) => Promise<LocalDeskReviewResult>;
   onUndoDecision: (decisionId: string) => Promise<LocalDeskUndoResult>;
+  onBringBack?: (itemId: string, body: Pick<LocalDeskReviewPayload, 'game' | 'market'>) => Promise<unknown>;
   /** For admins only: with it the page has a second tab, for everything that is not checking a question. */
   manage?: ReactNode;
 }) {
@@ -99,6 +103,7 @@ export function LocalDesk({
   const goesLive = data.gate === 'spot_check';
   const t = wordsFor(lang, data.gate);
   const live = goesLive ? LIVE_WORDS[lang] : null;
+  const lists = LIST_WORDS[lang];
 
   // Restore user's last chosen desk language (EN / KA) across reloads
   useEffect(() => {
@@ -183,7 +188,9 @@ export function LocalDesk({
       count: gameCounts[g] ?? 0,
     }));
   }, [gameCounts, selectedGame]);
-  const currentBlocked = Boolean(currentItem && isBlocked(currentItem));
+  // The list of what is live where a person has to say yes first: somebody has.
+  const approved = filter === 'seen' && !goesLive;
+  const currentBlocked = approved || Boolean(currentItem && isBlocked(currentItem));
 
   const countryBatches = useMemo(
     () => data.madeBatches.filter((b) => b.country === data.selectedCountry),
@@ -242,9 +249,27 @@ export function LocalDesk({
     [currentItem, busy, onReview, onRefresh, t, nameIn, data.gate],
   );
 
+  const bringBack = async () => {
+    if (!currentItem || !onBringBack || busy || tooSoon()) return;
+    const item = currentItem;
+    setSavingReview(true);
+    setReviewError(null);
+    try {
+      await onBringBack(item.id, { game: item.game, market: item.country });
+      const say = (code: DeskLang) => LIST_WORDS[code].broughtBack(GAME_LABELS[item.game][code], goesLive);
+      setConfirmed({ market: item.country, label: { en: say('en'), ka: say('ka') } });
+    } catch (err) {
+      setConfirmed(null);
+      setReviewError(statusOf(err) === 409 ? t.alreadyDone : t.saveFailed);
+      await onRefresh?.();
+    } finally {
+      setSavingReview(false);
+    }
+  };
+
   // Rule 2 & 3 & Decision 7: undo strictly by server-returned decisionId; server returns fresh `desk`.
   const handleUndo = useCallback(async () => {
-    if (!lastConfirmed || mutating || isFetchingCountry || refreshing) return;
+    if (!lastConfirmed?.decisionId || mutating || isFetchingCountry || refreshing) return;
     setUndoing(true);
     setReviewError(null);
     try {
@@ -277,12 +302,12 @@ export function LocalDesk({
         setReviewAction('none');
         return;
       }
-      if (key === 'z' && lastConfirmed) {
+      if (key === 'z' && lastConfirmed?.decisionId) {
         e.preventDefault();
         void handleUndo();
         return;
       }
-      if (!currentItem || refreshFailed) return;
+      if (!currentItem || refreshFailed || currentItem.no) return;
       if (reviewAction === 'not_good' && /^[1-4]$/.test(key)) {
         const reason = reasonsFor(currentItem.game)[Number(key) - 1];
         if (reason) {
@@ -443,7 +468,7 @@ export function LocalDesk({
             <div
               role="group"
               aria-label="Queue filter"
-              className="inline-flex w-full rounded-lg bg-slate-100 p-0.5 text-xs font-medium sm:w-auto"
+              className={cn('w-full rounded-lg bg-slate-100 p-0.5 text-xs font-medium sm:inline-flex sm:w-auto', data.live ? 'grid grid-cols-2' : 'inline-flex')}
             >
               <button
                 type="button"
@@ -459,17 +484,18 @@ export function LocalDesk({
               >
                 {t.tabOpen(openCount)}
               </button>
-              {live && (
+              {data.live && ([['seen', live ? live.tabSeen(data.live.seen) : lists.tabLive(data.live.total)], ['out', lists.tabOut(data.live.out)]] as const).map(([key, label]) => (
                 <button
+                  key={key}
                   type="button"
-                  aria-pressed={filter === 'seen'}
+                  aria-pressed={filter === key}
                   disabled={busy}
-                  onClick={() => onSelectFilter('seen')}
-                  className={cn('flex-1 rounded-md px-3 py-1.5 transition-colors disabled:opacity-50 sm:flex-initial', filter === 'seen' ? 'bg-white text-slate-950 shadow-xs' : 'text-slate-600 hover:text-slate-950')}
+                  onClick={() => onSelectFilter(key)}
+                  className={cn('flex-1 rounded-md px-3 py-1.5 transition-colors disabled:opacity-50 sm:flex-initial', filter === key ? 'bg-white text-slate-950 shadow-xs' : 'text-slate-600 hover:text-slate-950')}
                 >
-                  {live.tabSeen(data.live?.seen ?? 0)}
+                  {label}
                 </button>
-              )}
+              ))}
               <button
                 type="button"
                 aria-pressed={filter === 'failed'}
@@ -533,7 +559,7 @@ export function LocalDesk({
       {lastConfirmed && (
         <div role="status" className="flex items-center justify-between gap-3 rounded-lg border border-emerald-300 bg-emerald-50 py-1.5 pl-3 pr-1.5 text-sm text-emerald-950">
           <span className="min-w-0 flex-1 font-medium">{lastConfirmed.label[lang]}</span>
-          <Button
+          {lastConfirmed.decisionId && <Button
             type="button"
             size="sm"
             variant="outline"
@@ -543,7 +569,7 @@ export function LocalDesk({
           >
             {undoing ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : <RotateCcw className="h-3.5 w-3.5" aria-hidden />}
             {undoing ? t.undoing : t.undo}
-          </Button>
+          </Button>}
         </div>
       )}
 
@@ -558,10 +584,10 @@ export function LocalDesk({
       ) : !currentItem && refreshFailed ? null : !currentItem ? (
         <Panel className="px-4 py-10 text-center">
           <p className="text-base font-semibold text-slate-950">
-            {selectedGame ? t.gameEmptyTitle(GAME_LABELS[selectedGame][lang], activeCountryName) : filter === 'failed' ? t.failedEmptyTitle(activeCountryName) : live && filter === 'seen' ? live.seenNoneTitle : live && !data.live?.total ? live.noneTitle(activeCountryName) : t.reviewEmptyTitle(activeCountryName)}
+            {selectedGame ? t.gameEmptyTitle(GAME_LABELS[selectedGame][lang], activeCountryName) : filter === 'out' ? lists.outNoneTitle(activeCountryName) : filter === 'seen' && !live ? lists.liveNoneTitle(activeCountryName) : filter === 'failed' ? t.failedEmptyTitle(activeCountryName) : live && filter === 'seen' ? live.seenNoneTitle : live && !data.live?.total ? live.noneTitle(activeCountryName) : t.reviewEmptyTitle(activeCountryName)}
           </p>
           <p className="mt-1 text-sm text-slate-600">
-            {selectedGame ? t.gameEmptyBody : filter === 'failed' ? t.failedEmptyBody : live && filter === 'seen' ? live.seenNoneBody : t.reviewEmptyBody}
+            {selectedGame ? t.gameEmptyBody : filter === 'out' ? lists.outNoneBody : filter === 'seen' && !live ? lists.liveNoneBody : filter === 'failed' ? t.failedEmptyBody : live && filter === 'seen' ? live.seenNoneBody : t.reviewEmptyBody}
           </p>
         </Panel>
       ) : (
@@ -571,10 +597,12 @@ export function LocalDesk({
           lang={lang}
           countryName={activeCountryName}
           gate={data.gate}
+          approved={approved}
           busy={busy}
           saving={savingReview}
           step={reviewAction}
           onStep={setReviewAction}
+          onBringBack={currentItem.no ? () => void bringBack() : undefined}
           onDecide={(action, opts) => void submitReview(action, opts)}
         />
       )}

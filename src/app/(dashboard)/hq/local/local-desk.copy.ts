@@ -291,11 +291,11 @@ const LIVE_COPY = {
     lookUp: 'Look it up. If it is wrong, take it out.',
     btnGood: 'Fine, next',
     btnNotGood: 'Take out',
-    changeHint: 'Players do not get the question until it is changed and has passed our checks again. If the fact is wrong, do not ask for an edit: use “Wrong fact” below.',
+    changeHint: 'Players do not get the question until it is changed, has passed our checks again and somebody brings it back. If the fact is wrong, do not ask for an edit: use “Wrong fact” below.',
     notGoodPick: (name: string) => `Why take it out for ${name}?`,
     reviewKeys: (approve: boolean) => `Keys: ${approve ? 'A fine, next · ' : ''}E ask for an edit · R take out · Z undo`,
     savedGood: (game: string, name: string) => `The ${game} question stays in for ${name}.`,
-    savedChange: (game: string) => `The ${game} question is out until it is changed and has passed our checks again.`,
+    savedChange: (game: string) => `The ${game} question is out. It waits under “Taken out” until somebody brings it back.`,
     savedNotGood: (game: string, name: string, reason: string) => `The ${game} question is taken out for ${name}: ${reason.toLowerCase()}.`,
   },
   ka: {
@@ -308,16 +308,46 @@ const LIVE_COPY = {
     lookUp: 'თავად გადაამოწმე. თუ არასწორია, ამოიღე.',
     btnGood: 'კარგია, შემდეგი',
     btnNotGood: 'ამოღება',
-    changeHint: 'მოთამაშეები კითხვას ვერ მიიღებენ, სანამ შესწორდება და შემოწმებას თავიდან გაივლის. თუ ფაქტია არასწორი, შესწორებას ნუ მოითხოვ: გამოიყენე ღილაკი „ფაქტი არასწორია“ ქვემოთ.',
+    changeHint: 'მოთამაშეები კითხვას ვერ მიიღებენ, სანამ შესწორდება, შემოწმებას თავიდან გაივლის და ვინმე დააბრუნებს. თუ ფაქტია არასწორი, შესწორებას ნუ მოითხოვ: გამოიყენე ღილაკი „ფაქტი არასწორია“ ქვემოთ.',
     notGoodPick: (name: string) => `რატომ იღებ? (${name})`,
     reviewKeys: (approve: boolean) => `კლავიშები: ${approve ? 'A კარგია, შემდეგი · ' : ''}E შესწორება · R ამოღება · Z გაუქმება`,
     savedGood: (game: string, name: string) => `„${game}“: კითხვა რჩება (${name}).`,
-    savedChange: (game: string) => `„${game}“: კითხვა ამოღებულია, სანამ შესწორდება და შემოწმებას თავიდან გაივლის.`,
+    savedChange: (game: string) => `„${game}“: კითხვა ამოღებულია და დაბრუნებას სიაში „ამოღებული“ ელოდება.`,
     savedNotGood: (game: string, name: string, reason: string) => `„${game}“: კითხვა ამოღებულია ${forKa(name)}: ${reason}.`,
   },
 } as const satisfies Record<DeskLang, Partial<Record<keyof typeof COPY.en, unknown>>>;
 
-/** Said only there. */
+/** The lists of what is live and what was taken out, in every country. */
+export const LIST_WORDS = {
+  en: {
+    tabLive: (n: number) => `Live (${n})`,
+    tabOut: (n: number) => `Taken out (${n})`,
+    liveNoneTitle: (name: string) => `No question for ${name} is approved yet.`,
+    liveNoneBody: 'What you or another editor approves comes here. It can be taken out here too.',
+    outNoneTitle: (name: string) => `Nothing is taken out for ${name}.`,
+    outNoneBody: 'What you or another editor takes out, or wants changed, comes here. It can be brought back.',
+    saidNo: (by: string) => `Taken out by ${by}.`,
+    wished: (by: string) => `${by} asked for a change. Until somebody brings it back, players do not get it.`,
+    since: 'The question was changed after that.',
+    bringBack: 'Bring it back',
+    broughtBack: (game: string, live: boolean) => (live ? `The ${game} question is back. Players may get it once it has passed our checks.` : `The ${game} question is back in the list to check.`),
+  },
+  ka: {
+    tabLive: (n: number) => `ჩართული (${n})`,
+    tabOut: (n: number) => `ამოღებული (${n})`,
+    liveNoneTitle: (name: string) => `${name}: ჯერ არც ერთი კითხვა არ არის დამტკიცებული.`,
+    liveNoneBody: 'აქ მოვა ის, რასაც შენ ან სხვა რედაქტორი დაამტკიცებს. აქედანვე შეგიძლია ამოიღო.',
+    outNoneTitle: (name: string) => `${name}: ამოღებული არაფერია.`,
+    outNoneBody: 'აქ მოვა ის, რასაც შენ ან სხვა რედაქტორი ამოიღებს ან შესასწორებლად გაგზავნის. დაბრუნებაც აქედან შეიძლება.',
+    saidNo: (by: string) => `ამოიღო: ${by}.`,
+    wished: (by: string) => `შესწორება მოითხოვა: ${by}. სანამ ვინმე დააბრუნებს, მოთამაშეები ვერ მიიღებენ.`,
+    since: 'ამის შემდეგ კითხვა შეიცვალა.',
+    bringBack: 'დაბრუნება',
+    broughtBack: (game: string, live: boolean) => (live ? `„${game}“: კითხვა დაბრუნდა. მოთამაშეები მიიღებენ, როცა შემოწმება გავლილი აქვს.` : `„${game}“: კითხვა დაბრუნდა შესამოწმებელ სიაში.`),
+  },
+} as const;
+
+/** Said only where questions go live by our checks. */
 export const LIVE_WORDS = {
   en: {
     tabCheck: 'Questions',

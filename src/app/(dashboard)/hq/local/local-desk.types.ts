@@ -1,6 +1,6 @@
 export type DeskLang = 'en' | 'ka';
-/** 'seen': what this editor called fine and players may get; only where the checks open a question. */
-export type DeskQueueFilter = 'open' | 'seen' | 'failed';
+/** 'seen': live, and where the checks open a question also looked at by this editor. 'out': somebody said no, or wished for a change. */
+export type DeskQueueFilter = 'open' | 'seen' | 'out' | 'failed';
 /** What opens a question to players: our checks alone, or a person's yes after them. */
 export type DeskGate = 'spot_check' | 'wait_for_good';
 
@@ -101,6 +101,8 @@ export interface ReviewItem {
     pages?: Array<{ url: string; title: string }>;
   };
   checks: ReviewCheck[];
+  /** Why it is out: the last "no" that stands. `change`: a wish for another wording. `since`: the text was changed after it was said. */
+  no?: { by: string; at: string; note: string; change: boolean; since: boolean };
   /** Which text this is. It goes back with the decision, so nobody decides on a text they did not see. */
   textHash?: string;
 }
@@ -202,8 +204,8 @@ export interface LocalDeskData {
   filter?: DeskQueueFilter | 'all';
   /** Of the selected country. */
   gate?: DeskGate;
-  /** Where the checks open a question: what players may get, how much of it this editor looked at, and how many a check or a doubt holds back. */
-  live?: { total: number; seen: number; held: number };
+  /** Missing on an older server. `total`: what players may get. Where the checks open a question also how much of it this editor looked at, and how many a check or a doubt holds back. */
+  live?: { total: number; seen: number; out: number; held: number };
   pageSize: number;
   reviewTotal: number;
   openTotal?: number;
@@ -273,6 +275,8 @@ export interface LocalDeskUndoResult {
   desk: LocalDeskData | null;
   refreshFailed?: boolean;
 }
+
+export interface LocalDeskBringBackResult { itemId: string; market: string; desk: LocalDeskData | null; refreshFailed?: boolean }
 
 export interface LocalDeskCreateOrderResult extends LocalDeskOrder {
   desk: LocalDeskData | null;
