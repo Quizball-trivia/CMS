@@ -169,7 +169,7 @@ export interface DeskIdea {
 }
 
 /** Why a country has no new ideas by noon. */
-export type IdeasMissingWhy = 'no_worker' | 'accounts' | 'login' | 'shut' | 'tries' | 'waiting';
+export type IdeasMissingWhy = 'no_worker' | 'accounts' | 'login' | 'shut' | 'tries' | 'waiting' | 'none';
 
 export interface NightlyCapInfo {
   nightDay: string;
