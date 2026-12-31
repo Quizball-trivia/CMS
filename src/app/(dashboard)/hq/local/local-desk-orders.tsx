@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -225,7 +225,7 @@ export function DeskOrders({ data, lang, busy, onBusy, onCreateOrder, onAskPress
                     <p className="text-xs text-slate-600"><span className="font-semibold text-slate-900">{t.campaign}</span> · {flag(idea.country)} · {t.campaignSpan(all, new Set(idea.days.map((d) => d.day)).size)}</p>
                     <h3 className="mt-1 text-base font-semibold text-slate-950">{idea.title[lang]}</h3>
                     <p className="mt-1 text-sm text-slate-700"><span className="font-medium">{t.whyNow}:</span> {idea.why[lang]}</p>
-                    <p className="mt-1 break-words text-xs text-slate-600">{t.eventOn(dayOf(idea.event.day))}, {idea.event.what} · <a href={idea.event.url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">{t.page}</a>{idea.event.also && <> · <a href={idea.event.also} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">{t.secondPage}</a></>}</p>
+                    <p className="mt-1 break-words text-xs text-slate-600">{t.eventOn(dayOf(idea.event.day))}, {idea.event.what}{([[idea.event.url, t.page], [idea.event.also, t.secondPage]] as const).map(([url, label]) => url && /^https?:\/\//i.test(url) && <Fragment key={label}> · <a href={url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">{label}</a></Fragment>)}</p>
                   </div>
                   <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800">
                     <p className="text-xs text-slate-500">{t.planTitle}</p>

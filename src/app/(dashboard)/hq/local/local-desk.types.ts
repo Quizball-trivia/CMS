@@ -177,7 +177,7 @@ export interface DeskCampaignIdea {
   day: string;
   country: string;
   /** The day it is about, and the page on which code found the date. */
-  event: { what: string; day: string; url: string; /** Of a match: the page of another website. */ also?: string };
+  event: { what: string; day: string; past: boolean; url: string; /** Of a match: the page of another website. */ also?: string };
   starts: string;
   ends: string;
   days: Array<{ day: string; game: OrderableGameKey; count: number; difficulty: DeskLevel; topic: string }>;
@@ -192,7 +192,7 @@ export interface DeskCampaign {
   id: string;
   country: string;
   title: Record<DeskLang, string>;
-  event: { what: string; day: string; url: string; /** Of a match: the page of another website. */ also?: string };
+  event: { what: string; day: string; past: boolean; url: string; /** Of a match: the page of another website. */ also?: string };
   starts: string;
   ends: string;
   by: string;

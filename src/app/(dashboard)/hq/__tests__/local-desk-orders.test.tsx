@@ -38,7 +38,7 @@ const show = (over: Partial<LocalDeskData> = {}, h = handlers()) => {
 const button = (name: string | RegExp) => screen.getByRole('button', { name }) as HTMLButtonElement;
 
 describe('campaigns', () => {
-  const event = { what: 'Tarnwick plays Orvel', day: '2027-01-10', url: 'https://orvel.example/calendar', also: 'https://tarnwick.example/games' };
+  const event = { what: 'Tarnwick plays Orvel', day: '2027-01-10', past: false, url: 'https://orvel.example/calendar', also: 'https://tarnwick.example/games' };
   const plan = (over: Partial<DeskCampaignIdea> = {}): DeskCampaignIdea => ({
     id: 'c1', kind: 'campaign', day: '2026-12-30', country: 'ge', event, starts: '2027-01-09', ends: '2027-01-10', title: { en: 'Derby week', ka: 'დერბის კვირა' }, why: { en: 'The derby is near.', ka: 'დერბი ახლოსაა.' }, examples: idea().examples,
     days: [{ day: '2027-01-09', game: 'moneyDrop', count: 2, difficulty: 'mixed', topic: 'Old derbies' }, { day: '2027-01-10', game: 'moneyDrop', count: 2, difficulty: 'mixed', topic: 'Derby heroes' }], ...over,
@@ -58,6 +58,15 @@ describe('campaigns', () => {
     expect(screen.queryByRole('button', { name: 'Change' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Accept' }));
     await waitFor(() => expect(h.onConfirmIdea).toHaveBeenCalledWith('c1', {}));
+  });
+
+  it('only an address of a page is a link, and one that is missing leaves no empty word', () => {
+    const its = plan({}).event;
+    show({ ideas: [plan({ event: { ...its, url: 'javascript:alert(1)', also: undefined } })] });
+    expect(screen.getByText(/Tarnwick plays Orvel/)).not.toBeNull();
+    expect(screen.queryByText('Page that says it')).toBeNull();
+    expect(screen.queryByText('Second page')).toBeNull();
+    expect(screen.queryAllByRole('link').filter((l) => /^javascript/.test(l.getAttribute('href') ?? ''))).toEqual([]);
   });
 
   it('cannot be taken without room for all of it, or when it would begin today', () => {
