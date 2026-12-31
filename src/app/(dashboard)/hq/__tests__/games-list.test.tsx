@@ -135,6 +135,22 @@ describe('asking for content', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
+  it('for the solo games of one country there is no category to choose: only its players get them', async () => {
+    h.askForContent.mockResolvedValue(asked());
+    const d = desk();
+    h.desk.mockResolvedValue({ ...d, games: { ...d.games, 'zone-match': { ...d.games['zone-match']!, offer: { ...d.games['zone-match']!.offer, alone: true } } } });
+    page();
+    fireEvent.click(await screen.findByRole('button', { name: 'Ask for content in Game zone-match' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Ask for content' }));
+    fireEvent.change(dialog.getByLabelText('What it is about'), { target: { value: 'Moon keepers' } });
+    expect(dialog.getByLabelText('Category')).toBeTruthy();
+    fireEvent.change(dialog.getByLabelText('Which players get it'), { target: { value: 'aa' } });
+    fireEvent.change(dialog.getByLabelText('What it is about'), { target: { value: 'Moon keepers' } });
+    expect(dialog.queryByLabelText(/Category/)).toBeNull();
+    fireEvent.click(dialog.getByRole('button', { name: 'Make 20 questions' }));
+    await waitFor(() => expect(h.askForContent).toHaveBeenCalledWith({ game: 'zone-match', market: 'aa', amount: 20, about: 'Moon keepers', difficulty: 'mixed' }));
+  });
+
   it('needs a category when the questions are for everybody', async () => {
     page();
     fireEvent.click(await screen.findByRole('button', { name: 'Ask for content in Game zone-match' }));

@@ -205,6 +205,7 @@ export function LocalDesk({
           action,
           ...(opts?.reason ? { reason: opts.reason } : {}),
           ...(opts?.note ? { note: opts.note } : {}),
+          ...(item.textHash ? { seen: item.textHash } : {}),
         });
         const reason = REJECTION_REASONS.find((r) => r.id === opts?.reason);
         const labelIn = (code: DeskLang) => {

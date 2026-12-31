@@ -98,20 +98,22 @@ export function AskForContent({ desk, start, onClose, onReadAgain }: { desk: Con
   const amounts = offer.amounts.filter((a) => place?.left == null || a <= place.left);
   const many = amount !== null && amounts.includes(amount) ? amount : amounts[Math.min(1, amounts.length - 1)] ?? 0;
   const unit = offer.unit[many === 1 ? 0 : 1];
+  // A country's questions for the solo games have a place of their own.
+  const takesCategory = offer.kind === 'questions' && !(offer.alone && place);
   const cats = categoriesFor(list.data?.categories ?? [], place?.code ?? null);
   const known = [...cats.own, ...cats.others].some((c) => c.id === category);
   // The category a button brought stays chosen for its country while the list is not there. The list has the last word.
   const brought = start.category?.id === category && !known && !list.data && market === (start.market ?? '') ? start.category : null;
-  const picked = known || brought ? category : '';
+  const picked = takesCategory && (known || brought) ? category : '';
   // One that was chosen and cannot be for this country is not swapped for another without a word.
-  const dropped = offer.kind === 'questions' && category !== '' && !picked && !list.isPending && !list.isError;
-  const needsCategory = offer.kind === 'questions' && (cats.own.length === 0 || dropped);
+  const dropped = takesCategory && category !== '' && !picked && !list.isPending && !list.isError;
+  const needsCategory = takesCategory && (cats.own.length === 0 || dropped);
   const needs = offer.kind === null ? null
     : missing || (needsMarket && !place) ? 'Choose a country first.'
       : dropped ? `The category you had is not for ${place?.name ?? 'everybody'}. Choose another one.`
         : listed([offer.words && about.trim().length < 3 && 'write what it should be about', needsCategory && !picked && !list.isError && 'choose a category'].filter((x) => x !== false)).replace(/^(.)(.*)$/, (_, a: string, b: string) => `${a.toUpperCase()}${b}.`) || null;
   const unread = onReadAgain ? { says: 'What can be asked for could not be read just now.', again: onReadAgain }
-    : offer.kind === 'questions' && list.isError ? { says: 'The categories could not be read just now.', again: () => void list.refetch() } : null;
+    : takesCategory && list.isError ? { says: 'The categories could not be read just now.', again: () => void list.refetch() } : null;
   // A category is sent only once the list says it still can be asked for.
   const checked = offer.kind !== 'questions' || !picked || Boolean(list.data);
   const body: AskContentBody = { game, market: place?.code ?? null, amount: many, ...(offer.words && { about: about.trim() }), ...(offer.kind === 'questions' && { difficulty, ...(picked && { categoryId: picked }) }) };
@@ -153,7 +155,7 @@ export function AskForContent({ desk, start, onClose, onReadAgain }: { desk: Con
               <Textarea id="ask-about" rows={3} maxLength={300} value={about} onChange={(e) => { setAbout(e.target.value); setTyped(true); }} placeholder={offer.kind === 'people' ? 'Goalkeepers of the nineties. In your own words.' : 'A country, a club, a player, a year. In your own words.'} />
             </div>
           )}
-          {offer.kind === 'questions' && (
+          {takesCategory && (
             <div className="grid gap-1.5">
               <Label htmlFor="ask-category">Category{!needsCategory && ' (optional)'}</Label>
               <select id="ask-category" value={picked} onChange={(e) => { setCategory(e.target.value); if (start.category) dropTopic(); }} className={FIELD}>

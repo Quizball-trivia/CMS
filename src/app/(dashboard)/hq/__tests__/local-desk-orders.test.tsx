@@ -311,7 +311,7 @@ describe('ideas and orders', () => {
   it('a fault of ours, a long wait and a login nobody can vouch for are told as what they are', () => {
     show({ orders: [
       order({ id: 'fault', stage: 'trouble', endedBy: 'fault', ready: 1, canCancel: false }), order({ id: 'late', stage: 'trouble', endedBy: 'waited', canCancel: false }), order({ id: 'part', stage: 'trouble', ready: 3, refused: { broken: 1, fact: 1 }, canCancel: false }),
-      order({ id: 'login', waitsFor: 'login' }), order({ id: 'account', waitsFor: 'account' }),
+      order({ id: 'login', waitsFor: 'login' }), order({ id: 'account', waitsFor: 'account' }), order({ id: 'drafts', waitsFor: 'drafts' }), order({ id: 'part-back', stage: 'done', ready: 3, takenBack: 2, canCancel: false }),
     ] });
     const row = (id: string) => screen.getByTestId(`order-${id}`).textContent;
     expect(row('fault')).toContain('Stopped. Ready: 1 of 5');
@@ -322,6 +322,9 @@ describe('ideas and orders', () => {
     for (const id of ['fault', 'late', 'part']) expect(row(id)).not.toMatch(/passed the checks|did not pass/);
     expect(row('login')).toContain('could not be confirmed that the AI login is our subscription, so nothing was started');
     expect(row('account')).toContain('used up or busy');
+    expect(row('drafts')).toContain('comes by itself when that ends');
+    expect(row('part-back')).toContain('Cancelled: 2. The others were written already.');
+    expect(row('part')).not.toContain('Cancelled');
   });
 
   it('says so when the limit is reached or nothing can make questions', () => {
