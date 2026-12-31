@@ -16,7 +16,7 @@ import { FlowLoop } from './flow-loop';
 import { loopNumbers, Steps } from './full-flow';
 import { limitSays, weekOf } from './limit';
 import { LiveMap } from './live-map';
-import { brokenIn, decisionsIn, Needs, needsList } from './needs';
+import { brokenIn, decisionsIn, Needs, needsList, ownedBy } from './needs';
 import { fillWord, daysOf, inGame, n, newToday, runningOut, writtenIn, type Days } from './numbers';
 import { PICTURES, type PageKey, type Picture } from './pages';
 import { shownGames } from './play';
@@ -167,12 +167,13 @@ export function Now({ data, diagram = false, picture, onPicture, agent, onAgent,
   const needs = needsList({ data, team, games, checker, check: football?.check, makers: makers.data?.makers, goals: goals ?? 0, doubts: doubts.data?.counts.person, refused: refusedWaiting, alarms, now });
   const broken = brokenIn(needs);
   const decide = decisionsIn(needs);
+  const [fixing, yours] = [ownedBy(needs, 'fixing', now), ownedBy(needs, 'you', now)];
   const shown = everybody(team.agents).filter(forPlayers);
   const everyone = [...everybody(team.agents), ...everybody(team.programs)];
   const failing = shown.filter((x) => x.failed > 0 && x.state !== 'failed');
   const weeks = (['codex', 'claude'] as const).flatMap((ai) => weekOf(data.accounts, ai, now) ?? []);
   const stand = standOf({
-    lines: lines?.games ?? null, broken, decide, known, missing: missing && !stale, paused, jobs, failed: failing.reduce((t, x) => t + x.failed, 0), failedNames: failing.map((x) => x.name), staff: everyone.filter(forPlayers).length,
+    lines: lines?.games ?? null, broken, decide, fixing, yours, known, missing: missing && !stale, paused, jobs, failed: failing.reduce((t, x) => t + x.failed, 0), failedNames: failing.map((x) => x.name), staff: everyone.filter(forPlayers).length,
     brokenNames: needs.filter((x) => x.kind === 'broken').map((x) => x.text), limits: weeks.map((x) => limitSays(x, data.agents, now)),
     limited: shown.filter((x) => x.state === 'failed' && comesBack(x)).length,
     silent: fresh ? null : work.data ? `No news from the agents since ${formatTbilisi(work.data.at)}` : 'HQ cannot tell what the agents do now',

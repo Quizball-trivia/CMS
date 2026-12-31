@@ -34,6 +34,7 @@ export const PRESENT_TRUTH: readonly FixEntry[] = [
   { id: 'season-numbers', match: /transfermarkt_seasons|season numbers|seasons_missing|games and goals per season/i, owner: 'fixing', note: 'A permitted source is being connected', dated: '2026-12-31' },
   { id: 'lineups-and-records', match: /source-last_match|source-match_records|line-ups|match records|^results\b|football facts|sources? (?:is|are) out of date/i, owner: 'fixing', note: 'A permitted source is being connected (fussballdaten.de)', dated: '2026-12-31' },
   { id: 'word-list', match: /source-word_list|word games|clue_players_missing_from_tic_tac_toe|right answers in tic tac toe/i, owner: 'fixing', note: 'Many new names came in, the rest are being looked up', dated: '2026-12-30' },
+  { id: 'football-build', match: /^gate |career-store|facts-gate|safety check stopped/i, owner: 'fixing', note: 'The cause was found and repaired on 31 Dec, the next build shows it', dated: '2026-12-31', until: '2027-01-02' },
   { id: 'double-footballers', match: /same_man_twice|stars_split_in_two|clubs_stored_twice|stored twice|double footballer/i, owner: 'fixing', note: 'The last pairs are being looked at one by one', dated: '2026-12-31' },
 ];
 

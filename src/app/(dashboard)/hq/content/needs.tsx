@@ -51,7 +51,8 @@ export function needsList({ data, team, games, checker, check, makers = [], goal
   const refusedGate = check && !check.passed ? check.tests.filter((t) => !t.ok) : null;
   const waits = makers.filter((m) => isWaiting(m) && !isTestCopy(m.id)).map((m) => ({ name: nameOf(m) }));
   const low = games.filter((g) => g.daysLeft !== null && g.daysLeft < URGENT_DAYS && isShown(g.key)).sort((a, b) => a.daysLeft! - b.daysLeft!);
-  const broken = needHand([...everybody(team.agents), ...everybody(team.programs)].filter(forPlayers));
+  // A refused build of the football database is one fault: its builder and its test do not stand beside it once more.
+  const broken = needHand([...everybody(team.agents), ...everybody(team.programs)].filter(forPlayers)).filter((w) => !refusedGate || !['career-store', 'facts-gate'].includes(w.id));
   const logins = data.accounts.filter((a) => seatState(a, now).kind === 'login');
   const stuck = stuckCount(data);
   const reader = readerAlarm(data.secondReader);
@@ -95,12 +96,16 @@ export function todoSays(needs: readonly Need[]): string | null {
 /** Pure: how many decisions wait. */
 export const decisionsIn = (needs: readonly Need[]): number => needs.filter((x) => x.kind === 'decide').length;
 
+/** Pure: who has it in hand. A decision is always for a person; so is a login. */
+const markOf = (x: Need, now?: number) => (x.kind === 'decide' ? { owner: 'you' as const, label: 'You' as const, note: '' } : whoFixes(`${x.key} ${x.text} ${x.detail}`, now, x.key === 'login' ? 'you' : 'nobody'));
+/** Pure: how many of the broken things are with the team, or with a person. */
+export const ownedBy = (needs: readonly Need[], owner: 'fixing' | 'you', now?: number): number => needs.reduce((t, x) => t + (x.kind === 'broken' && markOf(x, now).owner === owner ? x.n : 0), 0);
+
 const FIRST = 4;
 export function Needs({ needs, known, old = false, now, onPage, onRetry }: { /** Everything came in once, and some of it could not be read again. */ old?: boolean; /** Reads again what could not be loaded. */ onRetry?: () => void; needs: readonly Need[]; /** False: something this is told from could not be loaded. */ known: boolean; now?: number; onPage: (page: PageKey, more?: Record<string, string>) => void }) {
   const [all, setAll] = useState(false);
   const [broken, decide] = [brokenIn(needs), decisionsIn(needs)];
   const rest = needs.length - FIRST;
-  const markOf = (x: Need) => (x.kind === 'decide' ? { owner: 'you' as const, label: 'You' as const, note: '' } : whoFixes(`${x.key} ${x.text} ${x.detail}`, now, x.key === 'login' ? 'you' : 'nobody'));
   return (
     <section aria-labelledby="needs-you" className="hq-card overflow-hidden">
       <h2 id="needs-you" tabIndex={-1} className="sr-only">What you have to do{needs.length > 0 ? `: ${broken + decide}` : ''}{broken > 0 && decide > 0 ? ` ${broken} broken, ${some(decide, 'decision')}` : ''}</h2>
@@ -112,7 +117,7 @@ export function Needs({ needs, known, old = false, now, onPage, onRetry }: { /**
             <div className="min-w-0 flex-1 text-sm leading-snug text-slate-950">
               <p>{x.kind === 'broken' && <span className="mr-2 inline-block h-2 w-2 rounded-full bg-red-600" role="img" aria-label="Broken" />}<b className="font-semibold">{x.text}</b><span className="block text-[13px] text-slate-700">{x.detail}</span></p>
               {/* Under "What you have to do" only the exceptions are said: somebody else has it already. */}
-              {markOf(x).owner !== 'you' && <FixBadge mark={markOf(x)} className="mt-1" />}
+              {markOf(x, now).owner !== 'you' && <FixBadge mark={markOf(x, now)} className="mt-1" />}
             </div>
             <Button size="sm" variant="outline" className="h-9 shrink-0 max-sm:w-full" onClick={() => onPage(x.to, x.more)}>{x.act}</Button>
           </li>
