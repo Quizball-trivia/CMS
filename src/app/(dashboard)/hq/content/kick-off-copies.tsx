@@ -279,7 +279,8 @@ function Decide({ c, pair, may, reload }: { c: KickOffCopy; pair: KickOffCopyPai
   const turn = useMutation({
     // Always the version on the screen, and the last change this page knows of: anything else the server refuses.
     mutationFn: (on: boolean) => kickOffApi.setEnabled(c.id, on, pair.hash, turned?.revision ?? pair.revision),
-    onMutate: () => setBad(null), onSuccess: (r, on) => setTurned({ on, revision: r.revision, already: r.changed === false }), onError: failed,
+    onMutate: () => setBad(null), // Only a change the server calls its own can be turned back: an older one does not say whose it was.
+    onSuccess: (r, on) => setTurned({ on, revision: r.changed === true ? r.revision : undefined, already: r.changed === false }), onError: failed,
   });
   const busy = keep.isPending || turn.isPending;
   const shut = busy || !may || bad?.stale === true;

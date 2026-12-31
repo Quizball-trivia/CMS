@@ -85,7 +85,7 @@ describe('copies in Kick Off that no longer fit their question', () => {
     const side = (name: string) => at.getByRole('heading', { name }).parentElement!.textContent;
     expect(side('The question')).toContain('Orbit Town (right answer)');
     expect(side('Its copy in Kick Off')).toContain('Dust United (right answer)');
-    k.setEnabled.mockResolvedValueOnce({ revision: '8' }).mockResolvedValueOnce({ revision: '9' });
+    k.setEnabled.mockResolvedValueOnce({ revision: '8', changed: true }).mockResolvedValueOnce({ revision: '9', changed: true });
     fireEvent.click(at.getByRole('button', { name: 'Take it out' }));
     await waitFor(() => expect(at.getByRole('status').textContent).toBe('It is out of Kick Off. New matches do not ask it.'));
     expect(k.setEnabled).toHaveBeenCalledWith('zq-0000000000000001', false, 'h1', '7');
@@ -102,7 +102,7 @@ describe('copies in Kick Off that no longer fit their question', () => {
     show();
     await open();
     let at = await openRow(/^Which moon club won\?/);
-    k.setEnabled.mockResolvedValueOnce({ revision: '8' }).mockRejectedValueOnce(refuse('This question changed since you opened it. Reload it and look again.'));
+    k.setEnabled.mockResolvedValueOnce({ revision: '8', changed: true }).mockRejectedValueOnce(refuse('This question changed since you opened it. Reload it and look again.'));
     fireEvent.click(at.getByRole('button', { name: 'Take it out' }));
     fireEvent.click(await at.findByRole('button', { name: 'Put it back' }));
     await waitFor(() => expect(at.getByRole('status').textContent).toContain('changed since you opened it'));
@@ -119,7 +119,7 @@ describe('copies in Kick Off that no longer fit their question', () => {
     show();
     await open();
     const at = await openRow(/^Which moon club won\?/);
-    k.setEnabled.mockResolvedValue({});
+    k.setEnabled.mockResolvedValue({ revision: '8' });
     fireEvent.click(at.getByRole('button', { name: 'Take it out' }));
     await waitFor(() => expect(at.getByRole('status').textContent).toContain('It is out of Kick Off.'));
     expect(at.queryByRole('button', { name: 'Put it back' })).toBeNull();
