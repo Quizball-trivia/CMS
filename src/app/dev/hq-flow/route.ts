@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 // Local only, for /dev/hq/content?tab=map: saved API responses from the gitignored .local/hq-<name>.json. A file is read
 // on every request, so a script that keeps it fresh makes the page live.
-const NAMES = new Set(['flow', 'makers', 'football', 'checks', 'refused', 'agents-work', 'agent-latest', 'transfers', 'transfer-scout', 'made', 'made-texts', 'question-checker', 'doubt-checker', 'countries', 'goal-boards', 'desk', 'local-desk']);
+const NAMES = new Set(['flow', 'makers', 'football', 'checks', 'refused', 'agents-work', 'agent-latest', 'transfers', 'transfer-scout', 'made', 'made-texts', 'question-checker', 'doubt-checker', 'countries', 'goal-boards', 'desk', 'local-desk', 'kick-off-copies', 'agents-review']);
 export const dynamic = 'force-dynamic';
 
 const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();

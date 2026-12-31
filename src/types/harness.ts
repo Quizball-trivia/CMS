@@ -1488,6 +1488,48 @@ export interface HarnessHurtBoard {
   more: number;
   days: HarnessHurtDay[];
 }
+/** gone, off: its question was deleted, or is not played. answer: what is right in one is wrong in the other. wording: the right answer reads differently. texts: other words in `languages`. unclear: the two cannot be compared. */
+export type KickOffCopyFound = 'gone' | 'off' | 'answer' | 'wording' | 'texts' | 'unclear';
+export type KickOffCopyMode = 'off' | 'dry' | 'on';
+/** A copy in Kick Off that does not fit its question in the bank. `kept`: a person called it good, so it does not go out by itself. */
+export interface KickOffCopy { id: string; questionId: string | null; found: KickOffCopyFound; says: string | null; languages: string[]; kept: boolean; ask?: boolean; foundAt: string | null; question: string }
+export interface KickOffCopies {
+  /** The numbers are not those of all copies yet; `says` tells how far it is. */
+  counting: boolean;
+  says: string;
+  mode: KickOffCopyMode;
+  /** So many go out by themselves in 24 hours, no more. */
+  most: number;
+  markedAt: string | null;
+  /** Null: it never looked. */
+  walk: { night: string; after: string; done: boolean } | null;
+  /** It switched itself off. */
+  stopped: { at: string; off: number; more: number } | null;
+  off24: number;
+  /** Live copies by what was found, also `same`, `alone` (never had a question) and `not looked at yet`. */
+  counts: Array<{ found: string; kept: boolean; /** Marked Good once, nobody knows for which version: the daily check reads it, it does not go out. */ ask?: boolean; n: number }>;
+  copies: KickOffCopy[];
+  next: string | null;
+  /** What the reader may do: keep copies and take them out, and move the switch. An older server does not say: then nothing. */
+  can?: { decide: boolean; switch: boolean };
+}
+export interface KickOffCopyText { prompt: Record<string, string | undefined>; options: Array<{ text: Record<string, string | undefined>; right: boolean }> }
+/** kept: with Keep it · person: against the checkers, or put back by hand · good: a Good mark in HQ. */
+export interface KickOffCopyProtection { how: 'kept' | 'person' | 'good'; by: string }
+/** One copy beside its question, as both are now. A decision about it is sent with `hash` and `revision`: the server refuses it for any other version. */
+export interface KickOffCopyPair {
+  id: string;
+  enabled: boolean;
+  hash: string;
+  revision: string;
+  /** A person kept this very version here: that can be taken back. */
+  kept: boolean;
+  /** What keeps it in the game now, and whose word that is. Null: nothing. An older server does not say. */
+  protection?: KickOffCopyProtection | null;
+  /** Null: the question was deleted. */
+  bank: (KickOffCopyText & { status: string }) | null;
+  copy: KickOffCopyText & { value: number | null; unit: Record<string, string | undefined> };
+}
 export interface HarnessOutputBoard {
   at: string;
   /** When the slow numbers were counted: what is still wanted, and the lists of names. */

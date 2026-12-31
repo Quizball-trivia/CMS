@@ -73,5 +73,6 @@ export const kickOffApi = {
   write: (body: { categoryId: string | null; kind: WriteKind; wanted: number; requestKey?: string }) => apiClient.post<WriteRequest>(`${BASE}/write`, body),
   cancelWrite: (id: string) => apiClient.delete<WriteRequest>(`${BASE}/write/${encodeURIComponent(id)}`),
   setDailyWriter: (on: boolean) => apiClient.put<{ on: boolean }>(`${BASE}/write/daily`, { on }),
-  setEnabled: (id: string, enabled: boolean, hash: string, revision: string) => apiClient.put<{ id: string; enabled: boolean }>(`${BASE}/items/${encodeURIComponent(id)}`, { enabled, hash, revision }),
+  /** Returns the change it made (an older server does not): only with that can exactly this be turned back. `changed` false: somebody had done it already. */
+  setEnabled: (id: string, enabled: boolean, hash: string, revision: string) => apiClient.put<{ id: string; enabled: boolean; revision?: string; changed?: boolean }>(`${BASE}/items/${encodeURIComponent(id)}`, { enabled, hash, revision }),
 };
