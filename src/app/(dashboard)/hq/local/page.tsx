@@ -206,6 +206,12 @@ export default function HqLocalDeskPage() {
           await applyMutationDesk(res.desk);
           return res;
         }}
+        onStopCampaign={async (campaignId) => {
+          await queryClient.cancelQueries({ queryKey: ['hq', 'local-desk'] });
+          const res = await harnessApi.localDeskStopCampaign(campaignId);
+          await applyMutationDesk(res.desk);
+          return res;
+        }}
         onDeclineIdea={async (ideaId, reason) => {
           await queryClient.cancelQueries({ queryKey: ['hq', 'local-desk'] });
           const res = await harnessApi.localDeskDeclineIdea(ideaId, reason);

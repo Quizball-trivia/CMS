@@ -77,6 +77,7 @@ export function LocalDesk({
   onAskPress,
   onGiveUpPress,
   onCancelOrder,
+  onStopCampaign,
   onConfirmIdea,
   onDeclineIdea,
   manage,
@@ -372,7 +373,7 @@ export function LocalDesk({
         </div>
       )}
       {tab === 'orders' && (
-        <DeskOrders data={data} lang={lang} busy={busy} onBusy={setOrdering} onRefresh={onRefresh} onCreateOrder={onCreateOrder} onAskPress={onAskPress} onGiveUpPress={onGiveUpPress} onCancelOrder={onCancelOrder} onConfirmIdea={onConfirmIdea} onDeclineIdea={onDeclineIdea} />
+        <DeskOrders data={data} lang={lang} busy={busy} onBusy={setOrdering} onRefresh={onRefresh} onCreateOrder={onCreateOrder} onAskPress={onAskPress} onGiveUpPress={onGiveUpPress} onCancelOrder={onCancelOrder} onStopCampaign={onStopCampaign} onConfirmIdea={onConfirmIdea} onDeclineIdea={onDeclineIdea} />
       )}
 
       {tab !== 'orders' && (<>

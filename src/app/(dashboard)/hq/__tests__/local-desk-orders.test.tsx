@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { LocalDesk } from '../local/local-desk';
 import { ORDERS_COPY } from '../local/local-desk-orders.copy';
-import type { DeskIdea, LocalDeskData, LocalDeskOrder } from '../local/local-desk.types';
+import type { DeskCampaign, DeskCampaignIdea, DeskIdea, LocalDeskData, LocalDeskOrder } from '../local/local-desk.types';
 
 // The browser's memory, which this test environment may lack.
 const store = new Map<string, string>();
@@ -36,6 +36,47 @@ const show = (over: Partial<LocalDeskData> = {}, h = handlers()) => {
   return h;
 };
 const button = (name: string | RegExp) => screen.getByRole('button', { name }) as HTMLButtonElement;
+
+describe('campaigns', () => {
+  const event = { what: 'Tarnwick plays Orvel', day: '2027-01-10', url: 'https://orvel.example/calendar' };
+  const plan = (over: Partial<DeskCampaignIdea> = {}): DeskCampaignIdea => ({
+    id: 'c1', kind: 'campaign', day: '2026-12-30', country: 'ge', event, starts: '2027-01-09', ends: '2027-01-10', title: { en: 'Derby week', ka: 'დერბის კვირა' }, why: { en: 'The derby is near.', ka: 'დერბი ახლოსაა.' }, examples: idea().examples,
+    days: [{ day: '2027-01-09', game: 'moneyDrop', count: 2, difficulty: 'mixed', topic: 'Old derbies' }, { day: '2027-01-10', game: 'moneyDrop', count: 2, difficulty: 'mixed', topic: 'Derby heroes' }], ...over,
+  });
+  const running = (over: Partial<DeskCampaign> = {}): DeskCampaign => ({
+    id: 'k1', country: 'ge', title: { en: 'Derby week', ka: 'დერბის კვირა' }, event, starts: '2027-01-09', ends: '2027-01-10', by: 'Tarn Editor', stopped: false, canStop: true,
+    days: [{ day: '2027-01-09', game: 'moneyDrop', topic: 'Old derbies', wanted: 2, ready: 2, stage: 'done', waitsFor: null }, { day: '2027-01-10', game: 'moneyDrop', topic: 'Derby heroes', wanted: 2, ready: 0, stage: 'waiting', waitsFor: 'account' }], ...over,
+  });
+
+  it('an idea shows its days, the day it is about and the page that says it, and is taken as a whole', async () => {
+    const h = show({ ideas: [plan()] });
+    expect(screen.getByText(/4 questions over 2 days/)).not.toBeNull();
+    expect(screen.getByText(/Derby heroes/)).not.toBeNull();
+    expect(screen.getByRole('link', { name: 'Page that says it' }).getAttribute('href')).toBe('https://orvel.example/calendar');
+    expect(screen.queryByRole('button', { name: 'Change' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Accept' }));
+    await waitFor(() => expect(h.onConfirmIdea).toHaveBeenCalledWith('c1', {}));
+  });
+
+  it('cannot be taken without room for all of it, or when it would begin today', () => {
+    show({ ideas: [plan(), plan({ id: 'c2', starts: '2026-12-30' })], nightlyCap: { ...data().nightlyCap, remainingTotal: 3 } });
+    for (const b of screen.getAllByRole('button', { name: 'Accept' })) expect((b as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText('Not enough questions are left tonight for all of it.')).not.toBeNull();
+    expect(screen.getByText('It would begin too soon now.')).not.toBeNull();
+  });
+
+  it('shows how far it is and is stopped as one, after a second click', async () => {
+    const onStopCampaign = vi.fn().mockResolvedValue({});
+    render(<LocalDesk data={data({ campaigns: [running(), running({ id: 'k2', stopped: true, canStop: false })] })} {...handlers()} onStopCampaign={onStopCampaign} />);
+    fireEvent.click(screen.getByRole('tab', { name: /ideas and orders/i }));
+    expect(screen.getAllByText(/2 of 4 questions ready/)).toHaveLength(2);
+    expect(screen.getAllByText('The AI accounts are used up or busy.')).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Stop all of it' }));
+    expect(onStopCampaign).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, stop it' }));
+    await waitFor(() => expect(onStopCampaign).toHaveBeenCalledWith('k1'));
+  });
+});
 
 describe('ideas and orders', () => {
   it('while they are shut the page only checks: no tab, no word of them', () => {
