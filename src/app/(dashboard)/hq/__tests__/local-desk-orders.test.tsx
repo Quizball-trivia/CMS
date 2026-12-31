@@ -105,6 +105,17 @@ describe('ideas and orders', () => {
     expect(h.onRefresh).toHaveBeenCalledTimes(3);
   });
 
+  it('names the clubs of an idea, and takes "too much of one club" and "wrong date" as reasons', async () => {
+    const h = handlers();
+    render(<LocalDesk data={data({ ideas: [idea({ clubs: ['Tarnwick', 'Orvel'] })] })} {...h} />);
+    fireEvent.click(screen.getByRole('tab', { name: /ideas and orders/i }));
+    expect(screen.getByText(/About: Tarnwick, Orvel/)).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /decline/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Too much of one club' }));
+    await waitFor(() => expect(h.onDeclineIdea).toHaveBeenLastCalledWith('idea-1', 'one_club'));
+    expect(screen.queryByRole('button', { name: 'The date is wrong' })).toBeNull();
+  });
+
   it('declines an idea, and takes the reason after it', async () => {
     const h = show();
     fireEvent.click(button('Decline'));

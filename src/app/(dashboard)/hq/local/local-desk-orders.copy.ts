@@ -15,12 +15,14 @@ export const DECLINE_REASONS = [
   { id: 'wrong_timing', en: 'Not the right time', ka: 'ახლა დრო არ არის' },
   { id: 'not_local', en: 'Not local enough', ka: 'საკმარისად ადგილობრივი არ არის' },
   { id: 'wrong_level', en: 'Too hard or too easy', ka: 'ძალიან რთულია ან მარტივია' },
+  { id: 'one_club', en: 'Too much of one club', ka: 'ერთი კლუბი ზედმეტად ხშირად არის' },
+  { id: 'wrong_date', en: 'The date is wrong', ka: 'თარიღი არასწორია' },
 ] as const;
 
 export const ORDERS_COPY = {
   en: {
     tabCheck: 'Questions to check', tabOrders: 'Ideas and orders',
-    ideasTitle: 'Ideas for you', ideasWait: 'An idea waits for your yes: nothing is made before it.', ideasNone: 'No new ideas now. New ones come each morning.', whyNow: 'Why now', examples: 'Two examples, not checked yet',
+    ideasTitle: 'Ideas for you', ideasWait: 'An idea waits for your yes: nothing is made before it.', ideasNone: 'No new ideas now. New ones come each morning.', whyNow: 'Why now', examples: 'Two examples, not checked yet', clubs: (names: string) => `About: ${names}`,
     questions: (n: number) => (n === 1 ? '1 question' : `${n} questions`),
     accept: 'Accept', change: 'Change', decline: 'Decline',  acceptChanged: 'Order it like this',
     accepted: 'Ordered. The questions come to "Questions to check" when they have passed every check.', declined: 'Declined. This idea will not come back.', whyDeclined: 'Why? It helps with the next ideas.', thanks: 'Thank you, noted.',
@@ -42,7 +44,7 @@ export const ORDERS_COPY = {
   },
   ka: {
     tabCheck: 'შესამოწმებელი კითხვები', tabOrders: 'იდეები და შეკვეთები',
-    ideasTitle: 'იდეები შენთვის', ideasWait: 'იდეა შენს თანხმობას ელოდება: მანამდე არაფერი მზადდება.', ideasNone: 'ახალი იდეები ახლა არ არის. ახლები ყოველ დილით მოდის.', whyNow: 'რატომ ახლა', examples: 'ორი მაგალითი, ჯერ შეუმოწმებელი',
+    ideasTitle: 'იდეები შენთვის', ideasWait: 'იდეა შენს თანხმობას ელოდება: მანამდე არაფერი მზადდება.', ideasNone: 'ახალი იდეები ახლა არ არის. ახლები ყოველ დილით მოდის.', whyNow: 'რატომ ახლა', examples: 'ორი მაგალითი, ჯერ შეუმოწმებელი', clubs: (names: string) => `კლუბები: ${names}`,
     questions: (n: number) => `${n} კითხვა`,
     accept: 'მიღება', change: 'შეცვლა', decline: 'უარყოფა',  acceptChanged: 'ასე შეუკვეთე',
     accepted: 'შეკვეთილია. კითხვები „შესამოწმებელ კითხვებში“ მოვა, როცა ყველა შემოწმებას გაივლის.', declined: 'უარყოფილია. ეს იდეა აღარ დაბრუნდება.', whyDeclined: 'რატომ? შემდეგ იდეებს ეს დაეხმარება.', thanks: 'მადლობა, ჩანიშნულია.',

@@ -159,6 +159,8 @@ export interface DeskIdea {
   game: OrderableGameKey;
   count: number;
   difficulty: DeskLevel;
+  /** The clubs it is about, by their English names. Missing on ideas from before. */
+  clubs?: string[];
   /** What the web will be searched for. */
   topic: string;
   title: Record<DeskLang, string>;

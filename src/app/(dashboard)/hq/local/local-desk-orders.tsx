@@ -213,7 +213,7 @@ export function DeskOrders({ data, lang, busy, onBusy, onCreateOrder, onAskPress
                   <p className="text-xs text-slate-600">{flag(idea.country)} · {GAME_LABELS[idea.game][lang]} · {t.questions(idea.count)} · {LEVEL_LABELS[idea.difficulty][lang]}</p>
                   <h3 className="mt-1 text-base font-semibold text-slate-950">{idea.title[lang]}</h3>
                   <p className="mt-1 text-sm text-slate-700"><span className="font-medium">{t.whyNow}:</span> {idea.why[lang]}</p>
-                  <p className="mt-1 text-xs text-slate-500">{t.searches(idea.topic)}</p>
+                  <p className="mt-1 text-xs text-slate-500">{idea.clubs?.length ? `${t.clubs(idea.clubs.join(', '))} · ` : ''}{t.searches(idea.topic)}</p>
                 </div>
                 <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800">
                   <p className="text-xs text-slate-500">{t.examples}</p>
