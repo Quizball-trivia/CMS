@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { Panel } from '../hq-ui';
 import { ToneMark, type Tone } from '../content/top';
-import { GAME_LABELS, LEVEL_LABELS, countryName } from './local-desk.copy';
+import { GAME_LABELS, LEVEL_LABELS, LIVE_WORDS, countryName } from './local-desk.copy';
 import { DECLINE_REASONS, ORDERS_COPY, refusedList } from './local-desk-orders.copy';
 import type { DeskIdea, DeskLang, DeskLevel, DeskOrderHandlers, LocalDeskData, OrderStage } from './local-desk.types';
 
@@ -62,6 +62,8 @@ export function DeskOrders({ data, lang, busy, onBusy, onCreateOrder, onAskPress
   const drop = (key: string) => { dropPress(editor, key); setPresses((all) => all.filter((k) => k !== key)); };
 
   const both = (key: 'accepted' | 'declined' | 'thanks' | 'failed' | 'gone' | 'unsure' | 'onItsWay' | 'saved' | 'notSaved' | 'readAgain') => ({ en: ORDERS_COPY.en[key], ka: ORDERS_COPY.ka[key] });
+  /** Where a question goes when it has passed every check: to players, or to a person first. */
+  const ordered = (market: string) => (data.countries.find((c) => c.code === market)?.gate === 'spot_check' ? { en: LIVE_WORDS.en.accepted, ka: LIVE_WORDS.ka.accepted } : both('accepted'));
   // A field keeps its focus while the page reads itself again.
   const saving = working !== null;
   /**
@@ -115,7 +117,7 @@ export function DeskOrders({ data, lang, busy, onBusy, onCreateOrder, onAskPress
   const accept = (idea: DeskIdea, changed: boolean) => run(idea.id, async () => {
     await onConfirmIdea(idea.id, changed ? { count: Math.min(change.count, Math.max(1, leftFor(idea.country))), difficulty: change.difficulty, ...(change.note.trim() ? { note: change.note.trim() } : {}) } : {});
     setChanging(null);
-    return { bad: false, text: both('accepted') };
+    return { bad: false, text: ordered(idea.country) };
   });
   const decline = (id: string, reason?: string) => run(id, async () => {
     await onDeclineIdea(id, reason);
@@ -136,7 +138,7 @@ export function DeskOrders({ data, lang, busy, onBusy, onCreateOrder, onAskPress
     try {
       await onCreateOrder({ game: 'moneyDrop', market: country, count: Math.min(count, left), difficulty: level, topic: topic.trim(), note: note.trim(), requestKey: key });
       drop(key); setTopic(''); setNote('');
-      setNotice({ bad: false, text: both('accepted') });
+      setNotice({ bad: false, text: ordered(country) });
     } catch (err) {
       const status = (err as { status?: number } | null)?.status;
       if (status !== undefined && REFUSED.has(status)) {
@@ -198,7 +200,10 @@ export function DeskOrders({ data, lang, busy, onBusy, onCreateOrder, onAskPress
 
       {data.canOrder && (
         <section aria-label={t.ideasTitle} className="space-y-3">
-          <h2 className="text-sm font-semibold text-slate-950">{t.ideasTitle}</h2>
+          <div>
+            <h2 className="text-sm font-semibold text-slate-950">{t.ideasTitle}</h2>
+            <p className="text-xs text-slate-600">{t.ideasWait}</p>
+          </div>
           {ideas.length === 0 && <p className="text-sm text-slate-600">{t.ideasNone}</p>}
           {ideas.map((idea) => {
             const room = leftFor(idea.country);

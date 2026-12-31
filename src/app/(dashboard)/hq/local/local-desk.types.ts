@@ -1,5 +1,8 @@
 export type DeskLang = 'en' | 'ka';
-export type DeskQueueFilter = 'open' | 'failed';
+/** 'seen': live, and where the checks open a question also looked at by this editor. 'out': somebody said no, or wished for a change. */
+export type DeskQueueFilter = 'open' | 'seen' | 'out' | 'failed';
+/** What opens a question to players: our checks alone, or a person's yes after them. */
+export type DeskGate = 'spot_check' | 'wait_for_good';
 
 export type LocalGameKey = 'missingXi' | 'countdown' | 'careerPath' | 'moneyDrop' | 'ticTacToe';
 export type ReviewableGameKey = 'moneyDrop' | 'careerPath' | 'missingXi' | 'countdown';
@@ -15,6 +18,8 @@ export interface DeskCountry {
   nameKa: string;
   flag: string;
   ownerLive: boolean;
+  /** Missing on an older server: every question waits for a person. */
+  gate?: DeskGate;
   shortGames: number;
   firstWave: boolean;
   reviewCount: number;
@@ -96,6 +101,8 @@ export interface ReviewItem {
     pages?: Array<{ url: string; title: string }>;
   };
   checks: ReviewCheck[];
+  /** Why it is out: each "no" that stands, the last one first. `change`: a wish for another wording. `since`: the text was changed after it was said. */
+  against?: Array<{ id: string; at: string; by: string; note: string; change: boolean; since: boolean }>;
   /** Which text this is. It goes back with the decision, so nobody decides on a text they did not see. */
   textHash?: string;
 }
@@ -194,7 +201,11 @@ export interface LocalDeskData {
   alarmDays: number;
   selectedCountry: string;
   selectedGame?: ReviewableGameKey | null;
-  filter?: 'open' | 'failed' | 'all';
+  filter?: DeskQueueFilter | 'all';
+  /** Of the selected country. */
+  gate?: DeskGate;
+  /** Missing on an older server. `total`: what players may get. Where the checks open a question also how much of it this editor looked at, and how many a check or a doubt holds back. */
+  live?: { total: number; seen: number; out: number; held: number };
   pageSize: number;
   reviewTotal: number;
   openTotal?: number;
@@ -264,6 +275,11 @@ export interface LocalDeskUndoResult {
   desk: LocalDeskData | null;
   refreshFailed?: boolean;
 }
+
+/** `seen`: what stood against it on the page. What was said since is not taken back. */
+export interface LocalDeskBringBackPayload { game: ReviewableGameKey; market: string; seen: Array<{ id: string; at: string }> }
+/** `left`: how many stand against it still. */
+export interface LocalDeskBringBackResult { itemId: string; market: string; left: number; desk: LocalDeskData | null; refreshFailed?: boolean }
 
 export interface LocalDeskCreateOrderResult extends LocalDeskOrder {
   desk: LocalDeskData | null;

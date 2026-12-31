@@ -315,6 +315,8 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
         ? (raw.countries as Array<Record<string, unknown>>).map((c) => ({
             ...c,
             reviewCount: openCounts[String(c.code)] ?? 0,
+            // One country as it is when questions go live after our checks.
+            ...(c.code === 'tr' ? { gate: 'spot_check' } : {}),
           }))
         : [];
       const needs = Array.isArray(raw.needs)
@@ -336,6 +338,7 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
       return {
         ...raw,
         selectedCountry: chosen,
+        ...(chosen === 'tr' ? { gate: 'spot_check', live: { total: (openCounts.tr ?? 0) + 3, seen: 3, out: 2, held: 4 } } : {}),
         filter: activeFilter,
         pageSize: 20,
         reviewTotal: activeCounts[chosen] ?? 0,
@@ -401,6 +404,7 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
         desk,
       };
     },
+    localDeskBringBack: async (itemId: unknown, body: unknown) => ({ itemId: String(itemId), market: (body as { market: string }).market, left: 0, desk: await harnessApi.localDesk((body as { market: string }).market) }),
     localDeskUndoDecision: async (decisionId: unknown) => {
       deskDecided.delete(String(decisionId));
       const desk = await harnessApi.localDesk('ge');

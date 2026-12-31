@@ -180,6 +180,12 @@ export default function HqLocalDeskPage() {
           await applyMutationDesk(res.desk);
           return res;
         }}
+        onBringBack={async (itemId, body) => {
+          await queryClient.cancelQueries({ queryKey: ['hq', 'local-desk'] });
+          const res = await harnessApi.localDeskBringBack(itemId, body);
+          await applyMutationDesk(res.desk);
+          return res;
+        }}
         onCreateOrder={async (body) => {
           await queryClient.cancelQueries({ queryKey: ['hq', 'local-desk'] });
           const res = await harnessApi.localDeskCreateOrder(body);

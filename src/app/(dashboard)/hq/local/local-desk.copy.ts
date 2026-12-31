@@ -1,4 +1,4 @@
-import type { CheckPointKey, DeskCountry, DeskLang, LocalGameKey, ReviewableGameKey } from './local-desk.types';
+import type { CheckPointKey, DeskCountry, DeskGate, DeskLang, LocalGameKey, ReviewableGameKey } from './local-desk.types';
 
 export interface RejectionReason {
   id: 'too_hard' | 'too_obvious' | 'weak_options' | 'not_local';
@@ -275,6 +275,109 @@ export const COPY = {
     hide: 'დამალვა',
   },
 } as const;
+
+/**
+ * The words that are others where a question goes live by our checks alone (the gate 'spot_check'): nothing waits for a yes there,
+ * and an editor takes out what is wrong.
+ */
+const LIVE_COPY = {
+  en: {
+    yesDoes: 'What passes our checks goes live. Take out what is wrong.',
+    ownerOffOne: (name: string) => `${name} is not switched on yet. Players get these questions once it is.`,
+    tabOpen: (n: number) => `New to you (${n})`,
+    reviewEmptyTitle: (name: string) => `You have looked at every question for ${name}.`,
+    reviewEmptyBody: 'Nothing waits for you here. New questions come by themselves when they have passed our checks.',
+    failedEmptyBody: 'Go back to “New to you”, or choose another country.',
+    lookUp: 'Look it up. If it is wrong, take it out.',
+    btnGood: 'Fine, next',
+    btnNotGood: 'Take out',
+    changeHint: 'Players do not get the question until it is changed, has passed our checks again and somebody brings it back. If the fact is wrong, do not ask for an edit: use “Wrong fact” below.',
+    notGoodPick: (name: string) => `Why take it out for ${name}?`,
+    reviewKeys: (approve: boolean) => `Keys: ${approve ? 'A fine, next · ' : ''}E ask for an edit · R take out · Z undo`,
+    savedGood: (game: string, name: string) => `The ${game} question stays in for ${name}.`,
+    savedChange: (game: string) => `The ${game} question is out. It waits under “Taken out” until somebody brings it back.`,
+    savedNotGood: (game: string, name: string, reason: string) => `The ${game} question is taken out for ${name}: ${reason.toLowerCase()}.`,
+  },
+  ka: {
+    yesDoes: 'რაც შემოწმებას გაივლის, თავისით ირთვება. ამოიღე, რაც არასწორია.',
+    ownerOffOne: (name: string) => `${name} ჯერ არ არის ჩართული. მოთამაშეები ამ კითხვებს ჩართვის შემდეგ მიიღებენ.`,
+    tabOpen: (n: number) => `ახალი (${n})`,
+    reviewEmptyTitle: (name: string) => `${name}: ყველა კითხვა ნანახი გაქვს.`,
+    reviewEmptyBody: 'აქ არაფერი გელოდება. ახალი კითხვები თავისით მოვა, როცა შემოწმებას გაივლის.',
+    failedEmptyBody: 'დაბრუნდი სიაში „ახალი“ ან აირჩიე სხვა ქვეყანა.',
+    lookUp: 'თავად გადაამოწმე. თუ არასწორია, ამოიღე.',
+    btnGood: 'კარგია, შემდეგი',
+    btnNotGood: 'ამოღება',
+    changeHint: 'მოთამაშეები კითხვას ვერ მიიღებენ, სანამ შესწორდება, შემოწმებას თავიდან გაივლის და ვინმე დააბრუნებს. თუ ფაქტია არასწორი, შესწორებას ნუ მოითხოვ: გამოიყენე ღილაკი „ფაქტი არასწორია“ ქვემოთ.',
+    notGoodPick: (name: string) => `რატომ იღებ? (${name})`,
+    reviewKeys: (approve: boolean) => `კლავიშები: ${approve ? 'A კარგია, შემდეგი · ' : ''}E შესწორება · R ამოღება · Z გაუქმება`,
+    savedGood: (game: string, name: string) => `„${game}“: კითხვა რჩება (${name}).`,
+    savedChange: (game: string) => `„${game}“: კითხვა ამოღებულია და დაბრუნებას სიაში „ამოღებული“ ელოდება.`,
+    savedNotGood: (game: string, name: string, reason: string) => `„${game}“: კითხვა ამოღებულია ${forKa(name)}: ${reason}.`,
+  },
+} as const satisfies Record<DeskLang, Partial<Record<keyof typeof COPY.en, unknown>>>;
+
+/** The lists of what is live and what was taken out, in every country. */
+export const LIST_WORDS = {
+  en: {
+    tabLive: (n: number) => `Live (${n})`,
+    tabOut: (n: number) => `Taken out (${n})`,
+    liveNoneTitle: (name: string) => `No question for ${name} is approved yet.`,
+    liveNoneBody: 'What you or another editor approves comes here. It can be taken out here too.',
+    outNoneTitle: (name: string) => `Nothing is taken out for ${name}.`,
+    outNoneBody: 'What you or another editor takes out, or wants changed, comes here. It can be brought back.',
+    saidNo: (by: string) => `Taken out by ${by}.`,
+    wished: (by: string) => `${by} asked for a change. Until somebody brings it back, players do not get it.`,
+    since: 'The question was changed after that.',
+    bringBack: 'Bring it back',
+    stillOut: (game: string) => `Somebody said no to the ${game} question while you were looking. It stays out. Read why first.`,
+    broughtBack: (game: string, live: boolean) => (live ? `The ${game} question is back. Players may get it once it has passed our checks.` : `The ${game} question is back in the list to check.`),
+  },
+  ka: {
+    tabLive: (n: number) => `ჩართული (${n})`,
+    tabOut: (n: number) => `ამოღებული (${n})`,
+    liveNoneTitle: (name: string) => `${name}: ჯერ არც ერთი კითხვა არ არის დამტკიცებული.`,
+    liveNoneBody: 'აქ მოვა ის, რასაც შენ ან სხვა რედაქტორი დაამტკიცებს. აქედანვე შეგიძლია ამოიღო.',
+    outNoneTitle: (name: string) => `${name}: ამოღებული არაფერია.`,
+    outNoneBody: 'აქ მოვა ის, რასაც შენ ან სხვა რედაქტორი ამოიღებს ან შესასწორებლად გაგზავნის. დაბრუნებაც აქედან შეიძლება.',
+    saidNo: (by: string) => `ამოიღო: ${by}.`,
+    wished: (by: string) => `შესწორება მოითხოვა: ${by}. სანამ ვინმე დააბრუნებს, მოთამაშეები ვერ მიიღებენ.`,
+    since: 'ამის შემდეგ კითხვა შეიცვალა.',
+    bringBack: 'დაბრუნება',
+    stillOut: (game: string) => `„${game}“: სანამ უყურებდი, კითხვა კიდევ ვიღაცამ ამოიღო. ის ამოღებული რჩება. ჯერ წაიკითხე, რატომ.`,
+    broughtBack: (game: string, live: boolean) => (live ? `„${game}“: კითხვა დაბრუნდა. მოთამაშეები მიიღებენ, როცა შემოწმება გავლილი აქვს.` : `„${game}“: კითხვა დაბრუნდა შესამოწმებელ სიაში.`),
+  },
+} as const;
+
+/** Said only where questions go live by our checks. */
+export const LIVE_WORDS = {
+  en: {
+    tabCheck: 'Questions',
+    /** `on`: the owner has switched the country on, so players really get them. */
+    count: (total: number, seen: number, on: boolean) => `${total} ${on ? 'live after' : 'passed'} our checks · you looked at ${seen}`,
+    tabSeen: (n: number) => `Looked at (${n})`,
+    noneTitle: (name: string) => `No question for ${name} has passed our checks yet.`,
+    seenNoneTitle: 'You have not looked at a question here yet.',
+    seenNoneBody: 'The questions you call fine come here. You can still take them out.',
+    held: (n: number) => `${n} more ${n === 1 ? 'is' : 'are'} not live: a check is not finished, or there is a doubt. You need not do anything.`,
+    accepted: 'Ordered. The questions go live by themselves when they have passed every check.',
+  },
+  ka: {
+    tabCheck: 'კითხვები',
+    count: (total: number, seen: number, on: boolean) => `${on ? 'შემოწმებულია და ჩართულია' : 'შემოწმება გაიარა'}: ${total} · შენ ნახე: ${seen}`,
+    tabSeen: (n: number) => `ნანახი (${n})`,
+    noneTitle: (name: string) => `${name}: შემოწმება ჯერ არც ერთ კითხვას არ გაუვლია.`,
+    seenNoneTitle: 'აქ ჯერ არც ერთი კითხვა არ გინახავს.',
+    seenNoneBody: 'აქ მოვა კითხვები, რომლებზეც იტყვი, რომ კარგია. მათი ამოღება მერეც შეგიძლია.',
+    held: (n: number) => `კიდევ ${n} ჩართული არ არის: შემოწმება არ დასრულებულა ან ეჭვია. შენგან არაფერია საჭირო.`,
+    accepted: 'შეკვეთილია. კითხვები თავისით ჩაირთვება, როცა ყველა შემოწმებას გაივლის.',
+  },
+} as const;
+
+type Widened<T> = T extends string ? string : T extends (...args: infer A) => unknown ? (...args: A) => string : { [K in keyof T]: Widened<T[K]> };
+export type DeskWords = Widened<typeof COPY.en>;
+/** The page's words for a country with this gate. */
+export const wordsFor = (lang: DeskLang, gate: DeskGate | undefined): DeskWords => (gate === 'spot_check' ? { ...COPY[lang], ...LIVE_COPY[lang] } : COPY[lang]);
 
 /** Countries that the server knows by their code alone. */
 const NAMES: Record<string, { en: string; ka: string; flag: string }> = {

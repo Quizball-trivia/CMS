@@ -8,7 +8,7 @@ import type {
   LocalDeskEditorItem,
   LocalDeskIdeaChange,
   LocalDeskOrder,
-  LocalDeskReviewPayload,
+  DeskQueueFilter, LocalDeskBringBackPayload, LocalDeskBringBackResult, LocalDeskReviewPayload,
   LocalDeskReviewResult,
   LocalDeskUndoResult,
 } from '@/app/(dashboard)/hq/local/local-desk.types';
@@ -206,7 +206,7 @@ export const harnessApi = {
   },
   localDesk(
     country?: string,
-    filter?: 'open' | 'failed',
+    filter?: DeskQueueFilter,
     game?: 'moneyDrop' | 'careerPath' | 'missingXi' | 'countdown',
   ): Promise<LocalDeskData> {
     const params = new URLSearchParams();
@@ -218,6 +218,9 @@ export const harnessApi = {
   },
   localDeskReview(itemId: string, body: LocalDeskReviewPayload): Promise<LocalDeskReviewResult> {
     return apiClient.post(`${BASE}/local-desk/review/${encodeURIComponent(itemId)}`, body);
+  },
+  localDeskBringBack(itemId: string, body: LocalDeskBringBackPayload): Promise<LocalDeskBringBackResult> {
+    return apiClient.post(`${BASE}/local-desk/bring-back/${encodeURIComponent(itemId)}`, body);
   },
   localDeskUndoDecision(decisionId: string): Promise<LocalDeskUndoResult> {
     return apiClient.delete(`${BASE}/local-desk/decisions/${encodeURIComponent(decisionId)}`);

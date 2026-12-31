@@ -6,9 +6,9 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { Panel } from '../hq-ui';
-import { CHECK_OPEN, COPY, failReason, formatCheckDetail, formatProofBox, minutesIn, plainDates, reasonsFor } from './local-desk.copy';
+import { CHECK_OPEN, LIST_WORDS, failReason, formatCheckDetail, formatProofBox, minutesIn, plainDates, reasonsFor, wordsFor } from './local-desk.copy';
 import { ORDERS_COPY } from './local-desk-orders.copy';
-import type { DeskLang, LocalDeskReviewPayload, ReviewItem } from './local-desk.types';
+import type { DeskGate, DeskLang, LocalDeskReviewPayload, ReviewItem } from './local-desk.types';
 import { PlayerPreviewCard, questionOf } from './player-preview';
 import { markedText, shownIn } from './proof-names';
 
@@ -19,23 +19,31 @@ export function ReviewCard({
   item,
   lang,
   countryName,
+  gate,
+  approved = false,
   busy,
   saving,
   step,
   onStep,
   onDecide,
+  onBringBack,
 }: {
   item: ReviewItem;
   lang: DeskLang;
   /** The country as it stands inside a sentence. */
   countryName: string;
+  gate?: DeskGate;
+  /** Somebody said yes to it already: it can only be taken out or changed. */
+  approved?: boolean;
   busy: boolean;
   saving: boolean;
   step: ReviewStep;
   onStep: (step: ReviewStep) => void;
+  /** It is out: the only thing to decide is whether it comes back. */
+  onBringBack?: () => void;
   onDecide: (action: LocalDeskReviewPayload['action'], opts?: Pick<LocalDeskReviewPayload, 'reason' | 'note'>) => void;
 }) {
-  const t = COPY[lang];
+  const t = wordsFor(lang, gate);
   const [note, setNote] = useState('');
   const [wrong, setWrong] = useState('');
   // The question follows the page's language; one chosen by hand holds until the page's changes.
@@ -80,8 +88,20 @@ export function ReviewCard({
   ) : null);
   const country = <span className="block text-[11px] font-normal leading-tight sm:inline sm:text-sm sm:font-medium">{t.forCountry(countryName)}</span>;
 
+  const list = LIST_WORDS[lang];
   return (
     <Panel className="p-3 sm:p-4">
+      {item.against?.length ? (
+        <ul data-testid="taken-out" className="mb-3 space-y-2 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm text-slate-900">
+          {item.against.map((no) => (
+            <li key={no.id}>
+              <p className="font-semibold">{no.change ? list.wished(no.by) : list.saidNo(no.by)}</p>
+              {no.note && <p className="mt-0.5 whitespace-pre-line">{no.note.replace(/^change: /, '')}</p>}
+              {no.since && <p className="mt-0.5 text-xs text-slate-600">{list.since}</p>}
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {blocked && (
         <div data-testid="failed-reason-banner" className="mb-3 flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-950">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" aria-hidden />
@@ -166,7 +186,9 @@ export function ReviewCard({
 
       {/* `data-stays`: the decision stays in reach at the bottom of the window until the card ends. */}
       <div data-stays className="sticky bottom-0 z-[5] -mx-3 -mb-3 mt-3 rounded-b-[0.875rem] border-t border-slate-200 bg-white px-3 pb-1 pt-2.5 sm:-mx-4 sm:-mb-4 sm:px-4">
-        {step === 'change' ? (
+        {onBringBack ? (
+          <Button type="button" disabled={busy} onClick={onBringBack} className="mb-2 h-12 w-full bg-slate-950 text-white hover:bg-slate-800">{saving ? t.saving : list.bringBack}</Button>
+        ) : step === 'change' ? (
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -215,10 +237,10 @@ export function ReviewCard({
         ) : (
           <>
           {proofLink('-mt-1 mb-1 sm:hidden')}
-          <div className={cn('grid gap-2', blocked ? 'grid-cols-2' : 'grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.3fr)]')}>
-            {!blocked && <Button type="button" disabled={busy} onClick={() => onDecide('good')} className="h-12 gap-1.5 whitespace-normal bg-emerald-700 px-1 text-[13px] leading-tight sm:text-sm text-white hover:bg-emerald-800 disabled:opacity-40">
+          <div className={cn('grid gap-2', blocked || approved ? 'grid-cols-2' : 'grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.3fr)]')}>
+            {!blocked && !approved && <Button type="button" disabled={busy} onClick={() => onDecide('good')} className="h-12 gap-1.5 whitespace-normal bg-emerald-700 px-1 text-[13px] leading-tight sm:text-sm text-white hover:bg-emerald-800 disabled:opacity-40">
               {saving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Check className="hidden h-4 w-4 sm:block" aria-hidden />}
-              <span>{saving ? t.saving : <>{t.btnGood} {country}</>}</span>
+              <span>{saving ? t.saving : <>{t.btnGood} {gate !== 'spot_check' && country}</>}</span>
             </Button>}
             <Button type="button" variant="outline" disabled={busy} onClick={() => onStep('change')} className="h-12 whitespace-normal border-slate-300 px-1 text-[13px] leading-tight text-slate-900 sm:text-sm">{t.btnChange}</Button>
             <Button type="button" variant="outline" disabled={busy} onClick={() => onStep('not_good')} className="h-12 gap-1.5 whitespace-normal border-red-300 px-1 text-[13px] leading-tight sm:text-sm text-red-700 hover:bg-red-50 hover:text-red-800">
@@ -229,14 +251,14 @@ export function ReviewCard({
           </>
         )}
 
-        <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3">
+        {!onBringBack && <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3">
           {/* Beside the decision for one country and never among its buttons: this one is for all of them, and asks first. */}
           <button type="button" disabled={busy} onClick={() => onStep('fact_wrong')} className="inline-flex min-h-10 items-center gap-1.5 text-left text-[13px] font-medium text-red-700 underline underline-offset-2 hover:text-red-900 disabled:opacity-50 sm:text-sm">
             <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden />
             {t.btnFactWrong}
           </button>
-          {step !== 'change' && step !== 'not_good' && (proofLink('hidden sm:inline-flex') ?? <span className="hidden text-xs text-slate-600 lg:inline">{t.reviewKeys(!blocked)}</span>)}
-        </div>
+          {step !== 'change' && step !== 'not_good' && (proofLink('hidden sm:inline-flex') ?? <span className="hidden text-xs text-slate-600 lg:inline">{t.reviewKeys(!blocked && !approved)}</span>)}
+        </div>}
       </div>
 
       <Dialog open={step === 'fact_wrong'} onOpenChange={(isOpen) => { if (!isOpen && !saving) onStep('none'); }}>
