@@ -22,6 +22,8 @@ import type {
   DeskLang,
   DeskOrderHandlers,
   DeskQueueFilter,
+  LocalDeskBringBackPayload,
+  LocalDeskBringBackResult,
   LocalDeskData,
   LocalDeskReviewPayload,
   LocalDeskReviewResult,
@@ -93,7 +95,7 @@ export function LocalDesk({
   onSelectGame?: (game: ReviewableGameKey | undefined) => void;
   onReview: (itemId: string, body: LocalDeskReviewPayload) => Promise<LocalDeskReviewResult>;
   onUndoDecision: (decisionId: string) => Promise<LocalDeskUndoResult>;
-  onBringBack?: (itemId: string, body: Pick<LocalDeskReviewPayload, 'game' | 'market'>) => Promise<unknown>;
+  onBringBack?: (itemId: string, body: LocalDeskBringBackPayload) => Promise<LocalDeskBringBackResult>;
   /** For admins only: with it the page has a second tab, for everything that is not checking a question. */
   manage?: ReactNode;
 }) {
@@ -250,14 +252,19 @@ export function LocalDesk({
   );
 
   const bringBack = async () => {
-    if (!currentItem || !onBringBack || busy || tooSoon()) return;
+    if (!currentItem?.against || !onBringBack || busy || tooSoon()) return;
     const item = currentItem;
     setSavingReview(true);
     setReviewError(null);
     try {
-      await onBringBack(item.id, { game: item.game, market: item.country });
-      const say = (code: DeskLang) => LIST_WORDS[code].broughtBack(GAME_LABELS[item.game][code], goesLive);
-      setConfirmed({ market: item.country, label: { en: say('en'), ka: say('ka') } });
+      const { left } = await onBringBack(item.id, { game: item.game, market: item.country, seen: currentItem.against.map(({ id, at }) => ({ id, at })) });
+      if (left > 0) {
+        setConfirmed(null);
+        setReviewError(lists.stillOut(GAME_LABELS[item.game][lang]));
+      } else {
+        const say = (code: DeskLang) => LIST_WORDS[code].broughtBack(GAME_LABELS[item.game][code], goesLive);
+        setConfirmed({ market: item.country, label: { en: say('en'), ka: say('ka') } });
+      }
     } catch (err) {
       setConfirmed(null);
       setReviewError(statusOf(err) === 409 ? t.alreadyDone : t.saveFailed);
@@ -307,7 +314,7 @@ export function LocalDesk({
         void handleUndo();
         return;
       }
-      if (!currentItem || refreshFailed || currentItem.no) return;
+      if (!currentItem || refreshFailed || currentItem.against) return;
       if (reviewAction === 'not_good' && /^[1-4]$/.test(key)) {
         const reason = reasonsFor(currentItem.game)[Number(key) - 1];
         if (reason) {
@@ -602,7 +609,7 @@ export function LocalDesk({
           saving={savingReview}
           step={reviewAction}
           onStep={setReviewAction}
-          onBringBack={currentItem.no ? () => void bringBack() : undefined}
+          onBringBack={currentItem.against ? () => void bringBack() : undefined}
           onDecide={(action, opts) => void submitReview(action, opts)}
         />
       )}

@@ -404,7 +404,7 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
         desk,
       };
     },
-    localDeskBringBack: async (itemId: unknown, body: unknown) => ({ itemId: String(itemId), market: (body as { market: string }).market, desk: await harnessApi.localDesk((body as { market: string }).market) }),
+    localDeskBringBack: async (itemId: unknown, body: unknown) => ({ itemId: String(itemId), market: (body as { market: string }).market, left: 0, desk: await harnessApi.localDesk((body as { market: string }).market) }),
     localDeskUndoDecision: async (decisionId: unknown) => {
       deskDecided.delete(String(decisionId));
       const desk = await harnessApi.localDesk('ge');

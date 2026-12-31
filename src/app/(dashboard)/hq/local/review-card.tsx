@@ -91,13 +91,17 @@ export function ReviewCard({
   const list = LIST_WORDS[lang];
   return (
     <Panel className="p-3 sm:p-4">
-      {item.no && (
-        <div data-testid="taken-out" className="mb-3 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm text-slate-900">
-          <p className="font-semibold">{item.no.change ? list.wished(item.no.by) : list.saidNo(item.no.by)}</p>
-          {item.no.note && <p className="mt-0.5 whitespace-pre-line">{item.no.note.replace(/^change: /, '')}</p>}
-          {item.no.since && <p className="mt-0.5 text-xs text-slate-600">{list.since}</p>}
-        </div>
-      )}
+      {item.against?.length ? (
+        <ul data-testid="taken-out" className="mb-3 space-y-2 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm text-slate-900">
+          {item.against.map((no) => (
+            <li key={no.id}>
+              <p className="font-semibold">{no.change ? list.wished(no.by) : list.saidNo(no.by)}</p>
+              {no.note && <p className="mt-0.5 whitespace-pre-line">{no.note.replace(/^change: /, '')}</p>}
+              {no.since && <p className="mt-0.5 text-xs text-slate-600">{list.since}</p>}
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {blocked && (
         <div data-testid="failed-reason-banner" className="mb-3 flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-950">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" aria-hidden />

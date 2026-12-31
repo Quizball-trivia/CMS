@@ -330,6 +330,7 @@ export const LIST_WORDS = {
     wished: (by: string) => `${by} asked for a change. Until somebody brings it back, players do not get it.`,
     since: 'The question was changed after that.',
     bringBack: 'Bring it back',
+    stillOut: (game: string) => `Somebody said no to the ${game} question while you were looking. It stays out. Read why first.`,
     broughtBack: (game: string, live: boolean) => (live ? `The ${game} question is back. Players may get it once it has passed our checks.` : `The ${game} question is back in the list to check.`),
   },
   ka: {
@@ -343,6 +344,7 @@ export const LIST_WORDS = {
     wished: (by: string) => `შესწორება მოითხოვა: ${by}. სანამ ვინმე დააბრუნებს, მოთამაშეები ვერ მიიღებენ.`,
     since: 'ამის შემდეგ კითხვა შეიცვალა.',
     bringBack: 'დაბრუნება',
+    stillOut: (game: string) => `„${game}“: სანამ უყურებდი, კითხვა კიდევ ვიღაცამ ამოიღო. ის ამოღებული რჩება. ჯერ წაიკითხე, რატომ.`,
     broughtBack: (game: string, live: boolean) => (live ? `„${game}“: კითხვა დაბრუნდა. მოთამაშეები მიიღებენ, როცა შემოწმება გავლილი აქვს.` : `„${game}“: კითხვა დაბრუნდა შესამოწმებელ სიაში.`),
   },
 } as const;

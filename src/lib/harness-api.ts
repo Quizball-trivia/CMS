@@ -8,7 +8,7 @@ import type {
   LocalDeskEditorItem,
   LocalDeskIdeaChange,
   LocalDeskOrder,
-  DeskQueueFilter, LocalDeskBringBackResult, LocalDeskReviewPayload,
+  DeskQueueFilter, LocalDeskBringBackPayload, LocalDeskBringBackResult, LocalDeskReviewPayload,
   LocalDeskReviewResult,
   LocalDeskUndoResult,
 } from '@/app/(dashboard)/hq/local/local-desk.types';
@@ -219,7 +219,7 @@ export const harnessApi = {
   localDeskReview(itemId: string, body: LocalDeskReviewPayload): Promise<LocalDeskReviewResult> {
     return apiClient.post(`${BASE}/local-desk/review/${encodeURIComponent(itemId)}`, body);
   },
-  localDeskBringBack(itemId: string, body: Pick<LocalDeskReviewPayload, 'game' | 'market'>): Promise<LocalDeskBringBackResult> {
+  localDeskBringBack(itemId: string, body: LocalDeskBringBackPayload): Promise<LocalDeskBringBackResult> {
     return apiClient.post(`${BASE}/local-desk/bring-back/${encodeURIComponent(itemId)}`, body);
   },
   localDeskUndoDecision(decisionId: string): Promise<LocalDeskUndoResult> {

@@ -101,8 +101,8 @@ export interface ReviewItem {
     pages?: Array<{ url: string; title: string }>;
   };
   checks: ReviewCheck[];
-  /** Why it is out: the last "no" that stands. `change`: a wish for another wording. `since`: the text was changed after it was said. */
-  no?: { by: string; at: string; note: string; change: boolean; since: boolean };
+  /** Why it is out: each "no" that stands, the last one first. `change`: a wish for another wording. `since`: the text was changed after it was said. */
+  against?: Array<{ id: string; at: string; by: string; note: string; change: boolean; since: boolean }>;
   /** Which text this is. It goes back with the decision, so nobody decides on a text they did not see. */
   textHash?: string;
 }
@@ -276,7 +276,10 @@ export interface LocalDeskUndoResult {
   refreshFailed?: boolean;
 }
 
-export interface LocalDeskBringBackResult { itemId: string; market: string; desk: LocalDeskData | null; refreshFailed?: boolean }
+/** `seen`: what stood against it on the page. What was said since is not taken back. */
+export interface LocalDeskBringBackPayload { game: ReviewableGameKey; market: string; seen: Array<{ id: string; at: string }> }
+/** `left`: how many stand against it still. */
+export interface LocalDeskBringBackResult { itemId: string; market: string; left: number; desk: LocalDeskData | null; refreshFailed?: boolean }
 
 export interface LocalDeskCreateOrderResult extends LocalDeskOrder {
   desk: LocalDeskData | null;

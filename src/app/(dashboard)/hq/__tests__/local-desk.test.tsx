@@ -829,17 +829,20 @@ describe('a country whose questions go live after our checks', () => {
   });
 
   it('what was taken out says who did it and why, and the only thing to press is to bring it back', async () => {
-    const onBringBack = vi.fn().mockResolvedValue({});
-    const item = { ...makeData().reviewQueue[0]!, no: { by: 'Tarn Editor', at: '2026-12-31T10:00:00Z', note: 'change: shorter, please', change: true, since: true } };
+    const onBringBack = vi.fn().mockResolvedValueOnce({ left: 1 }).mockResolvedValue({ left: 0 });
+    const item = { ...makeData().reviewQueue[0]!, against: [{ id: 'm2', by: 'Tarn Editor', at: '2026-12-31 10:00:00.123456+00', note: 'change: shorter, please', change: true, since: true }, { id: 'm1', by: 'Orvel Editor', at: '2026-12-31 09:00:00+00', note: 'Too hard', change: false, since: true }] };
     const data = live({ live: { total: 5, seen: 3, out: 2, held: 0 }, reviewQueue: [item], reviewTotal: 1 });
     render(<LocalDesk data={data} filter="out" {...noopProps()} onBringBack={onBringBack} onSelectFilter={vi.fn()} />);
     expect(screen.getByRole('button', { name: 'Taken out (2)' }).getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByTestId('taken-out').textContent).toMatch(/Tarn Editor asked for a change.*shorter, please.*changed after that/);
+    expect(screen.getByTestId('taken-out').textContent).toMatch(/Tarn Editor asked for a change.*shorter, please.*changed after that.*Taken out by Orvel Editor\..*Too hard/);
     for (const name of [/fine, next/i, /^take out for/i, /ask for an edit/i, /wrong fact/i]) expect(screen.queryByRole('button', { name })).toBeNull();
     fireEvent.keyDown(window, { key: 'a' });
     fireEvent.click(screen.getByRole('button', { name: 'Bring it back' }));
+    // Somebody else said no since: it is out still, and the page says so.
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/said no to the Money Drop question while you were looking/));
+    fireEvent.click(screen.getByRole('button', { name: 'Bring it back' }));
     await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/is back\. Players may get it once it has passed our checks/));
-    expect(onBringBack.mock.calls).toEqual([[item.id, { game: 'moneyDrop', market: 'ge' }]]);
+    expect(onBringBack.mock.calls[0]).toEqual([item.id, { game: 'moneyDrop', market: 'ge', seen: [{ id: 'm2', at: '2026-12-31 10:00:00.123456+00' }, { id: 'm1', at: '2026-12-31 09:00:00+00' }] }]);
     // There is no decision to undo.
     expect(screen.queryByRole('button', { name: /undo/i })).toBeNull();
   });
