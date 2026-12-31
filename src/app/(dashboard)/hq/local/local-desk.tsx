@@ -8,10 +8,11 @@ import { cn } from '@/lib/utils';
 import { Panel } from '../hq-ui';
 import { ToneMark, type Tone } from '../content/top';
 import {
-  COPY,
   GAME_LABELS,
   REJECTION_REASONS,
   reasonsFor,
+  LIVE_WORDS,
+  wordsFor,
   countryFlag,
   countryName,
   nameInText,
@@ -94,7 +95,10 @@ export function LocalDesk({
 }) {
   const [lang, setLang] = useState<DeskLang>('en');
   const cardTopRef = useRef<HTMLDivElement | null>(null);
-  const t = COPY[lang];
+  // Where our checks open a question nothing waits for a yes, and the page says so.
+  const goesLive = data.gate === 'spot_check';
+  const t = wordsFor(lang, data.gate);
+  const live = goesLive ? LIVE_WORDS[lang] : null;
 
   // Restore user's last chosen desk language (EN / KA) across reloads
   useEffect(() => {
@@ -119,7 +123,7 @@ export function LocalDesk({
 
   // Orders are shown as soon as they are open, and as long as there are any.
   const hasOrders = Boolean(data.canOrder) || data.orders.length > 0;
-  const [chosenTab, setTab] = useState<'check' | 'orders' | 'manage'>('check');
+  const [chosenTab, setTab] = useState<'check' | 'orders' | 'manage'>(() => (goesLive && !Object.values(data.openCountsByCountry ?? {}).some((n) => n > 0) && data.ideas?.length ? 'orders' : 'check'));
   const tab = (chosenTab === 'orders' && !hasOrders) || (chosenTab === 'manage' && !manage) ? 'check' : chosenTab;
   const managing = tab === 'manage';
   const checking = tab === 'check';
@@ -209,7 +213,7 @@ export function LocalDesk({
         });
         const reason = REJECTION_REASONS.find((r) => r.id === opts?.reason);
         const labelIn = (code: DeskLang) => {
-          const c = COPY[code];
+          const c = wordsFor(code, data.gate);
           const game = GAME_LABELS[item.game][code];
           if (action === 'good') return c.savedGood(game, nameIn(code));
           if (action === 'change') return c.savedChange(game);
@@ -235,7 +239,7 @@ export function LocalDesk({
         setSavingReview(false);
       }
     },
-    [currentItem, busy, onReview, onRefresh, t, nameIn],
+    [currentItem, busy, onReview, onRefresh, t, nameIn, data.gate],
   );
 
   // Rule 2 & 3 & Decision 7: undo strictly by server-returned decisionId; server returns fresh `desk`.
@@ -313,7 +317,7 @@ export function LocalDesk({
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
           <h1 className={cn('font-semibold leading-tight tracking-tight text-slate-950 sm:text-xl', lang === 'ka' ? 'text-[15px]' : 'text-lg')}>{t.pageTitle}</h1>
-          {checking && <p className="text-[13px] font-medium text-slate-700 sm:text-sm" data-testid="left-today-line">{t.leftToday(openCount, doneTodayCount)}</p>}
+          {checking && <p className="text-[13px] font-medium text-slate-700 sm:text-sm" data-testid="left-today-line">{live ? live.count(data.live?.total ?? 0, data.live?.seen ?? 0, Boolean(activeCountry?.ownerLive)) : t.leftToday(openCount, doneTodayCount)}</p>}
           {checking && <p className="text-[12px] text-slate-600 sm:text-[13px]">{t.yesDoes}</p>}
         </div>
         <LangSwitch label={t.pageLang} lang={lang} onLang={chooseLang} disabled={mutating} />
@@ -321,7 +325,7 @@ export function LocalDesk({
 
       {(hasOrders || manage) && (
         <div role="tablist" aria-label={t.pageTitle} className="inline-flex max-w-full flex-wrap rounded-lg border border-slate-200 bg-white p-0.5 text-[13px] font-medium sm:text-sm">
-          {([['check', ORDERS_COPY[lang].tabCheck], ...(hasOrders ? [['orders', `${ORDERS_COPY[lang].tabOrders}${data.ideas?.length ? ` (${data.ideas.length})` : ''}`] as const] : []), ...(manage ? [['manage', t.tabManage] as const] : [])] as const).map(([key, label]) => (
+          {([['check', live?.tabCheck ?? ORDERS_COPY[lang].tabCheck], ...(hasOrders ? [['orders', `${ORDERS_COPY[lang].tabOrders}${data.ideas?.length ? ` (${data.ideas.length})` : ''}`] as const] : []), ...(manage ? [['manage', t.tabManage] as const] : [])] as const).map(([key, label]) => (
             <button key={key} type="button" role="tab" aria-selected={tab === key} disabled={mutating} onClick={() => setTab(key)} className={cn('min-h-9 rounded-md px-2.5 transition-colors sm:px-3', tab === key ? 'bg-slate-950 text-white' : 'text-slate-600 hover:text-slate-950')}>
               {label}
             </button>
@@ -355,7 +359,7 @@ export function LocalDesk({
         >
           {data.countries.map((c) => (
             <option key={c.code} value={c.code}>
-              {countryFlag(c)} {countryName(c, lang)}{managing ? '' : ` (${badgeMap[c.code] ?? 0})`}
+              {countryFlag(c)} {countryName(c, lang)}{managing || c.gate === 'spot_check' ? '' : ` (${badgeMap[c.code] ?? 0})`}
             </option>
           ))}
         </select>
@@ -407,7 +411,7 @@ export function LocalDesk({
             >
               <span aria-hidden>{countryFlag(c)}</span>
               <span>{countryName(c, lang)}</span>
-              {!managing && (
+              {!managing && c.gate !== 'spot_check' && (
                 <span
                   className={cn(
                     'rounded-full px-1.5 py-0.5 text-[11px] tabular-nums',
@@ -455,6 +459,17 @@ export function LocalDesk({
               >
                 {t.tabOpen(openCount)}
               </button>
+              {live && (
+                <button
+                  type="button"
+                  aria-pressed={filter === 'seen'}
+                  disabled={busy}
+                  onClick={() => onSelectFilter('seen')}
+                  className={cn('flex-1 rounded-md px-3 py-1.5 transition-colors disabled:opacity-50 sm:flex-initial', filter === 'seen' ? 'bg-white text-slate-950 shadow-xs' : 'text-slate-600 hover:text-slate-950')}
+                >
+                  {live.tabSeen(data.live?.seen ?? 0)}
+                </button>
+              )}
               <button
                 type="button"
                 aria-pressed={filter === 'failed'}
@@ -543,10 +558,10 @@ export function LocalDesk({
       ) : !currentItem && refreshFailed ? null : !currentItem ? (
         <Panel className="px-4 py-10 text-center">
           <p className="text-base font-semibold text-slate-950">
-            {selectedGame ? t.gameEmptyTitle(GAME_LABELS[selectedGame][lang], activeCountryName) : filter === 'failed' ? t.failedEmptyTitle(activeCountryName) : t.reviewEmptyTitle(activeCountryName)}
+            {selectedGame ? t.gameEmptyTitle(GAME_LABELS[selectedGame][lang], activeCountryName) : filter === 'failed' ? t.failedEmptyTitle(activeCountryName) : live && filter === 'seen' ? live.seenNoneTitle : live && !data.live?.total ? live.noneTitle(activeCountryName) : t.reviewEmptyTitle(activeCountryName)}
           </p>
           <p className="mt-1 text-sm text-slate-600">
-            {selectedGame ? t.gameEmptyBody : filter === 'failed' ? t.failedEmptyBody : t.reviewEmptyBody}
+            {selectedGame ? t.gameEmptyBody : filter === 'failed' ? t.failedEmptyBody : live && filter === 'seen' ? live.seenNoneBody : t.reviewEmptyBody}
           </p>
         </Panel>
       ) : (
@@ -555,6 +570,7 @@ export function LocalDesk({
           item={currentItem}
           lang={lang}
           countryName={activeCountryName}
+          gate={data.gate}
           busy={busy}
           saving={savingReview}
           step={reviewAction}
@@ -563,6 +579,7 @@ export function LocalDesk({
         />
       )}
 
+      {live && Boolean(data.live?.held) && <p data-testid="held-back" className="text-xs text-slate-600">{live.held(data.live!.held)}</p>}
       </>)}
 
       {managing && (

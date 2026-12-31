@@ -1,5 +1,8 @@
 export type DeskLang = 'en' | 'ka';
-export type DeskQueueFilter = 'open' | 'failed';
+/** 'seen': what this editor called fine and players may get; only where the checks open a question. */
+export type DeskQueueFilter = 'open' | 'seen' | 'failed';
+/** What opens a question to players: our checks alone, or a person's yes after them. */
+export type DeskGate = 'spot_check' | 'wait_for_good';
 
 export type LocalGameKey = 'missingXi' | 'countdown' | 'careerPath' | 'moneyDrop' | 'ticTacToe';
 export type ReviewableGameKey = 'moneyDrop' | 'careerPath' | 'missingXi' | 'countdown';
@@ -15,6 +18,8 @@ export interface DeskCountry {
   nameKa: string;
   flag: string;
   ownerLive: boolean;
+  /** Missing on an older server: every question waits for a person. */
+  gate?: DeskGate;
   shortGames: number;
   firstWave: boolean;
   reviewCount: number;
@@ -194,7 +199,11 @@ export interface LocalDeskData {
   alarmDays: number;
   selectedCountry: string;
   selectedGame?: ReviewableGameKey | null;
-  filter?: 'open' | 'failed' | 'all';
+  filter?: DeskQueueFilter | 'all';
+  /** Of the selected country. */
+  gate?: DeskGate;
+  /** Where the checks open a question: what players may get, how much of it this editor looked at, and how many a check or a doubt holds back. */
+  live?: { total: number; seen: number; held: number };
   pageSize: number;
   reviewTotal: number;
   openTotal?: number;

@@ -76,6 +76,8 @@ export default function HqLocalDeskPage() {
   const handleSelectCountry = useCallback((country: string) => {
     openCountryRef.current = country;
     activeGameRef.current = undefined;
+    // Not every country has the list of those looked at.
+    if (activeFilterRef.current === 'seen') { activeFilterRef.current = 'open'; setFilter('open'); }
     activeKeyRef.current = ['hq', 'local-desk', country, activeFilterRef.current, 'all'];
     setSelectedCountry(country);
     setSelectedGame(undefined);

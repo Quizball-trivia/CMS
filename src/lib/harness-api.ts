@@ -206,7 +206,7 @@ export const harnessApi = {
   },
   localDesk(
     country?: string,
-    filter?: 'open' | 'failed',
+    filter?: 'open' | 'seen' | 'failed',
     game?: 'moneyDrop' | 'careerPath' | 'missingXi' | 'countdown',
   ): Promise<LocalDeskData> {
     const params = new URLSearchParams();

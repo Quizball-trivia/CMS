@@ -785,3 +785,64 @@ describe('no decision that nobody meant', () => {
     expect(props.onUndoDecision.mock.calls).toEqual([['d1'], ['d1'], ['d1']]);
   });
 });
+
+describe('a country whose questions go live after our checks', () => {
+  const live = (over: Partial<LocalDeskData> = {}) => {
+    const base = makeData();
+    return makeData({ gate: 'spot_check', openTotal: 2, live: { total: 5, seen: 3, held: 1 }, openCountsByCountry: { ge: 0, tr: 1 }, countries: base.countries.map((c) => (c.code === 'ge' ? { ...c, gate: 'spot_check' as const, reviewCount: 0 } : { ...c, gate: 'wait_for_good' as const })), ...over });
+  };
+  const on = (data: LocalDeskData) => ({ ...data, countries: data.countries.map((c) => ({ ...c, ownerLive: true })) });
+
+  it('says they are live and what an editor does there, and speaks of no approval in either language', () => {
+    render(<LocalDesk data={on(live())} {...noopProps()} onSelectFilter={vi.fn()} />);
+    expect(screen.getByTestId('left-today-line').textContent).toBe('5 live after our checks · you looked at 3');
+    expect(screen.getByText(/take out what is wrong/i)).not.toBeNull();
+    expect(screen.getByTestId('held-back').textContent).toContain('1 more is not live');
+    expect(screen.getByRole('button', { name: 'Fine, next' })).not.toBeNull();
+    expect(screen.getByRole('button', { name: /^take out for georgia$/i })).not.toBeNull();
+    expect(document.body.textContent).not.toMatch(/approv|to check|reject/i);
+    // No number on a country where nothing waits.
+    expect(screen.getByRole('tab', { name: /georgia/i }).textContent).not.toMatch(/\d/);
+    expect(screen.getByRole('tab', { name: /turkey/i }).textContent).toMatch(/1$/);
+    fireEvent.click(pageIn('ქართული'));
+    expect(screen.getByTestId('left-today-line').textContent).toBe('შემოწმებულია და ჩართულია: 5 · შენ ნახე: 3');
+    expect(document.body.textContent).not.toMatch(/დამტკიც|შესამოწმებელ|დაწუნ/);
+  });
+
+  it('while the country is off it does not call them live', () => {
+    render(<LocalDesk data={live()} {...noopProps()} />);
+    expect(screen.getByTestId('left-today-line').textContent).toBe('5 passed our checks · you looked at 3');
+    expect(screen.getByTestId('not-switched-on').textContent).toContain('Players get these questions once it is.');
+  });
+
+  it('a decision is said for what it did', async () => {
+    const onReview = vi.fn().mockResolvedValue({ decisionId: 'd', market: 'ge', hardStop: false, reportedToCheckLine: false });
+    render(<LocalDesk data={live()} {...noopProps()} onReview={onReview} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Fine, next' }));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/question stays in for Georgia\./));
+    fireEvent.click(screen.getByRole('button', { name: /^take out for georgia$/i }));
+    expect(screen.getByText('Why take it out for Georgia?')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(REJECTION_REASONS.find((r) => r.id === 'too_hard')!.label, 'i') }));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/taken out for Georgia/));
+    expect(onReview.mock.calls.map(([, b]) => b.action)).toEqual(['good', 'not_good']);
+  });
+
+  it('those looked at are a list of their own, and an empty one says why', () => {
+    const onSelectFilter = vi.fn();
+    const { rerender } = render(<LocalDesk data={live()} {...noopProps()} onSelectFilter={onSelectFilter} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Looked at (3)' }));
+    expect(onSelectFilter).toHaveBeenCalledWith('seen');
+    const empty = (over: Partial<LocalDeskData>, filter: 'open' | 'seen' = 'open') => rerender(<LocalDesk data={live({ reviewQueue: [], reviewTotal: 0, openTotal: 0, ...over })} filter={filter} {...noopProps()} onSelectFilter={onSelectFilter} />);
+    empty({ live: { total: 3, seen: 3, held: 0 } });
+    expect(screen.getByText('You have looked at every question for Georgia.')).not.toBeNull();
+    expect(screen.queryByTestId('held-back')).toBeNull();
+    empty({ live: { total: 0, seen: 0, held: 0 } });
+    expect(screen.getByText('No question for Georgia has passed our checks yet.')).not.toBeNull();
+    empty({ live: { total: 0, seen: 0, held: 0 } }, 'seen');
+    expect(screen.getByText('You have not looked at a question here yet.')).not.toBeNull();
+    // Where a person says yes first there is no such list.
+    rerender(<LocalDesk data={makeData()} {...noopProps()} onSelectFilter={onSelectFilter} />);
+    expect(screen.queryByRole('button', { name: /looked at/i })).toBeNull();
+    expect(screen.getByRole('button', { name: /^approve for georgia$/i })).not.toBeNull();
+  });
+});

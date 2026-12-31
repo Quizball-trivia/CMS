@@ -59,6 +59,16 @@ describe('ideas and orders', () => {
     await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Ordered.'));
   });
 
+  it('an idea waits for a yes also where questions go live by themselves: the page opens with it, and says what the yes does', async () => {
+    const countries = data().countries.map((c) => ({ ...c, gate: 'spot_check' as const }));
+    const h = handlers();
+    render(<LocalDesk data={data({ countries, gate: 'spot_check', live: { total: 0, seen: 0, held: 0 }, openCountsByCountry: { ge: 0, tr: 0 } })} {...h} />);
+    expect(screen.getByRole('tab', { name: 'Questions' }).getAttribute('aria-selected')).toBe('false');
+    expect(screen.getByText('An idea waits for your yes: nothing is made before it.')).not.toBeNull();
+    fireEvent.click(button('Accept'));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Ordered. The questions go live by themselves when they have passed every check.'));
+  });
+
   it('changes an idea before it is ordered', async () => {
     const h = show();
     fireEvent.click(button('Change'));

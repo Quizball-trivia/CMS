@@ -6,9 +6,9 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { Panel } from '../hq-ui';
-import { CHECK_OPEN, COPY, failReason, formatCheckDetail, formatProofBox, minutesIn, plainDates, reasonsFor } from './local-desk.copy';
+import { CHECK_OPEN, failReason, formatCheckDetail, formatProofBox, minutesIn, plainDates, reasonsFor, wordsFor } from './local-desk.copy';
 import { ORDERS_COPY } from './local-desk-orders.copy';
-import type { DeskLang, LocalDeskReviewPayload, ReviewItem } from './local-desk.types';
+import type { DeskGate, DeskLang, LocalDeskReviewPayload, ReviewItem } from './local-desk.types';
 import { PlayerPreviewCard, questionOf } from './player-preview';
 import { markedText, shownIn } from './proof-names';
 
@@ -19,6 +19,7 @@ export function ReviewCard({
   item,
   lang,
   countryName,
+  gate,
   busy,
   saving,
   step,
@@ -29,13 +30,14 @@ export function ReviewCard({
   lang: DeskLang;
   /** The country as it stands inside a sentence. */
   countryName: string;
+  gate?: DeskGate;
   busy: boolean;
   saving: boolean;
   step: ReviewStep;
   onStep: (step: ReviewStep) => void;
   onDecide: (action: LocalDeskReviewPayload['action'], opts?: Pick<LocalDeskReviewPayload, 'reason' | 'note'>) => void;
 }) {
-  const t = COPY[lang];
+  const t = wordsFor(lang, gate);
   const [note, setNote] = useState('');
   const [wrong, setWrong] = useState('');
   // The question follows the page's language; one chosen by hand holds until the page's changes.
@@ -218,7 +220,7 @@ export function ReviewCard({
           <div className={cn('grid gap-2', blocked ? 'grid-cols-2' : 'grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.3fr)]')}>
             {!blocked && <Button type="button" disabled={busy} onClick={() => onDecide('good')} className="h-12 gap-1.5 whitespace-normal bg-emerald-700 px-1 text-[13px] leading-tight sm:text-sm text-white hover:bg-emerald-800 disabled:opacity-40">
               {saving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Check className="hidden h-4 w-4 sm:block" aria-hidden />}
-              <span>{saving ? t.saving : <>{t.btnGood} {country}</>}</span>
+              <span>{saving ? t.saving : <>{t.btnGood} {gate !== 'spot_check' && country}</>}</span>
             </Button>}
             <Button type="button" variant="outline" disabled={busy} onClick={() => onStep('change')} className="h-12 whitespace-normal border-slate-300 px-1 text-[13px] leading-tight text-slate-900 sm:text-sm">{t.btnChange}</Button>
             <Button type="button" variant="outline" disabled={busy} onClick={() => onStep('not_good')} className="h-12 gap-1.5 whitespace-normal border-red-300 px-1 text-[13px] leading-tight sm:text-sm text-red-700 hover:bg-red-50 hover:text-red-800">
