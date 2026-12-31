@@ -131,6 +131,7 @@ function makeData(overrides: Partial<LocalDeskData> = {}): LocalDeskData {
       },
       {
         id: '22222222-2222-4222-8222-222222222222',
+        textHash: '0123456789abcdef0123456789abcdef',
         country: 'ge',
         game: 'moneyDrop',
         gameName: 'Money Drop',
@@ -345,7 +346,7 @@ describe('LocalDesk Decisions 1-7', () => {
     fireEvent.click(screen.getByRole('button', { name: /^wrong fact/i }));
     expect(onReview).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: /^yes, remove/i }));
-    await waitFor(() => expect(onReview).toHaveBeenCalledWith('22222222-2222-4222-8222-222222222222', { game: 'moneyDrop', market: 'ge', action: 'not_good', reason: 'fact_wrong', note: 'This fact is wrong' }));
+    await waitFor(() => expect(onReview).toHaveBeenCalledWith('22222222-2222-4222-8222-222222222222', { game: 'moneyDrop', market: 'ge', action: 'not_good', reason: 'fact_wrong', note: 'This fact is wrong', seen: '0123456789abcdef0123456789abcdef' }));
     expect(await screen.findByText('The Money Drop question is removed in every country. The team was told.')).not.toBeNull();
   });
 

@@ -1909,6 +1909,8 @@ export interface ContentOffer {
   /** The countries that can be chosen, with how many are left for each (null: no limit). Null: any country, or everybody. */
   markets: Array<{ market: string; left: number | null }> | null;
   says: string;
+  /** What is asked for one country goes to its players alone: there is no category to choose. */
+  alone?: boolean;
 }
 export interface AskedContent {
   id: string;

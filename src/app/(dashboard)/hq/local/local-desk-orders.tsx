@@ -280,6 +280,7 @@ export function DeskOrders({ data, lang, busy, onBusy, onCreateOrder, onAskPress
                   <p className="flex flex-wrap items-center gap-1.5 text-xs text-slate-800"><ToneMark tone={TONE[o.stage]} />{t.stage(o.stage, o.ready, o.wanted)}{(o.stage === 'waiting' || o.stage === 'making') && o.ready > 0 ? ` · ${t.soFar(o.ready, o.wanted)}` : ''}</p>
                   {o.stage === 'waiting' && o.waitsFor && <p className="text-xs text-slate-700">{t.waitsFor[o.waitsFor]}</p>}
                   {o.stage === 'trouble' && <p className="text-xs text-slate-700">{o.endedBy ? t.endedBy[o.endedBy] : t.broken(o.refused.broken ?? 0)}</p>}
+                  {o.stage !== 'cancelled' && !!o.takenBack && <p className="text-xs text-slate-500">{t.takenBack(o.takenBack)}</p>}
                   {refusedList(o.refused, lang) && <p className="text-xs text-slate-500">{t.refused(refusedList(o.refused, lang))}</p>}
                 </div>
                 {o.canCancel && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void run(o.id, async () => { await onCancelOrder(o.id); return null; })}>{spin(o.id)}{t.cancel}</Button>}

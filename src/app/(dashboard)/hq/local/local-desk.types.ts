@@ -90,10 +90,14 @@ export interface ReviewItem {
     quote: string;
     sourceTitle: string;
     sourceUrl: string;
+    /** The writer's own words with the page they name, not a sentence copied from it. */
+    said?: boolean;
     /** Every page the words come from, when there is more than one; the first is the source above. */
     pages?: Array<{ url: string; title: string }>;
   };
   checks: ReviewCheck[];
+  /** Which text this is. It goes back with the decision, so nobody decides on a text they did not see. */
+  textHash?: string;
 }
 
 export type BatchStatus = 'live' | 'ready_off' | 'waiting_checks';
@@ -131,7 +135,9 @@ export interface LocalDeskOrder {
   /** 'trouble': it ended for a fault of ours, or because nobody was free for two days. */
   endedBy: 'fault' | 'waited' | null;
   /** What it waits for besides its turn. */
-  waitsFor: 'account' | 'login' | null;
+  waitsFor: 'account' | 'login' | 'drafts' | null;
+  /** How many were cancelled before anybody wrote them. */
+  takenBack?: number;
   /** Why questions were thrown away, with how many. */
   refused: Record<string, number>;
   canCancel: boolean;
@@ -222,6 +228,7 @@ export interface LocalDeskReviewPayload {
   action: 'good' | 'change' | 'not_good';
   reason?: 'fact_wrong' | 'too_hard' | 'too_obvious' | 'weak_options' | 'bad_wording' | 'not_local';
   note?: string;
+  seen?: string;
 }
 
 export interface LocalDeskReviewResult {

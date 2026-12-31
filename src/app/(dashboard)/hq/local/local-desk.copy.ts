@@ -122,7 +122,7 @@ export const COPY = {
     lineUpWords: 'starting line-up',
     openSource: (title: string) => `Open the source: ${title}`,
     minuteNote: (said: string, minute: string) => `${said} means minute ${minute} of the match.`,
-    proofLabel: 'Source',
+    proofLabel: 'Source', saidLabel: 'The writer says, with this page',
     topicLabel: 'Local topic',
     sourceCheckLabel: 'Source check',
     ownRecordsLabel: 'Match records',
@@ -215,7 +215,7 @@ export const COPY = {
     lineUpWords: 'starting line-up',
     openSource: (title: string) => `წყაროს ნახვა: ${title}`,
     minuteNote: (said: string, minute: string) => `${said} არის მატჩის წუთი: ${minute}.`,
-    proofLabel: 'წყარო',
+    proofLabel: 'წყარო', saidLabel: 'ავტორი ამბობს და ამ გვერდს ასახელებს',
     topicLabel: 'ადგილობრივი თემა',
     sourceCheckLabel: 'წყაროს შემოწმება',
     ownRecordsLabel: 'მატჩის ჩანაწერები',
@@ -365,13 +365,13 @@ export function formatCheckDetail(
 
 /** Formats the proof/topic strip honestly so unlinked local tags are never presented as a source proof or leaked in English into Georgian. */
 export function formatProofBox(
-  proof: { quote: string; sourceTitle: string; sourceUrl: string },
+  proof: { quote: string; sourceTitle: string; sourceUrl: string; said?: boolean },
   lang: DeskLang,
 ): { label: string; text: string; meta: string; url: string } {
   const t = COPY[lang];
   if (proof.sourceUrl) {
     return {
-      label: t.proofLabel,
+      label: proof.said ? t.saidLabel : t.proofLabel,
       text: proof.quote,
       meta: proof.sourceTitle,
       url: proof.sourceUrl,
