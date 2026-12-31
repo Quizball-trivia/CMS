@@ -632,7 +632,11 @@ export function HqPreview({ snapshot }: { snapshot: HqSnapshot }) {
   const [editor, setEditor] = useState<EditorAccess>();
   const refreshEditor = useCallback(async () => setEditor(accessOf(await harnessApi.localDeskMe())), []);
   const asEditor = ready && new URLSearchParams(window.location.search).get('as') === 'editor';
-  useEffect(() => { if (asEditor) void refreshEditor(); }, [asEditor, refreshEditor]);
+  useEffect(() => {
+    if (!asEditor) return;
+    const first = setTimeout(() => void refreshEditor());
+    return () => clearTimeout(first);
+  }, [asEditor, refreshEditor]);
   if (!ready) return null;
   return (
     <AuthContext.Provider value={{ user: (asEditor ? { ...EDITOR, editor } : ADMIN) as never, refreshEditor: asEditor ? refreshEditor : undefined, isLoading: false, isAuthenticated: true, login: async () => undefined, logout: async () => undefined }}>
