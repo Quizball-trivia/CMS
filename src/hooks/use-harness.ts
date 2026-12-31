@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { harnessApi } from '@/lib/harness-api';
 import { ApiClientError } from '@/services';
 import { categoryKeys } from './use-categories';
-import type { HarnessHurtDay, HarnessCreateEvent, HarnessCreateRequest, HarnessEngTaskStatus, HarnessIdeaKind, HarnessItemAction, HarnessMarket, HarnessPriority, HarnessUpdateSettingsRequest, HarnessOutreachUpdate, HarnessReplyDecision, HarnessGameLineDetail, HarnessGameLines, HarnessMade, HarnessMadeQuery, HarnessShelfPage, HarnessTransfersQuery, GoalDecision } from '@/types';
+import type { HarnessHurtDay, HarnessCreateEvent, HarnessCreateRequest, HarnessEngTaskStatus, HarnessIdeaKind, HarnessItemAction, HarnessMarket, HarnessPriority, HarnessUpdateSettingsRequest, HarnessOutreachUpdate, HarnessReplyDecision, HarnessGameLineDetail, HarnessGameLines, HarnessMade, HarnessMadeQuery, HarnessShelfPage, HarnessTransfersQuery, GoalDecision, KickOffCopyFound } from '@/types';
 
 // The Content tab polls: agents work in the background.
 export const HARNESS_REFETCH_MS = 10_000;
@@ -427,7 +427,7 @@ export function useHarnessPlayerReports(page: number, on: boolean) {
   return useQuery({ queryKey: [...harnessKeys.all, 'player-reports', page] as const, queryFn: () => harnessApi.playerReports(page), enabled: on, staleTime: 60_000, retry: 1, placeholderData: (prev) => prev });
 }
 export function usePlayerReportFine() {
-  return useHarnessMutation((v: { game: string; shelf: string; itemId: string }) => harnessApi.playerReportFine(v), { onError: (e) => toast.error(e.message || 'Could not save it') });
+  return useHarnessMutation((v: { game: string; shelf: string; itemId: string; reports?: string[] }) => harnessApi.playerReportFine(v), { onError: (e) => toast.error(e.message || 'Could not save it') });
 }
 /** This season's transfers. The list before stays on screen while another one loads. */
 export function useHarnessTransfers(query: HarnessTransfersQuery) {
@@ -504,6 +504,14 @@ export function useHarnessReads() {
 }
 export function useHarnessHurtDays() {
   return useQuery({ queryKey: [...harnessKeys.all, 'hurt-days'] as const, queryFn: () => harnessApi.hurtDays(), refetchInterval: 5 * 60_000, retry: false });
+}
+/** Kick Off's copies against the question bank. */
+export function useKickOffCopies() {
+  return useQuery({ queryKey: [...harnessKeys.all, 'kick-off-copies'] as const, queryFn: () => harnessApi.kickOffCopies(), refetchInterval: 3 * 60_000, retry: false });
+}
+/** One kind of them, a page at a time. Not read again by itself: a row somebody works on would leave. */
+export function useKickOffCopyList(found: KickOffCopyFound) {
+  return useInfiniteQuery({ queryKey: ['kick-off-copy-list', found] as const, queryFn: ({ pageParam }) => harnessApi.kickOffCopies({ found, after: pageParam }), initialPageParam: '', getNextPageParam: (last) => last.next ?? undefined, retry: false, staleTime: 60_000, refetchOnWindowFocus: false });
 }
 export function useChangeHurtDay() {
   return useHarnessMutation((v: { day: HarnessHurtDay; what: 'remake' | 'undo' }) => harnessApi.changeHurtDay(v.day, v.what));

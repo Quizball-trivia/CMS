@@ -17,6 +17,7 @@ import HqLocalDeskPage from '@/app/(dashboard)/hq/local/page';
 import HqHomePage from '@/app/(dashboard)/hq/page';
 import HqTableDerbyPage from '@/app/(dashboard)/hq/partners/table-derby/page';
 import HqRevenuePage from '@/app/(dashboard)/hq/revenue/page';
+import AgentReviewPage from '@/app/(dashboard)/agents/review/page';
 import GameStudioPage from '@/app/(dashboard)/hq/studio/page';
 import type { LocalDeskEditorItem } from '@/app/(dashboard)/hq/local/local-desk.types';
 import { whoOf } from '@/app/(dashboard)/hq/content/mark-does';
@@ -25,9 +26,11 @@ import { accessOf, type EditorAccess } from '@/lib/editor-pages';
 import { contentGapsApi } from '@/lib/content-gaps-api';
 import { harnessApi } from '@/lib/harness-api';
 import { hqApi } from '@/lib/hq-api';
+import { agentsApi } from '@/lib/agents-api';
+import { kickOffApi } from '@/lib/kick-off-api';
 import { questionsService } from '@/services/questions.service';
 import { AuthContext } from '@/providers/auth-provider';
-import type { AskContentBody, AskedContent, ContentDesk, CountryGame, CountryLevel, CountryList, CountryView, EditorAnswers, EditorGoals, EditorLast, HarnessAgentLatest, HarnessMade, HarnessMadeQuery, HarnessContentDay, HarnessContentMap, HarnessEngTask, HarnessFeedback, HarnessGameChange, HarnessGameLineDetail, HarnessGameLines, HarnessGames, HarnessShelfPage, HarnessMaker, HarnessMakers, HarnessTransfers, HarnessTransferScout, HarnessOverview, HarnessRefused, HarnessRefusedAnswer, HarnessReports, HqAnalytics, HqMainNumbers, HqMoney, HqPurchase, HqStripeMoney, HqTableDerby, GoalBoards, GoalCard, GoalDecision } from '@/types';
+import type { AskContentBody, AskedContent, ContentDesk, CountryGame, CountryLevel, CountryList, CountryView, EditorAnswers, EditorGoals, EditorLast, HarnessAgentLatest, HarnessMade, HarnessMadeQuery, HarnessContentDay, HarnessContentMap, HarnessEngTask, HarnessFeedback, HarnessGameChange, HarnessGameLineDetail, HarnessGameLines, HarnessGames, HarnessShelfPage, HarnessMaker, HarnessMakers, HarnessTransfers, HarnessTransferScout, HarnessOverview, HarnessRefused, HarnessRefusedAnswer, HarnessReports, HqAnalytics, HqMainNumbers, HqMoney, HqPurchase, HqStripeMoney, HqTableDerby, GoalBoards, GoalCard, GoalDecision, KickOffCopies, KickOffCopy, KickOffCopyPair, AgentReviewQueue } from '@/types';
 
 export interface HqSnapshot {
   takenAt: string;
@@ -126,6 +129,24 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
       rights: { desk: true, goals: false, answers: false },
     },
   ];
+  // Kick Off's copies beside their questions: { board, lists: { answer: [...] }, pairs: { id: pair } }.
+  type SavedCopies = { board: KickOffCopies; lists: Record<string, KickOffCopy[]>; pairs: Record<string, KickOffCopyPair> };
+  const copies = saved('kick-off-copies').catch(() => null) as Promise<SavedCopies | null>;
+  const pairOf = async (id: unknown) => (await copies)?.pairs[String(id)] ?? notThere();
+  patch(kickOffApi, {
+    setEnabled: async (id: unknown, enabled: unknown) => {
+      const pair = await pairOf(id);
+      Object.assign(pair, { enabled: Boolean(enabled), revision: String(Number(pair.revision) + 1) });
+      return { id, enabled, revision: pair.revision };
+    },
+  });
+  // The agents' review queue (/dev/hq/review).
+  const queue = () => saved('agents-review').catch(() => ({ count: 0, groups: [] })) as Promise<AgentReviewQueue>;
+  patch(agentsApi, {
+    getReviewQueue: queue,
+    getReviewCount: async () => ({ count: (await queue()).count }),
+    approveQuestion: async () => undefined,
+  });
   patch(questionsService, {
     getById: async (id: unknown) => {
       type Said = { title: string; lines: Array<{ text: string; mark?: string }> };
@@ -491,6 +512,24 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
     madeTexts: async (id: unknown) => ({ texts: ((await saved('made-texts')) as Record<string, unknown>)[String(id)] ?? {} }),
     questionChecker: () => saved('question-checker'),
     doubtChecker: () => saved('doubt-checker').catch(notThere),
+    setPolicy: async (key: unknown, value: unknown) => {
+      const all = await copies;
+      if (key !== 'copies.mode' || !all) return offline();
+      all.board.mode = value as KickOffCopies['mode'];
+      if (value !== 'off') all.board.stopped = null;
+      return { key, value };
+    },
+    kickOffCopy: async (id: unknown) => structuredClone(await pairOf(id)),
+    keepKickOffCopy: async (id: unknown, _hash: unknown, keep: unknown) => {
+      Object.assign(await pairOf(id), { kept: keep });
+      return { id, kept: keep };
+    },
+    kickOffCopies: async (query: unknown) => {
+      const all = await copies;
+      if (!all) return notThere();
+      const { found } = (query ?? {}) as { found?: string };
+      return { ...structuredClone(all.board), copies: found ? structuredClone(all.lists[found] ?? []) : [], next: null };
+    },
     output: () => saved('output').catch(notThere),
     reads: () => saved('reads').catch(notThere),
     agentsWork: () => saved('agents-work'),
@@ -587,6 +626,7 @@ const PAGES = {
   engineering: HqEngineeringPage,
   revenue: HqRevenuePage,
   studio: GameStudioPage,
+  review: AgentReviewPage,
   competitions: HqDepartmentPage,
   marketing: HqDepartmentPage,
   partners: HqDepartmentPage,

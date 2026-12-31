@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import { FixBadge } from '../content/top';
+import { ownedBy, type Need } from '../content/needs';
 import { isStaleFix, PRESENT_TRUTH, whoFixes } from '../content/who-fixes';
 
 afterEach(cleanup);
@@ -32,6 +33,14 @@ describe('who fixes it', () => {
       expect(entry.dated).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     }
     expect(whoFixes('wikidata', STALE_NOW)).toMatchObject({ owner: 'ask-again', label: 'Ask again', note: 'Last checked 31 Dec' });
+  });
+
+  it('counts each of several faults by itself, and gives no old note to a new fault', () => {
+    const line = (over: Partial<Need>): Need => ({ key: 'broken', kind: 'broken', n: 1, text: '', detail: '', to: 'agents', act: '', ...over });
+    const three = line({ n: 3, text: '3 agents failed', detail: 'wikidata', each: ['source-wikidata', 'pebble-gate Pebble', 'moon-job Moon'] });
+    expect([ownedBy([three], 'fixing', FRESH_NOW), ownedBy([three, line({ text: 'pebble' })], 'fixing', FRESH_NOW), ownedBy([line({ key: 'login' })], 'you', FRESH_NOW)]).toEqual([1, 1, 1]);
+    const build = (why: string) => whoFixes(`gate The safety check stopped the new football database ${why}. The games keep the old copy`, FRESH_NOW).owner;
+    expect([build('No club loses its footballers'), build('Known facts are still true'), whoFixes('career-store builder exit-code', FRESH_NOW).owner]).toEqual(['fixing', 'nobody', 'nobody']);
   });
 
   it('does not promise a day that is over', () => {

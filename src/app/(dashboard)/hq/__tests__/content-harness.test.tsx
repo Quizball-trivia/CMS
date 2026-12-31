@@ -54,6 +54,8 @@ vi.mock('@/hooks', () => ({
   useShowPackChanging: () => h.showChanging,
   useCreateHarnessIdea: () => ({ mutate: vi.fn(), isPending: false }),
   useHarnessMade: () => ({ data: undefined, error: null }),
+  // (An older server: it does not know these copies.)
+  useKickOffCopies: () => ({ data: undefined, error: Object.assign(new Error('no'), { status: 404 }) }),
   useHarnessGameLines: () => ({ data: undefined, error: null }),
   useHqClock: () => new Date('2026-11-26T18:00:00Z'),
   useSetSeatEmail: () => ({ mutate: h.seatEmailMutate, isPending: false }),

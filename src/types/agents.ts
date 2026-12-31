@@ -308,6 +308,8 @@ export interface AgentQuestionPayload {
   [k: string]: unknown;
 }
 
+export interface AgentReviewSeen { questionAt: string; payloadAt: string | null }
+
 export interface AgentReviewItem {
   id: string;
   type: string;
@@ -327,6 +329,8 @@ export interface AgentReviewItem {
   // active daily challenges this question can feed (empty = none right now)
   feedsChallenges: string[];
   createdAt: string;
+  /** The versions of what is shown, sent back with the approval. An older server does not say. */
+  seen?: AgentReviewSeen;
 }
 
 export interface AgentReviewGroup {

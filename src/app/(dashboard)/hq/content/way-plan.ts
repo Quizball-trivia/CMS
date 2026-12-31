@@ -21,7 +21,7 @@ export type WayKey = (typeof WAY)[number]['key'];
 /** The step of a program where its group does not say it. */
 const STEP: Readonly<Record<string, WayKey>> = {
   'hand-translate': 'translate',
-  'transfer-scout': 'source', 'transfer-watcher': 'source', 'quality-reader': 'again', 'day-judge': 'check', 'refusal-reader-claude': 'again', 'refusal-reader-codex': 'again', 'goal-reader': 'check', 'goal-looker': 'check',
+  'transfer-scout': 'source', 'transfer-watcher': 'source', 'quality-reader': 'again', 'day-judge': 'check', 'refusal-reader-claude': 'again', 'refusal-reader-codex': 'again', 'words-reader-claude': 'again', 'words-reader-codex': 'again', 'goal-reader': 'check', 'goal-looker': 'check',
   'ttt-difficulty': 'check', 'match-proof': 'check', 'footballer-matching': 'check', 'sky-shot-live': 'check', 'report-reader': 'again', 'ttt-labels': 'again', 'kickoff-labels': 'again', 'refused-answers': 'again',
   'typed-answer-check': 'again', 'judge-test': 'again', 'live-answer-check': 'again', 'sky-shot-learner': 'again', 'goal-video-check': 'again',
 };

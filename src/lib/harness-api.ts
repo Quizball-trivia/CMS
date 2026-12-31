@@ -14,7 +14,7 @@ import type {
 } from '@/app/(dashboard)/hq/local/local-desk.types';
 import { apiClient } from '@/services';
 import type { EditorAccess, EditorRight } from '@/lib/editor-pages';
-import type { EditorAnswers, EditorAnswerWord, EditorGoals, EditorGoalWord, HarnessHurtBoard, HarnessHurtDay, HarnessOutputBoard, HarnessReadsBoard, HarnessAgentLatest, HarnessAgentsWork, HarnessMade, HarnessMadeQuery, HarnessMadeText, HarnessGameLines, HarnessGameLineDetail, HarnessShelfPage, HarnessAnswerChecks, HarnessTransfers, HarnessTransferScout, HarnessTransfersQuery, HarnessTriedAnswer, HarnessFlow, HarnessFootball, HarnessFootballClubDetail, HarnessFootballPeople, HarnessMakers, HarnessRefused, HarnessRefusedAnswer, HarnessReportedPage, HarnessShowEmail, HarnessContentDay, HarnessContentMap, HarnessEngTask, HarnessEngTaskStatus, HarnessEngTasks, HarnessDayRound, HarnessDays, HarnessFeedback, HarnessFeedbackPastEmails, HarnessFeedbackRead, HarnessIdeaKind, HarnessMarket, HarnessGameChange, HarnessGameChanges, HarnessGames, HarnessReport, HarnessReports, HarnessCreateEvent, HarnessCreateRequest, HarnessItemAction, HarnessOverview, HarnessPriority, HarnessSettings, HarnessUpdateSettingsRequest, HarnessOutreach, HarnessOutreachMessage, HarnessOutreachSettings, HarnessOutreachUpdate, HarnessInvestorStatus, HarnessReplyDecision, HarnessItemMark, HarnessMarks, HarnessShelfItem, QuestionChecker, QuestionByHand, QuestionPutBack, HarnessAnswerFind, HarnessAnswerTester, HarnessTrial, HarnessTrialGame, HarnessTrialTitle, CountryGame, CountryLevel, CountryList, CountryView, AskCategory, AskContentBody, AskedContent, ContentDesk, CountryAsked, GoalBoards, GoalDecision, GoalState, HarnessDoubtChecker } from '@/types';
+import type { EditorAnswers, EditorAnswerWord, EditorGoals, EditorGoalWord, HarnessHurtBoard, HarnessHurtDay, HarnessOutputBoard, HarnessReadsBoard, HarnessAgentLatest, HarnessAgentsWork, HarnessMade, HarnessMadeQuery, HarnessMadeText, HarnessGameLines, HarnessGameLineDetail, HarnessShelfPage, HarnessAnswerChecks, HarnessTransfers, HarnessTransferScout, HarnessTransfersQuery, HarnessTriedAnswer, HarnessFlow, HarnessFootball, HarnessFootballClubDetail, HarnessFootballPeople, HarnessMakers, HarnessRefused, HarnessRefusedAnswer, HarnessReportedPage, HarnessShowEmail, HarnessContentDay, HarnessContentMap, HarnessEngTask, HarnessEngTaskStatus, HarnessEngTasks, HarnessDayRound, HarnessDays, HarnessFeedback, HarnessFeedbackPastEmails, HarnessFeedbackRead, HarnessIdeaKind, HarnessMarket, HarnessGameChange, HarnessGameChanges, HarnessGames, HarnessReport, HarnessReports, HarnessCreateEvent, HarnessCreateRequest, HarnessItemAction, HarnessOverview, HarnessPriority, HarnessSettings, HarnessUpdateSettingsRequest, HarnessOutreach, HarnessOutreachMessage, HarnessOutreachSettings, HarnessOutreachUpdate, HarnessInvestorStatus, HarnessReplyDecision, HarnessItemMark, HarnessMarks, HarnessShelfItem, QuestionChecker, QuestionByHand, QuestionPutBack, HarnessAnswerFind, HarnessAnswerTester, HarnessTrial, HarnessTrialGame, HarnessTrialTitle, CountryGame, CountryLevel, CountryList, CountryView, AskCategory, AskContentBody, AskedContent, ContentDesk, CountryAsked, GoalBoards, GoalDecision, GoalState, HarnessDoubtChecker, KickOffCopies, KickOffCopyFound, KickOffCopyPair, KickOffCopyProtection } from '@/types';
 
 const BASE = '/admin/harness';
 
@@ -64,7 +64,7 @@ export const harnessApi = {
     return apiClient.get<HarnessShelfPage>(`${BASE}/content/games/${encodeURIComponent(game)}/${encodeURIComponent(shelf)}?${params}`);
   },
   /** One person's word on one item; `mark: null` takes it back. */
-  setMark(game: string, shelf: string, body: { itemId: string; mark: 'good' | 'bad' | null; reasons?: string[]; note?: string } & Partial<Pick<HarnessShelfItem, 'title' | 'lines' | 'tags' | 'madeBy'>>) {
+  setMark(game: string, shelf: string, body: { itemId: string; mark: 'good' | 'bad' | null; reasons?: string[]; note?: string; /** Reports of players that were shown with it: the mark answers these and no others. */ reports?: string[]; } & Partial<Pick<HarnessShelfItem, 'title' | 'lines' | 'tags' | 'madeBy'>>) {
     return apiClient.put<{ itemId: string; marks: HarnessItemMark[] }>(`${BASE}/content/games/${encodeURIComponent(game)}/${encodeURIComponent(shelf)}/mark`, body);
   },
   marks(query: { game?: string; open?: boolean } = {}): Promise<HarnessMarks> {
@@ -93,9 +93,9 @@ export const harnessApi = {
   playerReports(page: number): Promise<HarnessReportedPage> {
     return apiClient.get<HarnessReportedPage>(`${BASE}/player-reports?page=${page}`);
   },
-  /** "It is fine": closes one, whatever it is about. */
-  playerReportFine(body: { game: string; shelf: string; itemId: string }): Promise<{ state: string; said: string }> {
-    return apiClient.put<{ state: string; said: string }>(`${BASE}/player-reports/fine`, body);
+  /** "It is fine": closes the reports the person was shown (`reports`), and with the last of them the row. `left`: what is open still. An older server closes the row, and takes no `reports`. */
+  playerReportFine(body: { game: string; shelf: string; itemId: string; reports?: string[] }): Promise<{ state: string; said: string; left?: number }> {
+    return apiClient.put<{ state: string; said: string; left?: number }>(`${BASE}/player-reports/fine`, body);
   },
   /** This season's transfers, and whether the games count each footballer for his new club. */
   transfers(query: HarnessTransfersQuery): Promise<HarnessTransfers> {
@@ -297,6 +297,18 @@ export const harnessApi = {
   },
   changeHurtDay({ game, day, version, plan }: Pick<HarnessHurtDay, 'game' | 'day' | 'version' | 'plan'>, what: 'remake' | 'undo') {
     return apiClient.post<{ asked?: boolean; undone?: boolean }>(`${BASE}/hurt-days/${encodeURIComponent(game)}/${encodeURIComponent(day)}/${what}`, what === 'undo' ? { version, plan } : { version });
+  },
+  /** How Kick Off's copies stand against the question bank, and with `found` a page of those. */
+  kickOffCopies(query: { found?: KickOffCopyFound; after?: string } = {}): Promise<KickOffCopies> {
+    const params = new URLSearchParams({ ...(query.found ? { found: query.found } : {}), ...(query.after ? { after: query.after } : {}) });
+    return apiClient.get<KickOffCopies>(`${BASE}/kick-off-copies${params.size ? `?${params}` : ''}`);
+  },
+  kickOffCopy(id: string) {
+    return apiClient.get<KickOffCopyPair>(`${BASE}/kick-off-copies/${encodeURIComponent(id)}`);
+  },
+  /** `hash`: the version that was on the screen. */
+  keepKickOffCopy(id: string, hash: string, keep: boolean) {
+    return apiClient.put<{ id: string; kept: boolean; protection?: KickOffCopyProtection | null }>(`${BASE}/kick-off-copies/${encodeURIComponent(id)}/keep`, { hash, keep });
   },
   switchMaker(id: string, on: boolean) {
     return apiClient.put<{ id: string; on: boolean }>(`${BASE}/makers/${encodeURIComponent(id)}/on`, { on });
