@@ -29,12 +29,12 @@ export const STALE_DAYS = 7;
 export const PRESENT_TRUTH: readonly FixEntry[] = [
   { id: 'repeats', match: /repeat|16\.2\s*%|same question/i, owner: 'fixing', note: 'A new check is live, its first week is being counted', dated: '2026-12-30' },
   { id: 'short-rooms', match: /(connections|darts)\b.*(runs out|nothing after|days? (?:left|ready))/i, owner: 'fixing', note: 'More boards are being made and checked', dated: '2026-12-29' },
-  { id: 'wikidata', match: /wikidata/i, owner: 'fixing', note: 'A full copy is being loaded, due 2 Jan', dated: '2026-12-30', until: '2027-01-02' },
+  { id: 'wikidata', match: /(^|source-)wikidata\b/i, owner: 'fixing', note: 'A repaired reader works since 30 Dec, its first nights are being watched', dated: '2026-12-31', until: '2027-01-02' },
   { id: 'squad-list', match: /tm-crawl|squad list/i, owner: 'fixing', note: 'Another source took its place', dated: '2026-12-29' },
-  { id: 'season-numbers', match: /transfermarkt_seasons|season numbers|seasons_missing|games and goals per season/i, owner: 'fixing', note: 'First new numbers are due 30 Dec', dated: '2026-12-29', until: '2026-12-30' },
-  { id: 'lineups-and-records', match: /source-last_match|source-match_records|line-ups|match records|^results\b|football facts|sources? (?:is|are) out of date/i, owner: 'fixing', note: 'We are testing a new source for match results', dated: '2026-12-29' },
+  { id: 'season-numbers', match: /transfermarkt_seasons|season numbers|seasons_missing|games and goals per season/i, owner: 'fixing', note: 'A permitted source is being connected', dated: '2026-12-31' },
+  { id: 'lineups-and-records', match: /source-last_match|source-match_records|line-ups|match records|^results\b|football facts|sources? (?:is|are) out of date/i, owner: 'fixing', note: 'A permitted source is being connected (fussballdaten.de)', dated: '2026-12-31' },
   { id: 'word-list', match: /source-word_list|word games|clue_players_missing_from_tic_tac_toe|right answers in tic tac toe/i, owner: 'fixing', note: 'Many new names came in, the rest are being looked up', dated: '2026-12-30' },
-  { id: 'double-footballers', match: /same_man_twice|stars_split_in_two|clubs_stored_twice|stored twice|double footballer/i, owner: 'nobody', note: '', dated: '2026-12-29' },
+  { id: 'double-footballers', match: /same_man_twice|stars_split_in_two|clubs_stored_twice|stored twice|double footballer/i, owner: 'fixing', note: 'The last pairs are being looked at one by one', dated: '2026-12-31' },
 ];
 
 const LABEL: Record<'you' | 'fixing' | 'nobody', FixMark['label']> = {

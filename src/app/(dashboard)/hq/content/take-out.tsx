@@ -99,8 +99,8 @@ export function TakeOut({ id, shown, lang, live = true, waits = false }: { /** N
         </>
       ) : can && now.isSuccess && (
         <>
-          <Button ref={button} type="button" size="sm" variant="outline" className="border-red-300 text-red-700 hover:bg-red-50 hover:text-red-800" disabled={busy} onClick={() => out.mutate()}>{spin}{other ? 'Take both out' : 'Take it out'}</Button>
-          <p className="min-w-0 flex-1 basis-60 text-[13px] text-slate-600"><b className="font-semibold text-slate-900">Is it wrong?</b> {waits ? 'Take it out, and it does not go into the game.' : 'New games stop asking it. A game or a daily puzzle that is already made can still show it.'} You can put it back.</p>
+          <Button ref={button} type="button" size="sm" variant="outline" className="border-red-300 text-red-700 hover:bg-red-50 hover:text-red-800" disabled={busy} onClick={() => out.mutate()}>{spin}{other ? 'Take both out' : waits ? 'Stop this question' : 'Take it out of the games'}</Button>
+          <p className="min-w-0 flex-1 basis-60 text-[13px] text-slate-600"><b className="font-semibold text-slate-900">Is it wrong?</b> {waits ? 'Stop it, and it does not go into the game.' : 'New games stop asking it. A game or a daily puzzle that is already made can still show it.'} You can put it back.</p>
         </>
       )}
       <p role="status" className={said ? `w-full text-[13px] ${said.bad ? 'text-red-700' : 'text-slate-700'}` : 'sr-only'}>{said?.text}</p>
