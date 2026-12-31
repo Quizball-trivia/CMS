@@ -90,6 +90,8 @@ export interface ReviewItem {
     quote: string;
     sourceTitle: string;
     sourceUrl: string;
+    /** The writer's own words with the page they name, not a sentence copied from it. */
+    said?: boolean;
     /** Every page the words come from, when there is more than one; the first is the source above. */
     pages?: Array<{ url: string; title: string }>;
   };

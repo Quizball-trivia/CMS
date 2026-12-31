@@ -275,18 +275,18 @@ describe('ideas and orders', () => {
     expect(stored()).toEqual(['from-another-tab']);
   });
 
-  it('says under each field where its words go: the subject to the web, the note to nobody', async () => {
+  it('says under each field where its words go: the subject to the web, the note to the AI beside it', async () => {
     const h = show();
     const form = button(/^Order \d/).closest('form')!;
-    expect(form.textContent).toMatch(/About what\?[^]*The AI searches the web for these words\.[^]*A note for us[^]*This stays with us\. It is never used in a web search\./);
+    expect(form.textContent).toMatch(/About what\?[^]*The AI searches the web for these words\.[^]*Anything to add[^]*The AI reads this together with the subject\./);
     fireEvent.change(within(form).getByLabelText('About what?'), { target: { value: 'Finals of Orvel' } });
-    fireEvent.change(within(form).getByLabelText('A note for us, if you like'), { target: { value: 'nothing about penalties' } });
+    fireEvent.change(within(form).getByLabelText('Anything to add, if you like'), { target: { value: 'nothing about penalties' } });
     await press(h, 1);
     expect(sent(h, 1)).toMatchObject({ topic: 'Finals of Orvel', note: 'nothing about penalties' });
     // Of an idea it is the agent who worded the subject: the editor sees it before accepting.
     expect(screen.getByText('The web will be searched for: Cup finals of Tarnwick')).not.toBeNull();
     fireEvent.click(button('Change'));
-    expect(button('Order it like this').closest('form')!.textContent).toContain('never used in a web search');
+    expect(button('Order it like this').closest('form')!.textContent).toContain('The AI reads this together with the subject.');
   });
 
   it('a lost answer to any other button: the page is read again and says what to do', async () => {
@@ -395,6 +395,19 @@ describe('ideas and orders', () => {
       previewEn: preview, previewKa: preview, proof: { quote: 'Finals\nTarnwick won', sourceTitle: 'Finals', sourceUrl: pages[0]!.url, pages }, checks: [],
     }] })} />);
     expect(screen.getAllByRole('link', { name: /^Open the source/ }).map((a) => a.getAttribute('href'))).toEqual(pages.map((p) => p.url));
+  });
+
+  it('the writer\'s own words are not shown as a sentence of the page', () => {
+    const preview = { heading: 'Money Drop', prompt: 'Who won?', options: ['Tarnwick', 'Orvel'], expected: 'Tarnwick' };
+    const card = (said: boolean) => ({
+      id: 'q', country: 'ge', game: 'moneyDrop' as const, gameName: 'Money Drop', gameNameKa: 'ფულის წვეთი', level: 'easy' as const, where: '', whereKa: '', madeBy: '', madeAt: '', madeAtKa: '',
+      previewEn: preview, previewKa: preview, proof: { quote: 'Tarnwick won the final', sourceTitle: 'orvel.example', sourceUrl: 'https://orvel.example/final', ...(said ? { said } : {}) }, checks: [],
+    });
+    const { unmount } = render(<LocalDesk {...handlers()} data={data({ reviewTotal: 1, reviewQueue: [card(true)] })} />);
+    expect(screen.getByTestId('proof').textContent).toContain('The writer says, with this page: Tarnwick won the final');
+    unmount();
+    render(<LocalDesk {...handlers()} data={data({ reviewTotal: 1, reviewQueue: [card(false)] })} />);
+    expect(screen.getByTestId('proof').textContent).not.toContain('The writer says');
   });
 
   it('a card says which order it came from', () => {
