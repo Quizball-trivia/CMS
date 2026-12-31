@@ -5,13 +5,14 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState, useSyncExternalStore } from 'react';
 import { onDeskLang, readDeskLang } from '@/lib/local-desk-lang';
+import { editorHome, editorPages, type EditorRight } from '@/lib/editor-pages';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/providers';
-import { cmsRole, FREECROCO_ROOT, LOCAL_DESK_ROOT, navGroupsForRole, navItemsForRole } from '@/lib/freecroco/access';
+import { cmsRole, FREECROCO_ROOT, NO_ACCESS, navGroupsForRole, navItemsForRole } from '@/lib/freecroco/access';
 import { fcLangForRole, fcText } from '@/lib/freecroco/i18n';
 import { DEPARTMENT_LOOK, HQ_ANALYTICS_TOOLS, HQ_DEPARTMENTS, canSeeTool, toolsForUser } from '@/lib/hq-departments';
 import type { HqDepartmentKey } from '@/types';
-import { BarChart3, Bot, ChevronRight, Globe, LayoutDashboard, LogOut, MessagesSquare, PanelLeftClose, PanelLeftOpen, Wallet, Wrench, type LucideIcon } from 'lucide-react';
+import { BarChart3, Bot, ChevronRight, CircleHelp, Globe, Goal, LayoutDashboard, LogOut, MessagesSquare, PanelLeftClose, PanelLeftOpen, Wallet, Wrench, type LucideIcon } from 'lucide-react';
 
 type NavItem = {
   title: string;
@@ -21,9 +22,13 @@ type NavItem = {
   exact?: boolean;
   /** What the page is for, shown on hover. */
   hint?: string;
+  /** How much waits there. */
+  count?: number | null;
   /** Other routes that light this item up (Team covers Agents and People). */
   alsoActive?: string[];
 };
+
+const EDITOR_ICONS: Record<EditorRight, LucideIcon> = { desk: Globe, goals: Goal, answers: CircleHelp };
 
 type DepartmentGroup = {
   key: HqDepartmentKey;
@@ -111,8 +116,8 @@ export function Sidebar({ variant = 'rail' }: { variant?: 'rail' | 'drawer' }) {
   const toggleLabel = t(narrow ? 'Open the menu' : 'Collapse the menu');
   const ToggleIcon = narrow ? PanelLeftOpen : PanelLeftClose;
 
-  const top = isLocalEditor
-    ? [{ title: georgian ? 'ადგილობრივი კითხვები' : 'Local questions', href: LOCAL_DESK_ROOT, icon: Globe, exact: true }]
+  const top: NavItem[] = isLocalEditor
+    ? editorPages(user?.editor).map((p) => ({ title: georgian ? p.georgian : p.title, href: p.href, icon: EDITOR_ICONS[p.right], exact: true, count: user?.editor?.waiting[p.right] }))
     : navItemsForRole(hqItems, user?.role);
   const analyticsTools = isLocalEditor
     ? []
@@ -144,7 +149,7 @@ export function Sidebar({ variant = 'rail' }: { variant?: 'rail' | 'drawer' }) {
     >
       <div className="flex shrink-0 flex-col items-center navwide:flex-row">
         <Link
-          href={role === 'partner_staff' ? FREECROCO_ROOT : isLocalEditor ? LOCAL_DESK_ROOT : '/hq'}
+          href={role === 'partner_staff' ? FREECROCO_ROOT : isLocalEditor ? editorHome(user?.editor) ?? NO_ACCESS : '/hq'}
           aria-label="QuizBall HQ home"
           className="flex h-16 min-w-0 items-center justify-center gap-3 px-3 navwide:flex-1 navwide:justify-start navwide:gap-2 navwide:pl-4 navwide:pr-0"
         >
@@ -152,7 +157,7 @@ export function Sidebar({ variant = 'rail' }: { variant?: 'rail' | 'drawer' }) {
           <span className="hidden leading-tight navwide:block">
             <span className="block font-display text-[15px] font-semibold tracking-tight text-white">QuizBall HQ</span>
             <span className="block whitespace-nowrap text-[11px] font-medium text-slate-500">
-              {isAdmin ? 'Run by agents, steered by us' : isLocalEditor ? (georgian ? 'ადგილობრივი რედაქტორი' : 'Local editor') : t('Partner workspace')}
+              {isAdmin ? 'Run by agents, steered by us' : isLocalEditor ? (georgian ? 'რედაქტორი' : 'Editor') : t('Partner workspace')}
             </span>
           </span>
         </Link>
@@ -271,7 +276,7 @@ export function Sidebar({ variant = 'rail' }: { variant?: 'rail' | 'drawer' }) {
         <span className="hidden min-w-0 flex-1 leading-tight navwide:block">
           <span className="block truncate text-[13px] font-semibold text-white">{name}</span>
           <span className="block truncate text-[11px] text-slate-500">
-            {isAdmin ? 'Admin' : isLocalEditor ? (georgian ? 'ადგილობრივი რედაქტორი' : 'Local editor') : t('Freecroco staff member')}
+            {isAdmin ? 'Admin' : isLocalEditor ? (georgian ? 'რედაქტორი' : 'Editor') : t('Freecroco staff member')}
           </span>
         </span>
         <button
@@ -324,12 +329,13 @@ function NavLink({ item, active }: { item: NavItem; active: boolean }) {
     <Link
       href={item.href}
       title={item.hint ? `${item.title} — ${item.hint}` : item.title}
-      aria-label={item.title}
+      aria-label={item.count ? `${item.title}, ${item.count} waiting` : item.title}
       className={cn('relative justify-center gap-3 px-3 navwide:justify-start', ROW, active ? ROW_ACTIVE : ROW_IDLE)}
     >
       {active && <span className="absolute inset-y-2 left-0 hidden w-0.5 rounded-full bg-brand navwide:block" aria-hidden />}
       <Icon className={cn('size-4 shrink-0', active && 'text-brand')} />
       <span className="hidden min-w-0 flex-1 truncate navwide:block">{item.title}</span>
+      {Boolean(item.count) && <span className="shrink-0 rounded-full bg-brand px-1.5 text-[11px] font-semibold leading-5 tabular-nums text-ink max-md:static">{item.count! > 999 ? '999+' : item.count}</span>}
     </Link>
   );
 }

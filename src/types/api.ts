@@ -1,3 +1,5 @@
+import type { EditorAccess } from '@/lib/editor-pages';
+
 export interface ApiError {
   code: string;
   message: string;
@@ -114,4 +116,6 @@ export interface User {
   role?: string;
   onboarding_complete: boolean;
   created_at: string;
+  /** Only for an editor who is no admin: their pages, and what waits there. */
+  editor?: EditorAccess;
 }

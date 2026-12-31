@@ -1,6 +1,8 @@
 // Role-aware access for the dashboard. The server enforces the same split; this is UX so a partner
 // staff member never lands on (or sees links to) screens that would only answer 403.
 
+import { EDITOR_PAGES, editorHome, editorPages, type EditorAccess } from '@/lib/editor-pages';
+
 export type CmsRole = 'admin' | 'partner_staff' | 'local_editor' | 'none';
 
 export const PARTNER_STAFF_ROLE = 'partner_staff';
@@ -36,6 +38,8 @@ interface RouteRule {
 // the longest match wins, and anything unlisted is admin-only.
 export const ROUTE_ROLES: readonly RouteRule[] = [
   { route: LOCAL_DESK_ROOT, roles: ['admin', 'local_editor'] },
+  // Goals and answers through the editors' door; admins have the whole pages under Content.
+  ...EDITOR_PAGES.filter((p) => p.href !== LOCAL_DESK_ROOT).map((p) => ({ route: p.href, roles: ['local_editor'] as const })),
   { route: FREECROCO_ROOT, roles: ['admin', 'partner_staff'] },
   { route: FREECROCO_STAFF, roles: ['admin'] },
   ...FREECROCO_ADMIN_ONLY.map((route) => ({ route, roles: ['admin'] as const })),
@@ -52,22 +56,24 @@ export function rolesForPath(pathname: string): readonly CmsRole[] {
   return rule?.roles ?? DEFAULT_ROLES;
 }
 
-export function canAccessPath(role: string | null | undefined, pathname: string): boolean {
-  return rolesForPath(pathname).includes(cmsRole(role));
+/** `editor`: which pages an editor has; without it local questions alone. */
+export function canAccessPath(role: string | null | undefined, pathname: string, editor?: EditorAccess): boolean {
+  if (!rolesForPath(pathname).includes(cmsRole(role))) return false;
+  return cmsRole(role) !== 'local_editor' || editorPages(editor).some((p) => matchesRoute(pathname, p.href));
 }
 
 export const NO_ACCESS = '/no-access';
 
-export function homeForRole(role: string | null | undefined): string {
+export function homeForRole(role: string | null | undefined, editor?: EditorAccess): string {
   const r = cmsRole(role);
   if (r === 'partner_staff') return FREECROCO_ROOT;
-  if (r === 'local_editor') return LOCAL_DESK_ROOT;
+  if (r === 'local_editor') return editorHome(editor) ?? NO_ACCESS;
   return r === 'admin' ? ADMIN_HOME : NO_ACCESS;
 }
 
 /** Where the layout guard sends the user, or null when the path is theirs to see. */
-export function guardRedirect(role: string | null | undefined, pathname: string): string | null {
-  return canAccessPath(role, pathname) ? null : homeForRole(role);
+export function guardRedirect(role: string | null | undefined, pathname: string, editor?: EditorAccess): string | null {
+  return canAccessPath(role, pathname, editor) ? null : homeForRole(role, editor);
 }
 
 /** Sidebar groups the role may open: every route of the group must be allowed. */

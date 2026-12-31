@@ -90,6 +90,7 @@ const forKa = (name: string) => `${name.replace(/ა$/, 'ი')}სთვის`;
 export const COPY = {
   en: {
     pageTitle: 'Local questions',
+    yesDoes: 'A question you approve goes to players in that country.',
     ownerOffOne: (name: string) => `${name} is not switched on yet. Approved questions wait until it is.`,
     leftToday: (left: number, done: number) => `${left} to check · ${done} done today`,
     guess: 'our guess',
@@ -182,6 +183,7 @@ export const COPY = {
   },
   ka: {
     pageTitle: 'ადგილობრივი კითხვები',
+    yesDoes: 'დამტკიცებულ კითხვას ამ ქვეყნის მოთამაშეები მიიღებენ.',
     ownerOffOne: (name: string) => `${name} ჯერ არ არის ჩართული. დამტკიცებული კითხვები ჩართვას დაელოდება.`,
     leftToday: (left: number, done: number) => `დარჩა ${left} · დღეს უკვე: ${done}`,
     guess: 'ჩვენი ვარაუდით',

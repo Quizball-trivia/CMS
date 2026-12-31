@@ -313,6 +313,7 @@ export function LocalDesk({
         <div className="min-w-0">
           <h1 className={cn('font-semibold leading-tight tracking-tight text-slate-950 sm:text-xl', lang === 'ka' ? 'text-[15px]' : 'text-lg')}>{t.pageTitle}</h1>
           {checking && <p className="text-[13px] font-medium text-slate-700 sm:text-sm" data-testid="left-today-line">{t.leftToday(openCount, doneTodayCount)}</p>}
+          {checking && <p className="text-[12px] text-slate-600 sm:text-[13px]">{t.yesDoes}</p>}
         </div>
         <LangSwitch label={t.pageLang} lang={lang} onLang={chooseLang} disabled={mutating} />
       </div>

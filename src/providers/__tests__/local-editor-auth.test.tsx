@@ -27,12 +27,13 @@ vi.mock('@/lib/harness-api', () => ({
 }));
 
 function Probe() {
-  const { user, isLoading, login } = useAuth();
+  const { user, isLoading, login, refreshEditor } = useAuth();
   if (isLoading) return <div>loading</div>;
   return (
     <div>
       <span data-testid="role">{user?.role ?? 'none'}</span>
-      <span data-testid="home">{homeForRole(user?.role)}</span>
+      <span data-testid="home">{homeForRole(user?.role, user?.editor)}</span>
+      <button type="button" onClick={() => void refreshEditor?.()}>again</button>
       <button type="button" onClick={() => void login({ email: 'tato@example.invalid', password: 'pw' })}>
         sign-in
       </button>
@@ -101,6 +102,25 @@ describe('AuthProvider local-editor probe (Decisions 1-3)', () => {
     await waitFor(() => expect(screen.getByTestId('role').textContent).toBe('user'));
     expect(screen.getByTestId('home').textContent).toBe('/no-access');
     expect(mocks.localDeskMe).toHaveBeenCalledTimes(1);
+  });
+
+  it('lands on the first page with something to do, follows every right that is given or taken, and ends without any', async () => {
+    const me = (rights: [boolean, boolean, boolean], waiting: [number | null, number | null, number | null]) => ({ localEditor: true, role: 'local_editor', rights: { desk: rights[0], goals: rights[1], answers: rights[2] }, waiting: { desk: waiting[0], goals: waiting[1], answers: waiting[2] } });
+    mocks.getMe.mockResolvedValue({ id: 'u1', email: 'tato@example.invalid', role: 'user' });
+    mocks.localDeskMe.mockResolvedValue(me([true, true, true], [0, 0, 4]));
+    renderWithAuth();
+    const home = (path: string) => waitFor(() => expect(screen.getByTestId('home').textContent).toBe(path));
+    await home('/hq/answers');
+    mocks.localDeskMe.mockResolvedValue(me([true, true, false], [0, 0, null]));
+    fireEvent.click(screen.getByText('again')); await home('/hq/local');
+    mocks.localDeskMe.mockResolvedValue(me([false, true, false], [null, null, null]));
+    fireEvent.click(screen.getByText('again')); await home('/hq/goals');
+    // The server does not answer: that takes nothing away.
+    mocks.localDeskMe.mockRejectedValue(Object.assign(new Error('down'), { status: 503 }));
+    fireEvent.click(screen.getByText('again')); await waitFor(() => expect(mocks.localDeskMe).toHaveBeenCalledTimes(4)); await home('/hq/goals');
+    mocks.localDeskMe.mockRejectedValue(Object.assign(new Error('Forbidden'), { status: 403 }));
+    fireEvent.click(screen.getByText('again')); await home('/no-access');
+    expect(screen.getByTestId('role').textContent).toBe('user');
   });
 
   it('never calls /local-desk/me for admin accounts', async () => {
