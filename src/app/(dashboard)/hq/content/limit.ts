@@ -45,7 +45,7 @@ export function weekOf(accounts: readonly Account[], ai: Ai, now: number): WeekL
 }
 
 /** What stands still for want of an agent, in words of the games. */
-const WORK: Readonly<Record<string, string>> = { 'goal-looker': 'new goals', 'goal-reader': 'new goals', 'refusal-reader-codex': 'a second check of answers our games refused', 'refusal-reader-claude': 'a second check of answers our games refused', 'show-checker': 'the check of the Monday show' };
+const WORK: Readonly<Record<string, string>> = { 'goal-looker': 'new goals', 'goal-reader': 'new goals', 'refusal-reader-codex': 'a second check of answers our games refused', 'refusal-reader-claude': 'a second check of answers our games refused', 'words-reader-claude': 'closing reports that are not about a question', 'words-reader-codex': 'closing reports that are not about a question', 'show-checker': 'the check of the Monday show' };
 /** Pure: when an AI is used up: which of its agents go on with the other AI, and what waits. */
 export function without(agents: ReadonlyArray<Pick<HarnessAgent, 'slug' | 'name' | 'provider' | 'altProvider' | 'status'>>, ai: Ai): { all: number; goOn: number; waits: string[] } {
   const mine = agents.filter((a) => a.provider === ai && a.status === 'active');

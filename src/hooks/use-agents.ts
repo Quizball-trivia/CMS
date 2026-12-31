@@ -4,6 +4,7 @@ import { logger } from '@/lib/logger';
 import { getErrorLogDetails } from '@/lib/error-feedback';
 import { DEFAULT_PROMPT_TYPE } from '@/types';
 import type {
+  AgentReviewSeen,
   ListAgentJobsParams,
   SaveAgentPromptRequest,
   SpawnAgentJobRequest,
@@ -170,7 +171,7 @@ export function useReviewCount() {
 export function useApproveQuestion() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (questionId: string) => agentsApi.approveQuestion(questionId),
+    mutationFn: ({ id, seen }: { id: string; seen?: AgentReviewSeen }) => agentsApi.approveQuestion(id, seen),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: agentKeys.review() });
       queryClient.invalidateQueries({ queryKey: agentKeys.reviewCount() });
