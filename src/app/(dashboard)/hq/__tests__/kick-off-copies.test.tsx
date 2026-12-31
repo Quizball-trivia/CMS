@@ -10,7 +10,7 @@ vi.mock('@/lib/harness-api', () => ({ harnessApi: h }));
 vi.mock('@/lib/kick-off-api', () => ({ kickOffApi: k }));
 vi.mock('@/services', () => ({ apiClient: {}, ApiClientError: class extends Error {} }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
-const { KickOffCopies, modeWords, shortWords, tally, versionIn, whyWords } = await import('../content/kick-off-copies');
+const { KickOffCopies, modeWords, protectionWords, shortWords, tally, versionIn, whyWords } = await import('../content/kick-off-copies');
 
 const count = (found: string, n: number, kept = false) => ({ found, kept, n });
 const board = (over: Partial<Board> = {}): Board => ({
@@ -123,6 +123,58 @@ describe('copies in Kick Off that no longer fit their question', () => {
     fireEvent.click(at.getByRole('button', { name: 'Take it out' }));
     await waitFor(() => expect(at.getByRole('status').textContent).toContain('It is out of Kick Off.'));
     expect(at.queryByRole('button', { name: 'Put it back' })).toBeNull();
+  });
+
+  it('gives no way back to who took out what was out already', async () => {
+    serve(board({ counts: [count('answer', 1)] }), { answer: [row()] });
+    show();
+    await open();
+    const at = await openRow(/^Which moon club won\?/);
+    k.setEnabled.mockResolvedValue({ revision: '8', changed: false });
+    fireEvent.click(at.getByRole('button', { name: 'Take it out' }));
+    await waitFor(() => expect(at.getByRole('status').textContent).toBe('Somebody took it out already.'));
+    expect([at.queryByRole('button', { name: 'Put it back' }), at.queryByRole('button', { name: 'Take it out' })]).toEqual([null, null]);
+  });
+
+  it('opens with the server of the version before, and shuts what that one does not allow', async () => {
+    const { can: _can, ...before } = board({ counts: [count('answer', 1)] });
+    serve(before as Board, { answer: [row()] });
+    h.kickOffCopy.mockRejectedValue(Object.assign(new Error('no'), { status: 404 }));
+    const old = show();
+    await open();
+    fireEvent.click(await button(/^Which moon club won\?/));
+    expect((await screen.findByRole('alert')).textContent).toContain('no longer in Kick Off’s list');
+    expect(['Off', 'Only make a list', 'On'].map((name) => (screen.getByRole('button', { name }) as HTMLButtonElement).disabled)).toEqual([true, true, true]);
+    old.unmount();
+    // One that has the pair, but not yet what protects it.
+    h.kickOffCopy.mockResolvedValue(pair());
+    show();
+    await open();
+    const at = await openRow(/^Which moon club won\?/);
+    expect(['Keep it', 'Take it out'].map((name) => (at.getByRole('button', { name }) as HTMLButtonElement).disabled)).toEqual([true, true]);
+  });
+
+  it('says what really protects a copy, also after Do not keep it', async () => {
+    expect(protectionWords({ how: 'person', by: 'Cy' })).toBe('Cy decided before that it stays. If it is rewritten, it is looked at anew.');
+    serve(board({ counts: [count('answer', 1)] }), { answer: [row()] });
+    h.kickOffCopy.mockResolvedValue(pair({ kept: true, protection: { how: 'kept', by: 'Ada' } }));
+    show();
+    await open();
+    const at = await openRow(/^Which moon club won\?/);
+    expect(at.getByRole('status').textContent).toContain('Ada kept it.');
+    h.keepKickOffCopy.mockResolvedValueOnce({ kept: false, protection: { how: 'good', by: 'Bo' } });
+    fireEvent.click(at.getByRole('button', { name: 'Do not keep it' }));
+    await waitFor(() => expect(at.getByRole('status').textContent).toContain('Bo marked it Good.'));
+  });
+
+  it('counts a copy with a doubtful Good mark for the daily check, not as one that goes out', async () => {
+    const b = board({ counts: [count('answer', 2), { ...count('answer', 1), ask: true }] });
+    const t = tally(b);
+    expect([t.out, t.kept, t.check, t.kinds.map((x) => x.n)]).toEqual([2, 0, 1, [3]]);
+    serve(b, { answer: [row({ ask: true })] });
+    show();
+    await open();
+    expect((await button(/^Which moon club won\?/)).textContent).toContain('the daily check reads it first');
   });
 
   it('keeps the version on the screen and no other, and only once it is loaded', async () => {

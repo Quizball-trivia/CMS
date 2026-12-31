@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Inbox, Loader2, Check, X, CalendarClock, Trophy, ChevronDown, ChevronRight, RefreshCw, Pencil, Save } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -412,13 +412,16 @@ function ReviewItem({ item: newest, reload }: { item: AgentReviewItem; reload: (
   const [mineNow, listed] = [versionOf(item), versionOf(newest)];
   if (replaced !== null && listed !== replaced) setReplaced(null);
   const changed = refused || (mineNow !== listed && listed !== replaced);
-  const show = (on: boolean) => { setOpen(on); setHeld(on ? newest : null); };
+  // Counts the openings: what was asked for in an earlier one must not replace what this one shows.
+  const opening = useRef(0);
+  const show = (on: boolean) => { opening.current += 1; setOpen(on); setHeld(on ? newest : null); };
   const loadAgain = async () => {
+    const asked = opening.current;
     setLoading(true);
     const now = (await reload())?.find((i) => i.id === newest.id);
     setLoading(false);
     // Not in the queue any more: the row goes by itself. Not loaded: the word stays.
-    if (!now) return;
+    if (!now || opening.current !== asked) return;
     setEdit(null); setRefused(false); setHeld(open ? now : null);
     setReplaced(open && versionOf(now) !== listed ? listed : null);
   };

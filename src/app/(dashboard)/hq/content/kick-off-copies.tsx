@@ -11,7 +11,7 @@ import { harnessApi } from '@/lib/harness-api';
 import { formatTbilisi } from '@/lib/hq-time';
 import { kickOffApi } from '@/lib/kick-off-api';
 import { cn } from '@/lib/utils';
-import type { KickOffCopies as Board, KickOffCopy, KickOffCopyFound, KickOffCopyMode, KickOffCopyPair, KickOffCopyText } from '@/types';
+import type { KickOffCopies as Board, KickOffCopy, KickOffCopyFound, KickOffCopyMode, KickOffCopyPair, KickOffCopyProtection, KickOffCopyText } from '@/types';
 import { errorMessage, Panel } from '../hq-ui';
 import { Fold } from './fold';
 import { useFocusBack } from './focus-back';
@@ -39,7 +39,7 @@ const copies = (n: number) => `${num(n)} ${n === 1 ? 'copy' : 'copies'}`;
 export function tally(b: Pick<Board, 'counts'>) {
   const sum = (which: (c: Board['counts'][number]) => boolean) => b.counts.filter(which).reduce((n, c) => n + c.n, 0);
   return {
-    out: sum((c) => goesOut(c.found) && !c.kept), kept: sum((c) => goesOut(c.found) && c.kept), check: sum((c) => KINDS.some((k) => k.key === c.found && !k.goes)),
+    out: sum((c) => goesOut(c.found) && !c.kept && !c.ask), kept: sum((c) => goesOut(c.found) && c.kept), check: sum((c) => KINDS.some((k) => k.key === c.found && (!k.goes || (c.ask === true && !c.kept)))),
     kinds: KINDS.flatMap((k) => { const n = sum((c) => c.found === k.key); return n > 0 ? [{ ...k, n }] : []; }),
   };
 }
@@ -106,7 +106,7 @@ function Inside({ b, old }: { b: Board; old: boolean }) {
               </button>
             ))}
           </div>
-          <List key={kind.key} found={kind.key} may={b.can.decide} />
+          <List key={kind.key} found={kind.key} may={b.can?.decide ?? false} />
         </div>
       ) : b.walk && !b.counting && <p>Every copy fits its question.</p>}
     </div>
@@ -126,6 +126,7 @@ function Switch({ b, out }: { b: Board; out: number }) {
   const change = useSetHarnessPolicy();
   const focusBack = useFocusBack();
   const [asking, setAsking] = useState(false);
+  const may = b.can?.switch ?? false;
   const set = (mode: KickOffCopyMode) => change.mutate({ key: 'copies.mode', value: mode }, {
     onSuccess: () => toast.success(`Copies in Kick Off: ${MODES.find((m) => m.key === mode)!.label.toLowerCase()}`),
     onError: (e) => toast.error(errorMessage(e, 'Only a founder can change this.')),
@@ -134,8 +135,8 @@ function Switch({ b, out }: { b: Board; out: number }) {
     <div>
       <div role="group" aria-label="What it does" className="grid grid-cols-3 gap-1 rounded-lg border border-slate-200 bg-white p-1 sm:inline-grid sm:min-w-[26rem]">
         {MODES.map((m) => (
-          <button key={m.key} type="button" aria-pressed={m.key === b.mode} disabled={change.isPending || !b.can.switch} onClick={() => { if (m.key !== b.mode) { if (m.key === 'on') setAsking(true); else set(m.key); } }}
-            className={cn('min-h-10 rounded-md px-2 text-[13px] font-medium leading-tight focus-visible:outline-2 focus-visible:outline-brand disabled:cursor-not-allowed', m.key === b.mode ? '' : !b.can.switch && 'opacity-50', m.key === b.mode ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100')}>
+          <button key={m.key} type="button" aria-pressed={m.key === b.mode} disabled={change.isPending || !may} onClick={() => { if (m.key !== b.mode) { if (m.key === 'on') setAsking(true); else set(m.key); } }}
+            className={cn('min-h-10 rounded-md px-2 text-[13px] font-medium leading-tight focus-visible:outline-2 focus-visible:outline-brand disabled:cursor-not-allowed', m.key === b.mode ? '' : !may && 'opacity-50', m.key === b.mode ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100')}>
             {m.label}
           </button>
         ))}
@@ -180,7 +181,7 @@ function Copy({ c, may }: { c: KickOffCopy; may: boolean }) {
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full items-start gap-3 px-3.5 py-3 text-left hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">
         <span className="min-w-0 flex-1">
           <span className="block break-words font-medium text-slate-950">{c.question}</span>
-          <span className="mt-0.5 block break-words text-[13px] text-slate-600">{whyWords(c)}{c.kept && ' A person kept it.'}</span>
+          <span className="mt-0.5 block break-words text-[13px] text-slate-600">{whyWords(c)}{c.kept ? ' A person kept it.' : c.ask && goesOut(c.found) && ' It was marked Good once, but it may have changed since: the daily check reads it first.'}</span>
         </span>
         <ChevronDown className={cn('mt-0.5 h-4 w-4 shrink-0 text-slate-500 transition-transform', open && 'rotate-180')} aria-hidden />
       </button>
@@ -263,32 +264,37 @@ function Both({ c, may }: { c: KickOffCopy; may: boolean }) {
   );
 }
 
+/** Pure: what keeps a copy in the game, and whose word that is. */
+export const protectionWords = (p: KickOffCopyProtection): string =>
+  `${p.how === 'kept' ? `${p.by} kept it` : p.how === 'good' ? `${p.by} marked it Good` : `${p.by} decided before that it stays`}. If it is rewritten, it is looked at anew.`;
+
 function Decide({ c, pair, may, reload }: { c: KickOffCopy; pair: KickOffCopyPair; may: boolean; reload: () => void }) {
   // What was done here since it was opened. What the list says comes only with the next look of the program. `out`: the change that took it out.
   const [kept, setKept] = useState(pair.kept);
-  const [turned, setTurned] = useState<{ on: boolean; revision: string | undefined } | null>(null);
+  const [safe, setSafe] = useState(pair.protection);
+  const [turned, setTurned] = useState<{ on: boolean; revision: string | undefined; already: boolean } | null>(null);
   const [bad, setBad] = useState<{ text: string; stale: boolean } | null>(null);
   const failed = (e: unknown) => setBad({ text: errorMessage(e, 'It did not work.'), stale: (e as { status?: number }).status === 409 });
-  const keep = useMutation({ mutationFn: (on: boolean) => harnessApi.keepKickOffCopy(c.id, pair.hash, on), onMutate: () => setBad(null), onSuccess: (_, on) => setKept(on), onError: failed });
+  const keep = useMutation({ mutationFn: (on: boolean) => harnessApi.keepKickOffCopy(c.id, pair.hash, on), onMutate: () => setBad(null), onSuccess: (r, on) => { setKept(on); setSafe(r.protection); }, onError: failed });
   const turn = useMutation({
     // Always the version on the screen, and the last change this page knows of: anything else the server refuses.
     mutationFn: (on: boolean) => kickOffApi.setEnabled(c.id, on, pair.hash, turned?.revision ?? pair.revision),
-    onMutate: () => setBad(null), onSuccess: (r, on) => setTurned({ on, revision: r.revision }), onError: failed,
+    onMutate: () => setBad(null), onSuccess: (r, on) => setTurned({ on, revision: r.revision, already: r.changed === false }), onError: failed,
   });
   const busy = keep.isPending || turn.isPending;
   const shut = busy || !may || bad?.stale === true;
   const spin = <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden />;
   const live = turned ? turned.on : pair.enabled;
   const canKeep = goesOut(c.found) && !kept && live && !turned;
-  const said = turned?.on === false ? 'It is out of Kick Off. New matches do not ask it.' : turned?.on ? 'It is back in Kick Off as you see it here. If it is rewritten, it is looked at anew.'
-    : !live ? 'It is out of Kick Off already.' : kept ? 'It is kept as you see it here. If it is rewritten, it is looked at anew.'
+  const said = turned?.already ? (turned.on ? 'Somebody put it back already.' : 'Somebody took it out already.') : turned?.on === false ? 'It is out of Kick Off. New matches do not ask it.' : turned?.on ? 'It is back in Kick Off as you see it here. If it is rewritten, it is looked at anew.'
+    : !live ? 'It is out of Kick Off already.' : safe ? protectionWords(safe) : kept ? 'It is kept as you see it here. If it is rewritten, it is looked at anew.'
       : !may ? 'Only the HQ team can decide here.' : pair.bank ? 'Take it out: only Kick Off stops asking it. The question itself stays as it is.' : 'Take it out: Kick Off stops asking it.';
   return (
     <div className="flex flex-wrap items-center gap-2">
       {canKeep && <Button type="button" size="sm" variant="outline" disabled={shut} onClick={() => keep.mutate(true)}>{keep.isPending && spin}Keep it</Button>}
       {kept && live && !turned && <Button type="button" size="sm" variant="outline" disabled={shut} onClick={() => keep.mutate(false)}>{keep.isPending && spin}Do not keep it</Button>}
       {live && !turned && <Button type="button" size="sm" variant="outline" className="border-red-300 text-red-700 hover:bg-red-50 hover:text-red-800" disabled={shut} onClick={() => turn.mutate(false)}>{turn.isPending && spin}Take it out</Button>}
-      {turned?.on === false && turned.revision && <Button type="button" size="sm" variant="outline" disabled={shut} onClick={() => turn.mutate(true)}>{turn.isPending && spin}Put it back</Button>}
+      {turned?.on === false && !turned.already && turned.revision && <Button type="button" size="sm" variant="outline" disabled={shut} onClick={() => turn.mutate(true)}>{turn.isPending && spin}Put it back</Button>}
       {bad?.stale && <Button type="button" size="sm" variant="outline" onClick={reload}>Load it again</Button>}
       <p role="status" className={cn('min-w-0 flex-1 basis-full text-[13px] sm:basis-60', bad ? 'text-red-700' : 'text-slate-600')}>{bad?.text ?? said}</p>
     </div>

@@ -54,6 +54,25 @@ describe('approving a question of the agents', { timeout: 20_000 }, () => {
     await waitFor(() => expect(client.post).toHaveBeenLastCalledWith(expect.stringMatching(/approve$/), { seen: seen('2') }));
   });
 
+  it('does not let a late answer replace a row that was closed and opened anew', async () => {
+    now = queue('Which moon club won?', '1');
+    show();
+    await openIt();
+    now = queue('Which moon club lost?', '2');
+    await screen.findByText(WORD, undefined, { timeout: 6000 });
+    // The reload hangs, and answers with what was there when it was asked.
+    let answer!: (v: unknown) => void;
+    client.get.mockImplementation((url: string) => (/\/review$/.test(url) ? new Promise((r) => { answer = r; }) : Promise.resolve(/count$/.test(url) ? { count: 1 } : { items: [] })));
+    fireEvent.click(await button('Load it again'));
+    await waitFor(() => expect(answer).toBeTruthy());
+    fireEvent.click(await button('Close the answers'));
+    await openIt();
+    expect(texts('Which moon club lost?')).toBeGreaterThan(0);
+    answer(queue('Which moon club drew?', '3'));
+    expect(await screen.findByText(WORD)).toBeTruthy();
+    expect([texts('Which moon club lost?') > 0, texts('Which moon club drew?'), (await button(/^Approve$/)).disabled]).toEqual([true, 0, true]);
+  });
+
   it('says the same when the server knows of a change before the page does', async () => {
     now = queue('Which moon club won?', '1');
     show();
