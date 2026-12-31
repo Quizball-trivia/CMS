@@ -883,6 +883,9 @@ describe('a country whose questions go live after our checks', () => {
     rerender(<LocalDesk data={live({ reviewQueue: [{ ...item, held: { why: 'changed', said: [] } }] })} filter="held" {...props} onReadIt={onReadIt} />);
     expect(screen.queryByRole('button', { name: 'I read it, it is right' })).toBeNull();
     expect(screen.getByTestId('held-why').textContent).toMatch(/it was changed/);
+    rerender(<LocalDesk data={live({ reviewQueue: [{ ...item, held: { why: 'checkers', said: [] } }] })} filter="held" {...props} onReadIt={onReadIt} />);
+    expect(screen.queryByRole('button', { name: 'I read it, it is right' })).toBeNull();
+    expect(screen.getByTestId('held-why').textContent).toMatch(/waits for our two checkers/);
   });
 
   it('where a person says yes first, what is live has a list too, and can be taken out there', async () => {
