@@ -100,7 +100,7 @@ it('says the same number of what is in a game, without what is only stored', asy
 it('counts the same broken things on Today, in the picture and on Agents, and nobody twice', async () => {
   await today();
   expect(screen.getByRole('status').textContent).toBe('At least 2 things wait for you.');
-  expect(screen.getByRole('heading', { name: /^What you have to do/ }).textContent).toBe('What you have to do: 3 1 broken, 2 decisions');
+  expect(screen.getByRole('heading', { name: /^What waits, and what is broken/ }).textContent).toBe('What waits, and what is broken: 3 1 broken, 2 decisions');
   await how();
   expect(step(/^1\. Football data/)).toContain('1 broken');
   await agents();

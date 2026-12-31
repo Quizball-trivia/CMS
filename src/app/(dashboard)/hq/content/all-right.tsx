@@ -15,7 +15,7 @@ export function AllRight({ rows, now, onPage }: { rows: readonly StandRow[]; now
   const isWarning = (r: StandRow) => r.tone === 'bad' || r.tone === 'soon';
   const groups = [{ name: 'Look here', rows: rows.filter(isWarning) }, { name: 'Checked, all right', rows: rows.filter((r) => !isWarning(r)) }].filter((g) => g.rows.length > 0);
   // An AI at its limit comes back by itself, and a number that did not load is asked again: nobody has to mend it.
-  const mends = (r: Pick<StandRow, 'key'>) => !['codex', 'claude', 'limited', 'players'].includes(r.key);
+  const mends = (r: { key: string }) => !['codex', 'claude', 'limited'].includes(r.key) && !(r.key === 'players' && !rows.some((x) => x.key === 'players' && x.tone === 'bad'));
   const rowMark = (r: StandRow) => whoFixes(`${r.key} ${r.name} ${r.head ?? ''} ${r.text}`, now);
   return (
     <section aria-label="Is everything all right?" className={cn('hq-card overflow-hidden', tone === 'bad' && 'border-red-200')}>

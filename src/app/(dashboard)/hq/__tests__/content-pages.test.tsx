@@ -332,7 +332,7 @@ describe('the old Content page beside the new one', () => {
     try {
       const { default: Page } = await import('../content/page');
       render(<Page />);
-      expect(screen.getByRole('heading', { name: 'What you have to do' })).toBeTruthy();
+      expect(screen.getByRole('heading', { name: 'What waits, and what is broken' })).toBeTruthy();
       expect(screen.getByRole('heading', { name: 'The games today' })).toBeTruthy();
       expect(screen.getByText('503 Service Unavailable')).toBeTruthy();
       fireEvent.click(screen.getByRole('button', { name: 'Retry' }));

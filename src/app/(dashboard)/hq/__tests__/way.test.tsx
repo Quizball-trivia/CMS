@@ -227,10 +227,10 @@ describe('the headline', () => {
     expect([standOf(empty).tone, said(empty), standOf(empty).rows[0]!.tone]).toEqual(['bad', 'Krill Days has nothing for players today.', 'bad']);
     // Only what a person has to do is for them; a fault is told beside it, red while nobody is on it.
     const top = (over: object) => { const s = standOf({ ...input, ...over }); return [s.tone, s.title.map((p) => p.text).join(' '), s.subline]; };
-    expect(top({ broken: 1, decide: 2 })).toEqual(['bad', '2 things wait for you.', '1 fault, nobody is on it yet. All 2 games are live.']);
+    expect(top({ broken: 1, decide: 2 })).toEqual(['bad', '2 things wait for you.', '1 fault: see who is on it. All 2 games are live.']);
     expect(top({ broken: 3, decide: 2, fixing: 3 })).toEqual(['soon', '2 things wait for you.', '3 faults are being fixed. All 2 games are live.']);
     expect(top({ broken: 4, decide: 0, fixing: 2, yours: 1 })).toEqual(['bad', '1 thing waits for you.', '3 faults, 2 of them being fixed. All 2 games are live.']);
-    expect(top({ broken: 1 })).toEqual(['bad', '1 fault, nobody is on it yet.', 'All 2 games are live.']);
+    expect(top({ broken: 1 })).toEqual(['bad', '1 fault: see who is on it.', 'All 2 games are live.']);
     expect(top({ broken: 2, fixing: 2 })).toEqual(['soon', '2 faults are being fixed.', 'All 2 games are live.']);
     const needsYou = standOf({ ...input, decide: 3, jobs: [{ state: 'known', id: 'source-last_match', detail: 'Played on 6 Jul, 174 days ago; the matches since then are missing.' }] });
     expect([needsYou.tone, said({ ...input, decide: 3, jobs: [{ state: 'known', id: 'source-last_match', detail: 'Played on 6 Jul, 174 days ago; the matches since then are missing.' }] }), needsYou.subline]).toEqual([

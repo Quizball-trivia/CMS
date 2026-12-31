@@ -78,7 +78,7 @@ export function standOf({ lines, broken, brokenNames = [], decide, fixing = 0, y
   const forYou = decide + yours;
   const rest = broken - yours;
   const waits = `${atLeast(some(forYou, 'thing waits', 'things wait'))} for you.`;
-  const faults = rest <= 0 ? '' : fixing >= rest ? `${some(rest, 'fault is', 'faults are')} being fixed.` : `${some(rest, 'fault', 'faults')}${fixing > 0 ? `, ${fixing} of them being fixed` : ', nobody is on it yet'}.`;
+  const faults = rest <= 0 ? '' : fixing >= rest ? `${some(rest, 'fault is', 'faults are')} being fixed.` : `${some(rest, 'fault', 'faults')}${fixing > 0 ? `, ${fixing} of them being fixed` : ': see who is on it'}.`;
   let title: TitlePart[];
   let subline: string;
   if (empty.length > 0 || silent !== null) {

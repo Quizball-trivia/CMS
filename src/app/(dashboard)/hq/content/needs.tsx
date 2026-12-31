@@ -17,12 +17,12 @@ import { readerAlarm, seatState, stuckCount } from './plain';
 import { FixBadge } from './top';
 import { nameOf, needHand } from './trouble';
 import { forPlayers } from './way-plan';
-import { whoFixes } from './who-fixes';
+import { whoFixes, type FixMark } from './who-fixes';
 
 // What only a person can settle: the first thing on Today, one line and one button each. What is broken now stands
 // first and is red; what waits for a decision is not red, because nothing is wrong with it.
 
-export interface Need { key: string; kind: 'broken' | 'decide'; /** How many things this line stands for. */ n: number; text: string; detail: string; to: PageKey; more?: Record<string, string>; /** What the button does. */ act: string; /** Said in "decide on …". */ what?: string; /** Worker IDs represented by an aggregate broken row. */ ids?: readonly string[] }
+export interface Need { key: string; kind: 'broken' | 'decide'; /** How many things this line stands for. */ n: number; text: string; detail: string; to: PageKey; more?: Record<string, string>; /** What the button does. */ act: string; /** Said in "decide on …". */ what?: string; /** Worker IDs represented by an aggregate broken row. */ ids?: readonly string[]; /** Each of them in words, to tell who has it. */ each?: readonly string[] }
 
 const names = (list: ReadonlyArray<{ name: string }>) => listed([...list.slice(0, 3).map((x) => x.name), ...(list.length > 3 ? [`${list.length - 3} more`] : [])]);
 
@@ -51,8 +51,8 @@ export function needsList({ data, team, games, checker, check, makers = [], goal
   const refusedGate = check && !check.passed ? check.tests.filter((t) => !t.ok) : null;
   const waits = makers.filter((m) => isWaiting(m) && !isTestCopy(m.id)).map((m) => ({ name: nameOf(m) }));
   const low = games.filter((g) => g.daysLeft !== null && g.daysLeft < URGENT_DAYS && isShown(g.key)).sort((a, b) => a.daysLeft! - b.daysLeft!);
-  // A refused build of the football database is one fault: its builder and its test do not stand beside it once more.
-  const broken = needHand([...everybody(team.agents), ...everybody(team.programs)].filter(forPlayers)).filter((w) => !refusedGate || !['career-store', 'facts-gate'].includes(w.id));
+  // A refused build of the football database is one fault: its test, and the builder that says so itself, do not stand beside it once more.
+  const broken = needHand([...everybody(team.agents), ...everybody(team.programs)].filter(forPlayers)).filter((w) => !refusedGate || !(w.id === 'facts-gate' || (w.id === 'career-store' && /\b(?:gate|refused|safety check)\b/i.test(w.failing ?? w.detail))));
   const logins = data.accounts.filter((a) => seatState(a, now).kind === 'login');
   const stuck = stuckCount(data);
   const reader = readerAlarm(data.secondReader);
@@ -66,7 +66,7 @@ export function needsList({ data, team, games, checker, check, makers = [], goal
   const own: Need[] = [
     ...low.map((g): Need => ({ key: `low-${g.key}`, kind: 'broken', n: 1, text: g.daysLeft === 0 ? `${g.name} has nothing after today` : `${g.name} runs out in ${some(g.daysLeft!, 'day')}`, detail: 'Players may find an empty game if no new days are added.', to: 'games', more: { game: g.key }, act: 'Review game' })),
     ...(logins.length ? [{ key: 'login', kind: 'broken' as const, n: logins.length, text: `${some(logins.length, 'AI account needs', 'AI accounts need')} a new login`, detail: names(logins.map((a) => ({ name: a.label }))), to: 'engine' as const, act: 'Review accounts' }] : []),
-    ...(broken.length > 2 ? [{ key: 'broken', kind: 'broken' as const, n: broken.length, ids: broken.map((w) => w.id), text: `${broken.length} agents failed`, detail: names(broken), to: 'agents' as const, more: { state: 'needs' }, act: `Review ${broken.length} agents` }]
+    ...(broken.length > 2 ? [{ key: 'broken', kind: 'broken' as const, n: broken.length, ids: broken.map((w) => w.id), each: broken.map((w) => `${w.id} ${w.name} ${w.failing ?? w.detail}`), text: `${broken.length} agents failed`, detail: names(broken), to: 'agents' as const, more: { state: 'needs' }, act: `Review ${broken.length} agents` }]
       : broken.map((w): Need => ({ key: `broken-${w.id}`, kind: 'broken', n: 1, text: `${w.name} is broken: its last try failed`, detail: w.group === 'facts' ? 'The games go on with the last good copy' : w.does.replace(/\.$/, ''), to: 'agents', more: { state: 'needs', agent: w.id }, act: 'Review why' }))),
     ...(refusedGate ? [{ key: 'gate', kind: 'broken' as const, n: 1, text: 'The safety check stopped the new football database', detail: `${refusedGate.length ? `${names(refusedGate.map((t) => ({ name: t.title })))}. ` : ''}The games keep the old copy`, to: 'football' as const, more: { view: 'programs' }, act: 'Review why' }] : []),
     ...(stuck ? [{ key: 'stuck', kind: 'broken' as const, n: 1, text: `${some(stuck, 'question was', 'questions were')} not checked`, detail: data.settings.paused ? 'The checking program broke off. HQ is paused' : 'HQ tried three times and gave up', to: 'questions' as const, more: { state: 'person' }, act: them(stuck, 'Review 1 question', `Review ${num(stuck)} questions`) }] : []),
@@ -97,9 +97,16 @@ export function todoSays(needs: readonly Need[]): string | null {
 export const decisionsIn = (needs: readonly Need[]): number => needs.filter((x) => x.kind === 'decide').length;
 
 /** Pure: who has it in hand. A decision is always for a person; so is a login. */
-const markOf = (x: Need, now?: number) => (x.kind === 'decide' ? { owner: 'you' as const, label: 'You' as const, note: '' } : whoFixes(`${x.key} ${x.text} ${x.detail}`, now, x.key === 'login' ? 'you' : 'nobody'));
+const marksOf = (x: Need, now?: number): FixMark[] => (x.kind === 'decide' ? [{ owner: 'you', label: 'You', note: '' }] : (x.each ?? [`${x.key} ${x.text} ${x.detail}`]).map((says) => whoFixes(says, now, x.key === 'login' ? 'you' : 'nobody')));
+/** Pure: one mark for the line. Of several faults the one nobody has counts. */
+const markOf = (x: Need, now?: number): FixMark => {
+  const marks = marksOf(x, now);
+  const open = marks.find((m) => m.owner !== 'fixing');
+  const fixing = marks.filter((m) => m.owner === 'fixing').length;
+  return open && fixing > 0 ? { ...open, note: `${fixing} of ${marks.length} are being fixed` } : open ?? marks[0]!;
+};
 /** Pure: how many of the broken things are with the team, or with a person. */
-export const ownedBy = (needs: readonly Need[], owner: 'fixing' | 'you', now?: number): number => needs.reduce((t, x) => t + (x.kind === 'broken' && markOf(x, now).owner === owner ? x.n : 0), 0);
+export const ownedBy = (needs: readonly Need[], owner: 'fixing' | 'you', now?: number): number => needs.reduce((t, x) => t + (x.kind !== 'broken' ? 0 : x.each ? marksOf(x, now).filter((m) => m.owner === owner).length : marksOf(x, now)[0]!.owner === owner ? x.n : 0), 0);
 
 const FIRST = 4;
 export function Needs({ needs, known, old = false, now, onPage, onRetry }: { /** Everything came in once, and some of it could not be read again. */ old?: boolean; /** Reads again what could not be loaded. */ onRetry?: () => void; needs: readonly Need[]; /** False: something this is told from could not be loaded. */ known: boolean; now?: number; onPage: (page: PageKey, more?: Record<string, string>) => void }) {
@@ -108,7 +115,7 @@ export function Needs({ needs, known, old = false, now, onPage, onRetry }: { /**
   const rest = needs.length - FIRST;
   return (
     <section aria-labelledby="needs-you" className="hq-card overflow-hidden">
-      <h2 id="needs-you" tabIndex={-1} className="sr-only">What you have to do{needs.length > 0 ? `: ${broken + decide}` : ''}{broken > 0 && decide > 0 ? ` ${broken} broken, ${some(decide, 'decision')}` : ''}</h2>
+      <h2 id="needs-you" tabIndex={-1} className="sr-only">What waits, and what is broken{needs.length > 0 ? `: ${broken + decide}` : ''}{broken > 0 && decide > 0 ? ` ${broken} broken, ${some(decide, 'decision')}` : ''}</h2>
       {!known && needs.length > 0 && <p className="flex flex-wrap items-center gap-x-3 border-b border-slate-100 px-4 py-2 text-[13px] text-slate-700">{old ? 'Some of this could not be read again and may be old.' : 'Some information could not be loaded, so there may be more.'} {onRetry && <button type="button" onClick={onRetry} className="min-h-8 rounded font-medium text-slate-950 underline decoration-slate-400 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-brand">Try again</button>}</p>}
       {needs.length === 0 && <p className="px-4 py-3 text-sm text-slate-700">{known ? 'Nothing today. Everything goes on without you.' : 'Not everything could be loaded, so something may be missing here.'}{!known && onRetry && <> <button type="button" onClick={onRetry} className="min-h-8 rounded font-medium text-slate-950 underline decoration-slate-400 underline-offset-4 hover:decoration-slate-950 focus-visible:outline-2 focus-visible:outline-brand">Try again</button></>}</p>}
       <ul className="divide-y divide-slate-100">
