@@ -201,6 +201,35 @@ export interface DeskCampaign {
   days: Array<{ day: string; game: OrderableGameKey; topic: string; wanted: number; ready: number; stage: OrderStage; waitsFor: LocalDeskOrder['waitsFor'] }>;
 }
 
+interface TopicNeeds { questions: number; numbers: number }
+/** A Kick Off topic for one country. A yes has it filled, and it opens by itself. */
+export interface DeskTopicIdea {
+  id: string;
+  kind: 'topic';
+  day: string;
+  country: string;
+  topicId: string;
+  /** It was there before and was switched off. */
+  back: boolean;
+  title: Record<DeskLang, string>;
+  why: Record<DeskLang, string>;
+  imageUrl: string;
+  needs: TopicNeeds;
+}
+
+/** One that somebody said yes to, and how far it is. */
+export interface DeskTopic {
+  id: string;
+  country: string;
+  title: Record<DeskLang, string>;
+  state: 'filling' | 'open' | 'stopped';
+  by: string;
+  needs: TopicNeeds;
+  questions: number;
+  numbers: number;
+  canStop: boolean;
+}
+
 /** Why a country has no new ideas by noon. */
 export type IdeasMissingWhy = 'no_worker' | 'accounts' | 'login' | 'shut' | 'tries' | 'waiting' | 'none';
 
@@ -233,9 +262,11 @@ export interface LocalDeskData {
   canOrder?: boolean;
   /** The games something that runs now can make. */
   makers?: OrderableGameKey[];
-  ideas?: Array<DeskIdea | DeskCampaignIdea>;
+  ideas?: Array<DeskIdea | DeskCampaignIdea | DeskTopicIdea>;
   /** Missing on an older server. */
   campaigns?: DeskCampaign[];
+  /** Missing from a server from before. */
+  topics?: DeskTopic[];
   /** From noon on: whose ideas of this morning did not come. Missing on an older server. */
   ideasMissing?: Array<{ country: string; why: IdeasMissingWhy }>;
   takenAt: string;
@@ -343,10 +374,17 @@ export interface LocalDeskStopCampaignResult {
   refreshFailed?: boolean;
 }
 
+export interface LocalDeskStopTopicResult {
+  market: string;
+  topicId: string;
+  desk: LocalDeskData | null;
+  refreshFailed?: boolean;
+}
+
 export interface LocalDeskConfirmIdeaResult {
   ideaId: string;
   status: 'ordered';
-  /** Null for a campaign, which became several. */
+  /** Null for a campaign, which became several, and for a topic. */
   order: LocalDeskOrder | null;
   desk: LocalDeskData | null;
   refreshFailed?: boolean;
@@ -377,6 +415,7 @@ export interface DeskOrderHandlers {
   onConfirmIdea: (ideaId: string, change: LocalDeskIdeaChange) => Promise<LocalDeskConfirmIdeaResult>;
   /** Missing where nothing can be stopped, as in the preview. */
   onStopCampaign?: (campaignId: string) => Promise<LocalDeskStopCampaignResult>;
+  onStopTopic?: (topicId: string) => Promise<LocalDeskStopTopicResult>;
   onDeclineIdea: (ideaId: string, reason?: string) => Promise<unknown>;
 }
 
