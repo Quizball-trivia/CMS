@@ -121,8 +121,10 @@ export default function HqLocalDeskPage() {
   if (error && (!effectiveData || status === 403 || status === 404)) {
     if (status === 404) {
       return (
-        <div className="mx-auto max-w-2xl py-8">
+        <div className="mx-auto max-w-2xl space-y-4 py-8">
           <EmptyState>{t.deskOff}</EmptyState>
+          {/* Goals and doubtful answers go on without the desk, and so does who may open them. */}
+          {isAdmin && <LocalDeskEditorsBox />}
         </div>
       );
     }

@@ -200,7 +200,8 @@ export interface LocalDeskData {
   openCountsByGame?: Partial<Record<ReviewableGameKey, number>>;
   failedCountsByGame?: Partial<Record<ReviewableGameKey, number>>;
   reviewedToday: number;
-  agent: AgentInfo;
+  /** Only for admins. */
+  agent?: AgentInfo;
   countries: DeskCountry[];
   needs: LocalNeed[];
   reviewQueue: ReviewItem[];

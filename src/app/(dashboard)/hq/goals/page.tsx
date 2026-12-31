@@ -14,14 +14,14 @@ import { EmptyState } from '../hq-ui';
 const SAID = { yes: 'is in the game now.', again: 'was sent back to be drawn again.', no: 'was turned down.', unsure: '' };
 
 export default function EditorGoalsPage() {
-  const { page, decide, undo, busy } = useEditorPage('goals', () => harnessApi.editorGoals(), (v: { id: string; word: EditorGoalWord; at: string; note?: string }) => harnessApi.editorDecideGoal(v), (id: string) => harnessApi.editorUndo('goals', id));
+  const { page, error, decide, undo, busy } = useEditorPage('goals', () => harnessApi.editorGoals(), (v: { id: string; word: EditorGoalWord; at: string; note?: string }) => harnessApi.editorDecideGoal(v), (id: string) => harnessApi.editorUndo('goals', id));
   const [open, setOpen] = useState<string | null>(null);
   const goals = page.data?.goals ?? [];
   const card = goals.find((c) => c.id === open) ?? goals[0];
   return (
     <div className="space-y-5">
       <EditorTop title="Goals" yes="Watch the clip next to our drawing. A yes puts the goal in Guess the Goal, and players get it from then on." />
-      <EditorPageState loaded={Boolean(page.data)} error={page.error} onRetry={() => void page.refetch()}>
+      <EditorPageState loaded={Boolean(page.data)} error={error} onRetry={() => void page.refetch()}>
         <LastDecision last={page.data?.last ?? null} said={SAID} busy={busy} onUndo={(id) => undo.mutate(id)} />
         {!card ? <EmptyState>No goal waits for you. New ones come by themselves.</EmptyState> : (
           <div className="grid items-start gap-5 lg:grid-cols-[17rem_1fr] [&>*]:min-w-0">

@@ -13,7 +13,7 @@ import type {
   LocalDeskUndoResult,
 } from '@/app/(dashboard)/hq/local/local-desk.types';
 import { apiClient } from '@/services';
-import type { EditorAccess } from '@/lib/editor-pages';
+import type { EditorAccess, EditorRight } from '@/lib/editor-pages';
 import type { EditorAnswers, EditorAnswerWord, EditorGoals, EditorGoalWord, HarnessHurtBoard, HarnessHurtDay, HarnessOutputBoard, HarnessReadsBoard, HarnessAgentLatest, HarnessAgentsWork, HarnessMade, HarnessMadeQuery, HarnessMadeText, HarnessGameLines, HarnessGameLineDetail, HarnessShelfPage, HarnessAnswerChecks, HarnessTransfers, HarnessTransferScout, HarnessTransfersQuery, HarnessTriedAnswer, HarnessFlow, HarnessFootball, HarnessFootballClubDetail, HarnessFootballPeople, HarnessMakers, HarnessRefused, HarnessRefusedAnswer, HarnessReportedPage, HarnessShowEmail, HarnessContentDay, HarnessContentMap, HarnessEngTask, HarnessEngTaskStatus, HarnessEngTasks, HarnessDayRound, HarnessDays, HarnessFeedback, HarnessFeedbackPastEmails, HarnessFeedbackRead, HarnessIdeaKind, HarnessMarket, HarnessGameChange, HarnessGameChanges, HarnessGames, HarnessReport, HarnessReports, HarnessCreateEvent, HarnessCreateRequest, HarnessItemAction, HarnessOverview, HarnessPriority, HarnessSettings, HarnessUpdateSettingsRequest, HarnessOutreach, HarnessOutreachMessage, HarnessOutreachSettings, HarnessOutreachUpdate, HarnessInvestorStatus, HarnessReplyDecision, HarnessItemMark, HarnessMarks, HarnessShelfItem, QuestionChecker, QuestionByHand, QuestionPutBack, HarnessAnswerFind, HarnessAnswerTester, HarnessTrial, HarnessTrialGame, HarnessTrialTitle, CountryGame, CountryLevel, CountryList, CountryView, AskCategory, AskContentBody, AskedContent, ContentDesk, CountryAsked, GoalBoards, GoalDecision, GoalState, HarnessDoubtChecker } from '@/types';
 
 const BASE = '/admin/harness';
@@ -201,7 +201,7 @@ export const harnessApi = {
   editorDecideAnswer({ kind, id, word }: { kind: 'doubts' | 'refused'; id: string; word: EditorAnswerWord }): Promise<{ note: string }> {
     return apiClient.post(`${BASE}/local-desk/answers/${kind}/${encodeURIComponent(id)}`, { word });
   },
-  editorUndo(page: 'goals' | 'answers', decisionId: string): Promise<{ undone: true }> {
+  editorUndo(page: 'goals' | 'answers', decisionId: string): Promise<{ undone: true; /** What became of it, when it does not wait here again. */ note: string }> {
     return apiClient.delete(`${BASE}/local-desk/${page}/decisions/${encodeURIComponent(decisionId)}`);
   },
   localDesk(
@@ -247,8 +247,9 @@ export const harnessApi = {
   localDeskEditorsAdd(email: string): Promise<{ editor: LocalDeskEditorItem; alreadyActive: boolean }> {
     return apiClient.post(`${BASE}/local-desk-editors`, { email });
   },
-  localDeskEditorsRights(userId: string, rights: EditorAccess['rights']): Promise<{ userId: string; rights: EditorAccess['rights'] }> {
-    return apiClient.put(`${BASE}/local-desk-editors/${encodeURIComponent(userId)}/rights`, rights);
+  /** One page of one person, on or off; the others stay as they are. */
+  localDeskEditorsRight(userId: string, right: EditorRight, on: boolean): Promise<{ userId: string; rights: EditorAccess['rights'] }> {
+    return apiClient.put(`${BASE}/local-desk-editors/${encodeURIComponent(userId)}/right`, { right, on });
   },
   localDeskEditorsDisable(userId: string): Promise<{ userId: string; active: false; changed: boolean }> {
     return apiClient.delete(`${BASE}/local-desk-editors/${encodeURIComponent(userId)}`);

@@ -7,14 +7,16 @@ import type { EditorAccess } from '@/lib/editor-pages';
 import { canAccessPath, guardRedirect, homeForRole } from '@/lib/freecroco/access';
 import type { ReactNode } from 'react';
 
-const api = vi.hoisted(() => ({ editorGoals: vi.fn(), editorDecideGoal: vi.fn(), editorAnswers: vi.fn(), editorDecideAnswer: vi.fn(), editorUndo: vi.fn(), localDeskEditors: vi.fn(), localDeskEditorsRights: vi.fn() }));
-const h = vi.hoisted(() => ({ refresh: vi.fn(async () => undefined), error: vi.fn() }));
+const api = vi.hoisted(() => ({ editorGoals: vi.fn(), editorDecideGoal: vi.fn(), editorAnswers: vi.fn(), editorDecideAnswer: vi.fn(), editorUndo: vi.fn(), localDeskEditors: vi.fn(), localDeskEditorsRight: vi.fn(), localDesk: vi.fn() }));
+const h = vi.hoisted(() => ({ refresh: vi.fn(async () => undefined), error: vi.fn(), message: vi.fn() }));
 vi.mock('@/lib/harness-api', () => ({ harnessApi: api }));
 vi.mock('@/providers', () => ({ useAuth: () => ({ user: { role: 'local_editor' }, refreshEditor: h.refresh }) }));
-vi.mock('sonner', () => ({ toast: { error: h.error, success: vi.fn(), warning: vi.fn() } }));
+vi.mock('sonner', () => ({ toast: { error: h.error, message: h.message, success: vi.fn(), warning: vi.fn() } }));
 vi.mock('../content/goal-replay', () => ({ GoalReplay: ({ onSeen }: { onSeen: (s: boolean) => void }) => <button type="button" onClick={() => onSeen(true)}>clip</button> }));
 const { default: GoalsPage } = await import('../goals/page');
 const { default: AnswersPage } = await import('../answers/page');
+const { default: LocalPage } = await import('../local/page');
+const { AuthContext } = await import('@/providers/auth-provider');
 const { LocalDeskEditorsBox } = await import('../local/local-desk-editors-box');
 
 const show = (page: ReactNode) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } })}>{page}</QueryClientProvider>);
@@ -28,7 +30,7 @@ const doubt = (over = {}) => ({ id: 'd1', state: 'person', round: 2, doubt: 'The
 const refused = { id: 'a'.repeat(16), game: 'zone-match', question: 'Mossford × Fernland', answer: 'Ollo Brindle', verdict: 'right', reason: 'Two readers say so.', action: '', state: 'held' };
 
 describe('the pages of an editor who is no admin', () => {
-  beforeEach(() => { for (const m of [...Object.values(api), h.refresh, h.error]) m.mockReset(); h.refresh.mockResolvedValue(undefined); });
+  beforeEach(() => { for (const m of [...Object.values(api), h.refresh, h.error, h.message]) m.mockReset(); h.refresh.mockResolvedValue(undefined); });
   afterEach(cleanup);
 
   it('opens only the pages they have, however the address is typed, of everything the CMS has', () => {
@@ -51,13 +53,13 @@ describe('the pages of an editor who is no admin', () => {
 
   it('puts a goal in the game only with its clip seen, asks for a note to send it back or refuse it, and undoes the last word', async () => {
     api.editorGoals.mockResolvedValue({ goals: [goal(1), goal(2)], last: null });
-    api.editorDecideGoal.mockResolvedValue({ state: 'live' }); api.editorUndo.mockResolvedValue({ undone: true });
+    api.editorDecideGoal.mockResolvedValue({ state: 'live' }); api.editorUndo.mockResolvedValue({ undone: true, note: 'It is out of the game again.' });
     show(<GoalsPage />);
     expect((await screen.findByText(/A yes puts the goal in Guess the Goal/))).toBeTruthy();
     await screen.findByRole('button', { name: 'Put in the game' });
     expect(button('Put in the game').disabled).toBe(true);
     fireEvent.click(button('clip'));
-    api.editorGoals.mockResolvedValue({ goals: [goal(2)], last: { id: 'l1', title: 'Lunardi 1', word: 'yes', at: '' } });
+    api.editorGoals.mockResolvedValue({ goals: [goal(2)], last: { id: 'l1', title: 'Lunardi 1', word: 'yes', at: '', changed: false } });
     fireEvent.click(button('Put in the game'));
     await screen.findByText(/is in the game now/);
     expect(api.editorDecideGoal.mock.calls[0]![0]).toEqual({ id: 'g1', at: '2026-12-31T05:00:00.000Z', word: 'yes' });
@@ -71,6 +73,7 @@ describe('the pages of an editor who is no admin', () => {
     await waitFor(() => expect(button('Undo').disabled).toBe(false));
     fireEvent.click(button('Undo'));
     await waitFor(() => expect(api.editorUndo).toHaveBeenCalledWith('goals', 'l1'));
+    await waitFor(() => expect(h.message).toHaveBeenCalledWith('It is out of the game again.'));
     // Nothing of the Goal maker around it.
     expect(document.body.textContent).not.toMatch(/switch|Take out of the game|Extra question back/i);
   });
@@ -107,16 +110,48 @@ describe('the pages of an editor who is no admin', () => {
     expect(h.refresh).toHaveBeenCalled();
   });
 
+  it('offers no way back when somebody worked on it since', async () => {
+    api.editorAnswers.mockResolvedValue({ doubts: [], refused: [], total: 0, last: { id: 'l1', title: 'Ollo Brindle', word: 'yes', at: '', changed: true } });
+    show(<AnswersPage />);
+    expect(await screen.findByText('Somebody worked on this since. Ask the team.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  });
+
+  it('closes at the first refused click, with its cards still on the screen and the rights not to be had', async () => {
+    api.editorAnswers.mockResolvedValue({ doubts: [], refused: [refused], total: 1, last: null });
+    api.editorDecideAnswer.mockRejectedValue(Object.assign(new Error('Insufficient permissions'), { status: 403 }));
+    h.refresh.mockImplementation(() => new Promise(() => undefined));
+    show(<AnswersPage />);
+    await screen.findByText('Ollo Brindle');
+    api.editorAnswers.mockImplementation(() => new Promise(() => undefined));
+    fireEvent.click(button(/^Yes, it is right/));
+    expect(await screen.findByText(/You cannot open this page any more/)).toBeTruthy();
+    expect(screen.queryByText('Ollo Brindle')).toBeNull();
+  });
+
+  it('keeps the box of rights for admins when local questions are switched off, and for nobody else', async () => {
+    api.localDesk.mockRejectedValue(Object.assign(new Error('Not found'), { status: 404 }));
+    api.localDeskEditors.mockResolvedValue({ items: [] });
+    const as = (role: string) => show(<AuthContext.Provider value={{ user: { role } as never, isLoading: false, isAuthenticated: true, login: vi.fn(), logout: vi.fn() }}><LocalPage /></AuthContext.Provider>);
+    as('admin');
+    expect(await screen.findByText('People who can work here')).toBeTruthy();
+    cleanup(); as('local_editor');
+    await waitFor(() => expect(document.body.textContent).toMatch(/\S/));
+    await waitFor(() => expect(screen.queryByText('Loading…')).toBeNull());
+    expect(screen.queryByText('People who can work here')).toBeNull();
+  });
+
   it('lets an admin see and change the three rights of a person', async () => {
     const person = { userId: 'u1', email: 'tato@alazani.invalid', name: 'Tato Alazani', addedAt: '', lastSignInAt: null, rights: { desk: true, goals: false, answers: false } };
     api.localDeskEditors.mockResolvedValue({ items: [person, { ...person, userId: 'u2', name: 'Older server', rights: undefined }] });
-    api.localDeskEditorsRights.mockResolvedValue({});
+    api.localDeskEditorsRight.mockResolvedValue({});
     show(<LocalDeskEditorsBox />);
     const boxes = async () => (await screen.findAllByRole('checkbox')) as HTMLInputElement[];
     expect((await boxes()).map((b) => [b.closest('label')!.textContent, b.checked])).toEqual([['Local questions', true], ['Goals', false], ['Doubtful answers', false]]);
     api.localDeskEditors.mockResolvedValue({ items: [{ ...person, rights: { desk: true, goals: true, answers: false } }] });
     fireEvent.click(screen.getByLabelText('Goals'));
     await waitFor(() => expect((screen.getByLabelText('Goals') as HTMLInputElement).checked).toBe(true));
-    expect(api.localDeskEditorsRights).toHaveBeenCalledWith('u1', { desk: true, goals: true, answers: false });
+    // That one alone: another admin may have changed the rest since this page was read.
+    expect(api.localDeskEditorsRight.mock.calls).toEqual([['u1', 'goals', true]]);
   });
 });

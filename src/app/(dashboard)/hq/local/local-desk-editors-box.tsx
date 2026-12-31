@@ -4,7 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { DESK_ONLY, EDITOR_PAGES, type EditorRight } from '@/lib/editor-pages';
+import { EDITOR_PAGES, type EditorRight } from '@/lib/editor-pages';
 import { harnessApi } from '@/lib/harness-api';
 import { Panel } from '../hq-ui';
 import type { LocalDeskEditorItem } from './local-desk.types';
@@ -58,7 +58,7 @@ export function LocalDeskEditorsBox() {
     setChanging(true);
     setActionError(null);
     try {
-      await harnessApi.localDeskEditorsRights(person.userId, { ...DESK_ONLY.rights, ...person.rights, [right]: on });
+      await harnessApi.localDeskEditorsRight(person.userId, right, on);
     } catch (err) {
       setActionError(errorMessage(err, 'Could not change what this person can open.'));
     } finally {
@@ -84,7 +84,7 @@ export function LocalDeskEditorsBox() {
   return (
     <Panel className="space-y-3 p-4">
       <h2 className="text-sm font-semibold text-slate-950">People who can work here</h2>
-      <p className="text-xs text-slate-600">They see only the pages ticked here, and nothing else of HQ. A change counts from their next click. Only admins see this tab.</p>
+      <p className="text-xs text-slate-600">They see only the pages ticked here, and nothing else of HQ. A change counts from their next click. Only admins see this box.</p>
 
       <form onSubmit={(e) => void handleAdd(e)} className="flex flex-col gap-2 sm:flex-row">
         <Input

@@ -49,12 +49,12 @@ const Row = ({ name, children }: { name: string; children: ReactNode }) => (
 );
 
 export default function EditorAnswersPage() {
-  const { page, decide, undo, busy } = useEditorPage('answers', () => harnessApi.editorAnswers(), (v: { kind: 'doubts' | 'refused'; id: string; word: EditorAnswerWord }) => harnessApi.editorDecideAnswer(v), (id: string) => harnessApi.editorUndo('answers', id));
+  const { page, error, decide, undo, busy } = useEditorPage('answers', () => harnessApi.editorAnswers(), (v: { kind: 'doubts' | 'refused'; id: string; word: EditorAnswerWord }) => harnessApi.editorDecideAnswer(v), (id: string) => harnessApi.editorUndo('answers', id));
   const data = page.data;
   return (
     <div className="space-y-5">
       <EditorTop title="Doubtful answers" yes="A yes says that it is right: a question stays in the game as it is, and a typed answer counts from tomorrow, once the nightly tests pass." />
-      <EditorPageState loaded={Boolean(data)} error={page.error} onRetry={() => void page.refetch()}>
+      <EditorPageState loaded={Boolean(data)} error={error} onRetry={() => void page.refetch()}>
         <LastDecision last={data?.last ?? null} said={SAID} busy={busy} onUndo={(id) => undo.mutate(id)} />
         {data && data.doubts.length + data.refused.length === 0 && <EmptyState>Nothing waits for you. New ones come by themselves.</EmptyState>}
         {data && (

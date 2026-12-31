@@ -87,7 +87,7 @@ const outs = new Map<string, string>();
 const deskDecided = new Map<string, string>();
 /** Decisions on an editor's goals and answers, until a reload. */
 const editorSaid: Array<{ page: 'goals' | 'answers'; of: string; word: EditorLast['word']; title: string }> = [];
-const lastSaid = (page: 'goals' | 'answers'): EditorLast | null => { const d = editorSaid.filter((x) => x.page === page).at(-1); return d ? { id: d.of, title: d.title, word: d.word, at: new Date().toISOString() } : null; };
+const lastSaid = (page: 'goals' | 'answers'): EditorLast | null => { const d = editorSaid.filter((x) => x.page === page).at(-1); return d ? { id: d.of, title: d.title, word: d.word, at: new Date().toISOString(), changed: false } : null; };
 const levels = new Map<string, CountryLevel>();
 const asked: AskedContent[] = [];
 const CHANCE: Record<CountryLevel, number> = { never: 0, less: 0.4, normal: 1, more: 1.8, most: 2.6 };
@@ -245,11 +245,11 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
       editorSaid.push({ page: 'answers', of: id, word, title: all.doubts.find((d) => d.id === id)?.title ?? all.refused.find((a) => a.id === id)?.answer ?? '' });
       return { note: '' };
     },
-    editorUndo: async (_page: unknown, id: unknown) => { editorSaid.splice(editorSaid.findIndex((d) => d.of === id), 1); return { undone: true }; },
-    localDeskEditorsRights: async (userId: unknown, rights: unknown) => {
+    editorUndo: async (_page: unknown, id: unknown) => { editorSaid.splice(editorSaid.findIndex((d) => d.of === id), 1); return { undone: true, note: '' }; },
+    localDeskEditorsRight: async (userId: unknown, right: unknown, on: unknown) => {
       const one = previewEditors.find((e) => e.userId === userId);
-      if (one) one.rights = rights as EditorAccess['rights'];
-      return { userId, rights };
+      if (one?.rights) one.rights = { ...one.rights, [String(right)]: on === true };
+      return { userId, rights: one?.rights };
     },
     localDeskEditors: async () => ({ items: [...previewEditors] }),
     localDeskEditorsAdd: async (email: unknown) => {
