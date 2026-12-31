@@ -222,7 +222,8 @@ export interface DeskTopic {
   id: string;
   country: string;
   title: Record<DeskLang, string>;
-  state: 'filling' | 'open' | 'stopped';
+  /** short: too few of its number questions passed, and there are no more. */
+  state: 'filling' | 'open' | 'stopped' | 'short';
   by: string;
   needs: TopicNeeds;
   questions: number;

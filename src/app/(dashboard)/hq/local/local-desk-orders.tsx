@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils';
 import { Panel } from '../hq-ui';
 import { ToneMark, type Tone } from '../content/top';
 import { GAME_LABELS, LEVEL_LABELS, LIVE_WORDS, countryName } from './local-desk.copy';
-import { DECLINE_REASONS, ORDERS_COPY, refusedList } from './local-desk-orders.copy';
+import { DECLINE_REASONS, knownIdeas, ORDERS_COPY, refusedList } from './local-desk-orders.copy';
 import type { DeskCampaignIdea, DeskIdea, DeskTopicIdea, DeskLang, DeskLevel, DeskOrderHandlers, LocalDeskData, OrderStage } from './local-desk.types';
 
 const LEVELS: readonly DeskLevel[] = ['mixed', 'easy', 'medium', 'hard'];
@@ -45,7 +45,7 @@ export function DeskOrders({ data, lang, busy, onBusy, onCreateOrder, onAskPress
   data: LocalDeskData; lang: DeskLang; busy: boolean; onBusy: (busy: boolean) => void; onRefresh?: () => Promise<unknown> | void;
 }) {
   const t = ORDERS_COPY[lang];
-  const ideas = data.ideas ?? [];
+  const ideas = knownIdeas(data.ideas);
   const makers = data.makers ?? [];
   const [notice, setNotice] = useState<Notice | null>(null);
   const [working, setWorking] = useState<string | null>(null);
@@ -155,6 +155,8 @@ export function DeskOrders({ data, lang, busy, onBusy, onCreateOrder, onAskPress
   };
 
   const flag = (code: string) => { const c = data.countries.find((x) => x.code === code); return c ? `${c.flag} ${countryName(c, lang)}` : code.toUpperCase(); };
+  // A topic is for everybody who shares a market.
+  const marketFlag = (code: string) => (code === 'de' ? `🇩🇪🇦🇹 ${t.germanyAustria}` : flag(code));
   const canOrder = makers.includes('moneyDrop');
   const dayOf = (day: string) => `${day.slice(8)}.${day.slice(5, 7)}.${day.slice(0, 4)}`;
   const spin = (what: string) => (working === what ? <Loader2 className="mr-1.5 h-3.5 w-3.5 motion-safe:animate-spin" aria-hidden /> : null);
@@ -250,7 +252,7 @@ export function DeskOrders({ data, lang, busy, onBusy, onCreateOrder, onAskPress
                     {/* eslint-disable-next-line @next/next/no-img-element -- a small picture of the game itself */}
                     {/^https:\/\//i.test(idea.imageUrl) && <img src={idea.imageUrl} alt="" className="h-16 w-20 shrink-0 rounded-lg border border-slate-200 object-cover" />}
                     <div className="min-w-0">
-                      <p className="text-xs text-slate-600"><span className="font-semibold text-slate-900">{t.kickOff}</span> · {flag(idea.country)}</p>
+                      <p className="text-xs text-slate-600"><span className="font-semibold text-slate-900">{t.kickOff}</span> · {marketFlag(idea.country)}</p>
                       <h3 className="mt-1 text-base font-semibold text-slate-950">{idea.title[lang]}</h3>
                       <p className="mt-1 text-sm text-slate-700"><span className="font-medium">{t.whyNow}:</span> {idea.why[lang]}</p>
                     </div>
@@ -369,9 +371,9 @@ export function DeskOrders({ data, lang, busy, onBusy, onCreateOrder, onAskPress
             <Panel key={k.id} className="space-y-2 p-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0 flex-1 space-y-0.5">
-                  <p className="text-sm font-medium text-slate-950">{flag(k.country)} · {k.title[lang]}</p>
+                  <p className="text-sm font-medium text-slate-950">{marketFlag(k.country)} · {k.title[lang]}</p>
                   <p className="text-xs text-slate-600">{t.topicFar(k.questions, k.needs.questions, k.numbers, k.needs.numbers)} · {t.by(k.by)}</p>
-                  <p className="flex items-center gap-1.5 text-xs text-slate-800"><ToneMark tone={TONE[k.state === 'filling' ? 'making' : k.state === 'open' ? 'done' : 'cancelled']} />{t.topicState[k.state]}</p>
+                  <p className="flex items-center gap-1.5 text-xs text-slate-800"><ToneMark tone={TONE[k.state === 'filling' ? 'making' : k.state === 'open' ? 'done' : k.state === 'short' ? 'trouble' : 'cancelled']} />{t.topicState[k.state]}</p>
                 </div>
                 {k.canStop && onStopTopic && stopping !== k.id && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setStopping(k.id)}>{t.topicStop}</Button>}
               </div>

@@ -63,6 +63,23 @@ describe('Kick Off topics', () => {
     await waitFor(() => expect(onStopTopic).toHaveBeenCalledWith('x1'));
   });
 
+  it('while orders are off a topic can still be stopped, and the page says what a stop does', async () => {
+    const onStopTopic = vi.fn().mockResolvedValue({});
+    show({ canOrder: false, ideas: [], topics: [begun()] }, { ...handlers(), onStopTopic } as never);
+    fireEvent.click(button('Stop'));
+    expect(screen.getByText(/What an AI is writing right now is still finished, but players never see it/)).not.toBeNull();
+    fireEvent.click(button('Yes, stop it'));
+    await waitFor(() => expect(onStopTopic).toHaveBeenCalledWith('x1'));
+  });
+
+  it('one without numbers enough says so; "de" is Germany and Austria; a kind from a newer server is passed by', () => {
+    show({ ideas: [topic({ country: 'de' }), { id: 'z', kind: 'riddle', country: 'ge' } as never], topics: [begun({ state: 'short', canStop: false })] });
+    expect(screen.getByText(/Not enough number questions passed/)).not.toBeNull();
+    expect(screen.getByText(/Germany and Austria/)).not.toBeNull();
+    expect(screen.getByRole('tab', { name: /ideas and orders \(1\)/i })).not.toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Accept' })).toHaveLength(1);
+  });
+
   it('a server from before, which knows no topics', () => { show({}); expect(screen.queryByText('Kick Off topics')).toBeNull(); });
 });
 
