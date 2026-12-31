@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, ArrowDown, Check, ExternalLink, Loader2, X } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { AlertTriangle, ArrowDown, Check, ChevronLeft, ChevronRight, ExternalLink, Loader2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
@@ -24,6 +24,9 @@ export function ReviewCard({
   busy,
   saving,
   step,
+  place,
+  total,
+  onPlace,
   onStep,
   onDecide,
   onBringBack,
@@ -38,6 +41,10 @@ export function ReviewCard({
   busy: boolean;
   saving: boolean;
   step: ReviewStep;
+  /** Where it stands in its list, from 0, and how to look at the others without deciding anything. */
+  place: number;
+  total: number;
+  onPlace: (place: number) => void;
   onStep: (step: ReviewStep) => void;
   /** It is out: the only thing to decide is whether it comes back. */
   onBringBack?: () => void;
@@ -89,6 +96,12 @@ export function ReviewCard({
   const country = <span className="block text-[11px] font-normal leading-tight sm:inline sm:text-sm sm:font-medium">{t.forCountry(countryName)}</span>;
 
   const list = LIST_WORDS[lang];
+  const looks = total > 1 && step !== 'change' && step !== 'not_good';
+  const moveTo = (to: number, label: string, icon: ReactNode, first: boolean) => (
+    <button type="button" aria-label={label} aria-keyshortcuts={first ? 'ArrowLeft' : 'ArrowRight'} disabled={busy || to < 0 || to >= total} onClick={() => onPlace(to)} className="inline-flex min-h-10 min-w-11 items-center justify-center gap-1 rounded-md border border-slate-300 bg-white px-2 text-sm font-medium text-slate-900 transition-colors hover:bg-slate-100 disabled:opacity-40 sm:px-3">
+      {first && icon}<span className="hidden sm:inline">{label}</span>{!first && icon}
+    </button>
+  );
   return (
     <Panel className="p-3 sm:p-4">
       {item.against?.length ? (
@@ -186,6 +199,16 @@ export function ReviewCard({
 
       {/* `data-stays`: the decision stays in reach at the bottom of the window until the card ends. */}
       <div data-stays className="sticky bottom-0 z-[5] -mx-3 -mb-3 mt-3 rounded-b-[0.875rem] border-t border-slate-200 bg-white px-3 pb-1 pt-2.5 sm:-mx-4 sm:-mb-4 sm:px-4">
+        {looks && (
+          <div className="mb-2 flex items-center justify-between gap-2">
+            {(!onBringBack && proofLink('sm:hidden')) || <span className="sm:hidden" />}
+            <nav aria-label={list.lookThrough} className="flex items-center gap-2 sm:w-full sm:justify-between">
+              {moveTo(place - 1, list.previous, <ChevronLeft className="h-4 w-4" aria-hidden />, true)}
+              <span data-testid="place" className="min-w-16 text-center text-sm font-medium tabular-nums text-slate-700">{list.place(place + 1, total)}</span>
+              {moveTo(place + 1, list.next, <ChevronRight className="h-4 w-4" aria-hidden />, false)}
+            </nav>
+          </div>
+        )}
         {onBringBack ? (
           <Button type="button" disabled={busy} onClick={onBringBack} className="mb-2 h-12 w-full bg-slate-950 text-white hover:bg-slate-800">{saving ? t.saving : list.bringBack}</Button>
         ) : step === 'change' ? (
@@ -236,7 +259,7 @@ export function ReviewCard({
           </div>
         ) : (
           <>
-          {proofLink('-mt-1 mb-1 sm:hidden')}
+          {!looks && proofLink('-mt-1 mb-1 sm:hidden')}
           <div className={cn('grid gap-2', blocked || approved ? 'grid-cols-2' : 'grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.3fr)]')}>
             {!blocked && !approved && <Button type="button" disabled={busy} onClick={() => onDecide('good')} className="h-12 gap-1.5 whitespace-normal bg-emerald-700 px-1 text-[13px] leading-tight sm:text-sm text-white hover:bg-emerald-800 disabled:opacity-40">
               {saving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Check className="hidden h-4 w-4 sm:block" aria-hidden />}

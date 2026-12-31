@@ -208,11 +208,14 @@ export const harnessApi = {
     country?: string,
     filter?: DeskQueueFilter,
     game?: 'moneyDrop' | 'careerPath' | 'missingXi' | 'countdown',
+    /** The place in the list, from 0: the page it stands on comes back. */
+    at?: number,
   ): Promise<LocalDeskData> {
     const params = new URLSearchParams();
     if (country) params.set('country', country);
     if (filter) params.set('filter', filter);
     if (game) params.set('game', game);
+    if (at) params.set('at', String(at));
     const qs = params.toString();
     return apiClient.get<LocalDeskData>(`${BASE}/local-desk${qs ? `?${qs}` : ''}`);
   },

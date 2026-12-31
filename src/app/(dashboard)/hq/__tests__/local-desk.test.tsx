@@ -878,12 +878,77 @@ describe('a country whose questions go live after our checks', () => {
 });
 
 describe('looking through a list without deciding anything', () => {
+  const cards = (n: number, over: Partial<ReviewItem> = {}) => Array.from({ length: n }, (_, i) => ({ ...makeData().reviewQueue[0]!, id: `card-${i + 1}`, previewEn: { ...makeData().reviewQueue[0]!.previewEn, prompt: `Question ${i + 1}?` }, ...over }));
+  const list = (queue: ReviewItem[], over: Partial<LocalDeskData> = {}) => makeData({ gate: 'spot_check', live: { total: 3, seen: 3, out: 3, held: 0 }, reviewQueue: queue, reviewTotal: queue.length, from: 0, ...over });
+  const isOff = (name: string) => (screen.getByRole('button', { name }) as HTMLButtonElement).disabled;
+
+  it('what is live has a next and a previous, says where it stands, and asks for no word on it', () => {
+    const props = { ...noopProps(), onPlace: vi.fn() };
+    const { rerender } = render(<LocalDesk data={list(cards(3))} filter="seen" place={0} {...props} />);
+    expect([screen.getByTestId('place').textContent, isOff('Previous'), isOff('Next')]).toEqual(['1 of 3', true, false]);
+    expect(screen.queryByRole('button', { name: /fine, next|^approve/i })).toBeNull();
+    fireEvent.keyDown(window, { key: 'a' }); fireEvent.keyDown(window, { key: 'ArrowLeft' });
+    expect(props.onPlace).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    // No waiting between two of them: nothing is decided here.
+    rerender(<LocalDesk data={list(cards(3))} filter="seen" place={1} {...props} />);
+    expect(screen.getByText('Question 2?')).not.toBeNull();
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    expect(props.onPlace.mock.calls).toEqual([[1], [2]]);
+    rerender(<LocalDesk data={list(cards(3))} filter="seen" place={2} {...props} />);
+    expect([screen.getByTestId('place').textContent, isOff('Next')]).toEqual(['3 of 3', true]);
+    // In the middle of a reason or a note nothing moves away.
+    fireEvent.click(screen.getByRole('button', { name: /ask for an edit/i }));
+    fireEvent.keyDown(window, { key: 'ArrowLeft' });
+    expect(props.onPlace).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('navigation', { name: 'Look through this list' })).toBeNull();
+    expect(props.onReview).not.toHaveBeenCalled();
+  });
+
+  it('so has what was taken out; one alone in its list has none', () => {
+    const props = { ...noopProps(), onPlace: vi.fn(), onBringBack: vi.fn() };
+    const out = cards(2, { against: [{ id: 'm', at: 'then', by: 'Tarn Editor', note: '', change: false, since: false }] });
+    const { rerender } = render(<LocalDesk data={list(out)} filter="out" {...props} />);
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    expect(props.onPlace).toHaveBeenCalledWith(1);
+    fireEvent.click(pageIn('ქართული'));
+    expect([screen.getByTestId('place').textContent, isOff('წინა'), isOff('შემდეგი')]).toEqual(['1 / 2', true, false]);
+    rerender(<LocalDesk data={list(out.slice(0, 1))} filter="out" {...props} />);
+    expect(screen.queryByTestId('place')).toBeNull();
+  });
+
+  it('nothing moves while something is being saved or loaded', () => {
+    const props = { ...noopProps(), onPlace: vi.fn() };
+    const { rerender } = render(<LocalDesk data={list(cards(3))} filter="seen" refreshing {...props} />);
+    fireEvent.keyDown(window, { key: 'ArrowRight' }); fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    rerender(<LocalDesk data={list(cards(3))} filter="seen" refreshFailed {...props} />);
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    expect(props.onPlace).not.toHaveBeenCalled();
+  });
+
+  it('an older server sends one page and no place: no more than that page is counted', () => {
+    render(<LocalDesk data={{ ...list(cards(20)), from: undefined, reviewTotal: 41 }} filter="out" place={0} {...noopProps()} onPlace={vi.fn()} />);
+    expect(screen.getByTestId('place').textContent).toBe('1 of 20');
+  });
+
   it('an empty list of objections is none: it is decided on like any other', () => {
-    const props = { ...noopProps(), onBringBack: vi.fn() };
-    render(<LocalDesk data={makeData({ gate: 'spot_check', reviewQueue: [{ ...makeData().reviewQueue[0]!, against: [] }] })} {...props} />);
+    const props = { ...noopProps(), onPlace: vi.fn(), onBringBack: vi.fn() };
+    render(<LocalDesk data={list(cards(1, { against: [] }))} {...props} />);
     expect(screen.queryByRole('button', { name: 'Bring it back' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Fine, next' })).not.toBeNull();
     fireEvent.keyDown(window, { key: 'a' });
     expect(props.onReview).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens on the ideas when no question waits for a yes, though the country on screen says how many are live', () => {
+    const both = (en: string) => ({ en, ka: en });
+    const idea = { id: 'i1', day: '2026-12-31', country: 'ge', game: 'moneyDrop' as const, count: 3, difficulty: 'easy' as const, topic: 'Tarn Cup', title: both('Tarn Cup'), why: both('It starts on Friday.'), examples: [] };
+    const data = list(cards(2), { canOrder: true, openCountsByCountry: { ge: 2, tr: 0 }, ideas: [idea], countries: makeData().countries.map((c) => ({ ...c, gate: c.code === 'ge' ? 'spot_check' as const : 'wait_for_good' as const })) });
+    const { unmount } = render(<LocalDesk data={data} {...noopProps()} />);
+    expect(screen.getByRole('tab', { name: 'Questions' }).getAttribute('aria-selected')).toBe('false');
+    unmount();
+    // One of Turkey waits for a yes.
+    render(<LocalDesk data={{ ...data, openCountsByCountry: { ge: 2, tr: 1 } }} {...noopProps()} />);
+    expect(screen.getByRole('tab', { name: 'Questions' }).getAttribute('aria-selected')).toBe('true');
   });
 });

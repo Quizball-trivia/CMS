@@ -15,6 +15,9 @@ import type { DeskQueueFilter, LocalDeskData, ReviewableGameKey } from './local-
 
 /** The language chosen on the page, for what is said before the page itself is there. */
 const noChange = () => () => {};
+/** A page of the list, as the server cuts it. */
+const PAGE = 20;
+const keyOf = (country: string | undefined, filter: DeskQueueFilter, game: ReviewableGameKey | undefined, place: number) => ['hq', 'local-desk', country ?? 'default', filter, game ?? 'all', Math.floor(place / PAGE)] as const;
 const statusOf = (error: unknown) => (error as { status?: number } | null)?.status;
 
 export default function HqLocalDeskPage() {
@@ -24,21 +27,21 @@ export default function HqLocalDeskPage() {
   const [selectedCountry, setSelectedCountry] = useState<string | undefined>(undefined);
   const [selectedGame, setSelectedGame] = useState<ReviewableGameKey | undefined>(undefined);
   const [filter, setFilter] = useState<DeskQueueFilter>('open');
+  // The place in the list that is looked at. Another list starts at its beginning.
+  const [place, setPlace] = useState(0);
   const [lastData, setLastData] = useState<LocalDeskData | null>(null);
   // The number in an editor's menu follows, and a right that was taken shows at the next click.
   const refreshEditor = auth?.refreshEditor;
   const lang = useSyncExternalStore(noChange, readDeskLang, () => 'en' as const);
 
-  const queryKey = useMemo(
-    () => ['hq', 'local-desk', selectedCountry ?? 'default', filter, selectedGame ?? 'all'] as const,
-    [selectedCountry, filter, selectedGame],
-  );
+  const pageStart = Math.floor(place / PAGE) * PAGE;
+  const queryKey = useMemo(() => keyOf(selectedCountry, filter, selectedGame, pageStart), [selectedCountry, filter, selectedGame, pageStart]);
 
   // Rule 1: NO cache on the desk query (staleTime 0, gcTime 0, always refetch on country/filter/game change).
   const { data, error, isFetching, refetch } = useQuery({
     queryKey,
     // The country once shown is asked for by its name: otherwise the server picks another one as soon as this one is done.
-    queryFn: () => harnessApi.localDesk(selectedCountry ?? lastData?.selectedCountry, filter, selectedGame).catch((e: unknown) => { if (statusOf(e) === 403) void refreshEditor?.(); throw e; }),
+    queryFn: () => harnessApi.localDesk(selectedCountry ?? lastData?.selectedCountry, filter, selectedGame, pageStart).catch((e: unknown) => { if (statusOf(e) === 403) void refreshEditor?.(); throw e; }),
     // Offline it fails and is said, it never waits in silence with an old card on screen.
     networkMode: 'always',
     staleTime: 0,
@@ -65,7 +68,7 @@ export default function HqLocalDeskPage() {
   const openCountryRef = useRef<string | undefined>(selectedCountry ?? effectiveData?.selectedCountry);
   const activeFilterRef = useRef<DeskQueueFilter>(filter);
   const activeGameRef = useRef<ReviewableGameKey | undefined>(selectedGame);
-  const activeKeyRef = useRef<readonly [string, string, string, DeskQueueFilter, string]>(queryKey);
+  const activeKeyRef = useRef<ReturnType<typeof keyOf>>(queryKey);
   useEffect(() => {
     openCountryRef.current = selectedCountry ?? effectiveData?.selectedCountry;
     activeFilterRef.current = filter;
@@ -76,25 +79,28 @@ export default function HqLocalDeskPage() {
   const handleSelectCountry = useCallback((country: string) => {
     openCountryRef.current = country;
     activeGameRef.current = undefined;
-    activeKeyRef.current = ['hq', 'local-desk', country, activeFilterRef.current, 'all'];
+    activeKeyRef.current = keyOf(country, activeFilterRef.current, undefined, 0);
+    setPlace(0);
     setSelectedCountry(country);
     setSelectedGame(undefined);
   }, []);
 
   const handleSelectFilter = useCallback((nextFilter: DeskQueueFilter) => {
     activeFilterRef.current = nextFilter;
-    activeKeyRef.current = ['hq', 'local-desk', selectedCountry ?? 'default', nextFilter, activeGameRef.current ?? 'all'];
+    activeKeyRef.current = keyOf(selectedCountry, nextFilter, activeGameRef.current, 0);
+    setPlace(0);
     setFilter(nextFilter);
   }, [selectedCountry]);
 
   const handleSelectGame = useCallback((nextGame: ReviewableGameKey | undefined) => {
     activeGameRef.current = nextGame;
-    activeKeyRef.current = ['hq', 'local-desk', selectedCountry ?? 'default', activeFilterRef.current, nextGame ?? 'all'];
+    activeKeyRef.current = keyOf(selectedCountry, activeFilterRef.current, nextGame, 0);
+    setPlace(0);
     setSelectedGame(nextGame);
   }, [selectedCountry]);
 
   // Rule 2 & post-commit refresh resilience:
-  // If the mutation saved cleanly (`desk` present) AND matches the currently open country, filter & game,
+  // If the mutation saved cleanly (`desk` present) AND matches the currently open country, filter, game & page,
   // apply it directly; otherwise trigger a fresh read of the active view.
   // The buttons stay shut until the list after the decision is there, so nobody decides on the same card twice.
   const applyMutationDesk = useCallback(
@@ -104,7 +110,8 @@ export default function HqLocalDeskPage() {
         desk &&
         desk.selectedCountry === openCountryRef.current &&
         (desk.filter ?? 'open') === activeFilterRef.current &&
-        (desk.selectedGame ?? undefined) === activeGameRef.current
+        (desk.selectedGame ?? undefined) === activeGameRef.current &&
+        (desk.from ?? 0) === activeKeyRef.current[5] * PAGE
       ) {
         queryClient.setQueryData(activeKeyRef.current, desk);
         setLastData(desk);
@@ -168,6 +175,8 @@ export default function HqLocalDeskPage() {
         onSelectCountry={handleSelectCountry}
         onSelectFilter={handleSelectFilter}
         onSelectGame={handleSelectGame}
+        place={place}
+        onPlace={setPlace}
         onReview={async (itemId, body) => {
           await queryClient.cancelQueries({ queryKey: ['hq', 'local-desk'] });
           const res = await harnessApi.localDeskReview(itemId, body);

@@ -207,6 +207,8 @@ export interface LocalDeskData {
   /** Missing on an older server. `total`: what players may get. Where the checks open a question also how much of it this editor looked at, and how many a check or a doubt holds back. */
   live?: { total: number; seen: number; out: number; held: number };
   pageSize: number;
+  /** The place in its list of the first question here. Missing on an older server, which only ever sends the first page. */
+  from?: number;
   reviewTotal: number;
   openTotal?: number;
   failedTotal?: number;

@@ -17,6 +17,7 @@ const apiMocks = vi.hoisted(() => ({
   localDesk: vi.fn(),
   localDeskReview: vi.fn(),
   localDeskUndoDecision: vi.fn(),
+  localDeskBringBack: vi.fn(),
   localDeskCreateOrder: vi.fn(),
   localDeskCancelOrder: vi.fn(),
   localDeskPress: vi.fn(),
@@ -466,12 +467,85 @@ describe('HqLocalDeskPage stateless server-driven view (local-desk-4.md cases 1-
     renderPage();
     await waitFor(() => expect(screen.getByText('GE Card One: FC Tarnwick 1998')).not.toBeNull());
     fireEvent.change(screen.getByLabelText('Game filter'), { target: { value: 'moneyDrop' } });
-    await waitFor(() => expect(apiMocks.localDesk).toHaveBeenLastCalledWith('ge', 'open', 'moneyDrop'));
+    await waitFor(() => expect(apiMocks.localDesk).toHaveBeenLastCalledWith('ge', 'open', 'moneyDrop', 0));
     await waitFor(() => expect((screen.getByRole('button', { name: /^approve for georgia$/i }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole('button', { name: /^approve for georgia$/i }));
     await waitFor(() => expect(screen.getByText('Nothing left in Money Drop for Georgia.')).not.toBeNull());
     expect(screen.queryByText('TR Card One: FC Mirek 2005')).toBeNull();
     expect(screen.getByRole('button', { name: 'Undo last decision' })).toBeTruthy();
     expect(apiMocks.localDesk.mock.calls.slice(1).every(([c]) => c === 'ge')).toBe(true);
+  });
+
+  describe('a list of more than one page', () => {
+    // As the server does: what is live, what is out, and the page with the asked place on it.
+    let lists: Record<string, ReviewItem[]>;
+    const card = (list: string, n: number) => ({ ...makeCard(`${list}-${n}`, 'ge', `${list} question ${n}`), ...(list === 'out' ? { against: [{ id: `no-${n}`, at: 'then', by: 'Tarn Editor', note: '', change: false, since: false }] } : {}) });
+    const answer = (filter: string, place: number): LocalDeskData => {
+      const list = lists[filter] ?? [];
+      const from = Math.floor(Math.min(place, Math.max(0, list.length - 1)) / 20) * 20;
+      return { ...buildResponse('ge'), filter: filter as 'open', gate: 'spot_check', live: { total: lists.seen!.length, seen: lists.seen!.length, out: lists.out!.length, held: 0 }, from, reviewTotal: list.length, reviewQueue: list.slice(from, from + 20) };
+    };
+    const place = async (words: string, question: string) => waitFor(() => { expect(screen.getByTestId('place').textContent).toBe(words); expect(screen.getByText(question)).not.toBeNull(); expect((screen.getByRole('button', { name: 'Previous' }) as HTMLButtonElement).disabled && (screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(false); });
+    const openList = async (name: RegExp) => {
+      renderPage();
+      await waitFor(() => expect((screen.getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(false));
+      fireEvent.click(screen.getByRole('button', { name }));
+    };
+    const settled = () => new Promise((r) => setTimeout(r, 450));
+    beforeEach(() => {
+      lists = { open: [], seen: Array.from({ length: 41 }, (_, i) => card('seen', i + 1)), out: Array.from({ length: 22 }, (_, i) => card('out', i + 1)) };
+      apiMocks.localDesk.mockImplementation(async (_c?: string, filter = 'open', _g?: string, at = 0) => answer(filter, at));
+      const gone = (id: string) => { for (const key of Object.keys(lists)) lists[key] = lists[key]!.filter((i) => i.id !== id); };
+      const taken: Array<{ id: string; list: ReviewItem[]; key: string }> = [];
+      apiMocks.localDeskReview.mockImplementation(async (id: string) => { const key = Object.keys(lists).find((k) => lists[k]!.some((i) => i.id === id))!; taken.push({ id, key, list: lists[key]! }); gone(id); return { decisionId: 'd1', itemId: id, market: 'ge', hardStop: false, reportedToCheckLine: false, desk: answer('open', 0) }; });
+      apiMocks.localDeskUndoDecision.mockImplementation(async () => { const last = taken.pop()!; lists[last.key] = last.list; return { desk: answer('open', 0) }; });
+      apiMocks.localDeskBringBack.mockImplementation(async (id: string) => { gone(id); return { left: 0, desk: answer('open', 0) }; });
+    });
+
+    it('is looked through over its pages with the keys and the buttons, and nothing is said of any question', async () => {
+      await openList(/^looked at \(41\)$/i);
+      await place('1 of 41', 'seen question 1');
+      for (let n = 2; n <= 20; n += 1) fireEvent.keyDown(window, { key: 'ArrowRight' });
+      await place('20 of 41', 'seen question 20');
+      const asked = apiMocks.localDesk.mock.calls.length;
+      fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+      await place('21 of 41', 'seen question 21');
+      // One page is one question to the server.
+      expect(apiMocks.localDesk.mock.calls.slice(asked)).toEqual([['ge', 'seen', undefined, 20]]);
+      fireEvent.keyDown(window, { key: 'ArrowLeft' });
+      await place('20 of 41', 'seen question 20');
+      expect(apiMocks.localDeskReview).not.toHaveBeenCalled();
+      // Another list starts at its beginning.
+      fireEvent.click(screen.getByRole('button', { name: /^taken out \(22\)$/i }));
+      await place('1 of 22', 'out question 1');
+    });
+
+    it('after an action the next one stands there, and undone the same one again', async () => {
+      await openList(/^looked at \(41\)$/i);
+      await place('1 of 41', 'seen question 1');
+      fireEvent.keyDown(window, { key: 'ArrowRight' }); fireEvent.keyDown(window, { key: 'ArrowRight' });
+      await place('3 of 41', 'seen question 3');
+      await settled();
+      fireEvent.keyDown(window, { key: 'r' }); fireEvent.keyDown(window, { key: '1' });
+      await place('3 of 40', 'seen question 4');
+      expect(apiMocks.localDeskReview.mock.calls.map(([id]) => id)).toEqual(['seen-3']);
+      fireEvent.keyDown(window, { key: 'ArrowRight' });
+      await place('4 of 40', 'seen question 5');
+      fireEvent.click(screen.getByRole('button', { name: 'Undo last decision' }));
+      await place('3 of 41', 'seen question 3');
+    });
+
+    it('the last one, alone on its page, brought back: the one before it stands there', async () => {
+      lists.out = lists.out!.slice(0, 21);
+      await openList(/^taken out \(21\)$/i);
+      await place('1 of 21', 'out question 1');
+      for (let n = 2; n <= 21; n += 1) fireEvent.keyDown(window, { key: 'ArrowRight' });
+      await place('21 of 21', 'out question 21');
+      await settled();
+      fireEvent.click(screen.getByRole('button', { name: 'Bring it back' }));
+      await place('20 of 20', 'out question 20');
+      fireEvent.keyDown(window, { key: 'ArrowLeft' });
+      await place('19 of 20', 'out question 19');
+    });
   });
 });
