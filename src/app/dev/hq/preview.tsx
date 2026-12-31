@@ -1,9 +1,11 @@
 'use client';
 
-import { Suspense, useEffect, useState, useSyncExternalStore } from 'react';
+import { Suspense, useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { usePathname } from 'next/navigation';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import HqDepartmentPage from '@/app/(dashboard)/hq/[department]/page';
+import EditorAnswersPage from '@/app/(dashboard)/hq/answers/page';
+import EditorGoalsPage from '@/app/(dashboard)/hq/goals/page';
 import HqAgentsPage from '@/app/(dashboard)/hq/agents/page';
 import HqContentGapsPage from '@/app/(dashboard)/hq/content-gaps/page';
 import HqContentOldPage from '@/app/(dashboard)/hq/content/old/page';
@@ -17,8 +19,10 @@ import HqTableDerbyPage from '@/app/(dashboard)/hq/partners/table-derby/page';
 import HqRevenuePage from '@/app/(dashboard)/hq/revenue/page';
 import AgentReviewPage from '@/app/(dashboard)/agents/review/page';
 import GameStudioPage from '@/app/(dashboard)/hq/studio/page';
+import type { LocalDeskEditorItem } from '@/app/(dashboard)/hq/local/local-desk.types';
 import { whoOf } from '@/app/(dashboard)/hq/content/mark-does';
 import { EnvironmentBanner, Header, Sidebar } from '@/components/layout';
+import { accessOf, type EditorAccess } from '@/lib/editor-pages';
 import { contentGapsApi } from '@/lib/content-gaps-api';
 import { harnessApi } from '@/lib/harness-api';
 import { hqApi } from '@/lib/hq-api';
@@ -26,7 +30,7 @@ import { agentsApi } from '@/lib/agents-api';
 import { kickOffApi } from '@/lib/kick-off-api';
 import { questionsService } from '@/services/questions.service';
 import { AuthContext } from '@/providers/auth-provider';
-import type { AskContentBody, AskedContent, ContentDesk, CountryGame, CountryLevel, CountryList, CountryView, HarnessAgentLatest, HarnessMade, HarnessMadeQuery, HarnessContentDay, HarnessContentMap, HarnessEngTask, HarnessFeedback, HarnessGameChange, HarnessGameLineDetail, HarnessGameLines, HarnessGames, HarnessShelfPage, HarnessMaker, HarnessMakers, HarnessTransfers, HarnessTransferScout, HarnessOverview, HarnessRefused, HarnessRefusedAnswer, HarnessReports, HqAnalytics, HqMainNumbers, HqMoney, HqPurchase, HqStripeMoney, HqTableDerby, GoalBoards, GoalCard, GoalDecision, KickOffCopies, KickOffCopy, KickOffCopyPair, AgentReviewQueue } from '@/types';
+import type { AskContentBody, AskedContent, ContentDesk, CountryGame, CountryLevel, CountryList, CountryView, EditorAnswers, EditorGoals, EditorLast, HarnessAgentLatest, HarnessMade, HarnessMadeQuery, HarnessContentDay, HarnessContentMap, HarnessEngTask, HarnessFeedback, HarnessGameChange, HarnessGameLineDetail, HarnessGameLines, HarnessGames, HarnessShelfPage, HarnessMaker, HarnessMakers, HarnessTransfers, HarnessTransferScout, HarnessOverview, HarnessRefused, HarnessRefusedAnswer, HarnessReports, HqAnalytics, HqMainNumbers, HqMoney, HqPurchase, HqStripeMoney, HqTableDerby, GoalBoards, GoalCard, GoalDecision, KickOffCopies, KickOffCopy, KickOffCopyPair, AgentReviewQueue } from '@/types';
 
 export interface HqSnapshot {
   takenAt: string;
@@ -84,6 +88,9 @@ const goals = new Map<string, Partial<GoalCard>>();
 const outs = new Map<string, string>();
 /** Decisions on the local desk, until a reload: decision → question. */
 const deskDecided = new Map<string, string>();
+/** Decisions on an editor's goals and answers, until a reload. */
+const editorSaid: Array<{ page: 'goals' | 'answers'; of: string; word: EditorLast['word']; title: string }> = [];
+const lastSaid = (page: 'goals' | 'answers'): EditorLast | null => { const d = editorSaid.filter((x) => x.page === page).at(-1); return d ? { id: d.of, title: d.title, word: d.word, at: new Date().toISOString(), changed: false } : null; };
 const levels = new Map<string, CountryLevel>();
 const asked: AskedContent[] = [];
 const CHANCE: Record<CountryLevel, number> = { never: 0, less: 0.4, normal: 1, more: 1.8, most: 2.6 };
@@ -104,13 +111,14 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
     Object.assign(target, over);
     undo.push(() => Object.assign(target, original));
   };
-  const previewEditors = [
+  const previewEditors: LocalDeskEditorItem[] = [
     {
       userId: '00000000-0000-4000-8000-00000000p101',
       email: 'tato@alazani.invalid',
       name: 'Tato Alazani',
       addedAt: '2026-12-29T10:00:00.000Z',
       lastSignInAt: '2026-12-29T18:00:00.000Z',
+      rights: { desk: true, goals: true, answers: true },
     },
     {
       userId: '00000000-0000-4000-8000-00000000p102',
@@ -118,6 +126,7 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
       name: 'Nino Kura',
       addedAt: '2026-12-29T11:00:00.000Z',
       lastSignInAt: null,
+      rights: { desk: true, goals: false, answers: false },
     },
   ];
   // Kick Off's copies beside their questions: { board, lists: { answer: [...] }, pairs: { id: pair } }.
@@ -234,7 +243,35 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
     questionByHand: async (id: unknown) => ({ id: String(id), status: outs.has(String(id)) ? 'archived' : 'published', can: !outs.has(String(id)), why: null, taken: outs.has(String(id)) ? { by: 'you', at: outs.get(String(id))! } : null, version: '1' }),
     takeQuestionOut: async (id: unknown) => { const at = new Date().toISOString(); outs.set(String(id), at); return { id: String(id), status: 'archived', can: false, why: null, taken: { by: 'you', at }, version: '2' }; },
     undoTakeQuestionOut: async (id: unknown) => { outs.delete(String(id)); return { id: String(id), left: null }; },
-    localDeskMe: async () => ({ localEditor: true, role: 'local_editor' }),
+    // An editor's three pages (?as=editor). What they decide lives here until a reload.
+    localDeskMe: async () => {
+      const [goalsLeft, answersLeft, desk] = await Promise.all([harnessApi.editorGoals(), harnessApi.editorAnswers(), harnessApi.localDesk()]);
+      return { localEditor: true, role: 'local_editor', rights: { desk: true, goals: true, answers: true }, waiting: { desk: Object.values(desk.openCountsByCountry ?? {}).reduce((n, c) => n + c, 0), goals: goalsLeft.goals.length, answers: answersLeft.total } };
+    },
+    editorGoals: async () => ({ goals: ((await saved('editor-goals')) as EditorGoals['goals']).filter((g) => !editorSaid.some((d) => d.of === g.id)), last: lastSaid('goals') }),
+    editorAnswers: async () => {
+      const all = (await saved('editor-answers')) as Pick<EditorAnswers, 'doubts' | 'refused'>;
+      const left = <T extends { id: string }>(list: T[]) => list.filter((x) => !editorSaid.some((d) => d.of === x.id));
+      const [doubts, refused] = [left(all.doubts), left(all.refused)];
+      return { doubts, refused, total: doubts.length + refused.length, last: lastSaid('answers') };
+    },
+    editorDecideGoal: async (v: unknown) => {
+      const { id, word } = v as { id: string; word: EditorLast['word'] };
+      editorSaid.push({ page: 'goals', of: id, word, title: ((await saved('editor-goals')) as EditorGoals['goals']).find((g) => g.id === id)?.title ?? '' });
+      return { state: '' };
+    },
+    editorDecideAnswer: async (v: unknown) => {
+      const { id, word } = v as { id: string; word: EditorLast['word'] };
+      const all = (await saved('editor-answers')) as Pick<EditorAnswers, 'doubts' | 'refused'>;
+      editorSaid.push({ page: 'answers', of: id, word, title: all.doubts.find((d) => d.id === id)?.title ?? all.refused.find((a) => a.id === id)?.answer ?? '' });
+      return { note: '' };
+    },
+    editorUndo: async (_page: unknown, id: unknown) => { editorSaid.splice(editorSaid.findIndex((d) => d.of === id), 1); return { undone: true, note: '' }; },
+    localDeskEditorsRight: async (userId: unknown, right: unknown, on: unknown) => {
+      const one = previewEditors.find((e) => e.userId === userId);
+      if (one?.rights) one.rights = { ...one.rights, [String(right)]: on === true };
+      return { userId, rights: one?.rights };
+    },
     localDeskEditors: async () => ({ items: [...previewEditors] }),
     localDeskEditorsAdd: async (email: unknown) => {
       const clean = String(email ?? '').trim().toLowerCase();
@@ -246,6 +283,7 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
         name: clean.split('@')[0] || 'Editor',
         addedAt: new Date().toISOString(),
         lastSignInAt: null,
+        rights: { desk: true, goals: false, answers: false },
       };
       previewEditors.push(added);
       return { editor: added, alreadyActive: false };
@@ -579,6 +617,8 @@ const PAGES = {
   home: HqHomePage,
   content: HqContentPage,
   local: HqLocalDeskPage,
+  goals: EditorGoalsPage,
+  answers: EditorAnswersPage,
   games: HqGamesPage,
   'content-gaps': HqContentGapsPage,
   agents: HqAgentsPage,
@@ -629,9 +669,17 @@ export function HqPreview({ snapshot }: { snapshot: HqSnapshot }) {
     install(snapshot);
     return scheduleUninstall;
   }, [snapshot]);
+  const [editor, setEditor] = useState<EditorAccess>();
+  const refreshEditor = useCallback(async () => setEditor(accessOf(await harnessApi.localDeskMe())), []);
+  const asEditor = ready && new URLSearchParams(window.location.search).get('as') === 'editor';
+  useEffect(() => {
+    if (!asEditor) return;
+    const first = setTimeout(() => void refreshEditor());
+    return () => clearTimeout(first);
+  }, [asEditor, refreshEditor]);
   if (!ready) return null;
   return (
-    <AuthContext.Provider value={{ user: (new URLSearchParams(window.location.search).get('as') === 'editor' ? EDITOR : ADMIN) as never, isLoading: false, isAuthenticated: true, login: async () => undefined, logout: async () => undefined }}>
+    <AuthContext.Provider value={{ user: (asEditor ? { ...EDITOR, editor } : ADMIN) as never, refreshEditor: asEditor ? refreshEditor : undefined, isLoading: false, isAuthenticated: true, login: async () => undefined, logout: async () => undefined }}>
       <QueryClientProvider client={client}>
         <Suspense fallback={null}>
           <Frame />

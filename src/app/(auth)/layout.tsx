@@ -19,9 +19,9 @@ export default function AuthLayout({
 
   useEffect(() => {
     if (!isLoading && isAuthenticated) {
-      router.push(homeForRole(user?.role));
+      router.push(homeForRole(user?.role, user?.editor));
     }
-  }, [isAuthenticated, isLoading, router, user?.role]);
+  }, [isAuthenticated, isLoading, router, user?.role, user?.editor]);
 
   if (isLoading) {
     return (

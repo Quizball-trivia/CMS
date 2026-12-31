@@ -37,6 +37,18 @@ export function standing({ state, round, by, note }: Pick<HarnessDoubtCheck, 'st
 
 const host = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; } };
 
+/** What each AI said in the last round, with its pages. */
+export function DoubtSays({ check: c }: { check: Pick<HarnessDoubtCheck, 'state' | 'round' | 'opinions'> }) {
+  // While they look, nobody is told what one of them said.
+  const said = c.state === 'checking' ? [] : c.opinions.filter((o) => o.round === c.round);
+  return said.map((o, i) => (
+    <p key={i} className="break-words text-[13px] text-slate-700">
+      <span className="font-semibold text-slate-900">{modelName(o.model)}: <span className={SAYS[o.verdict][1]}>{SAYS[o.verdict][0]}.</span></span> {o.why}{o.right && ` Right: ${o.right}`}
+      {o.links.map((l) => <a key={l.url} href={l.url} title={l.says || undefined} target="_blank" rel="noreferrer" className="ml-2 text-sky-700 underline decoration-sky-300 underline-offset-2 hover:decoration-sky-700">{host(l.url)}</a>)}
+    </p>
+  ));
+}
+
 /** What became of one doubt: what each AI said, with its pages, and what a person can do about it. `closed`: the question no longer shows its doubt. */
 export function DoubtCheck({ check: c, closed = true }: { check: HarnessDoubtCheck; closed?: boolean }) {
   const decide = useDecideDoubt();
@@ -45,19 +57,12 @@ export function DoubtCheck({ check: c, closed = true }: { check: HarnessDoubtChe
     onSuccess: (r) => (action === 'out' && r.state !== 'fixed' ? toast.warning(r.note, { duration: 15_000 }) : toast.success(r.note)),
     onError: (e) => toast.error(errorMessage(e, 'Could not save it')),
   });
-  // While they look, nobody is told what one of them said.
-  const said = c.state === 'checking' ? [] : c.opinions.filter((o) => o.round === c.round);
   const busy = (action: Action) => decide.isPending && decide.variables.action === action && <Loader2 className="h-3.5 w-3.5 animate-spin" />;
   return (
     <div className="mt-1 space-y-1 border-l-2 border-slate-200 pl-3 text-[13px] leading-snug text-slate-700">
       {closed && <p className="text-slate-600">An AI editor thought: {c.doubt}</p>}
       <p className={cn('font-medium', c.state === 'person' ? 'text-amber-800' : 'text-slate-900')}>{standing(c)}</p>
-      {said.map((o, i) => (
-        <p key={i}>
-          <span className="font-semibold text-slate-900">{modelName(o.model)}: <span className={SAYS[o.verdict][1]}>{SAYS[o.verdict][0]}.</span></span> {o.why}{o.right && ` Right: ${o.right}`}
-          {o.links.map((l) => <a key={l.url} href={l.url} title={l.says || undefined} target="_blank" rel="noreferrer" className="ml-2 text-sky-700 underline decoration-sky-300 underline-offset-2 hover:decoration-sky-700">{host(l.url)}</a>)}
-        </p>
-      ))}
+      <DoubtSays check={c} />
       {(c.state === 'person' || c.state === 'maker' || c.canUndo) && (
         <div className="flex flex-wrap gap-2 pt-1">
           {(c.state === 'person' || c.state === 'maker') && <Button size="sm" variant="outline" disabled={decide.isPending} onClick={() => go('fine')}>{busy('fine')}It is fine</Button>}

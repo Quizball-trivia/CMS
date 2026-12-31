@@ -15,12 +15,12 @@ export default function HomePage() {
   useEffect(() => {
     if (!isLoading) {
       if (isAuthenticated) {
-        router.push(homeForRole(user?.role));
+        router.push(homeForRole(user?.role, user?.editor));
       } else {
         router.push('/login');
       }
     }
-  }, [isAuthenticated, isLoading, router, user?.role]);
+  }, [isAuthenticated, isLoading, router, user?.role, user?.editor]);
 
   return (
     <div className="min-h-screen flex items-center justify-center">

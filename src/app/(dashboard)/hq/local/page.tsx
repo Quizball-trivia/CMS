@@ -25,6 +25,8 @@ export default function HqLocalDeskPage() {
   const [selectedGame, setSelectedGame] = useState<ReviewableGameKey | undefined>(undefined);
   const [filter, setFilter] = useState<DeskQueueFilter>('open');
   const [lastData, setLastData] = useState<LocalDeskData | null>(null);
+  // The number in an editor's menu follows, and a right that was taken shows at the next click.
+  const refreshEditor = auth?.refreshEditor;
   const lang = useSyncExternalStore(noChange, readDeskLang, () => 'en' as const);
 
   const queryKey = useMemo(
@@ -36,7 +38,7 @@ export default function HqLocalDeskPage() {
   const { data, error, isFetching, refetch } = useQuery({
     queryKey,
     // The country once shown is asked for by its name: otherwise the server picks another one as soon as this one is done.
-    queryFn: () => harnessApi.localDesk(selectedCountry ?? lastData?.selectedCountry, filter, selectedGame),
+    queryFn: () => harnessApi.localDesk(selectedCountry ?? lastData?.selectedCountry, filter, selectedGame).catch((e: unknown) => { if (statusOf(e) === 403) void refreshEditor?.(); throw e; }),
     // Offline it fails and is said, it never waits in silence with an old card on screen.
     networkMode: 'always',
     staleTime: 0,
@@ -97,6 +99,7 @@ export default function HqLocalDeskPage() {
   // The buttons stay shut until the list after the decision is there, so nobody decides on the same card twice.
   const applyMutationDesk = useCallback(
     async (desk: LocalDeskData | null | undefined) => {
+      void refreshEditor?.();
       if (
         desk &&
         desk.selectedCountry === openCountryRef.current &&
@@ -109,7 +112,7 @@ export default function HqLocalDeskPage() {
         await queryClient.refetchQueries({ queryKey: activeKeyRef.current, exact: true });
       }
     },
-    [queryClient],
+    [queryClient, refreshEditor],
   );
 
   const t = COPY[lang];
@@ -118,8 +121,10 @@ export default function HqLocalDeskPage() {
   if (error && (!effectiveData || status === 403 || status === 404)) {
     if (status === 404) {
       return (
-        <div className="mx-auto max-w-2xl py-8">
+        <div className="mx-auto max-w-2xl space-y-4 py-8">
           <EmptyState>{t.deskOff}</EmptyState>
+          {/* Goals and doubtful answers go on without the desk, and so does who may open them. */}
+          {isAdmin && <LocalDeskEditorsBox />}
         </div>
       );
     }

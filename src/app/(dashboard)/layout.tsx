@@ -4,7 +4,7 @@ import { Suspense, useEffect } from 'react';
 import { notFound, usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/providers';
 import { Sidebar, Header, EnvironmentBanner } from '@/components/layout';
-import { guardRedirect } from '@/lib/freecroco/access';
+import { guardRedirect, LOCAL_EDITOR_ROLE } from '@/lib/freecroco/access';
 import { Loader2 } from 'lucide-react';
 
 export default function DashboardLayout({
@@ -15,11 +15,11 @@ export default function DashboardLayout({
   // A Table Derby build still compiles this route group but must never render it. The literal
   // comparison is folded at build time, so a Quizball build compiles to exactly what it was.
   if (process.env.NEXT_PUBLIC_CMS_WORKSPACE === 'table-derby') notFound();
-  const { user, isAuthenticated, isLoading } = useAuth();
+  const { user, isAuthenticated, isLoading, refreshEditor } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
   // Partner staff may only see the Freecroco section; the server enforces it too.
-  const redirectTo = isAuthenticated ? guardRedirect(user?.role, pathname) : null;
+  const redirectTo = isAuthenticated ? guardRedirect(user?.role, pathname, user?.editor) : null;
 
   useEffect(() => {
     if (!isLoading && !isAuthenticated) {
@@ -28,6 +28,12 @@ export default function DashboardLayout({
       router.replace(redirectTo);
     }
   }, [isAuthenticated, isLoading, redirectTo, router]);
+
+  // An editor's pages can be given and taken while they work: asked again with every page they open.
+  const isEditor = user?.role === LOCAL_EDITOR_ROLE;
+  useEffect(() => {
+    if (isEditor) void refreshEditor?.();
+  }, [isEditor, pathname, refreshEditor]);
 
   if (isLoading) {
     return (

@@ -18,7 +18,7 @@ export function Header() {
   const { user, logout } = useAuth();
   const { t } = fcText(fcLangForRole(user?.role));
   const role = cmsRole(user?.role);
-  const roleLabel = role === 'partner_staff' ? t('Freecroco staff member') : role === 'local_editor' ? 'Local editor' : user?.role || 'Administrator';
+  const roleLabel = role === 'partner_staff' ? t('Freecroco staff member') : role === 'local_editor' ? 'Editor' : user?.role || 'Administrator';
 
   const initials = user?.nickname
     ? user.nickname

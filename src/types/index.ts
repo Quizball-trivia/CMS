@@ -19,3 +19,4 @@ export * from './harness';
 export * from './auction-packs';
 export * from './hq-money';
 export * from './goal-boards';
+export * from './editor';

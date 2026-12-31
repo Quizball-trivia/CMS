@@ -63,7 +63,8 @@ function Texts({ card }: { card: GoalCard }) {
 
 interface Deciding { busy: boolean; onDecide: (card: GoalCard, action: 'publish' | 'again' | 'refuse' | 'undo', note?: string) => void }
 
-export function GoalReview({ card, busy, onDecide }: { card: GoalCard } & Deciding) {
+/** `noteNeeded`: whoever turns it down says why. */
+export function GoalReview({ card, busy, onDecide, noteNeeded = false }: { card: GoalCard; noteNeeded?: boolean } & Deciding) {
   const [note, setNote] = useState('');
   const [wrong, setWrong] = useState(false);
   // Nobody puts a goal in the game without its clip beside it.
@@ -107,7 +108,7 @@ export function GoalReview({ card, busy, onDecide }: { card: GoalCard } & Decidi
               <Textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} rows={3} aria-label="What is not right" placeholder="What is not right? For example: the cross came from the other side." />
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" disabled={busy || note.trim().length < 5} onClick={() => onDecide(card, 'again', note.trim())}>Send back to be drawn again</Button>
-                {card.state === 'waiting' && <Button size="sm" variant="outline" disabled={busy} onClick={() => onDecide(card, 'refuse', note.trim() || undefined)}>Turn it down for good</Button>}
+                {card.state === 'waiting' && <Button size="sm" variant="outline" disabled={busy || (noteNeeded && note.trim().length < 5)} onClick={() => onDecide(card, 'refuse', note.trim() || undefined)}>Turn it down for good</Button>}
               </div>
             </div>
           )}

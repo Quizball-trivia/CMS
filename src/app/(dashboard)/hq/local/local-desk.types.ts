@@ -200,7 +200,8 @@ export interface LocalDeskData {
   openCountsByGame?: Partial<Record<ReviewableGameKey, number>>;
   failedCountsByGame?: Partial<Record<ReviewableGameKey, number>>;
   reviewedToday: number;
-  agent: AgentInfo;
+  /** Only for admins. */
+  agent?: AgentInfo;
   countries: DeskCountry[];
   needs: LocalNeed[];
   reviewQueue: ReviewItem[];
@@ -310,4 +311,6 @@ export interface LocalDeskEditorItem {
   name: string | null;
   addedAt: string;
   lastSignInAt: string | null;
+  /** The pages they have. Missing on an older server, which knows one. */
+  rights?: { desk: boolean; goals: boolean; answers: boolean };
 }
