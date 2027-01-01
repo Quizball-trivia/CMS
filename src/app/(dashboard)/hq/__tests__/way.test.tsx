@@ -172,8 +172,8 @@ describe('what is broken', () => {
     const watch = [
       job('quizball-football-copy', { detail: 'It failed at 1 Jan 12:05 (exit-code, code 3).' }),
       job('kickoff-facts-nightly', { detail: 'It runs, but has brought nothing new since 24 Dec' }),
-      job('two-records', { detail: 'Looked for every morning. 2 pairs need a person: Moss Pebble, Sand Krill.' }),
-      job('sand-pairs', { detail: 'It failed: 2 pairs need a person' }),
+      job('two-records', { detail: 'Looked for every morning, last on 1 Jan 10:24, Georgian time. 2 pairs need a person: Moss Pebble, Sand Krill.' }),
+      job('sand-pairs', { detail: 'Timed out: 2 pairs need a person' }),
     ];
     const after = settled(makers, { at: ago(5), watch } as never).programs[0]!.workers;
     expect(after.map((w) => [w.id, lightOf(w)])).toEqual([['job:two-records', 'fine'], ['job:sand-pairs', 'needs'], ['football-copy', 'needs'], ['kickoff-numbers', 'fine']]);
