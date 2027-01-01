@@ -1,14 +1,15 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { HarnessGame, HarnessGames, HarnessOverview, HqAnalytics, HqMainNumbers } from '@/types';
 
-const h = vi.hoisted(() => ({ overview: undefined as unknown, games: undefined as unknown, gamesError: null as unknown, analytics: undefined as unknown, fixes: [] as unknown[], fixesError: null as unknown, main: undefined as unknown, mainError: null as unknown }));
+const h = vi.hoisted(() => ({ overview: undefined as unknown, games: undefined as unknown, gamesError: null as unknown, analytics: undefined as unknown, fixes: [] as unknown[], fixesError: null as unknown, main: undefined as unknown, mainError: null as unknown, online: undefined as unknown, onlineError: null as unknown, onlineAge: 0 }));
 vi.mock('@/providers', () => ({ useAuth: () => ({ user: { role: 'admin', email: 'a@quizball.io' } }) }));
 vi.mock('@/hooks', () => ({
   useHarnessOverview: () => ({ data: h.overview, error: null }),
   useHarnessGames: () => ({ data: h.games, error: h.gamesError }),
   useHqAnalytics: () => ({ data: h.analytics, error: null }),
   useHqMainNumbers: () => ({ data: h.main, error: h.mainError }),
+  useHqOnlineNow: () => ({ data: h.online, error: h.onlineError, dataUpdatedAt: Date.parse('2026-11-27T10:00:00Z') - h.onlineAge }),
   useHqClock: () => new Date('2026-11-27T10:00:00Z'),
   useSetSeatEmail: () => ({ mutate: vi.fn(), isPending: false }),
   useRefreshAccounts: () => ({ mutate: vi.fn(), isPending: false }),
@@ -54,6 +55,9 @@ afterEach(() => {
   h.fixesError = null;
   h.main = undefined;
   h.mainError = null;
+  h.online = undefined;
+  h.onlineError = null;
+  h.onlineAge = 0;
 });
 
 it('lists what needs a person in order of urgency, and says so when nothing does', () => {
@@ -112,13 +116,12 @@ const main = (over: Partial<HqMainNumbers> = {}): HqMainNumbers => ({
   played: { total: 16000, since: '2026-05-01' },
   registered: 4321,
   active: { last30Days: 9000, last7Days: 2500, last24Hours: 640 },
-  countries: [{ country: 'GE', registered: 1500, played: 1400, active30: 600 }, { country: 'AR', registered: 700, played: 500, active30: 200 }],
-  countriesCount: 31,
-  noCountry: 120,
+  countries: [{ country: 'GE', registered: 1500, played: 1400, active30: 600, active7: 90 }, { country: 'AR', registered: 700, played: 500, active30: 200, active7: 120 }],
+  visitorCountries: [{ country: 'TR', visitors: 800 }, { country: 'BR', visitors: 700 }],
   ...over,
 });
 
-it('shows the main numbers: visitors, players, registered, who played lately, and the top countries', () => {
+it('shows the main numbers: visitors, players, registered, and who played lately', () => {
   h.overview = overview();
   h.main = main();
   render(<HqHomePage />);
@@ -132,11 +135,8 @@ it('shows the main numbers: visitors, players, registered, who played lately, an
   expect(sec.textContent).toMatch(/Played in 30 days9,000/);
   expect(sec.textContent).toMatch(/Played in 7 days2,500/);
   expect(sec.textContent).toMatch(/Played today640/);
-  const rows = within(within(sec).getByRole('table')).getAllByRole('row').slice(1);
-  expect(rows.map((r) => r.textContent)).toEqual([expect.stringMatching(/^1🇬🇪Georgia1,5001,400600$/), expect.stringMatching(/^2🇦🇷Argentina700500200$/)]);
-  expect(sec.textContent).toMatch(/Counts accounts only\. Guests are not in this table/);
-  expect(sec.textContent).toMatch(/out of 31 countries/);
-  expect(sec.textContent).toMatch(/120 registered players have no country set\./);
+  // The countries are not on the home page.
+  expect(within(sec).queryByRole('table')).toBeNull();
 });
 
 it('says so when the visitors count is not the whole history, could not be counted, or nothing loaded', () => {
@@ -150,11 +150,10 @@ it('says so when the visitors count is not the whole history, could not be count
   expect(sec.textContent).toMatch(/Played at least one game16,000since 1 May 2026/);
   unmount();
 
-  h.main = main({ visitors: null, countries: [], countriesCount: 0, noCountry: 0 });
+  h.main = main({ visitors: null });
   const second = render(<HqHomePage />);
   sec = screen.getByRole('heading', { name: /^Main numbers/ }).closest('section')!;
   expect(sec.textContent).toMatch(/Unique visitors—could not be counted right now/);
-  expect(within(sec).getByText('No country data yet.')).toBeTruthy();
   second.unmount();
 
   h.main = undefined;
@@ -162,4 +161,71 @@ it('says so when the visitors count is not the whole history, could not be count
   render(<HqHomePage />);
   expect(screen.getByText('Could not load the main numbers.')).toBeTruthy();
   h.mainError = null;
+});
+
+it('opens with who is online now and what they are doing', () => {
+  h.overview = overview();
+  h.online = { at: '2026-11-27T10:00:30Z', online: 1142, activity: { at: '2026-11-27T10:00:00Z', playing: 61, searching: 9, waiting: 0, games: [{ name: 'Auction', players: 41 }, { name: 'Kick Off', players: 20 }] } };
+  const { rerender } = render(<HqHomePage />);
+  const card = screen.getByRole('region', { name: 'Online now' });
+  expect(card.compareDocumentPosition(screen.getByRole('heading', { name: /^Main numbers/ })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(within(card).getByText('1,142')).toBeTruthy();
+  expect(within(card).getByText('61 in a match · 9 searching for one')).toBeTruthy();
+  expect(within(card).getAllByRole('listitem').map((x) => x.textContent)).toEqual(['Auction 41', 'Kick Off 20']);
+
+  // A split the server could not renew says how old it is.
+  h.online = { ...(h.online as object), at: '2026-11-27T10:01:10Z' };
+  rerender(<HqHomePage />);
+  expect(within(card).getByText('61 in a match · 9 searching for one (counted 70 seconds ago)')).toBeTruthy();
+
+  // A count that stopped updating is not shown as live, and one that could not be made is never a zero.
+  h.onlineError = new Error('down');
+  rerender(<HqHomePage />);
+  expect(within(card).getByText('Not updating right now. This is the last count.')).toBeTruthy();
+  h.onlineError = null;
+  // The same when nothing failed but no answer has come for a while (offline, or a request that hangs).
+  h.onlineAge = 21_000;
+  rerender(<HqHomePage />);
+  expect(within(card).getByText('Not updating right now. This is the last count.')).toBeTruthy();
+  h.onlineAge = 0;
+  h.online = { ...(h.online as object), online: null };
+  rerender(<HqHomePage />);
+  expect(within(card).getByText('—')).toBeTruthy();
+  expect(within(card).getByText('Could not be counted right now.')).toBeTruthy();
+  expect(within(card).queryAllByRole('listitem')).toEqual([]);
+});
+
+it('breaks each main number down by country, and the list adds up to the number', () => {
+  h.overview = overview();
+  h.main = main();
+  render(<HqHomePage />);
+  const open = (name: string) => {
+    fireEvent.keyDown(screen.getByRole('button', { name }), { key: 'Enter' });
+    const rows = screen.getAllByRole('menuitem').map((r) => r.textContent);
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    return rows;
+  };
+  expect(open('Registered by country')).toEqual(['🇬🇪Georgia1,50035%', '🇦🇷Argentina70016%', 'Partner players, and accounts with no country2,12149%']);
+  // Its own order: Argentina played more this week.
+  expect(open('Played in 7 days by country')).toEqual(['🇦🇷Argentina1204.8%', '🇬🇪Georgia903.6%', 'Guests, partner players, and accounts with no country2,29092%']);
+  // Another stretch of time than the number above it, so no shares of it.
+  expect(open('Unique visitors by country')).toEqual(['🇹🇷Türkiye800', '🇧🇷Brazil700']);
+  // Not kept by country.
+  expect(screen.queryByRole('button', { name: 'Played today by country' })).toBeNull();
+});
+
+it('shows no country list that is not complete', () => {
+  h.overview = overview();
+  // Saved in the browser by the version before: the ten biggest countries only, and the rest would read as "no country".
+  const { visitorCountries: _gone, ...old } = main();
+  h.main = old as typeof h.main;
+  const { unmount } = render(<HqHomePage />);
+  expect(screen.queryByRole('button', { name: /by country$/ })).toBeNull();
+  unmount();
+  // The 7 days are missing for one country: the other lists stay.
+  const m = main();
+  h.main = { ...m, countries: m.countries.map((c, i) => (i === 0 ? { ...c, active7: null } : c)) };
+  render(<HqHomePage />);
+  expect(screen.queryByRole('button', { name: 'Played in 7 days by country' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Registered by country' })).toBeTruthy();
 });

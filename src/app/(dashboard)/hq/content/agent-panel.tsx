@@ -12,7 +12,7 @@ import { agentName, gameName, STATE_WORD, type Worker, type WorkerState } from '
 import { Fact, noSwitch, RunNow, switchDead, Toggle, useAgentSwitch, useMakerActions } from './makers';
 import { verdictWord } from './mark-does';
 import { MarkItem } from './marks';
-import { comesBack } from './trouble';
+import { comesBack, leftOver } from './trouble';
 import { sayMatch } from './say-match';
 import { ToneMark, type Tone } from './top';
 import { StopList, stopsWhat, type Switches } from './switches';
@@ -110,6 +110,7 @@ function Runs({ m, now }: { m: HarnessMaker; now: number }) {
 /** Pure: is one agent or program all right, in one sentence. */
 export function workerStand(w: Pick<Worker, 'state' | 'detail' | 'agent' | 'program' | 'failing'>): { tone: Tone; text: string } {
   const why = w.detail ? `${w.detail.replace(/\.$/, '')}.` : '';
+  if (leftOver(w)) return { tone: 'off', text: `${leftOver(w)}. ${w.failing ?? ''}` };
   if (w.state === 'failed') return comesBack(w) ? { tone: 'off', text: 'Its AI account is used up for now. It goes on by itself.' } : { tone: 'bad', text: `No. Its last try failed: ${why}` };
   if (w.state === 'off') return { tone: 'off', text: `It does nothing now. ${why}` };
   if (w.state === 'hand') return { tone: 'off', text: 'It works only when a person starts it.' };

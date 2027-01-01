@@ -1,6 +1,6 @@
 export type DeskLang = 'en' | 'ka';
 /** 'seen': live, and where the checks open a question also looked at by this editor. 'out': somebody said no, or wished for a change. */
-export type DeskQueueFilter = 'open' | 'seen' | 'out' | 'failed';
+export type DeskQueueFilter = 'open' | 'seen' | 'out' | 'held' | 'failed';
 /** What opens a question to players: our checks alone, or a person's yes after them. */
 export type DeskGate = 'spot_check' | 'wait_for_good';
 
@@ -73,8 +73,18 @@ export interface ReviewCheck {
   detail: string;
 }
 
+/**
+ * Which question of a list is asked for, by the question and never by a number: others come and go meanwhile. `at`: the `key` of
+ * the one on screen, or the one after it when it is gone; with `step` the one after or before it. `find`: by its id.
+ */
+export interface DeskLook { at?: string; step?: 'next' | 'previous'; find?: string }
+
+export type UnreadPart = 'clue' | 'facts';
+
 export interface ReviewItem {
   id: string;
+  /** Its place in the list: when it came in, and its id. */
+  key?: string;
   country: string;
   game: ReviewableGameKey;
   gameName: string;
@@ -103,6 +113,8 @@ export interface ReviewItem {
   checks: ReviewCheck[];
   /** Why it is out: each "no" that stands, the last one first. `change`: a wish for another wording. `since`: the text was changed after it was said. */
   against?: Array<{ id: string; at: string; by: string; note: string; change: boolean; since: boolean }>;
+  /** Neither live nor taken out, and why. `said`: what a check found, in English. Missing on an older server. */
+  held?: { why: 'said' | 'doubt' | 'checkers' | 'changed' | 'unfinished'; said: string[]; /** One person's word is all it lacks: this is what nobody has checked, whole. `label`: a language, or the name of a fact. */ read?: { whole: string; parts: Array<{ part: UnreadPart; lines: Array<{ label: string; text: string }> }> } };
   /** Which text this is. It goes back with the decision, so nobody decides on a text they did not see. */
   textHash?: string;
 }
@@ -281,6 +293,11 @@ export interface LocalDeskData {
   /** Missing on an older server. `total`: what players may get. Where the checks open a question also how much of it this editor looked at, and how many a check or a doubt holds back. */
   live?: { total: number; seen: number; out: number; held: number };
   pageSize: number;
+  /** The place in its list of the first question here. Missing on an older server, which only ever sends the first page. */
+  from?: number;
+  /** Which question here is the one that was asked for, and whether the one to find is not in this list. */
+  index?: number;
+  missing?: boolean;
   reviewTotal: number;
   openTotal?: number;
   failedTotal?: number;
@@ -351,7 +368,13 @@ export interface LocalDeskUndoResult {
 }
 
 /** `seen`: what stood against it on the page. What was said since is not taken back. */
-export interface LocalDeskBringBackPayload { game: ReviewableGameKey; market: string; seen: Array<{ id: string; at: string }> }
+/** `text`: `textHash` of the card, so that nobody brings back a text they did not see. */
+/** "I read it, it is right", for the clue or the facts that were on screen. */
+export interface LocalDeskReadItPayload { game: ReviewableGameKey; market: string; text: string; whole: string; parts: UnreadPart[] }
+/** `live`: whether players may get it now. */
+export interface LocalDeskReadItResult { itemId: string; market: string; decisionId: string; live: boolean; desk: LocalDeskData | null; refreshFailed: boolean }
+
+export interface LocalDeskBringBackPayload { game: ReviewableGameKey; market: string; text?: string; seen: Array<{ id: string; at: string }> }
 /** `left`: how many stand against it still. */
 export interface LocalDeskBringBackResult { itemId: string; market: string; left: number; desk: LocalDeskData | null; refreshFailed?: boolean }
 
