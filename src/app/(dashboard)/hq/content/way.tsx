@@ -22,7 +22,7 @@ import { listed, playName } from './play';
 import { sayMatch } from './say-match';
 import { TakeOut, isKickOffCopy, isQuestionId, useQuestionByHand } from './take-out';
 import { FixBadge, ToneMark } from './top';
-import { comesBack } from './trouble';
+import { comesBack, leftOver } from './trouble';
 import { lightOf, placeOf, waitsForYes, WAY, type Light, type Place, type WayKey, type WayStep } from './way-plan';
 import { whoFixes } from './who-fixes';
 
@@ -45,6 +45,8 @@ export const faultText = (text: string): string => text.replace(/^(Stopped|Faile
 export function lineOf(w: Worker, games: HarnessFlow['games'], ago: (iso: string) => string): string {
   if (w.now[0]) return `${w.agent ? doingText(w.now[0], games) : 'Running'}${w.now.length > 1 ? `, and ${w.now.length - 1} more` : ''}`;
   if (comesBack(w) && w.state === 'failed') return 'Its AI account is used up. It goes on by itself';
+  const left = leftOver(w);
+  if (left) return left;
   // Why stands in its window: a code of the machine helps nobody here.
   if (w.state === 'failed') return `Broken: its last try failed${w.lastAt ? ` ${ago(w.lastAt)}` : ''}`;
   if (waitsForYes(w)) return 'Ready to turn on. Needs approval';

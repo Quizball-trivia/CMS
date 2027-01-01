@@ -7,9 +7,41 @@ import { everybody, type Group, type Team, type Worker } from './agents-team';
 
 export { jobImpact, oldSources, type Job, type JobState };
 
-/** The watchman's names for programs HQ has under another name. */
+/** The watchman's names for programs HQ has under another name: one job is one line. As in `units` of the makers on the data server. */
 const WORKER: Readonly<Record<string, string>> = {
-  'quizball-career-refresh': 'career-store', 'quizball-squad-spin-lists-prod': 'squad-spin-lists-prod', 'quizball-squad-spin-price-prod': 'squad-spin-price-prod', 'world-refresh': 'world-careers', 'kickoff-facts-nightly': 'kickoff-numbers',
+  'quizball-career-refresh': 'career-store',
+  'world-refresh': 'world-careers',
+  'kickoff-facts-nightly': 'kickoff-numbers',
+  'quizball-career-legacy': 'old-careers',
+  'quizball-global-leagues': 'world-leagues',
+  'quizball-wiki-cycle': 'league-pages',
+  'quizball-geo-teams': 'georgian-sheets',
+  'quizball-regions': 'regional-archives',
+  'quizball-german-goals': 'german-goals',
+  'quizball-bulk-archives': 'match-archives',
+  'quizball-answer-check': 'typed-answer-check',
+  'quizball-synthetic-check': 'judge-test',
+  'quizball-ttt-daily': 'ttt-morning',
+  'quizball-ttt-daily-prod': 'ttt-morning-live',
+  'quizball-ttt-ruled': 'ttt-refusals-staging',
+  'quizball-ttt-ruled-prod': 'ttt-refusals',
+  'quizball-ttt-sheets': 'ttt-pages-staging',
+  'quizball-ttt-sheets-prod': 'ttt-pages',
+  'content-watch': 'stock-alarm',
+  'quizball-refused': 'refused-answers',
+  'quizball-guard-gaps': 'facts-gaps',
+  'quizball-guard-watch': 'facts-watch',
+  'quizball-transfers': 'transfer-watcher',
+  'quizball-football-copy': 'football-copy',
+  'quizball-sky-shot-live': 'sky-shot-live',
+  'quizball-shared-player-staging': 'shared-player-lists-staging',
+  'quizball-shared-player-prod': 'shared-player-lists-prod',
+  'quizball-squad-spin-lists-prod': 'squad-spin-lists-prod',
+  'quizball-squad-spin-price-prod': 'squad-spin-price-prod',
+  'quizball-pass-chain-prod': 'pass-chain-prod',
+  'quizball-auction-keeper-prod': 'auction-keeper-prod',
+  'quizball-darts-days': 'darts-days',
+  'quizball-season-pages': 'season-pages',
 };
 
 /** Pure: each job the watchman looked at, and whether it still asks for a person. Until the server says it, his own words do. */
@@ -102,7 +134,11 @@ export function settled(team: Team, check: HarnessFootball['check'] | undefined)
 
 /** An AI account at its limit comes back by itself. */
 export const comesBack = (w: Pick<Worker, 'agent' | 'failing'>): boolean => Boolean(w.agent) && /\blimit\b/i.test(w.failing ?? '');
+/** It ran well and something is left over: nothing new came in, or a person has to decide. Only the watchman's own two sentences say so: whatever else stands there is a failure. */
+export const leftOver = (w: Pick<Worker, 'state' | 'failing'>): string | null => (w.state !== 'failed' || /\bfailed\b|\bcode \d/i.test(w.failing ?? '') ? null
+  : /\bIt runs, but has brought nothing new\b/.test(w.failing ?? '') ? 'It runs, but brings nothing new'
+    : /^Looked for every \w+, last on [^.]*\. \d+ pairs? needs? a person\b/.test(w.failing ?? '') ? 'It runs. A person has to decide' : null);
 /** Pure: is somebody broken so that a person has to do something? The one place that decides what is red. */
-export const isBroken = (w: Pick<Worker, 'state' | 'agent' | 'failing'>): boolean => w.state === 'failed' && !comesBack(w);
+export const isBroken = (w: Pick<Worker, 'state' | 'agent' | 'failing'>): boolean => w.state === 'failed' && !comesBack(w) && !leftOver(w);
 /** Pure: of these, who needs a hand. */
 export const needHand = (workers: readonly Worker[]): Worker[] => workers.filter(isBroken);
