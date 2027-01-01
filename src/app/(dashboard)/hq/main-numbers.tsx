@@ -5,10 +5,11 @@ import Link from 'next/link';
 import { ArrowRight, Loader2 } from 'lucide-react';
 import { useHqMainNumbers } from '@/hooks';
 import type { HqMainNumbers } from '@/types';
+import { ByCountry, type CountryCount } from './by-country';
 import { EmptyState, Panel, Section, Stat } from './hq-ui';
 
 // The main numbers, at the top of the HQ home page: how many people ever came, how many of them played, how many
-// registered and how many played lately. Everything else is one click away in Analytics.
+// registered and how many played lately, each with its countries one click away. Everything else is one click away in Analytics.
 
 const n = (v: number) => v.toLocaleString('en-US');
 /** "1 May 2026" from a YYYY-MM-DD day. */
@@ -37,9 +38,23 @@ export function playedShareOf(m: Pick<HqMainNumbers, 'visitors' | 'played'>): st
   return shareOf(m.played.total, v.total);
 }
 
+/** Who played but is in no country: only an account has one. */
+const PLAYED_REST = 'Guests, partner players, and accounts with no country';
+
+/**
+ * One count by country; empty when it is not known for every country, because whoever is missing would be shown as
+ * having no country. An answer saved before `visitorCountries` existed holds only the ten biggest countries.
+ */
+function countryCounts(m: HqMainNumbers | undefined, key: 'registered' | 'played' | 'active30' | 'active7'): CountryCount[] {
+  if (!m || m.visitorCountries === undefined) return [];
+  const rows = m.countries.map((c) => ({ country: c.country, count: c[key] }));
+  return rows.every((r): r is CountryCount => typeof r.count === 'number') ? rows : [];
+}
+
 export function MainNumbers() {
   const q = useHqMainNumbers();
   const m = q.data;
+  const by = (key: 'registered' | 'played' | 'active30' | 'active7') => countryCounts(m, key);
   const playedShare = m ? playedShareOf(m) : null;
   return (
     <Section
@@ -57,6 +72,7 @@ export function MainNumbers() {
           <div className="grid gap-3 sm:grid-cols-3">
             <Panel>
               <Stat label="Unique visitors" value={m.visitors ? n(m.visitors.total) : '—'} hint={m.visitors ? visitorsHint(m.visitors) : 'could not be counted right now'} />
+              <ByCountry of="Unique visitors" rows={(m.visitorCountries ?? []).map((c) => ({ country: c.country, count: c.visitors }))} note="Visitors of the last 30 days, the 15 biggest countries. Visitors of all time are not kept by country." />
             </Panel>
             <Panel>
               <Stat
@@ -64,17 +80,21 @@ export function MainNumbers() {
                 value={n(m.played.total)}
                 hint={[playedShare && `${playedShare} of visitors`, m.played.since && `since ${longDay(m.played.since)}`].filter(Boolean).join(' · ') || undefined}
               />
+              <ByCountry of="Played at least one game" rows={by('played')} total={m.played.total} rest={PLAYED_REST} />
             </Panel>
             <Panel>
               <Stat label="Registered" value={n(m.registered)} hint="accounts" />
+              <ByCountry of="Registered" rows={by('registered')} total={m.registered} rest="Partner players, and accounts with no country" />
             </Panel>
           </div>
           <div className="grid grid-cols-3 gap-3">
             <Panel>
               <Stat label="Played in 30 days" value={n(m.active.last30Days)} />
+              <ByCountry of="Played in 30 days" rows={by('active30')} total={m.active.last30Days} rest={PLAYED_REST} />
             </Panel>
             <Panel>
               <Stat label="Played in 7 days" value={n(m.active.last7Days)} />
+              <ByCountry of="Played in 7 days" rows={by('active7')} total={m.active.last7Days} rest={PLAYED_REST} />
             </Panel>
             <Panel>
               <Stat label="Played today" value={n(m.active.last24Hours)} />

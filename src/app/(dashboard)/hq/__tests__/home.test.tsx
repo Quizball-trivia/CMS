@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { HarnessGame, HarnessGames, HarnessOverview, HqAnalytics, HqMainNumbers } from '@/types';
 
@@ -116,9 +116,8 @@ const main = (over: Partial<HqMainNumbers> = {}): HqMainNumbers => ({
   played: { total: 16000, since: '2026-05-01' },
   registered: 4321,
   active: { last30Days: 9000, last7Days: 2500, last24Hours: 640 },
-  countries: [{ country: 'GE', registered: 1500, played: 1400, active30: 600 }, { country: 'AR', registered: 700, played: 500, active30: 200 }],
-  countriesCount: 31,
-  noCountry: 120,
+  countries: [{ country: 'GE', registered: 1500, played: 1400, active30: 600, active7: 90 }, { country: 'AR', registered: 700, played: 500, active30: 200, active7: 120 }],
+  visitorCountries: [{ country: 'TR', visitors: 800 }, { country: 'BR', visitors: 700 }],
   ...over,
 });
 
@@ -194,4 +193,39 @@ it('opens with who is online now and what they are doing', () => {
   expect(within(card).getByText('—')).toBeTruthy();
   expect(within(card).getByText('Could not be counted right now.')).toBeTruthy();
   expect(within(card).queryAllByRole('listitem')).toEqual([]);
+});
+
+it('breaks each main number down by country, and the list adds up to the number', () => {
+  h.overview = overview();
+  h.main = main();
+  render(<HqHomePage />);
+  const open = (name: string) => {
+    fireEvent.keyDown(screen.getByRole('button', { name }), { key: 'Enter' });
+    const rows = screen.getAllByRole('menuitem').map((r) => r.textContent);
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    return rows;
+  };
+  expect(open('Registered by country')).toEqual(['🇬🇪Georgia1,50035%', '🇦🇷Argentina70016%', 'Partner players, and accounts with no country2,12149%']);
+  // Its own order: Argentina played more this week.
+  expect(open('Played in 7 days by country')).toEqual(['🇦🇷Argentina1204.8%', '🇬🇪Georgia903.6%', 'Guests, partner players, and accounts with no country2,29092%']);
+  // Another stretch of time than the number above it, so no shares of it.
+  expect(open('Unique visitors by country')).toEqual(['🇹🇷Türkiye800', '🇧🇷Brazil700']);
+  // Not kept by country.
+  expect(screen.queryByRole('button', { name: 'Played today by country' })).toBeNull();
+});
+
+it('shows no country list that is not complete', () => {
+  h.overview = overview();
+  // Saved in the browser by the version before: the ten biggest countries only, and the rest would read as "no country".
+  const { visitorCountries: _gone, ...old } = main();
+  h.main = old as typeof h.main;
+  const { unmount } = render(<HqHomePage />);
+  expect(screen.queryByRole('button', { name: /by country$/ })).toBeNull();
+  unmount();
+  // The 7 days are missing for one country: the other lists stay.
+  const m = main();
+  h.main = { ...m, countries: m.countries.map((c, i) => (i === 0 ? { ...c, active7: null } : c)) };
+  render(<HqHomePage />);
+  expect(screen.queryByRole('button', { name: 'Played in 7 days by country' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Registered by country' })).toBeTruthy();
 });
