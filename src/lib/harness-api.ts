@@ -8,7 +8,8 @@ import type {
   LocalDeskEditorItem,
   LocalDeskIdeaChange,
   LocalDeskOrder,
-  DeskQueueFilter, LocalDeskBringBackPayload, LocalDeskBringBackResult, LocalDeskReviewPayload,
+  DeskLook,
+  DeskQueueFilter, LocalDeskBringBackPayload, LocalDeskBringBackResult, LocalDeskReadItPayload, LocalDeskReadItResult, LocalDeskReviewPayload,
   LocalDeskReviewResult,
   LocalDeskUndoResult,
 } from '@/app/(dashboard)/hq/local/local-desk.types';
@@ -211,11 +212,13 @@ export const harnessApi = {
     country?: string,
     filter?: DeskQueueFilter,
     game?: 'moneyDrop' | 'careerPath' | 'missingXi' | 'countdown',
+    look: DeskLook = {},
   ): Promise<LocalDeskData> {
     const params = new URLSearchParams();
     if (country) params.set('country', country);
     if (filter) params.set('filter', filter);
     if (game) params.set('game', game);
+    for (const [key, value] of Object.entries(look)) if (value) params.set(key, value);
     const qs = params.toString();
     return apiClient.get<LocalDeskData>(`${BASE}/local-desk${qs ? `?${qs}` : ''}`);
   },
@@ -224,6 +227,9 @@ export const harnessApi = {
   },
   localDeskBringBack(itemId: string, body: LocalDeskBringBackPayload): Promise<LocalDeskBringBackResult> {
     return apiClient.post(`${BASE}/local-desk/bring-back/${encodeURIComponent(itemId)}`, body);
+  },
+  localDeskReadIt(itemId: string, body: LocalDeskReadItPayload): Promise<LocalDeskReadItResult> {
+    return apiClient.post(`${BASE}/local-desk/read-it/${encodeURIComponent(itemId)}`, body);
   },
   localDeskUndoDecision(decisionId: string): Promise<LocalDeskUndoResult> {
     return apiClient.delete(`${BASE}/local-desk/decisions/${encodeURIComponent(decisionId)}`);

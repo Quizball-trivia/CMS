@@ -86,6 +86,24 @@ interface SavedCountries { list: CountryList; views: Record<string, CountryView>
 const goals = new Map<string, Partial<GoalCard>>();
 /** Taken out by hand, until a reload. */
 const outs = new Map<string, string>();
+/** Questions whose text is changed meanwhile: the third of each list refuses its first "Bring it back", to see what the page says. */
+const deskNewText = new Set<string>();
+/** Turkey on the local desk: invented questions, enough of them to look through a list of more than one page. */
+const TURKISH = { open: 5, seen: 41, out: 23 } as const;
+const turkish = (list: keyof typeof TURKISH) => Array.from({ length: TURKISH[list] }, (_, i) => {
+  const club = ['Tarnwick', 'Orvel', 'Dunmere', 'Quaxley'][i % 4]!;
+  const year = 1950 + i;
+  const names = ['Arlan Moss', 'Teo Varga', 'Ilan Bruck', 'Mato Selik'];
+  const right = names[i % 4]!;
+  const text = (prompt: string) => ({ heading: '', prompt, options: names, expected: right });
+  return {
+    id: `tr-${list}-${i + 1}`, key: String(i + 100), country: 'tr', game: 'moneyDrop', gameName: 'Money Drop', gameNameKa: 'ფულის ვარდნა', level: 'medium', where: 'Money Drop', whereKa: 'ფულის ვარდნა', madeBy: 'HQ', madeAt: '', madeAtKa: '', textHash: `h${i}${deskNewText.has(`tr-${list}-${i + 1}`) ? 'new' : ''}`,
+    previewEn: text(`${deskNewText.has(`tr-${list}-${i + 1}`) ? 'Corrected: who' : 'Who'} scored twice for ${club} in the ${year} Tarn Cup final?`), previewKa: text(`ვინ გაიტანა ორი გოლი ${year} წლის ტარნის თასის ფინალში (${club})?`),
+    proof: { quote: `${right} scored both goals for ${club} in the ${year} final, in front of 12,000 people.`, sourceTitle: `Tarn Cup ${year}`, sourceUrl: 'https://tarn.example/cup' },
+    checks: (['a', 'b', 'c', 'd', 'e', 'f', 'g'] as const).map((key) => ({ key, state: 'passed', detail: '' })),
+    ...(list === 'out' ? { against: [{ id: `no-${i}`, at: '2026-12-31T10:00:00Z', by: 'Tarn Editor', note: i % 3 ? 'Too hard for the country.' : '', change: false, since: i % 5 === 0 }] } : {}),
+  };
+});
 /** Decisions on the local desk, until a reload: decision → question. */
 const deskDecided = new Map<string, string>();
 /** Decisions on an editor's goals and answers, until a reload. */
@@ -293,7 +311,7 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
       if (idx >= 0) previewEditors.splice(idx, 1);
       return { userId: String(userId), active: false as const, changed: idx >= 0 };
     },
-    localDesk: async (country?: unknown, filter?: unknown) => {
+    localDesk: async (country?: unknown, filter?: unknown, _game?: unknown, look?: unknown) => {
       const raw = (await saved('local-desk')) as Record<string, unknown>;
       const chosen = typeof country === 'string' && country ? country : 'ge';
       const activeFilter = filter === 'failed' ? 'failed' : 'open';
@@ -335,14 +353,24 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
           })
         : [];
       const rawSummary = (raw.madeSummary ?? {}) as Record<string, number>;
+      const lists = { open: turkish('open'), seen: turkish('seen'), out: turkish('out') };
+      const left = (list: keyof typeof TURKISH) => lists[list].filter((i) => !decided.has(i.id));
+      const listed = filter === 'seen' || filter === 'out' ? filter : 'open';
+      const looked = chosen === 'tr' && filter !== 'failed' ? left(listed) : null;
+      const { at, step, find } = (look ?? {}) as { at?: string; step?: string; find?: string };
+      const found = looked?.findIndex((x) => x.id === find) ?? -1;
+      const before = at ? (looked ?? []).filter((x) => x.key < at).length : 0;
+      const place = Math.max(0, Math.min(found >= 0 ? found : step === 'previous' ? before - 1 : step === 'next' && looked?.[before]?.key === at ? before + 1 : before, (looked?.length ?? 1) - 1));
+      const from = Math.floor(place / 20) * 20;
       return {
         ...raw,
         selectedCountry: chosen,
-        ...(chosen === 'tr' ? { gate: 'spot_check', live: { total: (openCounts.tr ?? 0) + 3, seen: 3, out: 2, held: 4 } } : {}),
-        filter: activeFilter,
+        ...(chosen === 'tr' ? { gate: 'spot_check', live: { total: left('open').length + left('seen').length, seen: left('seen').length, out: left('out').length, held: 4 } } : {}),
+        filter: looked ? listed : activeFilter,
+        from, index: place - from, missing: Boolean(find) && found < 0,
         pageSize: 20,
-        reviewTotal: activeCounts[chosen] ?? 0,
-        openTotal: openCounts[chosen] ?? 0,
+        reviewTotal: looked ? looked.length : activeCounts[chosen] ?? 0,
+        openTotal: chosen === 'tr' ? left('open').length : openCounts[chosen] ?? 0,
         failedTotal: failedCounts[chosen] ?? 0,
         hasMore: false,
         reviewCountsByCountry: activeCounts,
@@ -351,7 +379,7 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
         reviewedToday: deskDecided.size,
         countries,
         needs,
-        reviewQueue: filtered,
+        reviewQueue: looked ? looked.slice(from, from + 20) : filtered,
         orders: Array.isArray(raw.orders) ? raw.orders : [],
         nightlyCap: raw.nightlyCap ?? {
           nightDay: new Date().toISOString().slice(0, 10),
@@ -404,13 +432,19 @@ function installSnapshot(snapshot: HqSnapshot): () => void {
         desk,
       };
     },
-    localDeskBringBack: async (itemId: unknown, body: unknown) => ({ itemId: String(itemId), market: (body as { market: string }).market, left: 0, desk: await harnessApi.localDesk((body as { market: string }).market) }),
+    localDeskBringBack: async (itemId: unknown, body: unknown) => {
+      const id = String(itemId);
+      if (id === 'tr-out-3' && !deskNewText.has(id)) { deskNewText.add(id); throw Object.assign(new Error('This question was changed meanwhile.'), { status: 409 }); }
+      deskDecided.set(`back-${id}`, id);
+      return { itemId: id, market: (body as { market: string }).market, left: 0, desk: await harnessApi.localDesk((body as { market: string }).market) };
+    },
     localDeskUndoDecision: async (decisionId: unknown) => {
+      const itemId = deskDecided.get(String(decisionId)) ?? '';
       deskDecided.delete(String(decisionId));
       const desk = await harnessApi.localDesk('ge');
       return {
         decisionId: String(decisionId),
-        itemId: '',
+        itemId,
         game: 'moneyDrop',
         market: 'ge',
         country: 'ge',

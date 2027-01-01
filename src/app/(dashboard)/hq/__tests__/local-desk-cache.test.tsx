@@ -17,6 +17,7 @@ const apiMocks = vi.hoisted(() => ({
   localDesk: vi.fn(),
   localDeskReview: vi.fn(),
   localDeskUndoDecision: vi.fn(),
+  localDeskBringBack: vi.fn(),
   localDeskCreateOrder: vi.fn(),
   localDeskCancelOrder: vi.fn(),
   localDeskPress: vi.fn(),
@@ -466,12 +467,165 @@ describe('HqLocalDeskPage stateless server-driven view (local-desk-4.md cases 1-
     renderPage();
     await waitFor(() => expect(screen.getByText('GE Card One: FC Tarnwick 1998')).not.toBeNull());
     fireEvent.change(screen.getByLabelText('Game filter'), { target: { value: 'moneyDrop' } });
-    await waitFor(() => expect(apiMocks.localDesk).toHaveBeenLastCalledWith('ge', 'open', 'moneyDrop'));
+    await waitFor(() => expect(apiMocks.localDesk).toHaveBeenLastCalledWith('ge', 'open', 'moneyDrop', {}));
     await waitFor(() => expect((screen.getByRole('button', { name: /^approve for georgia$/i }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole('button', { name: /^approve for georgia$/i }));
     await waitFor(() => expect(screen.getByText('Nothing left in Money Drop for Georgia.')).not.toBeNull());
     expect(screen.queryByText('TR Card One: FC Mirek 2005')).toBeNull();
     expect(screen.getByRole('button', { name: 'Undo last decision' })).toBeTruthy();
     expect(apiMocks.localDesk.mock.calls.slice(1).every(([c]) => c === 'ge')).toBe(true);
+  });
+
+  describe('a list of more than one page', () => {
+    // As the server does: each list in its order, by the question that is asked for.
+    type Look = { at?: string; step?: string; find?: string };
+    let lists: Record<string, ReviewItem[]>;
+    const card = (list: string, n: number): ReviewItem => ({ ...makeCard(`${list}-${n}`, 'ge', `${list} question ${n}`), key: String(n + 100), textHash: 'a'.repeat(32), ...(list === 'out' ? { against: [{ id: `no-${n}`, at: 'then', by: 'Tarn Editor', note: '', change: false, since: false }] } : {}) });
+    const answer = (filter: string, look: Look = {}): LocalDeskData => {
+      const list = lists[filter] ?? [];
+      const found = list.findIndex((x) => x.id === look.find);
+      const before = look.at ? list.filter((x) => x.key! < look.at!).length : 0;
+      const at = found >= 0 ? found : look.step === 'previous' ? before - 1 : look.step === 'next' && list[before]?.key === look.at ? before + 1 : before;
+      const place = Math.max(0, Math.min(at, list.length - 1));
+      const from = Math.floor(place / 20) * 20;
+      return { ...buildResponse('ge'), filter: filter as 'open', gate: 'spot_check', live: { total: lists.seen!.length, seen: lists.seen!.length, out: lists.out!.length, held: 0 }, from, index: place - from, missing: Boolean(look.find) && found < 0, reviewTotal: list.length, reviewQueue: list.slice(from, from + 20) };
+    };
+    const isOff = (name: string) => (screen.getByRole('button', { name }) as HTMLButtonElement).disabled;
+    const place = async (words: string, question: string) => waitFor(() => { expect(screen.getByTestId('place').textContent).toBe(words); expect(screen.getByText(question)).not.toBeNull(); expect(isOff('Previous') && isOff('Next')).toBe(false); });
+    const openList = async (name: RegExp) => {
+      renderPage();
+      await waitFor(() => expect((screen.getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(false));
+      fireEvent.click(screen.getByRole('button', { name }));
+    };
+    const next = (times = 1) => { for (let i = 0; i < times; i += 1) fireEvent.keyDown(window, { key: 'ArrowRight' }); };
+    const settled = () => new Promise((r) => setTimeout(r, 450));
+    const gone = (id: string) => { for (const key of Object.keys(lists)) lists[key] = lists[key]!.filter((i) => i.id !== id); };
+    const takeOut = () => { fireEvent.keyDown(window, { key: 'r' }); fireEvent.keyDown(window, { key: '1' }); };
+    beforeEach(() => {
+      lists = { open: [], seen: Array.from({ length: 41 }, (_, i) => card('seen', i + 1)), out: Array.from({ length: 22 }, (_, i) => card('out', i + 1)) };
+      apiMocks.localDesk.mockImplementation(async (_c?: string, filter = 'open', _g?: string, look: Look = {}) => answer(filter, look));
+      const taken: Array<{ key: string; item: ReviewItem }> = [];
+      apiMocks.localDeskReview.mockImplementation(async (id: string) => { const key = Object.keys(lists).find((k) => lists[k]!.some((i) => i.id === id))!; taken.push({ key, item: lists[key]!.find((i) => i.id === id)! }); gone(id); return { decisionId: 'd1', itemId: id, market: 'ge', hardStop: false, reportedToCheckLine: false, desk: answer('open') }; });
+      apiMocks.localDeskUndoDecision.mockImplementation(async () => { const { key, item } = taken.pop()!; lists[key] = [...lists[key]!, item].sort((a, b) => (a.key! < b.key! ? -1 : 1)); return { itemId: item.id, desk: answer('open') }; });
+      apiMocks.localDeskBringBack.mockImplementation(async (id: string) => { gone(id); return { left: 0, desk: answer('out') }; });
+    });
+
+    it('is looked through over its pages with the keys and the buttons, and nothing is said of any question', async () => {
+      await openList(/^looked at \(41\)$/i);
+      await place('1 of 41', 'seen question 1');
+      next(19);
+      await place('20 of 41', 'seen question 20');
+      const asked = apiMocks.localDesk.mock.calls.length;
+      fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+      await place('21 of 41', 'seen question 21');
+      // Over the edge it is the question on screen that says which is the next one.
+      expect(apiMocks.localDesk.mock.calls.slice(asked)).toEqual([['ge', 'seen', undefined, { at: '120', step: 'next' }]]);
+      fireEvent.keyDown(window, { key: 'ArrowLeft' });
+      await place('20 of 41', 'seen question 20');
+      expect(apiMocks.localDeskReview).not.toHaveBeenCalled();
+      // Another list starts at its beginning.
+      fireEvent.click(screen.getByRole('button', { name: /^taken out \(22\)$/i }));
+      await place('1 of 22', 'out question 1');
+    });
+
+    it('another editor takes one out behind the reader and one comes in, in front of all: none is left out, none comes twice', async () => {
+      await openList(/^looked at \(41\)$/i);
+      await place('1 of 41', 'seen question 1');
+      next(19);
+      await place('20 of 41', 'seen question 20');
+      gone('seen-5'); gone('seen-6');
+      next();
+      await place('19 of 39', 'seen question 21');
+      lists.seen = [{ ...card('seen', 0), key: '099' }, ...lists.seen!];
+      next();
+      await place('20 of 39', 'seen question 22');
+      next();
+      await place('22 of 40', 'seen question 23');
+    });
+
+    it('after an action the next one stands there, and undone the same one again, wherever it stands by then', async () => {
+      await openList(/^looked at \(41\)$/i);
+      await place('1 of 41', 'seen question 1');
+      next(2);
+      await place('3 of 41', 'seen question 3');
+      await settled();
+      takeOut();
+      await place('3 of 40', 'seen question 4');
+      expect(apiMocks.localDeskReview.mock.calls.map(([id]) => id)).toEqual(['seen-3']);
+      next();
+      await place('4 of 40', 'seen question 5');
+      gone('seen-1');
+      fireEvent.click(screen.getByRole('button', { name: 'Undo last decision' }));
+      await place('2 of 40', 'seen question 3');
+    });
+
+    it('a click on the list or the country that is open already changes nothing: the next one is still the next one', async () => {
+      await openList(/^looked at \(41\)$/i);
+      await place('1 of 41', 'seen question 1');
+      next(4);
+      await place('5 of 41', 'seen question 5');
+      const asked = apiMocks.localDesk.mock.calls.length;
+      fireEvent.click(screen.getByRole('button', { name: /^looked at \(41\)$/i }));
+      fireEvent.click(screen.getByRole('tab', { name: /georgia/i }));
+      await settled();
+      expect(apiMocks.localDesk.mock.calls.length).toBe(asked);
+      takeOut();
+      await place('5 of 40', 'seen question 6');
+    });
+
+    it('undone in another list, it is said that the question is not in this one', async () => {
+      await openList(/^looked at \(41\)$/i);
+      await place('1 of 41', 'seen question 1');
+      await settled();
+      takeOut();
+      await place('1 of 40', 'seen question 2');
+      fireEvent.click(screen.getByRole('button', { name: /^taken out \(22\)$/i }));
+      await place('1 of 22', 'out question 1');
+      next();
+      fireEvent.click(screen.getByRole('button', { name: 'Undo last decision' }));
+      await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Undone. The question is not in this list now.'));
+      await place('2 of 22', 'out question 2');
+    });
+
+    it('the last one, alone on its page, brought back: the one before it stands there', async () => {
+      lists.out = lists.out!.slice(0, 21);
+      await openList(/^taken out \(21\)$/i);
+      await place('1 of 21', 'out question 1');
+      next(19);
+      await place('20 of 21', 'out question 20');
+      next();
+      await place('21 of 21', 'out question 21');
+      await settled();
+      fireEvent.click(screen.getByRole('button', { name: 'Bring it back' }));
+      await place('20 of 20', 'out question 20');
+      fireEvent.keyDown(window, { key: 'ArrowLeft' });
+      await place('19 of 20', 'out question 19');
+    });
+
+    it('brought back while somebody else said no: it stays on screen, wherever it stands now', async () => {
+      apiMocks.localDeskBringBack.mockImplementation(async (id: string) => { const item = lists.out!.find((i) => i.id === id)!; gone(id); lists.out = [{ ...item, key: '050', against: [{ ...item.against![0]!, id: 'later', by: 'Orvel Editor' }] }, ...lists.out!]; return { left: 1, desk: answer('out') }; });
+      await openList(/^taken out \(22\)$/i);
+      await place('1 of 22', 'out question 1');
+      next(2);
+      await place('3 of 22', 'out question 3');
+      await settled();
+      fireEvent.click(screen.getByRole('button', { name: 'Bring it back' }));
+      await place('1 of 22', 'out question 3');
+      expect(screen.getByRole('alert').textContent).toMatch(/said no/);
+      expect(screen.getByTestId('taken-out').textContent).toContain('Orvel Editor');
+    });
+
+    it('refused because the text is another one by now: the new text comes, and the page says that it is new', async () => {
+      await openList(/^taken out \(22\)$/i);
+      await place('1 of 22', 'out question 1');
+      next();
+      await settled();
+      lists.out = lists.out!.map((i) => (i.id === 'out-2' ? { ...i, textHash: 'b'.repeat(32), previewEn: { ...i.previewEn, prompt: 'out question 2, corrected' } } : i));
+      apiMocks.localDeskBringBack.mockRejectedValueOnce(Object.assign(new Error('changed'), { status: 409 }));
+      fireEvent.click(screen.getByRole('button', { name: 'Bring it back' }));
+      await place('2 of 22', 'out question 2, corrected');
+      expect(screen.getByRole('alert').textContent).toMatch(/changed meanwhile/);
+      expect(screen.getByTestId('text-is-new')).not.toBeNull();
+    });
   });
 });

@@ -23,6 +23,8 @@ import type {
   DeskOrderHandlers,
   DeskQueueFilter,
   LocalDeskBringBackPayload,
+  LocalDeskReadItPayload,
+  LocalDeskReadItResult,
   LocalDeskBringBackResult,
   LocalDeskData,
   LocalDeskReviewPayload,
@@ -70,9 +72,12 @@ export function LocalDesk({
   onSelectCountry,
   onSelectFilter,
   onSelectGame,
+  index = data.index ?? 0,
+  onLook,
   onReview,
   onUndoDecision,
   onBringBack,
+  onReadIt,
   onCreateOrder,
   onAskPress,
   onGiveUpPress,
@@ -93,9 +98,14 @@ export function LocalDesk({
   onSelectCountry: (country: string) => void;
   onSelectFilter?: (filter: DeskQueueFilter) => void;
   onSelectGame?: (game: ReviewableGameKey | undefined) => void;
+  /** Which of the questions here is looked at, and how to look at its neighbour, also over the edge of what is here. */
+  index?: number;
+  onLook?: (step: 'next' | 'previous') => void;
   onReview: (itemId: string, body: LocalDeskReviewPayload) => Promise<LocalDeskReviewResult>;
-  onUndoDecision: (decisionId: string) => Promise<LocalDeskUndoResult>;
+  /** `missing`: the question is not in the list on screen. */
+  onUndoDecision: (decisionId: string) => Promise<LocalDeskUndoResult & { missing?: boolean }>;
   onBringBack?: (itemId: string, body: LocalDeskBringBackPayload) => Promise<LocalDeskBringBackResult>;
+  onReadIt?: (itemId: string, body: LocalDeskReadItPayload) => Promise<LocalDeskReadItResult>;
   /** For admins only: with it the page has a second tab, for everything that is not checking a question. */
   manage?: ReactNode;
 }) {
@@ -130,7 +140,7 @@ export function LocalDesk({
 
   // Orders are shown as soon as they are open, and as long as there are any.
   const hasOrders = Boolean(data.canOrder) || data.orders.length > 0;
-  const [chosenTab, setTab] = useState<'check' | 'orders' | 'manage'>(() => (goesLive && !Object.values(data.openCountsByCountry ?? {}).some((n) => n > 0) && data.ideas?.length ? 'orders' : 'check'));
+  const [chosenTab, setTab] = useState<'check' | 'orders' | 'manage'>(() => (goesLive && !data.countries.some((c) => c.gate !== 'spot_check' && (data.openCountsByCountry?.[c.code] ?? 0) > 0) && data.ideas?.length ? 'orders' : 'check'));
   const tab = (chosenTab === 'orders' && !hasOrders) || (chosenTab === 'manage' && !manage) ? 'check' : chosenTab;
   const managing = tab === 'manage';
   const checking = tab === 'check';
@@ -152,14 +162,23 @@ export function LocalDesk({
     setReviewError(null);
   }, [filter, selectedGame]);
 
-  // A note belongs to the question it was written for: with another question it is gone.
-  const currentKey = data.reviewQueue[0] ? itemKey(data.reviewQueue[0]) : null;
+  const currentItem = data.reviewQueue[index] ?? null;
+  // Only shown: it is the question that says which is the next one. An older server sends the first page alone.
+  const place = (data.from ?? 0) + index;
+  const listTotal = data.from === undefined ? data.reviewQueue.length : data.reviewTotal;
+
+  // A note belongs to the question it was written for, and to its text: with another one it is gone.
+  const currentId = currentItem ? itemKey(currentItem) : null;
+  const currentKey = currentItem ? `${currentId}:${currentItem.textHash ?? ''}` : null;
+  const [newText, setNewText] = useState<string | null>(null);
   // When another question took the place of the one before: what a hand does right then was meant for that one.
-  const cardShown = useRef<{ key: string | null; at: number } | null>(null);
+  const cardShown = useRef<{ id: string | null; at: number } | null>(null);
   useEffect(() => {
     setReviewAction('none');
-    cardShown.current = { key: currentKey, at: cardShown.current ? Date.now() : 0 };
-  }, [currentKey]);
+    // The same question with another text, under the eyes of whoever reads it.
+    setNewText(currentId && cardShown.current?.id === currentId ? currentKey : null);
+    cardShown.current = { id: currentId, at: cardShown.current ? Date.now() : 0 };
+  }, [currentId, currentKey]);
   const tooSoon = () => Date.now() - (cardShown.current?.at ?? 0) < NEW_CARD_MS;
 
   const countryByCode = useMemo(
@@ -179,7 +198,6 @@ export function LocalDesk({
   const openCount = data.openTotal ?? countryOpenTotal;
   const failedCount = data.failedTotal ?? countryFailedTotal;
   const doneTodayCount = data.reviewedToday;
-  const currentItem = data.reviewQueue[0] ?? null;
 
   const gameCounts = filter === 'failed' ? data.failedCountsByGame : data.openCountsByGame;
   const gameFilterChoices = useMemo(() => {
@@ -190,8 +208,8 @@ export function LocalDesk({
       count: gameCounts[g] ?? 0,
     }));
   }, [gameCounts, selectedGame]);
-  // The list of what is live where a person has to say yes first: somebody has.
-  const approved = filter === 'seen' && !goesLive;
+  // Somebody said yes to these already, or a check holds them: they are looked through, and taken out when they are wrong.
+  const approved = filter === 'seen' || filter === 'held';
   const currentBlocked = approved || Boolean(currentItem && isBlocked(currentItem));
 
   const countryBatches = useMemo(
@@ -252,12 +270,12 @@ export function LocalDesk({
   );
 
   const bringBack = async () => {
-    if (!currentItem?.against || !onBringBack || busy || tooSoon()) return;
+    if (!currentItem?.against?.length || !onBringBack || busy || tooSoon()) return;
     const item = currentItem;
     setSavingReview(true);
     setReviewError(null);
     try {
-      const { left } = await onBringBack(item.id, { game: item.game, market: item.country, seen: currentItem.against.map(({ id, at }) => ({ id, at })) });
+      const { left } = await onBringBack(item.id, { game: item.game, market: item.country, ...(item.textHash ? { text: item.textHash } : {}), seen: currentItem.against.map(({ id, at }) => ({ id, at })) });
       if (left > 0) {
         setConfirmed(null);
         setReviewError(lists.stillOut(GAME_LABELS[item.game][lang]));
@@ -274,14 +292,34 @@ export function LocalDesk({
     }
   };
 
+  const readIt = async () => {
+    const read = currentItem?.held?.read;
+    if (!currentItem?.textHash || !read || !onReadIt || busy || tooSoon()) return;
+    const item = currentItem;
+    setSavingReview(true);
+    setReviewError(null);
+    try {
+      const { decisionId, live: isLive } = await onReadIt(item.id, { game: item.game, market: item.country, text: currentItem.textHash, whole: read.whole, parts: read.parts.map((p) => p.part) });
+      const say = (code: DeskLang) => LIVE_WORDS[code].readDone(GAME_LABELS[item.game][code], isLive);
+      setConfirmed({ decisionId, market: item.country, label: { en: say('en'), ka: say('ka') } });
+      cardTopRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+    } catch (err) {
+      setConfirmed(null);
+      setReviewError(statusOf(err) === 409 ? t.alreadyDone : t.saveFailed);
+      await onRefresh?.();
+    } finally {
+      setSavingReview(false);
+    }
+  };
+
   // Rule 2 & 3 & Decision 7: undo strictly by server-returned decisionId; server returns fresh `desk`.
   const handleUndo = useCallback(async () => {
     if (!lastConfirmed?.decisionId || mutating || isFetchingCountry || refreshing) return;
     setUndoing(true);
     setReviewError(null);
     try {
-      await onUndoDecision(lastConfirmed.decisionId);
-      setConfirmed(null);
+      const { missing } = await onUndoDecision(lastConfirmed.decisionId);
+      setConfirmed(missing ? { market: lastConfirmed.market, label: { en: LIST_WORDS.en.undoneElsewhere, ka: LIST_WORDS.ka.undoneElsewhere } } : null);
       setReviewAction('none');
       cardTopRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
     } catch (err) {
@@ -295,6 +333,12 @@ export function LocalDesk({
     }
   }, [lastConfirmed, mutating, isFetchingCountry, refreshing, onUndoDecision, onRefresh, t]);
 
+  const lookAt = useCallback((step: 'next' | 'previous') => {
+    if (busy || (step === 'next' ? place >= listTotal - 1 : place === 0)) return;
+    onLook?.(step);
+    cardTopRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [busy, place, listTotal, onLook]);
+
   // Keyboard shortcuts for review card (disabled while mutating or loading a country)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -303,7 +347,13 @@ export function LocalDesk({
         return;
       }
       // The window that asks about every country has keys of its own.
-      if (!checking || reviewAction === 'fact_wrong' || e.metaKey || e.ctrlKey || e.altKey || e.repeat || mutating || isFetchingCountry || refreshing || tooSoon()) return;
+      if (!checking || reviewAction === 'fact_wrong' || e.metaKey || e.ctrlKey || e.altKey || e.repeat || mutating || isFetchingCountry || refreshing) return;
+      if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && reviewAction === 'none') {
+        e.preventDefault();
+        lookAt(e.key === 'ArrowRight' ? 'next' : 'previous');
+        return;
+      }
+      if (tooSoon()) return;
       const key = e.key.toLowerCase();
       if (key === 'escape') {
         setReviewAction('none');
@@ -314,7 +364,7 @@ export function LocalDesk({
         void handleUndo();
         return;
       }
-      if (!currentItem || refreshFailed || currentItem.against) return;
+      if (!currentItem || refreshFailed || currentItem.against?.length) return;
       if (reviewAction === 'not_good' && /^[1-4]$/.test(key)) {
         const reason = reasonsFor(currentItem.game)[Number(key) - 1];
         if (reason) {
@@ -340,7 +390,7 @@ export function LocalDesk({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [checking, currentItem, currentBlocked, reviewAction, lastConfirmed, mutating, isFetchingCountry, refreshing, refreshFailed, lang, submitReview, handleUndo]);
+  }, [checking, currentItem, currentBlocked, reviewAction, lastConfirmed, mutating, isFetchingCountry, refreshing, refreshFailed, lang, submitReview, handleUndo, lookAt]);
 
   const badgeMap = data.openCountsByCountry ?? data.reviewCountsByCountry;
 
@@ -580,6 +630,10 @@ export function LocalDesk({
         </div>
       )}
 
+      {newText !== null && newText === currentKey && (
+        <p role="status" data-testid="text-is-new" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-sm font-medium text-amber-950">{lists.textIsNew}</p>
+      )}
+
       {/* PRIMARY FOCUS: One card, three buttons */}
       {isFetchingCountry ? (
         <Panel className="px-4 py-12 text-center">
@@ -591,7 +645,7 @@ export function LocalDesk({
       ) : !currentItem && refreshFailed ? null : !currentItem ? (
         <Panel className="px-4 py-10 text-center">
           <p className="text-base font-semibold text-slate-950">
-            {selectedGame ? t.gameEmptyTitle(GAME_LABELS[selectedGame][lang], activeCountryName) : filter === 'out' ? lists.outNoneTitle(activeCountryName) : filter === 'seen' && !live ? lists.liveNoneTitle(activeCountryName) : filter === 'failed' ? t.failedEmptyTitle(activeCountryName) : live && filter === 'seen' ? live.seenNoneTitle : live && !data.live?.total ? live.noneTitle(activeCountryName) : t.reviewEmptyTitle(activeCountryName)}
+            {selectedGame ? t.gameEmptyTitle(GAME_LABELS[selectedGame][lang], activeCountryName) : filter === 'out' ? lists.outNoneTitle(activeCountryName) : filter === 'held' ? LIVE_WORDS[lang].heldNoneTitle(activeCountryName) : filter === 'seen' && !live ? lists.liveNoneTitle(activeCountryName) : filter === 'failed' ? t.failedEmptyTitle(activeCountryName) : live && filter === 'seen' ? live.seenNoneTitle : live && !data.live?.total ? live.noneTitle(activeCountryName) : t.reviewEmptyTitle(activeCountryName)}
           </p>
           <p className="mt-1 text-sm text-slate-600">
             {selectedGame ? t.gameEmptyBody : filter === 'out' ? lists.outNoneBody : filter === 'seen' && !live ? lists.liveNoneBody : filter === 'failed' ? t.failedEmptyBody : live && filter === 'seen' ? live.seenNoneBody : t.reviewEmptyBody}
@@ -599,7 +653,7 @@ export function LocalDesk({
         </Panel>
       ) : (
         <ReviewCard
-          key={itemKey(currentItem)}
+          key={currentKey}
           item={currentItem}
           lang={lang}
           countryName={activeCountryName}
@@ -608,13 +662,17 @@ export function LocalDesk({
           busy={busy}
           saving={savingReview}
           step={reviewAction}
+          place={place}
+          total={onLook ? listTotal : 0}
+          onLook={lookAt}
           onStep={setReviewAction}
-          onBringBack={currentItem.against ? () => void bringBack() : undefined}
+          onBringBack={currentItem.against?.length ? () => void bringBack() : undefined}
+          onReadIt={onReadIt && currentItem.held?.read && currentItem.textHash ? () => void readIt() : undefined}
           onDecide={(action, opts) => void submitReview(action, opts)}
         />
       )}
 
-      {live && Boolean(data.live?.held) && <p data-testid="held-back" className="text-xs text-slate-600">{live.held(data.live!.held)}</p>}
+      {live && Boolean(data.live?.held) && <p data-testid="held-back" className="text-xs text-slate-600">{live.held(data.live!.held)}{onSelectFilter && <>{' '}<button type="button" disabled={busy} onClick={() => onSelectFilter(filter === 'held' ? 'open' : 'held')} className="min-h-8 font-medium text-slate-950 underline underline-offset-2 disabled:opacity-50">{filter === 'held' ? live.heldBack : live.heldShow}</button></>}</p>}
       </>)}
 
       {managing && (

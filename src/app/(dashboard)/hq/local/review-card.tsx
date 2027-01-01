@@ -1,12 +1,12 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, ArrowDown, Check, ExternalLink, Loader2, X } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { AlertTriangle, ArrowDown, Check, ChevronLeft, ChevronRight, ExternalLink, Loader2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { Panel } from '../hq-ui';
-import { CHECK_OPEN, LIST_WORDS, failReason, formatCheckDetail, formatProofBox, minutesIn, plainDates, reasonsFor, wordsFor } from './local-desk.copy';
+import { CHECK_OPEN, LIST_WORDS, LIVE_WORDS, failReason, formatCheckDetail, formatProofBox, minutesIn, plainDates, reasonsFor, wordsFor } from './local-desk.copy';
 import { ORDERS_COPY } from './local-desk-orders.copy';
 import type { DeskGate, DeskLang, LocalDeskReviewPayload, ReviewItem } from './local-desk.types';
 import { PlayerPreviewCard, questionOf } from './player-preview';
@@ -24,9 +24,13 @@ export function ReviewCard({
   busy,
   saving,
   step,
+  place,
+  total,
+  onLook,
   onStep,
   onDecide,
   onBringBack,
+  onReadIt,
 }: {
   item: ReviewItem;
   lang: DeskLang;
@@ -38,9 +42,15 @@ export function ReviewCard({
   busy: boolean;
   saving: boolean;
   step: ReviewStep;
+  /** Where it stands in its list, from 0, and how to look at the others without deciding anything. */
+  place: number;
+  total: number;
+  onLook: (step: 'next' | 'previous') => void;
   onStep: (step: ReviewStep) => void;
   /** It is out: the only thing to decide is whether it comes back. */
   onBringBack?: () => void;
+  /** It was changed since its checks, and one person who read it can open it. */
+  onReadIt?: () => void;
   onDecide: (action: LocalDeskReviewPayload['action'], opts?: Pick<LocalDeskReviewPayload, 'reason' | 'note'>) => void;
 }) {
   const t = wordsFor(lang, gate);
@@ -89,8 +99,40 @@ export function ReviewCard({
   const country = <span className="block text-[11px] font-normal leading-tight sm:inline sm:text-sm sm:font-medium">{t.forCountry(countryName)}</span>;
 
   const list = LIST_WORDS[lang];
+  const looks = total > 1 && step !== 'change' && step !== 'not_good';
+  const lookAt = (to: 'next' | 'previous', icon: ReactNode) => (
+    <button type="button" aria-label={list[to]} aria-keyshortcuts={to === 'previous' ? 'ArrowLeft' : 'ArrowRight'} disabled={busy || (to === 'previous' ? place === 0 : place >= total - 1)} onClick={() => onLook(to)} className="inline-flex min-h-10 min-w-11 items-center justify-center gap-1 rounded-md border border-slate-300 bg-white px-2 text-sm font-medium text-slate-900 transition-colors hover:bg-slate-100 disabled:opacity-40 sm:px-3">
+      {to === 'previous' && icon}<span className="hidden sm:inline">{list[to]}</span>{to === 'next' && icon}
+    </button>
+  );
   return (
     <Panel className="p-3 sm:p-4">
+      {item.held && (
+        <div data-testid="held-why" className="mb-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-sm text-amber-950">
+          <p className="font-semibold">{LIVE_WORDS[lang].heldWhy[item.held.why]}</p>
+          {/* Written by a check, in English only. */}
+          {item.held.said.map((why) => <p key={why} lang="en" className="mt-0.5">{why}</p>)}
+          {onReadIt && item.held.read && (
+            <div data-testid="to-read" className="mt-2 space-y-2">
+              {item.held.read.parts.map(({ part, lines }) => (
+                <div key={part}>
+                  <p className="font-medium">{LIVE_WORDS[lang].unread[part]}</p>
+                  <dl className="mt-1 divide-y divide-amber-200 rounded-md border border-amber-200 bg-white px-2.5 text-slate-950">
+                    {lines.map((l, i) => (
+                      <div key={`${i}-${l.label}`} className="py-1.5 sm:grid sm:grid-cols-[8rem_minmax(0,1fr)] sm:gap-3">
+                        <dt className="text-xs text-slate-600 sm:pt-0.5">{part === 'facts' ? l.label : languageName(l.label, lang)}</dt>
+                        <dd lang={part === 'facts' ? 'en' : l.label} dir="auto" className="break-words">{l.text}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
+              ))}
+              <p>{LIVE_WORDS[lang].readHint}</p>
+              <Button type="button" disabled={busy} onClick={onReadIt} className="h-11 w-full bg-slate-950 text-white hover:bg-slate-800 sm:w-auto">{saving ? t.saving : LIVE_WORDS[lang].readIt}</Button>
+            </div>
+          )}
+        </div>
+      )}
       {item.against?.length ? (
         <ul data-testid="taken-out" className="mb-3 space-y-2 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm text-slate-900">
           {item.against.map((no) => (
@@ -186,6 +228,16 @@ export function ReviewCard({
 
       {/* `data-stays`: the decision stays in reach at the bottom of the window until the card ends. */}
       <div data-stays className="sticky bottom-0 z-[5] -mx-3 -mb-3 mt-3 rounded-b-[0.875rem] border-t border-slate-200 bg-white px-3 pb-1 pt-2.5 sm:-mx-4 sm:-mb-4 sm:px-4">
+        {looks && (
+          <div className="mb-2 flex items-center justify-between gap-2">
+            {(!onBringBack && proofLink('sm:hidden')) || <span className="sm:hidden" />}
+            <nav aria-label={list.lookThrough} className="flex items-center gap-2 sm:w-full sm:justify-between">
+              {lookAt('previous', <ChevronLeft className="h-4 w-4" aria-hidden />)}
+              <span data-testid="place" className="min-w-16 text-center text-sm font-medium tabular-nums text-slate-700">{list.place(place + 1, total)}</span>
+              {lookAt('next', <ChevronRight className="h-4 w-4" aria-hidden />)}
+            </nav>
+          </div>
+        )}
         {onBringBack ? (
           <Button type="button" disabled={busy} onClick={onBringBack} className="mb-2 h-12 w-full bg-slate-950 text-white hover:bg-slate-800">{saving ? t.saving : list.bringBack}</Button>
         ) : step === 'change' ? (
@@ -236,7 +288,7 @@ export function ReviewCard({
           </div>
         ) : (
           <>
-          {proofLink('-mt-1 mb-1 sm:hidden')}
+          {!looks && proofLink('-mt-1 mb-1 sm:hidden')}
           <div className={cn('grid gap-2', blocked || approved ? 'grid-cols-2' : 'grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.3fr)]')}>
             {!blocked && !approved && <Button type="button" disabled={busy} onClick={() => onDecide('good')} className="h-12 gap-1.5 whitespace-normal bg-emerald-700 px-1 text-[13px] leading-tight sm:text-sm text-white hover:bg-emerald-800 disabled:opacity-40">
               {saving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Check className="hidden h-4 w-4 sm:block" aria-hidden />}
@@ -281,6 +333,10 @@ export function ReviewCard({
       </Dialog>
     </Panel>
   );
+}
+
+function languageName(code: string, lang: DeskLang): string {
+  try { return new Intl.DisplayNames([lang], { type: 'language' }).of(code) ?? code; } catch { return code; }
 }
 
 export const isBlocked = (item: ReviewItem) => Boolean(item.blockedReason) || item.checks.some((ck) => ck.state === 'failed');
