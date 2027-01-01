@@ -166,13 +166,18 @@ it('says so when the visitors count is not the whole history, could not be count
 
 it('opens with who is online now and what they are doing', () => {
   h.overview = overview();
-  h.online = { at: '', online: 1142, activity: { at: '', playing: 61, searching: 9, waiting: 0, games: [{ name: 'Auction', players: 41 }, { name: 'Kick Off', players: 20 }] } };
+  h.online = { at: '2026-11-27T10:00:30Z', online: 1142, activity: { at: '2026-11-27T10:00:00Z', playing: 61, searching: 9, waiting: 0, games: [{ name: 'Auction', players: 41 }, { name: 'Kick Off', players: 20 }] } };
   const { rerender } = render(<HqHomePage />);
   const card = screen.getByRole('region', { name: 'Online now' });
   expect(card.compareDocumentPosition(screen.getByRole('heading', { name: /^Main numbers/ })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(within(card).getByText('1,142')).toBeTruthy();
   expect(within(card).getByText('61 in a match · 9 searching for one')).toBeTruthy();
   expect(within(card).getAllByRole('listitem').map((x) => x.textContent)).toEqual(['Auction 41', 'Kick Off 20']);
+
+  // A split the server could not renew says how old it is.
+  h.online = { ...(h.online as object), at: '2026-11-27T10:01:10Z' };
+  rerender(<HqHomePage />);
+  expect(within(card).getByText('61 in a match · 9 searching for one (counted 70 seconds ago)')).toBeTruthy();
 
   // A count that stopped updating is not shown as live, and one that could not be made is never a zero.
   h.onlineError = new Error('down');

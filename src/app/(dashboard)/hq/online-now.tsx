@@ -2,7 +2,7 @@
 
 import { useHqClock, useHqOnlineNow } from '@/hooks';
 import { cn } from '@/lib/utils';
-import type { HqOnlineActivity } from '@/types';
+import type { HqOnlineActivity, HqOnlineNow } from '@/types';
 import { HQ_LABEL, Panel } from './hq-ui';
 
 // The first thing on the HQ home page: how many people are on QuizBall this second, and what they are doing.
@@ -16,6 +16,15 @@ const LIVE_MS = 20_000;
 export function doingLine(a: HqOnlineActivity): string {
   const parts = [a.playing > 0 && `${n(a.playing)} in a match`, a.searching > 0 && `${n(a.searching)} searching for one`, a.waiting > 0 && `${n(a.waiting)} waiting in a room`];
   return parts.filter(Boolean).join(' · ') || 'Nobody is in a match right now';
+}
+
+/** The split is renewed every 30 seconds; when that fails the server keeps sending the last one for up to two minutes. */
+const SPLIT_LATE_MS = 45_000;
+
+/** " (counted 70 seconds ago)" for a split that is late, else nothing. Both times are the server's, never the browser's. */
+export function splitAge(d: HqOnlineNow): string {
+  const age = d.activity ? Date.parse(d.at) - Date.parse(d.activity.at) : 0;
+  return age > SPLIT_LATE_MS ? ` (counted ${Math.round(age / 1000)} seconds ago)` : '';
 }
 
 export function OnlineNow() {
@@ -40,7 +49,7 @@ export function OnlineNow() {
         <p className="text-sm text-slate-800">
           {stuck
             ? d ? 'Not updating right now. This is the last count.' : 'Could not load who is online. Trying again.'
-            : !d ? 'Counting…' : known === null ? 'Could not be counted right now.' : d.activity ? doingLine(d.activity) : 'What they are doing is not counted yet.'}
+            : !d ? 'Counting…' : known === null ? 'Could not be counted right now.' : d.activity ? `${doingLine(d.activity)}${splitAge(d)}` : 'What they are doing is not counted yet.'}
         </p>
         {games.length > 0 && (
           <ul className="flex flex-wrap gap-1.5" aria-label="Players in each game">
