@@ -142,7 +142,7 @@ export function LocalDesk({
 
   const ideas = knownIdeas(data.ideas).length;
   // Orders are shown as soon as they are open, and as long as there are any.
-  const hasOrders = Boolean(data.canOrder) || data.orders.length > 0 || (data.topics ?? []).length > 0;
+  const hasOrders = Boolean(data.canOrder) || data.orders.length > 0 || (data.topics ?? []).length > 0 || (data.campaigns ?? []).length > 0;
   const [chosenTab, setTab] = useState<'check' | 'orders' | 'manage'>(() => (goesLive && !data.countries.some((c) => c.gate !== 'spot_check' && (data.openCountsByCountry?.[c.code] ?? 0) > 0) && ideas ? 'orders' : 'check'));
   const tab = (chosenTab === 'orders' && !hasOrders) || (chosenTab === 'manage' && !manage) ? 'check' : chosenTab;
   const managing = tab === 'manage';

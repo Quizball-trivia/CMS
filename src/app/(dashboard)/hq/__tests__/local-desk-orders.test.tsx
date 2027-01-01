@@ -117,9 +117,13 @@ describe('campaigns', () => {
 
   it('cannot be taken without room for all of it, or when it would begin today', () => {
     const at = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
-    show({ ideas: [plan({ starts: at(3) }), plan({ id: 'c2', starts: at(0) })], nightlyCap: { ...data().nightlyCap, remainingTotal: 3 } });
-    for (const b of screen.getAllByRole('button', { name: 'Accept' })) expect((b as HTMLButtonElement).disabled).toBe(true);
+    const shut = () => (screen.getByRole('button', { name: 'Accept' }) as HTMLButtonElement).disabled;
+    show({ ideas: [plan({ starts: at(3) })], nightlyCap: { ...data().nightlyCap, remainingTotal: 3 } });
+    expect(shut()).toBe(true);
     expect(screen.getByText('Not enough questions are left tonight for all of it.')).not.toBeNull();
+    cleanup();
+    show({ ideas: [plan({ id: 'c2', starts: at(0) })] });
+    expect(shut()).toBe(true);
     expect(screen.getByText('It would begin too soon now.')).not.toBeNull();
   });
 
