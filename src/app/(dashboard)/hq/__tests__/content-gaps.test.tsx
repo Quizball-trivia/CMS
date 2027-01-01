@@ -53,6 +53,14 @@ it('shows both sides of a fix and why it is held, and needs a reason to reject i
   expect(h.mutate).toHaveBeenCalledWith({ id: 11, status: 'rejected', expectedRevision: 3, reason: 'Wrong player' }, expect.anything());
 });
 
+it.each([['used', 'Named before'], ['namesake', 'Tapped his namesake']])('says what the reason "%s" means', (verdict, label) => {
+  h.gaps = [{ ...(h.gaps[0] as object), verdict }];
+  render(<ContentGapsPage />);
+  expect(screen.getByText(label)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Review' }));
+  expect(screen.getByText(/Nothing to fix\.$/)).toBeTruthy();
+});
+
 it('a gap decision carries its revision and reason; a change while deciding blocks it', () => {
   const { rerender } = render(<ContentGapsPage />);
   fireEvent.click(screen.getByRole('button', { name: 'Review' }));
