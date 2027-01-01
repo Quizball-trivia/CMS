@@ -264,13 +264,13 @@ export default function HqLocalDeskPage() {
         onStopCampaign={async (campaignId) => {
           await queryClient.cancelQueries({ queryKey: ['hq', 'local-desk'] });
           const res = await harnessApi.localDeskStopCampaign(campaignId);
-          await applyMutationDesk(res.desk);
+          await applyMutationDesk(res.desk, shownRef.current);
           return res;
         }}
         onStopTopic={async (topicId) => {
           await queryClient.cancelQueries({ queryKey: ['hq', 'local-desk'] });
           const res = await harnessApi.localDeskStopTopic(topicId);
-          await applyMutationDesk(res.desk);
+          await applyMutationDesk(res.desk, shownRef.current);
           return res;
         }}
         onDeclineIdea={async (ideaId, reason) => {
