@@ -174,9 +174,10 @@ describe('what is broken', () => {
       job('kickoff-facts-nightly', { detail: 'It runs, but has brought nothing new since 24 Dec' }),
       job('two-records', { detail: 'Looked for every morning, last on 1 Jan 10:24, Georgian time. 2 pairs need a person: Moss Pebble, Sand Krill.' }),
       job('sand-pairs', { detail: 'Timed out: 2 pairs need a person' }),
+      job('moss-facts', { detail: 'It runs, but has brought nothing new since 24 Dec. It failed at 1 Jan 11:16 (exit-code, code 1).' }),
     ];
     const after = settled(makers, { at: ago(5), watch } as never).programs[0]!.workers;
-    expect(after.map((w) => [w.id, lightOf(w)])).toEqual([['job:two-records', 'fine'], ['job:sand-pairs', 'needs'], ['football-copy', 'needs'], ['kickoff-numbers', 'fine']]);
+    expect(after.map((w) => [w.id, lightOf(w)])).toEqual([['job:two-records', 'fine'], ['job:sand-pairs', 'needs'], ['job:moss-facts', 'needs'], ['football-copy', 'needs'], ['kickoff-numbers', 'fine']]);
     const says = (id: string) => lineOf(after.find((w) => w.id === id)!, [], () => '1h ago');
     expect([says('job:two-records'), says('kickoff-numbers'), says('football-copy')]).toEqual(['It runs. A person has to decide', 'It runs, but brings nothing new', 'Broken: its last try failed 1h ago']);
   });

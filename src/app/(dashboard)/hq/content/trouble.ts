@@ -135,7 +135,7 @@ export function settled(team: Team, check: HarnessFootball['check'] | undefined)
 /** An AI account at its limit comes back by itself. */
 export const comesBack = (w: Pick<Worker, 'agent' | 'failing'>): boolean => Boolean(w.agent) && /\blimit\b/i.test(w.failing ?? '');
 /** It ran well and something is left over: nothing new came in, or a person has to decide. Only the watchman's own two sentences say so: whatever else stands there is a failure. */
-export const leftOver = (w: Pick<Worker, 'state' | 'failing'>): string | null => (w.state !== 'failed' ? null
+export const leftOver = (w: Pick<Worker, 'state' | 'failing'>): string | null => (w.state !== 'failed' || /\bfailed\b|\bcode \d/i.test(w.failing ?? '') ? null
   : /\bIt runs, but has brought nothing new\b/.test(w.failing ?? '') ? 'It runs, but brings nothing new'
     : /^Looked for every \w+, last on [^.]*\. \d+ pairs? needs? a person\b/.test(w.failing ?? '') ? 'It runs. A person has to decide' : null);
 /** Pure: is somebody broken so that a person has to do something? The one place that decides what is red. */
