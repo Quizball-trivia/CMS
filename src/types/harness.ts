@@ -455,6 +455,26 @@ export interface HarnessGames {
   games: HarnessGame[];
 }
 
+// ── Online now ─────────────────────────────────────────────────────────────
+
+export interface HqOnlineActivity {
+  /** When it was worked out: at most half a minute ago, or up to two when the server could not refresh it. */
+  at: string;
+  playing: number;
+  searching: number;
+  /** In a room that has not started. */
+  waiting: number;
+  /** Players in each game, most first. */
+  games: Array<{ name: string; players: number }>;
+}
+
+export interface HqOnlineNow {
+  at: string;
+  /** Null when the server could not count. */
+  online: number | null;
+  activity: HqOnlineActivity | null;
+}
+
 // ── Changes to a game ──────────────────────────────────────────────────────
 
 export type HarnessGameChangeStatus = 'suggested' | 'planning' | 'planned' | 'building' | 'ready' | 'merged' | 'declined' | 'cancelled' | 'failed';
