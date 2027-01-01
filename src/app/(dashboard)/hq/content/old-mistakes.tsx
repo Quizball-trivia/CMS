@@ -72,7 +72,7 @@ export function OldMistakes() {
   // An older server has no such page.
   if (!data && (!error || (error as { status?: number }).status === 404)) return null;
   return (
-    <Section title="Old mistakes in stored days" description="Days still to come that today’s facts say are wrong. Today and tomorrow never change.">
+    <Section title="Old mistakes in stored days" description="Days still to come that today’s facts say are wrong. Today never changes. Tomorrow changes only while that is switched on, and until three hours before it opens.">
       {!data ? (
         <p role="alert" className="text-sm text-red-700">These days could not be loaded.</p>
       ) : (

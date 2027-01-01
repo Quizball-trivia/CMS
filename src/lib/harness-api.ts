@@ -8,17 +8,21 @@ import type {
   LocalDeskEditorItem,
   LocalDeskIdeaChange,
   LocalDeskOrder,
-  DeskQueueFilter, LocalDeskBringBackPayload, LocalDeskBringBackResult, LocalDeskReviewPayload,
+  DeskLook,
+  DeskQueueFilter, LocalDeskBringBackPayload, LocalDeskBringBackResult, LocalDeskReadItPayload, LocalDeskReadItResult, LocalDeskReviewPayload,
   LocalDeskReviewResult,
   LocalDeskUndoResult,
 } from '@/app/(dashboard)/hq/local/local-desk.types';
 import { apiClient } from '@/services';
 import type { EditorAccess, EditorRight } from '@/lib/editor-pages';
-import type { EditorAnswers, EditorAnswerWord, EditorGoals, EditorGoalWord, HarnessHurtBoard, HarnessHurtDay, HarnessOutputBoard, HarnessReadsBoard, HarnessAgentLatest, HarnessAgentsWork, HarnessMade, HarnessMadeQuery, HarnessMadeText, HarnessGameLines, HarnessGameLineDetail, HarnessShelfPage, HarnessAnswerChecks, HarnessTransfers, HarnessTransferScout, HarnessTransfersQuery, HarnessTriedAnswer, HarnessFlow, HarnessFootball, HarnessFootballClubDetail, HarnessFootballPeople, HarnessMakers, HarnessRefused, HarnessRefusedAnswer, HarnessReportedPage, HarnessShowEmail, HarnessContentDay, HarnessContentMap, HarnessEngTask, HarnessEngTaskStatus, HarnessEngTasks, HarnessDayRound, HarnessDays, HarnessFeedback, HarnessFeedbackPastEmails, HarnessFeedbackRead, HarnessIdeaKind, HarnessMarket, HarnessGameChange, HarnessGameChanges, HarnessGames, HarnessReport, HarnessReports, HarnessCreateEvent, HarnessCreateRequest, HarnessItemAction, HarnessOverview, HarnessPriority, HarnessSettings, HarnessUpdateSettingsRequest, HarnessOutreach, HarnessOutreachMessage, HarnessOutreachSettings, HarnessOutreachUpdate, HarnessInvestorStatus, HarnessReplyDecision, HarnessItemMark, HarnessMarks, HarnessShelfItem, QuestionChecker, QuestionByHand, QuestionPutBack, HarnessAnswerFind, HarnessAnswerTester, HarnessTrial, HarnessTrialGame, HarnessTrialTitle, CountryGame, CountryLevel, CountryList, CountryView, AskCategory, AskContentBody, AskedContent, ContentDesk, CountryAsked, GoalBoards, GoalDecision, GoalState, HarnessDoubtChecker, KickOffCopies, KickOffCopyFound, KickOffCopyPair, KickOffCopyProtection } from '@/types';
+import type { HqOnlineNow, EditorAnswers, EditorAnswerWord, EditorGoals, EditorGoalWord, HarnessHurtBoard, HarnessHurtDay, HarnessOutputBoard, HarnessReadsBoard, HarnessAgentLatest, HarnessAgentsWork, HarnessMade, HarnessMadeQuery, HarnessMadeText, HarnessGameLines, HarnessGameLineDetail, HarnessShelfPage, HarnessAnswerChecks, HarnessTransfers, HarnessTransferScout, HarnessTransfersQuery, HarnessTriedAnswer, HarnessFlow, HarnessFootball, HarnessFootballClubDetail, HarnessFootballPeople, HarnessMakers, HarnessRefused, HarnessRefusedAnswer, HarnessReportedPage, HarnessShowEmail, HarnessContentDay, HarnessContentMap, HarnessEngTask, HarnessEngTaskStatus, HarnessEngTasks, HarnessDayRound, HarnessDays, HarnessFeedback, HarnessFeedbackPastEmails, HarnessFeedbackRead, HarnessIdeaKind, HarnessMarket, HarnessGameChange, HarnessGameChanges, HarnessGames, HarnessReport, HarnessReports, HarnessCreateEvent, HarnessCreateRequest, HarnessItemAction, HarnessOverview, HarnessPriority, HarnessSettings, HarnessUpdateSettingsRequest, HarnessOutreach, HarnessOutreachMessage, HarnessOutreachSettings, HarnessOutreachUpdate, HarnessInvestorStatus, HarnessReplyDecision, HarnessItemMark, HarnessMarks, HarnessShelfItem, QuestionChecker, QuestionByHand, QuestionPutBack, HarnessAnswerFind, HarnessAnswerTester, HarnessTrial, HarnessTrialGame, HarnessTrialTitle, CountryGame, CountryLevel, CountryList, CountryView, AskCategory, AskContentBody, AskedContent, ContentDesk, CountryAsked, GoalBoards, GoalDecision, GoalState, HarnessDoubtChecker, KickOffCopies, KickOffCopyFound, KickOffCopyPair, KickOffCopyProtection } from '@/types';
 
 const BASE = '/admin/harness';
 
 export const harnessApi = {
+  onlineNow(): Promise<HqOnlineNow> {
+    return apiClient.get<HqOnlineNow>(`${BASE}/online-now`);
+  },
   games(): Promise<HarnessGames> {
     return apiClient.get<HarnessGames>(`${BASE}/games`);
   },
@@ -208,11 +212,13 @@ export const harnessApi = {
     country?: string,
     filter?: DeskQueueFilter,
     game?: 'moneyDrop' | 'careerPath' | 'missingXi' | 'countdown',
+    look: DeskLook = {},
   ): Promise<LocalDeskData> {
     const params = new URLSearchParams();
     if (country) params.set('country', country);
     if (filter) params.set('filter', filter);
     if (game) params.set('game', game);
+    for (const [key, value] of Object.entries(look)) if (value) params.set(key, value);
     const qs = params.toString();
     return apiClient.get<LocalDeskData>(`${BASE}/local-desk${qs ? `?${qs}` : ''}`);
   },
@@ -221,6 +227,9 @@ export const harnessApi = {
   },
   localDeskBringBack(itemId: string, body: LocalDeskBringBackPayload): Promise<LocalDeskBringBackResult> {
     return apiClient.post(`${BASE}/local-desk/bring-back/${encodeURIComponent(itemId)}`, body);
+  },
+  localDeskReadIt(itemId: string, body: LocalDeskReadItPayload): Promise<LocalDeskReadItResult> {
+    return apiClient.post(`${BASE}/local-desk/read-it/${encodeURIComponent(itemId)}`, body);
   },
   localDeskUndoDecision(decisionId: string): Promise<LocalDeskUndoResult> {
     return apiClient.delete(`${BASE}/local-desk/decisions/${encodeURIComponent(decisionId)}`);
