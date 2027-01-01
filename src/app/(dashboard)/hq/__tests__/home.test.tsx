@@ -189,8 +189,9 @@ it('opens with who is online now and what they are doing', () => {
   rerender(<HqHomePage />);
   expect(within(card).getByText('Not updating right now. This is the last count.')).toBeTruthy();
   h.onlineAge = 0;
-  h.online = { at: '', online: null, activity: null };
+  h.online = { ...(h.online as object), online: null };
   rerender(<HqHomePage />);
   expect(within(card).getByText('—')).toBeTruthy();
   expect(within(card).getByText('Could not be counted right now.')).toBeTruthy();
+  expect(within(card).queryAllByRole('listitem')).toEqual([]);
 });

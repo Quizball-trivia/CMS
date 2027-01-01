@@ -35,7 +35,8 @@ export function OnlineNow() {
   // A number that stopped updating is not "now": say so instead of showing it as live.
   const stuck = !!q.error || (!!d && clock - q.dataUpdatedAt > LIVE_MS);
   const live = known !== null && !stuck;
-  const games = d?.activity?.games ?? [];
+  // Without a total there is no split either: the games never stand there alone.
+  const games = known === null ? [] : (d?.activity?.games ?? []);
   const rest = games.slice(TOP_GAMES).reduce((sum, g) => sum + g.players, 0);
   return (
     <Panel as="section" aria-label="Online now" className="flex flex-wrap items-center gap-x-8 gap-y-3 px-5 py-4">
