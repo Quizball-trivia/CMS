@@ -213,3 +213,19 @@ it('breaks each main number down by country, and the list adds up to the number'
   // Not kept by country.
   expect(screen.queryByRole('button', { name: 'Played today by country' })).toBeNull();
 });
+
+it('shows no country list that is not complete', () => {
+  h.overview = overview();
+  // Saved in the browser by the version before: the ten biggest countries only, and the rest would read as "no country".
+  const { visitorCountries: _gone, ...old } = main();
+  h.main = old as typeof h.main;
+  const { unmount } = render(<HqHomePage />);
+  expect(screen.queryByRole('button', { name: /by country$/ })).toBeNull();
+  unmount();
+  // The 7 days are missing for one country: the other lists stay.
+  const m = main();
+  h.main = { ...m, countries: m.countries.map((c, i) => (i === 0 ? { ...c, active7: null } : c)) };
+  render(<HqHomePage />);
+  expect(screen.queryByRole('button', { name: 'Played in 7 days by country' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Registered by country' })).toBeTruthy();
+});

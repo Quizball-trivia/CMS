@@ -66,8 +66,8 @@ export interface HqMainNumbers {
   played: { total: number; since: string | null };
   registered: number;
   active: { last30Days: number; last7Days: number; last24Hours: number };
-  /** Visitors of the last 30 days in the 15 biggest countries; null when it could not be read. */
-  visitorCountries: Array<{ country: string; visitors: number }> | null;
+  /** Visitors of the last 30 days in the 15 biggest countries; null when it could not be read, absent in an answer saved before this existed. */
+  visitorCountries?: Array<{ country: string; visitors: number }> | null;
   /** Every country with registered players. Accounts only, so these add up to less than the totals above. */
   countries: Array<{ country: string; registered: number; played: number; active30: number; active7: number | null }>;
 }

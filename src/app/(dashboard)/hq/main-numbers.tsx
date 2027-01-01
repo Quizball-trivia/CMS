@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { ArrowRight, Loader2 } from 'lucide-react';
 import { useHqMainNumbers } from '@/hooks';
 import type { HqMainNumbers } from '@/types';
-import { ByCountry } from './by-country';
+import { ByCountry, type CountryCount } from './by-country';
 import { EmptyState, Panel, Section, Stat } from './hq-ui';
 
 // The main numbers, at the top of the HQ home page: how many people ever came, how many of them played, how many
@@ -41,10 +41,20 @@ export function playedShareOf(m: Pick<HqMainNumbers, 'visitors' | 'played'>): st
 /** Who played but is in no country: only an account has one. */
 const PLAYED_REST = 'Guests, partner players, and accounts with no country';
 
+/**
+ * One count by country; empty when it is not known for every country, because whoever is missing would be shown as
+ * having no country. An answer saved before `visitorCountries` existed holds only the ten biggest countries.
+ */
+function countryCounts(m: HqMainNumbers | undefined, key: 'registered' | 'played' | 'active30' | 'active7'): CountryCount[] {
+  if (!m || m.visitorCountries === undefined) return [];
+  const rows = m.countries.map((c) => ({ country: c.country, count: c[key] }));
+  return rows.every((r): r is CountryCount => typeof r.count === 'number') ? rows : [];
+}
+
 export function MainNumbers() {
   const q = useHqMainNumbers();
   const m = q.data;
-  const by = (key: 'registered' | 'played' | 'active30' | 'active7') => (m?.countries ?? []).map((c) => ({ country: c.country, count: c[key] ?? 0 }));
+  const by = (key: 'registered' | 'played' | 'active30' | 'active7') => countryCounts(m, key);
   const playedShare = m ? playedShareOf(m) : null;
   return (
     <Section
