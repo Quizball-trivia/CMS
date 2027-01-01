@@ -527,6 +527,7 @@ it('inventory: the total says how far orders plan past what can be sold, and nam
   h.api.rateCard.mockResolvedValue(card());
   show(<InventoryPage />);
   expect(await screen.findByText('13,600 planned of 10,000 forecast (136% of the forecast)')).toBeTruthy();
+  expect(screen.getByTitle(/0 of the forecast is not planned yet\.$/)).toBeTruthy();
 });
 
 it('rate card: limits that contradict what a colleague stored meanwhile cannot be saved', async () => {

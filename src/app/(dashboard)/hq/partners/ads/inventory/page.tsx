@@ -66,7 +66,7 @@ function Grid({ data, placement, sellableShare }: { data: AdsInventory; placemen
                       <td
                         key={week}
                         className={cn('rounded-md px-1.5 py-1.5 text-center tabular-nums', step.cell)}
-                        title={`${name}, week of ${shortDay(week, true)}: ${n(p)} planned of ${n(f)} forecast. ${sellableShare === null ? '' : `${n(canSell)} can be sold, `}${n(open)} still open.`}
+                        title={`${name}, week of ${shortDay(week, true)}: ${n(p)} planned of ${n(f)} forecast. ${sellableShare === null ? `${n(open)} of the forecast is not planned yet.` : `${n(canSell)} can be sold, ${n(open)} still open.`}`}
                       >
                         <div className="text-[13px] font-semibold leading-tight">{compact(p)}</div>
                         <div className="text-[11.5px] leading-tight opacity-80">of {compact(f)}</div>
