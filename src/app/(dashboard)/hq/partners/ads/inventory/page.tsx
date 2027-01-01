@@ -100,7 +100,8 @@ function Grid({ data, placement, sellableShare }: { data: AdsInventory; placemen
 export default function AdsInventoryPage() {
   const [placement, setPlacement] = useState('boards');
   const inventory = useAdsInventory(placement);
-  const sellableShare = useAdsSellableShare().data ?? null;
+  const shareRead = useAdsSellableShare();
+  const sellableShare = shareRead.data ?? null;
   const data = inventory.data;
   const sold = sellableShare === null ? '' : ` Orders may plan on up to ${Math.round(sellableShare * 100)}% of the forecast (the sellable share on the rate card); the bar and the colour show how much of that is taken.`;
 
@@ -135,6 +136,10 @@ export default function AdsInventoryPage() {
         ) : (
           <>
             {inventory.error && <RefreshErrorBanner />}
+            {/* Not the same as a rate card without the setting: there is a limit, and this screen does not know it. */}
+            {shareRead.isError && shareRead.data === undefined && (
+              <RefreshErrorBanner>Could not read how much of the forecast can be sold, retrying. Until then everything is measured against the whole forecast, so weeks look emptier than they are.</RefreshErrorBanner>
+            )}
             {data.rows.length === 0 || data.weeks.length === 0 ? (
               <EmptyState>No countries or weeks are on sale for {placementName(placement).toLowerCase()} yet. Turn them on in the rate card.</EmptyState>
             ) : (

@@ -528,6 +528,12 @@ it('inventory: the total says how far orders plan past what can be sold, and nam
   show(<InventoryPage />);
   expect(await screen.findByText('13,600 planned of 10,000 forecast (136% of the forecast)')).toBeTruthy();
   expect(screen.getByTitle(/0 of the forecast is not planned yet\.$/)).toBeTruthy();
+  expect(screen.queryByText(/Could not read how much of the forecast can be sold/)).toBeNull();
+  cleanup();
+  // A share that could not be read is not a share that is not set: the screen says so.
+  h.api.rateCard.mockRejectedValue(new Error('Server down'));
+  show(<InventoryPage />);
+  expect(await screen.findByText(/Could not read how much of the forecast can be sold/, {}, { timeout: 4000 })).toBeTruthy();
 });
 
 it('rate card: limits that contradict what a colleague stored meanwhile cannot be saved', async () => {
