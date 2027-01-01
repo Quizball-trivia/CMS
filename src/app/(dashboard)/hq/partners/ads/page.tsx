@@ -225,17 +225,19 @@ function ApproveDialog({ order, freshness, onRetry, onClose }: { order: AdsQueue
       needsFresh
       onRetry={onRetry}
       onClose={onClose}
+      // The promise, not `mutate` callbacks: the decided order leaves the queue, and this dialog with it, before the
+      // mutation ends, and callbacks given to `mutate` are dropped once the component that gave them is gone.
       onConfirm={() =>
-        approve.mutate(order.id, {
-          onSuccess: () => { toast.success(`Approved. ${order.advertiser.name || 'The advertiser'} is told by email.`); onClose(); },
-          onError: (e) => toast.error(errorMessage(e, 'The order was not approved. Try again.')),
-        })
+        void approve.mutateAsync(order.id).then(
+          () => { toast.success(`Approved. ${order.advertiser.name || 'The advertiser'} is told by email.`); onClose(); },
+          (e: unknown) => { toast.error(errorMessage(e, 'The order was not approved. Try again.')); },
+        )
       }
     />
   );
 }
 
-function RejectDialog({ order, onClose }: { order: AdsQueueItem; onClose: () => void }) {
+function RejectDialog({ order, freshness, onRetry, onClose }: { order: AdsQueueItem; freshness: Freshness; onRetry: () => void; onClose: () => void }) {
   const reject = useRejectAdsCampaign();
   const [reason, setReason] = useState('');
   const text = reason.trim();
@@ -254,12 +256,17 @@ function RejectDialog({ order, onClose }: { order: AdsQueueItem; onClose: () => 
       destructive
       busy={reject.isPending}
       disabled={text.length < 3}
+      // Not before a read made after this dialog opened has succeeded: the server also takes back an order that was
+      // approved and has not started, so a stale queue would cancel what a colleague has just approved.
+      freshness={freshness}
+      needsFresh
+      onRetry={onRetry}
       onClose={onClose}
       onConfirm={() =>
-        reject.mutate({ id: order.id, reason: text }, {
-          onSuccess: () => { toast.success(`Sent back with the reason. ${usd(order.budgetCents)} is returned to ${order.advertiser.name || 'the advertiser'}.`); onClose(); },
-          onError: (e) => toast.error(errorMessage(e, 'The order was not sent back. Try again.')),
-        })
+        void reject.mutateAsync({ id: order.id, reason: text }).then(
+          () => { toast.success(`Sent back with the reason. ${usd(order.budgetCents)} is returned to ${order.advertiser.name || 'the advertiser'}.`); onClose(); },
+          (e: unknown) => { toast.error(errorMessage(e, 'The order was not sent back. Try again.')); },
+        )
       }
     >
       <div className="space-y-3">
@@ -304,6 +311,9 @@ export default function AdsReviewPage() {
     });
   };
 
+  /** Closes the dialog of this order only: its decision can finish after another order's dialog was opened. */
+  const closeFor = (id: string) => () => setActing((now) => (now?.id === id ? null : now));
+
   return (
     <AdsFrame
       stats
@@ -341,8 +351,8 @@ export default function AdsReviewPage() {
         </Panel>
       </Section>
 
-      {acting?.action === 'approve' && subject && <ApproveDialog order={subject} freshness={opening.freshness} onRetry={() => void opening.start()} onClose={() => setActing(null)} />}
-      {acting?.action === 'reject' && subject && <RejectDialog order={subject} onClose={() => setActing(null)} />}
+      {acting?.action === 'approve' && subject && <ApproveDialog key={subject.id} order={subject} freshness={opening.freshness} onRetry={() => void opening.start()} onClose={closeFor(subject.id)} />}
+      {acting?.action === 'reject' && subject && <RejectDialog key={subject.id} order={subject} freshness={opening.freshness} onRetry={() => void opening.start()} onClose={closeFor(subject.id)} />}
     </AdsFrame>
   );
 }

@@ -253,6 +253,11 @@ export interface AdsRateCard {
 }
 
 /** What marking a bank top-up paid did. `credited` is false when it had already been marked: nothing was added again. */
+export interface AdsCreditGranted {
+  /** False when this grant's key had already been used, so nothing was added; null when the server did not say. */
+  credited: boolean | null;
+}
+
 export interface AdsTopupPaid {
   /** Null when the server did not say. */
   credited: boolean | null;

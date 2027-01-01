@@ -8,7 +8,7 @@ import { adsKeys, useAdsRateCard, useSaveAdsRateCard } from '@/hooks/use-ads';
 import { adsApi } from '@/lib/ads-api';
 import {
   centsToField, changedElsewhere, changedRows, dollarsToCents, pacingFrom, pacingProblems, type PacingText, pacingText, pricingFrom, pricingProblems, type PricingText, pricingText,
-  rateCardChanges, type RateChange, rateProblem, SETTING_LIMITS, shortDay, TIER_LETTERS, tierLetter, usd,
+  rateCardChanges, type RateChange, rateProblem, SETTING_LIMITS, settingConflicts, shortDay, TIER_LETTERS, tierLetter, usd,
 } from '@/lib/ads';
 import { formatTbilisi } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
@@ -200,6 +200,8 @@ interface Pending {
   list: RateChange[];
   /** Values being saved that someone else also changed after this screen read them. */
   elsewhere: string[];
+  /** Why these limits cannot be stored together with what a colleague has saved meanwhile; empty when they can. */
+  conflicts: string[];
   /** The stored rate card changed between the list being shown and Save being confirmed: this is the new list. */
   moved?: boolean;
 }
@@ -208,7 +210,7 @@ interface Pending {
 function planFrom(opened: AdsRateCard, body: AdsRateCardBody, stored: AdsRateCard): Pending {
   // Inside a row being saved, what was not edited here is sent as the server holds it at this read.
   const sending = changedRows(opened, body, stored);
-  return { sending, list: rateCardChanges(stored, sending), elsewhere: changedElsewhere(opened, stored, body) };
+  return { sending, list: rateCardChanges(stored, sending), elsewhere: changedElsewhere(opened, stored, body), conflicts: settingConflicts(sending) };
 }
 const samePlan = (a: Pending, b: Pending) => JSON.stringify([a.sending, a.list, a.elsewhere]) === JSON.stringify([b.sending, b.list, b.elsewhere]);
 
@@ -515,6 +517,7 @@ function Editor({ card, onSaved }: { card: AdsRateCard; /** The stored rate card
           description={<p>New quotes on the advertiser site use these values at once. Orders already submitted keep the CPMs they were sent in with. Only the rows listed are written; the left value is what is stored right now.</p>}
           confirmLabel="Save the rate card"
           busy={confirming || save.isPending}
+          disabled={pending.conflicts.length > 0}
           onClose={() => setPending(null)}
           onConfirm={() => void confirm(pending)}
         >
@@ -524,6 +527,14 @@ function Editor({ card, onSaved }: { card: AdsRateCard; /** The stored rate card
                 <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
                 <span>
                   <b>Nothing was saved.</b> Someone else saved the rate card while this list was open, and it touched a row you are changing. This is the list as it stands now: check it, then press Save again.
+                </span>
+              </p>
+            )}
+            {pending.conflicts.length > 0 && (
+              <p className="flex gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] leading-relaxed text-red-800" role="alert">
+                <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+                <span>
+                  <b>These cannot be saved together.</b> Someone else changed the order limits after you opened this page, and with your change they contradict each other: {pending.conflicts.join(' ')} Press Cancel and change your value, or reload the page to see theirs.
                 </span>
               </p>
             )}

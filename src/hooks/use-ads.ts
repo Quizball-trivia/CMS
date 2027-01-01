@@ -59,8 +59,9 @@ export function useAdsLeads() {
   return useQuery({ queryKey: adsKeys.leads(), queryFn: ({ signal }) => adsApi.leads(signal), ...common });
 }
 
+/** The transfers a person has to confirm. A card checkout nobody finished is pending too, but only Stripe confirms it. */
 export function useAdsPendingTopups() {
-  return useQuery({ queryKey: adsKeys.pendingTopups(), queryFn: ({ signal }) => adsApi.topups('pending', signal), ...common });
+  return useQuery({ queryKey: adsKeys.pendingTopups(), queryFn: async ({ signal }) => (await adsApi.topups('pending', signal)).filter((t) => t.method === 'bank'), ...common });
 }
 
 /**

@@ -7,7 +7,7 @@
 
 import { apiClient } from '@/services/api-client';
 import type {
-  AdsAdvertiser, AdsAdvertiserStatus, AdsCampaignLine, AdsCard, AdsCell, AdsCreative, AdsInventory, AdsInventorySnapshot, AdsInvite, AdsInviteBody, AdsInviteCreated,
+  AdsAdvertiser, AdsAdvertiserStatus, AdsCampaignLine, AdsCard, AdsCell, AdsCreative, AdsCreditGranted, AdsInventory, AdsInventorySnapshot, AdsInvite, AdsInviteBody, AdsInviteCreated,
   AdsLead, AdsLeadStage, AdsOverview, AdsProposalBody, AdsQueueItem, AdsRateCard, AdsRateCardBody, AdsTopupPaid, AdsRateMarket, AdsRatePlacement, AdsSettings, AdsTopup, AdsTopupStatus,
 } from '@/types/ads';
 
@@ -261,8 +261,9 @@ export const adsApi = {
     return apiClient.post(`${BASE}/advertisers/${encodeURIComponent(id)}/verify`);
   },
   /** `key` names this one grant: sent again with the same key (a retry after a lost answer), the server credits once. */
-  creditAdvertiser(id: string, body: { amountCents: number; note: string; key: string }): Promise<unknown> {
-    return apiClient.post(`${BASE}/advertisers/${encodeURIComponent(id)}/credit`, body);
+  async creditAdvertiser(id: string, body: { amountCents: number; note: string; key: string }): Promise<AdsCreditGranted> {
+    const o = obj(await apiClient.post<unknown>(`${BASE}/advertisers/${encodeURIComponent(id)}/credit`, body));
+    return { credited: typeof o.credited === 'boolean' ? o.credited : null };
   },
   blockAdvertiser(id: string): Promise<unknown> {
     return apiClient.post(`${BASE}/advertisers/${encodeURIComponent(id)}/block`);

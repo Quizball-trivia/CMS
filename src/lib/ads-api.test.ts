@@ -111,6 +111,14 @@ describe('what an action answers', () => {
     expect(await adsApi.markTopupPaid('t1')).toEqual({ credited: null, matchCents: 0 });
   });
 
+  it('says whether a credit was added by this request', async () => {
+    const body = { amountCents: 5000, note: 'Sorry', key: 'k-1' };
+    h.post.mockResolvedValueOnce({ id: 'a1', credited: false });
+    expect(await adsApi.creditAdvertiser('a1', body)).toEqual({ credited: false });
+    h.post.mockResolvedValueOnce({ id: 'a1' });
+    expect(await adsApi.creditAdvertiser('a1', body)).toEqual({ credited: null });
+  });
+
   it('returns the rate card the server stored after a save', async () => {
     h.put.mockResolvedValueOnce({ placements: [{ id: 'boards', name: 'Stadium boards', kind: 'board', mode: 'self', base: 'board', coverage: 1, rates: [3200, 2650, 1400], freq: 2.9, enabled: true }], markets: [], settings: {}, inventory: null });
     const stored = await adsApi.saveRateCard({ placements: [{ id: 'boards', rates: [3200, 2650, 1400], enabled: true }], markets: [] });

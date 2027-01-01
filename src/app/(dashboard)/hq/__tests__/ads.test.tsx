@@ -7,7 +7,7 @@ import type { AdsAdvertiser, AdsQueueItem, AdsRateCard } from '@/types/ads';
 const h = vi.hoisted(() => ({
   api: {
     overview: vi.fn(), queue: vi.fn(), topups: vi.fn(), advertisers: vi.fn(), inventory: vi.fn(), rateCard: vi.fn(), saveRateCard: vi.fn(), markTopupPaid: vi.fn(),
-    creditAdvertiser: vi.fn(), unblockAdvertiser: vi.fn(), approve: vi.fn(), verifyAdvertiser: vi.fn(), invites: vi.fn(), createInvite: vi.fn(), leads: vi.fn(), sendProposal: vi.fn(),
+    creditAdvertiser: vi.fn(), unblockAdvertiser: vi.fn(), approve: vi.fn(), reject: vi.fn(), verifyAdvertiser: vi.fn(), invites: vi.fn(), createInvite: vi.fn(), leads: vi.fn(), sendProposal: vi.fn(),
   },
   toast: { success: vi.fn(), error: vi.fn(), message: vi.fn() },
 }));
@@ -22,6 +22,7 @@ import LeadsPage from '../partners/ads/leads/page';
 import ReviewPage from '../partners/ads/page';
 import RateCardPage from '../partners/ads/rate-card/page';
 import TopupsPage from '../partners/ads/top-ups/page';
+import { ApiClientError } from '@/services/api-client';
 
 const card = (over: Partial<AdsRateCard> = {}): AdsRateCard => ({
   placements: [
@@ -68,6 +69,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  sessionStorage.clear();
   Object.values(h.api).forEach((f) => f.mockReset());
   Object.values(h.toast).forEach((f) => f.mockReset());
 });
@@ -138,24 +140,79 @@ it('top-ups: says "already marked paid" when nothing was added, and names the ma
   await waitFor(() => expect(h.toast.success).toHaveBeenCalledWith(expect.stringMatching(/\$500 cash added.*plus \$250 matching credit/)));
 });
 
-it('advertisers: a credit is sent with one key however often it is retried, and the dialog shows the balance as it is now', async () => {
+/** Opens the credit dialog and sends the default $50 with a note. */
+async function grantFifty() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Grant credit to Anadolu' }));
+  fireEvent.change(await screen.findByLabelText('Why (required)'), { target: { value: 'Late approval' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Grant $50 credit' }));
+}
+const sentCredits = () => h.api.creditAdvertiser.mock.calls.map(([, body]) => body as { amountCents: number; note: string; key: string });
+
+it('advertisers: a credit whose answer was lost is the same credit when tried again, also after the dialog was closed and the page reloaded', async () => {
   h.api.advertisers.mockResolvedValueOnce([advertiser()]).mockResolvedValue([advertiser({ creditCents: 7000 })]);
-  h.api.creditAdvertiser.mockRejectedValueOnce(new Error('Network error')).mockResolvedValueOnce({});
+  h.api.creditAdvertiser.mockRejectedValueOnce(new Error('Network error')).mockResolvedValueOnce({ credited: false });
+  show(<AdvertisersPage />);
+  await grantFifty();
+  const retry = await screen.findByRole<HTMLButtonElement>('button', { name: 'Try the $50 credit again' });
+  // Opening the dialog read the list again: the figure is the fresh $70, not the $20 the row showed.
+  await waitFor(() => expect(screen.getByRole('dialog').textContent).toMatch(/which is now \$70\./));
+  await waitFor(() => expect(retry.disabled).toBe(false));
+  // Another amount under the same key would be answered "done" for the first amount, so neither field can be changed.
+  expect(screen.getByLabelText<HTMLInputElement>('Amount, in dollars').disabled).toBe(true);
+  expect(screen.getByLabelText<HTMLTextAreaElement>('Why (required)').disabled).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  cleanup();
+
   show(<AdvertisersPage />);
   fireEvent.click(await screen.findByRole('button', { name: 'Grant credit to Anadolu' }));
-  // Opening the dialog read the list again: the figure is the fresh $70, not the $20 the row showed.
-  expect(await screen.findByText(/which is now/)).toBeTruthy();
-  await waitFor(() => expect(screen.getByRole('dialog').textContent).toMatch(/which is now \$70\./));
-  fireEvent.change(screen.getByLabelText('Why (required)'), { target: { value: 'Late approval' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Grant $50 credit' }));
-  await waitFor(() => expect(h.toast.error).toHaveBeenCalled());
-  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Grant $50 credit' }).disabled).toBe(false));
-  fireEvent.click(screen.getByRole('button', { name: 'Grant $50 credit' }));
-  await waitFor(() => expect(h.toast.success).toHaveBeenCalled());
-  const keys = h.api.creditAdvertiser.mock.calls.map(([, body]) => (body as { key: string }).key);
-  expect(keys).toHaveLength(2);
-  expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/);
-  expect(keys[1]).toBe(keys[0]);
+  expect((await screen.findByRole('alert')).textContent).toMatch(/may already be on their balance/);
+  fireEvent.click(screen.getByRole('button', { name: 'Try the $50 credit again' }));
+  await waitFor(() => expect(h.toast.message).toHaveBeenCalledWith(expect.stringMatching(/has the \$50 credit, and nothing was added a second time/)));
+  expect(h.toast.success).not.toHaveBeenCalled();
+  const sent = sentCredits();
+  expect(sent).toHaveLength(2);
+  expect(sent[0]!.key).toMatch(/^[0-9a-f-]{36}$/);
+  expect(sent[1]).toEqual(sent[0]);
+
+  // Settled: the next credit is a new one.
+  h.api.creditAdvertiser.mockResolvedValueOnce({ credited: true });
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  await grantFifty();
+  await waitFor(() => expect(h.toast.success).toHaveBeenCalledWith('$50 credit granted to Anadolu.'));
+  expect(sentCredits()[2]!.key).not.toBe(sent[0]!.key);
+});
+
+it('advertisers: a credit the server refused can be corrected, but a refused repeat keeps the first try open', async () => {
+  const no = (status: number) => new ApiClientError({ code: 'X', message: 'Not allowed', details: null, request_id: null }, status);
+  h.api.advertisers.mockResolvedValue([advertiser()]);
+  h.api.creditAdvertiser.mockRejectedValueOnce(no(422)).mockRejectedValueOnce(no(503)).mockRejectedValueOnce(no(403));
+  show(<AdvertisersPage />);
+  await grantFifty();
+  await waitFor(() => expect(h.toast.error).toHaveBeenCalledWith('Not allowed'));
+  const amount = screen.getByLabelText<HTMLInputElement>('Amount, in dollars');
+  await waitFor(() => expect(amount.disabled).toBe(false));
+  fireEvent.change(amount, { target: { value: '40' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Grant $40 credit' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Try the $40 credit again' }));
+  await waitFor(() => expect(h.api.creditAdvertiser).toHaveBeenCalledTimes(3));
+  await waitFor(() => expect(h.toast.error).toHaveBeenCalledTimes(3));
+  expect(screen.getByRole('button', { name: 'Try the $40 credit again' })).toBeTruthy();
+  const sent = sentCredits();
+  expect(sent[1]!.key).not.toBe(sent[0]!.key);
+  expect(sent[2]).toEqual(sent[1]);
+  // Given up on purpose: the fields open again for a new credit.
+  fireEvent.click(screen.getByRole('button', { name: 'Forget it and start a new credit' }));
+  expect(screen.getByLabelText<HTMLInputElement>('Amount, in dollars').disabled).toBe(false);
+  expect(screen.queryByText(/may already be on their balance/)).toBeNull();
+});
+
+it('advertisers: the business check cannot be passed for a company a colleague has blocked meanwhile', async () => {
+  const waiting = advertiser({ status: 'pending', pendingPilotCreditCents: 10000 });
+  h.api.advertisers.mockResolvedValueOnce([waiting]).mockResolvedValue([{ ...waiting, status: 'blocked', pendingPilotCreditCents: 0 }]);
+  show(<AdvertisersPage />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Pass business check' }));
+  expect((await screen.findByRole('alert')).textContent).toMatch(/Someone has blocked this company meanwhile/);
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Pass the check' }).disabled).toBe(true);
 });
 
 it('advertisers: a blocked company can be unblocked, after a confirmation', async () => {
@@ -408,4 +465,77 @@ it('rate card: a server that sent no order limits or pacing gets no editor for t
   show(<RateCardPage />);
   expect(await screen.findByText('The server sent no order limits and no pacing, so they cannot be edited here.')).toBeTruthy();
   expect(screen.queryByLabelText('Smallest budget')).toBeNull();
+});
+
+it.each([
+  ['Approve', 'Approve the order', 'approve', /^Approved\. Anadolu/],
+  ['Ask for changes', 'Send it back and return the money', 'reject', /^Sent back with the reason\. \$240/],
+] as const)('review queue: %s is confirmed on screen although the order leaves the queue before the action ends', async (open, confirm, call, said) => {
+  // The queue without the order is read while the other lists are still on their way, so the dialog is gone first.
+  const numbers = held<unknown>();
+  h.api.queue.mockResolvedValue([order('active')]);
+  h.api[call].mockImplementationOnce(() => {
+    h.api.queue.mockResolvedValue([order('active', { id: 'c2', name: 'February boards' })]);
+    h.api.overview.mockReturnValue(numbers.promise);
+    return Promise.resolve({});
+  });
+  show(<ReviewPage />);
+  fireEvent.click(await screen.findByRole('button', { name: open }));
+  if (call === 'reject') fireEvent.change(await screen.findByLabelText(/Reason the advertiser reads/), { target: { value: 'Too small to read' } });
+  const button = await screen.findByRole<HTMLButtonElement>('button', { name: confirm });
+  await waitFor(() => expect(button.disabled).toBe(false));
+  fireEvent.click(button);
+  await screen.findByText('February boards');
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  // Another order is opened meanwhile: finishing the first one must not close it.
+  fireEvent.click(screen.getByRole('button', { name: open }));
+  await screen.findByRole('dialog');
+  await act(async () => { numbers.answer({ bookedCents: 0, spentCents30: 0, boardSellThrough: 0, queueCount: 0, newLeads: 0, advertisers: 0 }); });
+  await waitFor(() => expect(h.toast.success).toHaveBeenCalledWith(expect.stringMatching(said)));
+  expect(screen.getByRole('dialog').textContent).toMatch(/February boards/);
+});
+
+it('review queue: an order cannot be sent back until the queue has been read again', async () => {
+  h.api.queue.mockResolvedValueOnce([order('active')]).mockRejectedValueOnce(new Error('Server down')).mockRejectedValueOnce(new Error('Server down')).mockResolvedValue([order('active')]);
+  show(<ReviewPage />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Ask for changes' }));
+  const dialog = await screen.findByRole('dialog');
+  fireEvent.change(within(dialog).getByLabelText(/Reason the advertiser reads/), { target: { value: 'Too small to read' } });
+  const send = within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Send it back and return the money' });
+  expect(send.disabled).toBe(true);
+  expect((await within(dialog).findByRole('alert', {}, { timeout: 4000 })).textContent).toMatch(/could not be read/);
+  expect(send.disabled).toBe(true);
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Retry' }));
+  await waitFor(() => expect(send.disabled).toBe(false));
+});
+
+it('top-ups: an unfinished card checkout is neither listed nor counted', async () => {
+  const topup = { id: 't1', advertiserId: 'a1', advertiserName: 'Anadolu', amountCents: 50000, method: 'bank' as const, status: 'pending' as const, reference: 'QBA-7F3K2M', createdAt: null };
+  h.api.topups.mockResolvedValue([topup, { ...topup, id: 't2', method: 'card', reference: 'QBA-CARD22' }]);
+  show(<TopupsPage />);
+  expect(await screen.findByText('QBA-7F3K2M')).toBeTruthy();
+  expect(screen.queryByText('QBA-CARD22')).toBeNull();
+  expect(screen.getByText(/^\$500 announced in all/)).toBeTruthy();
+});
+
+it('inventory: the total says how far orders plan past what can be sold, and names the forecast when the sellable share is unknown', async () => {
+  h.api.inventory.mockResolvedValue({ weeks: ['2027-01-04'], rows: [{ market: 'tr', name: 'Türkiye', cpmCents: 2400, forecast: [10000], planned: [13600] }] });
+  h.api.rateCard.mockResolvedValue(card({ settings: settings() }));
+  show(<InventoryPage />);
+  expect(await screen.findByText('13,600 planned of 10,000 forecast (160% of what can be sold)')).toBeTruthy();
+  cleanup();
+  h.api.rateCard.mockResolvedValue(card());
+  show(<InventoryPage />);
+  expect(await screen.findByText('13,600 planned of 10,000 forecast (136% of the forecast)')).toBeTruthy();
+});
+
+it('rate card: limits that contradict what a colleague stored meanwhile cannot be saved', async () => {
+  h.api.rateCard.mockResolvedValueOnce(card({ settings: settings() }));
+  show(<RateCardPage />);
+  fireEvent.change(await screen.findByLabelText('Largest budget'), { target: { value: '400' } });
+  h.api.rateCard.mockResolvedValue(card({ settings: { ...settings(), pricing: { ...settings().pricing!, minBudgetCents: 60000 } } }));
+  fireEvent.click(screen.getByRole('button', { name: /Save/ }));
+  expect((await screen.findByRole('alert')).textContent).toMatch(/cannot be saved together.*largest budget cannot be below the smallest/i);
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save the rate card' }).disabled).toBe(true);
+  expect(h.api.saveRateCard).not.toHaveBeenCalled();
 });

@@ -191,9 +191,9 @@ const SETTING_FIELDS: Record<SettingGroup, ReadonlyArray<{ key: string; what: st
 const SETTING_GROUPS = Object.keys(SETTING_FIELDS) as SettingGroup[];
 type Numbers = Record<string, number>;
 const numbers = (v: AdsPricing | AdsPacing | undefined): Numbers | undefined => v as Numbers | undefined;
-// Shares are typed to a hundredth of a percent: two that round to the same hundredth are the same setting, so a
-// stored 0.85004 that this screen shows as 85% is not listed as a change nobody made.
-const sameNumber = (a: number | undefined, b: number | undefined): boolean => a !== undefined && b !== undefined && Math.abs(a - b) < 6e-5;
+// Two values this screen writes the same way are the same setting, so a stored 0.85004 that is shown as 85% is not
+// listed as a change nobody made, and 85% to 85.01% still is one.
+const sameSetting = (f: { show: (v: number) => string }, a: number | undefined, b: number | undefined): boolean => a !== undefined && b !== undefined && f.show(a) === f.show(b);
 
 export const TIER_LETTERS = ['A', 'B', 'C'] as const;
 export const tierLetter = (tier: number): string => TIER_LETTERS[tier] ?? '?';
@@ -227,7 +227,7 @@ export function rateCardChanges(before: AdsRateCard, after: AdsRateCardBody): Ra
     const next = numbers(after.settings?.[group]);
     if (!was || !next) continue;
     for (const f of SETTING_FIELDS[group]) {
-      if (!sameNumber(was[f.key], next[f.key])) changes.push({ what: f.what, from: f.show(was[f.key]!), to: f.show(next[f.key]!) });
+      if (!sameSetting(f, was[f.key], next[f.key])) changes.push({ what: f.what, from: f.show(was[f.key]!), to: f.show(next[f.key]!) });
     }
   }
   return changes;
@@ -265,12 +265,22 @@ export function changedRows(opened: AdsRateCard, edited: AdsRateCardBody, stored
     const next = numbers(edited.settings?.[group]);
     if (!was || !next) continue;
     const fields = SETTING_FIELDS[group];
-    if (fields.every((f) => sameNumber(was[f.key], next[f.key]))) continue;
+    if (fields.every((f) => sameSetting(f, was[f.key], next[f.key]))) continue;
     const now = numbers(stored.settings[group]) ?? was;
-    settings[group] = Object.fromEntries(fields.map((f) => [f.key, sameNumber(was[f.key], next[f.key]) ? now[f.key] ?? was[f.key]! : next[f.key]!]));
+    settings[group] = Object.fromEntries(fields.map((f) => [f.key, sameSetting(f, was[f.key], next[f.key]) ? now[f.key] ?? was[f.key]! : next[f.key]!]));
   }
   if (Object.keys(settings).length > 0) body.settings = settings as AdsRateCardBody['settings'];
   return body;
+}
+
+/**
+ * Why the limits about to be sent cannot be stored together. Each editor's own limits are checked as they are typed,
+ * but a save joins them with what a colleague stored meanwhile, and two fine changes can contradict each other: one
+ * raises the smallest budget, the other lowers the largest below it.
+ */
+export function settingConflicts(body: AdsRateCardBody): string[] {
+  const { pricing, pacing } = body.settings ?? {};
+  return [...Object.values(pricing ? pricingProblems(pricingText(pricing)) : {}), ...Object.values(pacing ? pacingProblems(pacingText(pacing)) : {})];
 }
 
 /**
@@ -301,7 +311,7 @@ export function changedElsewhere(opened: AdsRateCard, stored: AdsRateCard, edite
     const next = numbers(edited.settings?.[group]);
     if (!was || !now || !next) continue;
     for (const f of SETTING_FIELDS[group]) {
-      if (!sameNumber(was[f.key], next[f.key]) && !sameNumber(was[f.key], now[f.key])) whats.push(f.what);
+      if (!sameSetting(f, was[f.key], next[f.key]) && !sameSetting(f, was[f.key], now[f.key])) whats.push(f.what);
     }
   }
   return whats;

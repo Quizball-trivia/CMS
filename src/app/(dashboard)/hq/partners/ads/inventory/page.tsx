@@ -29,6 +29,8 @@ function Grid({ data, placement, sellableShare }: { data: AdsInventory; placemen
   const planned = sum(data.rows.map((r) => sum(r.planned)));
   const forecast = sum(data.rows.map((r) => sum(r.forecast)));
   const sellable = forecast * share;
+  // Not `fillShare`, which stops at 100% for the width of a bar: orders may plan past what can be sold, and this says by how much.
+  const taken = sellable > 0 ? ` (${Math.round((planned / sellable) * 100)}% of ${sellableShare === null ? 'the forecast' : 'what can be sold'})` : '';
   return (
     <Panel className="overflow-hidden">
       <div className="overflow-x-auto">
@@ -88,7 +90,7 @@ function Grid({ data, placement, sellableShare }: { data: AdsInventory; placemen
           </span>
         ))}
         <span className="ml-auto tabular-nums">
-          {n(planned)} planned of {n(forecast)} forecast{sellable > 0 ? ` (${Math.round(fillShare(planned, sellable) * 100)}% of what can be sold)` : ''}
+          {n(planned)} planned of {n(forecast)} forecast{taken}
         </span>
       </div>
     </Panel>

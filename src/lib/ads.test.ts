@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AdsRateCard } from '@/types/ads';
 import {
   centsToField, changedElsewhere, changedRows, compact, dollarsToCents, fillShare, flightDays, fullness, MAX_PROPOSAL_CENTS, pacingFrom, pacingProblems, pacingText, pricingFrom, pricingProblems,
-  pricingText, proposalItems, rateCardChanges, rateProblem, safeHex, safeUrl, shortDay, usd,
+  pricingText, proposalItems, rateCardChanges, rateProblem, safeHex, safeUrl, settingConflicts, shortDay, usd,
 } from './ads';
 
 describe('money', () => {
@@ -114,6 +114,22 @@ describe('rate card changes', () => {
     ]);
     // A server that sent no settings has none to change.
     expect(changedRows({ ...card, settings: {} }, mine)).toEqual({ placements: [], markets: [] });
+  });
+
+  it('treats two shares as the same setting only when this screen writes them the same way', () => {
+    const at = (sellableShare: number): AdsRateCard => ({ ...card, settings: { pacing: { ...pacing, sellableShare } } });
+    const to = (sellableShare: number) => ({ ...same(), settings: { pacing: { ...pacing, sellableShare } } });
+    expect(rateCardChanges(at(0.85004), to(0.85))).toEqual([]);
+    // Shown as 85.01%, so typing 85 is a change, small as it is.
+    expect(rateCardChanges(at(0.85005), to(0.85))).toEqual([{ what: 'Sellable share of the forecast', from: '85.01%', to: '85%' }]);
+  });
+
+  it('says why two editors’ limits cannot be stored together', () => {
+    const mine = { ...same(), settings: { pricing: { ...pricing, maxBudgetCents: 40000 } } };
+    const stored: AdsRateCard = { ...card, settings: { pricing: { ...pricing, minBudgetCents: 60000 } } };
+    expect(settingConflicts(changedRows(card, mine))).toEqual([]);
+    expect(settingConflicts(changedRows(card, mine, stored))).toEqual(['The largest budget cannot be below the smallest.']);
+    expect(settingConflicts({ placements: [], markets: [] })).toEqual([]);
   });
 
   it('keeps the proposal limit at the server’s $100,000', () => {

@@ -6,8 +6,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useAdsAdvertisers, useBlockAdvertiser, useCreditAdvertiser, useUnblockAdvertiser, useVerifyAdvertiser } from '@/hooks/use-ads';
-import { AMOUNT_HINT, dollarsToCents, marketName, MAX_CREDIT_CENTS, safeUrl, shortDay, usd } from '@/lib/ads';
+import { AMOUNT_HINT, centsToField, dollarsToCents, marketName, MAX_CREDIT_CENTS, safeUrl, shortDay, usd } from '@/lib/ads';
 import { cn } from '@/lib/utils';
+import { ApiClientError } from '@/services/api-client';
 import type { AdsAdvertiser } from '@/types/ads';
 import { EmptyState, errorMessage, LoadErrorState, Panel, RefreshErrorBanner, Section } from '../../../hq-ui';
 import { AdsFrame, ConfirmDialog, type Freshness, Loading, Pill, SMALL_BUTTON, TD, TH, useOpeningRead } from '../ads-ui';
@@ -58,6 +59,9 @@ function Fresh({ freshness, children }: { freshness: Freshness; children: ReactN
 
 function VerifyDialog({ advertiser, freshness, onRetry, onClose }: DialogProps) {
   const verify = useVerifyAdvertiser();
+  // Passing the check makes the account active whatever it was, so a company a colleague has blocked since this list
+  // was read would be let back in.
+  const decided = advertiser.status !== 'pending' && !verify.isPending;
   return (
     <ConfirmDialog
       title={`Pass the business check for ${advertiser.name}?`}
@@ -77,10 +81,16 @@ function VerifyDialog({ advertiser, freshness, onRetry, onClose }: DialogProps) 
             )}{' '}
             It is added to their credit balance once, and is valid for a limited time (see the rate card).
           </p>
+          {decided && (
+            <p role="alert" className="font-medium text-red-700">
+              {advertiser.status === 'blocked' ? 'Someone has blocked this company meanwhile, so the check cannot be passed. Lift the block first if that was a mistake.' : 'Someone has already passed the check for this company.'}
+            </p>
+          )}
         </>
       }
       confirmLabel={freshness !== 'ok' ? 'Pass the check' : advertiser.pendingPilotCreditCents > 0 ? `Pass the check and release ${usd(advertiser.pendingPilotCreditCents)}` : 'Pass the check'}
       busy={verify.isPending}
+      disabled={decided}
       // The amount on the button is released for real: it cannot be pressed until a fresh read has succeeded.
       freshness={freshness}
       needsFresh
@@ -96,16 +106,72 @@ function VerifyDialog({ advertiser, freshness, onRetry, onClose }: DialogProps) 
   );
 }
 
+/** One grant as it was sent. `key` names it: the server credits a key once, however often it is sent. */
+interface CreditAttempt {
+  key: string;
+  amountCents: number;
+  note: string;
+}
+// A grant is written down before it is sent and crossed out once the server has answered. So when an answer is lost,
+// closing the dialog or reloading the page does not lose the key, and the next try is still the same grant.
+const attemptKey = (advertiserId: string) => `hq-ads-credit-${advertiserId}`;
+function readAttempt(advertiserId: string): CreditAttempt | null {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(attemptKey(advertiserId)) ?? 'null') as Partial<CreditAttempt> | null;
+    return v && typeof v.key === 'string' && typeof v.amountCents === 'number' && typeof v.note === 'string' ? { key: v.key, amountCents: v.amountCents, note: v.note } : null;
+  } catch {
+    return null;
+  }
+}
+function writeAttempt(advertiserId: string, attempt: CreditAttempt | null) {
+  try {
+    if (attempt) sessionStorage.setItem(attemptKey(advertiserId), JSON.stringify(attempt));
+    else sessionStorage.removeItem(attemptKey(advertiserId));
+  } catch {
+    // Storage is switched off: the open dialog still holds the attempt.
+  }
+}
+/** The server read the request and said no, so nothing was written. Anything else (no answer, a 5xx) leaves it open. */
+const refused = (e: unknown) => e instanceof ApiClientError && e.status >= 400 && e.status < 500 && e.status !== 408;
+
 function CreditDialog({ advertiser, freshness, onRetry, onClose }: DialogProps) {
   const credit = useCreditAdvertiser();
-  // One key for this dialog, so one grant: if the answer to the request is lost and Grant is pressed again, the
-  // server sees the same key and does not credit a second time. A new dialog is a new grant with a new key.
-  const [key] = useState(() => crypto.randomUUID());
-  const [amount, setAmount] = useState('50');
-  const [note, setNote] = useState('');
+  // A grant that was sent and never clearly answered. Until it is settled, only that same grant can be sent again.
+  const [open, setOpen] = useState(() => readAttempt(advertiser.id));
+  const [amount, setAmount] = useState(() => (open ? centsToField(open.amountCents) : '50'));
+  const [note, setNote] = useState(open?.note ?? '');
   const cents = dollarsToCents(amount);
   const problem = cents === null ? AMOUNT_HINT : cents <= 0 ? 'The credit has to be more than $0.' : cents > MAX_CREDIT_CENTS ? `One credit cannot be more than ${usd(MAX_CREDIT_CENTS)}.` : null;
   const ready = !problem && note.trim().length >= 3;
+  const locked = credit.isPending || open !== null;
+
+  const grant = () => {
+    if (cents === null) return;
+    const sent = open ?? { key: crypto.randomUUID(), amountCents: cents, note: note.trim() };
+    writeAttempt(advertiser.id, sent);
+    credit.mutate({ id: advertiser.id, ...sent }, {
+      onSuccess: ({ credited }) => {
+        writeAttempt(advertiser.id, null);
+        if (credited === false) toast.message(`The first try had gone through: ${advertiser.name} has the ${usd(sent.amountCents)} credit, and nothing was added a second time.`);
+        else toast.success(`${usd(sent.amountCents)} credit granted to ${advertiser.name}.`);
+        onClose();
+      },
+      onError: (e) => {
+        // A refusal settles a first try only: for a repeat, the earlier try may still have gone through.
+        const settled = open === null && refused(e);
+        if (settled) writeAttempt(advertiser.id, null);
+        else setOpen(sent);
+        toast.error(settled ? errorMessage(e, 'The credit was not granted.') : 'No clear answer came back, so the credit may or may not have been granted.');
+      },
+    });
+  };
+  const startOver = () => {
+    writeAttempt(advertiser.id, null);
+    setOpen(null);
+    setAmount('50');
+    setNote('');
+  };
+
   return (
     <ConfirmDialog
       title={`Grant a goodwill credit to ${advertiser.name}?`}
@@ -117,29 +183,33 @@ function CreditDialog({ advertiser, freshness, onRetry, onClose }: DialogProps) 
           <p>The note is kept with the entry on their billing page, so write why.</p>
         </>
       }
-      confirmLabel={cents !== null && !problem ? `Grant ${usd(cents)} credit` : 'Grant the credit'}
+      confirmLabel={open ? `Try the ${usd(open.amountCents)} credit again` : cents !== null && !problem ? `Grant ${usd(cents)} credit` : 'Grant the credit'}
       freshness={freshness}
       onRetry={onRetry}
       busy={credit.isPending}
       disabled={!ready}
       onClose={onClose}
-      onConfirm={() => {
-        if (cents === null) return;
-        credit.mutate({ id: advertiser.id, amountCents: cents, note: note.trim(), key }, {
-          onSuccess: () => { toast.success(`${usd(cents)} credit granted to ${advertiser.name}.`); onClose(); },
-          onError: (e) => toast.error(errorMessage(e, 'No answer that the credit was granted. Press Grant again here: it cannot be granted twice from this dialog.')),
-        });
-      }}
+      onConfirm={grant}
     >
       <div className="space-y-3">
+        {open && !credit.isPending && (
+          <div role="alert" className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] leading-relaxed text-amber-900">
+            <p>
+              <b>The last try got no clear answer</b>, so this {usd(open.amountCents)} credit may already be on their balance. Try it again: it is the same credit, and it cannot be added twice.
+            </p>
+            <button type="button" onClick={startOver} className="font-medium underline underline-offset-2">
+              Forget it and start a new credit
+            </button>
+          </div>
+        )}
         <div className="space-y-1.5">
           <Label htmlFor="ads-credit-amount">Amount, in dollars</Label>
-          <Input id="ads-credit-amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} aria-invalid={!!problem} aria-describedby="ads-credit-problem" />
+          <Input id="ads-credit-amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} disabled={locked} aria-invalid={!!problem} aria-describedby="ads-credit-problem" />
           <p id="ads-credit-problem" className={cn('text-[12px]', problem ? 'text-red-700' : 'text-slate-500')}>{problem ?? `Up to ${usd(MAX_CREDIT_CENTS)} at a time.`}</p>
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="ads-credit-note">Why (required)</Label>
-          <Textarea id="ads-credit-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder="e.g. Sorry for the late approval of the January order." />
+          <Textarea id="ads-credit-note" value={note} onChange={(e) => setNote(e.target.value)} disabled={locked} maxLength={300} placeholder="e.g. Sorry for the late approval of the January order." />
         </div>
       </div>
     </ConfirmDialog>
