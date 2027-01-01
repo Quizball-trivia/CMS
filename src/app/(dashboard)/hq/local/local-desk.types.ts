@@ -171,12 +171,17 @@ export interface DeskIdea {
   game: OrderableGameKey;
   count: number;
   difficulty: DeskLevel;
+  /** The clubs it is about, by their English names. Missing on ideas from before. */
+  clubs?: string[];
   /** What the web will be searched for. */
   topic: string;
   title: Record<DeskLang, string>;
   why: Record<DeskLang, string>;
   examples: Array<Record<DeskLang, string>>;
 }
+
+/** Why a country has no new ideas by noon. */
+export type IdeasMissingWhy = 'no_worker' | 'accounts' | 'login' | 'shut' | 'tries' | 'waiting' | 'none';
 
 export interface NightlyCapInfo {
   nightDay: string;
@@ -208,6 +213,8 @@ export interface LocalDeskData {
   /** The games something that runs now can make. */
   makers?: OrderableGameKey[];
   ideas?: DeskIdea[];
+  /** From noon on: whose ideas of this morning did not come. Missing on an older server. */
+  ideasMissing?: Array<{ country: string; why: IdeasMissingWhy }>;
   takenAt: string;
   targetDays: number;
   alarmDays: number;

@@ -105,6 +105,25 @@ describe('ideas and orders', () => {
     expect(h.onRefresh).toHaveBeenCalledTimes(3);
   });
 
+  it('says of which morning an older idea is, and whose ideas did not come today and why', () => {
+    render(<LocalDesk data={data({ ideas: [idea({ day: '2026-12-29' }), idea({ id: 'idea-2', title: { en: 'Orvel derbies', ka: 'დერბები' } })], ideasMissing: [{ country: 'tr', why: 'accounts' }] })} {...handlers()} />);
+    fireEvent.click(screen.getByRole('tab', { name: /ideas and orders/i }));
+    expect(screen.getAllByText(/From an earlier morning/)).toHaveLength(1);
+    expect(screen.getByText(/From an earlier morning: 29.12.2026/)).not.toBeNull();
+    expect(screen.getByText(/Turkey: the AI accounts are used up/)).not.toBeNull();
+  });
+
+  it('names the clubs of an idea, and takes "too much of one club" and "wrong date" as reasons', async () => {
+    const h = handlers();
+    render(<LocalDesk data={data({ ideas: [idea({ clubs: ['Tarnwick', 'Orvel'] })] })} {...h} />);
+    fireEvent.click(screen.getByRole('tab', { name: /ideas and orders/i }));
+    expect(screen.getByText(/About: Tarnwick, Orvel/)).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /decline/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Too much of one club' }));
+    await waitFor(() => expect(h.onDeclineIdea).toHaveBeenLastCalledWith('idea-1', 'one_club'));
+    expect(screen.queryByRole('button', { name: 'The date is wrong' })).toBeNull();
+  });
+
   it('declines an idea, and takes the reason after it', async () => {
     const h = show();
     fireEvent.click(button('Decline'));
