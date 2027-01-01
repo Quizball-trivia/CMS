@@ -2,6 +2,8 @@
 import type {
   LocalDeskCancelOrderResult,
   LocalDeskConfirmIdeaResult,
+  LocalDeskStopCampaignResult,
+  LocalDeskStopTopicResult,
   LocalDeskCreateOrderPayload,
   LocalDeskCreateOrderResult,
   LocalDeskData,
@@ -245,6 +247,12 @@ export const harnessApi = {
   },
   localDeskCancelOrder(orderId: string): Promise<LocalDeskCancelOrderResult> {
     return apiClient.post(`${BASE}/local-desk/orders/${encodeURIComponent(orderId)}/cancel`, {});
+  },
+  localDeskStopCampaign(campaignId: string): Promise<LocalDeskStopCampaignResult> {
+    return apiClient.post(`${BASE}/local-desk/campaigns/${encodeURIComponent(campaignId)}/stop`, {});
+  },
+  localDeskStopTopic(topicId: string): Promise<LocalDeskStopTopicResult> {
+    return apiClient.post(`${BASE}/local-desk/topics/${encodeURIComponent(topicId)}/stop`, {});
   },
   localDeskConfirmIdea(ideaId: string, change: LocalDeskIdeaChange): Promise<LocalDeskConfirmIdeaResult> {
     return apiClient.post(`${BASE}/local-desk/ideas/${encodeURIComponent(ideaId)}/confirm`, change);

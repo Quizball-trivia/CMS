@@ -261,6 +261,18 @@ export default function HqLocalDeskPage() {
           await applyMutationDesk(res.desk, shownRef.current);
           return res;
         }}
+        onStopCampaign={async (campaignId) => {
+          await queryClient.cancelQueries({ queryKey: ['hq', 'local-desk'] });
+          const res = await harnessApi.localDeskStopCampaign(campaignId);
+          await applyMutationDesk(res.desk, shownRef.current);
+          return res;
+        }}
+        onStopTopic={async (topicId) => {
+          await queryClient.cancelQueries({ queryKey: ['hq', 'local-desk'] });
+          const res = await harnessApi.localDeskStopTopic(topicId);
+          await applyMutationDesk(res.desk, shownRef.current);
+          return res;
+        }}
         onDeclineIdea={async (ideaId, reason) => {
           await queryClient.cancelQueries({ queryKey: ['hq', 'local-desk'] });
           const res = await harnessApi.localDeskDeclineIdea(ideaId, reason);

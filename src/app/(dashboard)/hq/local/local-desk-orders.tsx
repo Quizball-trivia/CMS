@@ -1,14 +1,14 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { Panel } from '../hq-ui';
 import { ToneMark, type Tone } from '../content/top';
 import { GAME_LABELS, LEVEL_LABELS, LIVE_WORDS, countryName } from './local-desk.copy';
-import { DECLINE_REASONS, ORDERS_COPY, refusedList } from './local-desk-orders.copy';
-import type { DeskIdea, DeskLang, DeskLevel, DeskOrderHandlers, LocalDeskData, OrderStage } from './local-desk.types';
+import { DECLINE_REASONS, knownIdeas, ORDERS_COPY, refusedList } from './local-desk-orders.copy';
+import type { DeskCampaignIdea, DeskIdea, DeskTopicIdea, DeskLang, DeskLevel, DeskOrderHandlers, LocalDeskData, OrderStage } from './local-desk.types';
 
 const LEVELS: readonly DeskLevel[] = ['mixed', 'easy', 'medium', 'hard'];
 const FIELD = 'h-10 rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-slate-950 focus:outline-none disabled:opacity-50';
@@ -41,16 +41,17 @@ const REFUSED = new Set([400, 401, 403, 404, 409, 422]);
 interface Notice { bad: boolean; text: Record<DeskLang, string>; declined?: string }
 
 /** The morning's ideas, an order of one's own, and what became of the orders. Everything shown is the server's last answer. */
-export function DeskOrders({ data, lang, busy, onBusy, onCreateOrder, onAskPress, onGiveUpPress, onCancelOrder, onConfirmIdea, onDeclineIdea, onRefresh }: DeskOrderHandlers & {
+export function DeskOrders({ data, lang, busy, onBusy, onCreateOrder, onAskPress, onGiveUpPress, onCancelOrder, onConfirmIdea, onDeclineIdea, onStopCampaign, onStopTopic, onRefresh }: DeskOrderHandlers & {
   data: LocalDeskData; lang: DeskLang; busy: boolean; onBusy: (busy: boolean) => void; onRefresh?: () => Promise<unknown> | void;
 }) {
   const t = ORDERS_COPY[lang];
-  const ideas = data.ideas ?? [];
+  const ideas = knownIdeas(data.ideas);
   const makers = data.makers ?? [];
   const [notice, setNotice] = useState<Notice | null>(null);
   const [working, setWorking] = useState<string | null>(null);
   const [changing, setChanging] = useState<string | null>(null);
   const [change, setChange] = useState<{ count: number; difficulty: DeskLevel; note: string }>({ count: 3, difficulty: 'mixed', note: '' });
+  const [stopping, setStopping] = useState<string | null>(null);
   const [country, setCountry] = useState(data.selectedCountry);
   const [count, setCount] = useState(3);
   const [level, setLevel] = useState<DeskLevel>('easy');
@@ -61,7 +62,7 @@ export function DeskOrders({ data, lang, busy, onBusy, onCreateOrder, onAskPress
   const keep = (key: string, what: Sent) => { keepPress(editor, key, what); setPresses((all) => [...all.filter((k) => k !== key), key]); };
   const drop = (key: string) => { dropPress(editor, key); setPresses((all) => all.filter((k) => k !== key)); };
 
-  const both = (key: 'accepted' | 'declined' | 'thanks' | 'failed' | 'gone' | 'unsure' | 'onItsWay' | 'saved' | 'notSaved' | 'readAgain') => ({ en: ORDERS_COPY.en[key], ka: ORDERS_COPY.ka[key] });
+  const both = (key: 'accepted' | 'declined' | 'thanks' | 'failed' | 'gone' | 'unsure' | 'onItsWay' | 'saved' | 'notSaved' | 'readAgain' | 'topicAccepted') => ({ en: ORDERS_COPY.en[key], ka: ORDERS_COPY.ka[key] });
   /** Where a question goes when it has passed every check: to players, or to a person first. */
   const ordered = (market: string) => (data.countries.find((c) => c.code === market)?.gate === 'spot_check' ? { en: LIVE_WORDS.en.accepted, ka: LIVE_WORDS.ka.accepted } : both('accepted'));
   // A field keeps its focus while the page reads itself again.
@@ -114,6 +115,8 @@ export function DeskOrders({ data, lang, busy, onBusy, onCreateOrder, onAskPress
     }
   };
 
+  const acceptCampaign = (idea: DeskCampaignIdea) => run(idea.id, async () => { await onConfirmIdea(idea.id, {}); return { bad: false, text: ordered(idea.country) }; });
+  const acceptTopic = (idea: DeskTopicIdea) => run(idea.id, async () => { await onConfirmIdea(idea.id, {}); return { bad: false, text: both('topicAccepted') }; });
   const accept = (idea: DeskIdea, changed: boolean) => run(idea.id, async () => {
     await onConfirmIdea(idea.id, changed ? { count: Math.min(change.count, Math.max(1, leftFor(idea.country))), difficulty: change.difficulty, ...(change.note.trim() ? { note: change.note.trim() } : {}) } : {});
     setChanging(null);
@@ -152,7 +155,10 @@ export function DeskOrders({ data, lang, busy, onBusy, onCreateOrder, onAskPress
   };
 
   const flag = (code: string) => { const c = data.countries.find((x) => x.code === code); return c ? `${c.flag} ${countryName(c, lang)}` : code.toUpperCase(); };
+  // A topic is for everybody who shares a market.
+  const marketFlag = (code: string) => (code === 'de' ? `🇩🇪🇦🇹 ${t.germanyAustria}` : flag(code));
   const canOrder = makers.includes('moneyDrop');
+  const dayOf = (day: string) => `${day.slice(8)}.${day.slice(5, 7)}.${day.slice(0, 4)}`;
   const spin = (what: string) => (working === what ? <Loader2 className="mr-1.5 h-3.5 w-3.5 motion-safe:animate-spin" aria-hidden /> : null);
   const countSelect = (value: number, set: (n: number) => void, max: number, label: string) => (
     <select aria-label={label} value={Math.min(value, Math.max(1, max))} disabled={saving} onChange={(e) => set(Number(e.target.value))} className={FIELD}>
@@ -212,6 +218,53 @@ export function DeskOrders({ data, lang, busy, onBusy, onCreateOrder, onAskPress
           )}
           {ideas.length === 0 && <p className="text-sm text-slate-600">{t.ideasNone}</p>}
           {ideas.map((idea) => {
+            if (idea.kind === 'campaign') {
+              const all = idea.days.reduce((n, d) => n + d.count, 0);
+              // Its days are those of the daily games, which begin at midnight UTC.
+              const late = idea.starts <= new Date().toISOString().slice(0, 10);
+              return (
+                <Panel key={idea.id} className="space-y-3 p-4">
+                  <div>
+                    <p className="text-xs text-slate-600"><span className="font-semibold text-slate-900">{t.campaign}</span> · {flag(idea.country)} · {t.campaignSpan(all, new Set(idea.days.map((d) => d.day)).size)}</p>
+                    <h3 className="mt-1 text-base font-semibold text-slate-950">{idea.title[lang]}</h3>
+                    <p className="mt-1 text-sm text-slate-700"><span className="font-medium">{t.whyNow}:</span> {idea.why[lang]}</p>
+                    <p className="mt-1 break-words text-xs text-slate-600">{t.eventOn(dayOf(idea.event.day))}, {idea.event.what}{([[idea.event.url, t.page], [idea.event.also, t.secondPage]] as const).map(([url, label]) => url && /^https?:\/\//i.test(url) && <Fragment key={label}> · <a href={url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">{label}</a></Fragment>)}</p>
+                  </div>
+                  <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800">
+                    <p className="text-xs text-slate-500">{t.planTitle}</p>
+                    <ul className="mt-1 space-y-0.5">{idea.days.map((d) => <li key={`${d.day} ${d.game}`}><span className="font-medium">{dayOf(d.day)}</span> · {GAME_LABELS[d.game][lang]} · {t.questions(d.count)} · {d.topic}</li>)}</ul>
+                    <p className="mt-2 text-xs text-slate-500">{t.examples}</p>
+                    <ul className="mt-1 list-disc space-y-0.5 pl-4">{idea.examples.map((ex) => <li key={ex.en}>{ex[lang]}</li>)}</ul>
+                  </div>
+                  <p className="text-xs text-slate-500">{t.campaignSays}</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button type="button" disabled={busy || late || cap.remainingTotal < all || idea.days.some((d) => !makers.includes(d.game))} onClick={() => void acceptCampaign(idea)} className="bg-slate-950 text-white hover:bg-slate-800">{spin(idea.id)}{t.accept}</Button>
+                    <Button type="button" variant="outline" disabled={busy} onClick={() => void decline(idea.id)}>{t.decline}</Button>
+                    {(late || cap.remainingTotal < all) && <span className="text-xs text-slate-600">{late ? t.campaignLate : t.campaignRoom}</span>}
+                  </div>
+                </Panel>
+              );
+            }
+            if (idea.kind === 'topic') {
+              return (
+                <Panel key={idea.id} className="space-y-3 p-4">
+                  <div className="flex gap-3">
+                    {/* eslint-disable-next-line @next/next/no-img-element -- a small picture of the game itself */}
+                    {/^https:\/\//i.test(idea.imageUrl) && <img src={idea.imageUrl} alt="" className="h-16 w-20 shrink-0 rounded-lg border border-slate-200 object-cover" />}
+                    <div className="min-w-0">
+                      <p className="text-xs text-slate-600"><span className="font-semibold text-slate-900">{t.kickOff}</span> · {marketFlag(idea.country)}</p>
+                      <h3 className="mt-1 text-base font-semibold text-slate-950">{idea.title[lang]}</h3>
+                      <p className="mt-1 text-sm text-slate-700"><span className="font-medium">{t.whyNow}:</span> {idea.why[lang]}</p>
+                    </div>
+                  </div>
+                  <p className="text-xs text-slate-600">{idea.back ? t.topicBack : t.topicNew} {t.topicYes(idea.needs.questions)}</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button type="button" disabled={busy} onClick={() => void acceptTopic(idea)} className="bg-slate-950 text-white hover:bg-slate-800">{spin(idea.id)}{t.accept}</Button>
+                    <Button type="button" variant="outline" disabled={busy} onClick={() => void decline(idea.id)}>{t.decline}</Button>
+                  </div>
+                </Panel>
+              );
+            }
             const room = leftFor(idea.country);
             return (
               <Panel key={idea.id} className="space-y-3 p-4">
@@ -276,6 +329,64 @@ export function DeskOrders({ data, lang, busy, onBusy, onCreateOrder, onAskPress
             </div>
           </form>
         </Panel>
+      )}
+
+      {(data.campaigns ?? []).length > 0 && (
+        <section aria-label={t.campaignsTitle} className="space-y-2">
+          <h2 className="text-sm font-semibold text-slate-950">{t.campaignsTitle}</h2>
+          {data.campaigns!.map((k) => (
+            <Panel key={k.id} className="space-y-2 p-4">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <p className="text-sm font-medium text-slate-950">{flag(k.country)} · {k.title[lang]}{k.stopped ? ` · ${t.stopped}` : ''}</p>
+                  <p className="text-xs text-slate-600">{dayOf(k.starts)} - {dayOf(k.ends)} · {t.campaignReady(k.days.reduce((n, d) => n + d.ready, 0), k.days.reduce((n, d) => n + d.wanted, 0))} · {t.by(k.by)}</p>
+                </div>
+                {k.canStop && onStopCampaign && stopping !== k.id && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setStopping(k.id)}>{t.stop}</Button>}
+              </div>
+              {stopping === k.id && k.canStop && onStopCampaign && (
+                <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950">
+                  <span className="min-w-0 flex-1">{t.stopSays}</span>
+                  <Button type="button" size="sm" disabled={busy} onClick={() => void run(k.id, async () => { await onStopCampaign(k.id); setStopping(null); return null; })} className="bg-slate-950 text-white hover:bg-slate-800">{spin(k.id)}{t.stopSure}</Button>
+                  <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setStopping(null)}>{t.stopNo}</Button>
+                </div>
+              )}
+              <ul className="space-y-1 text-xs text-slate-800">
+                {k.days.map((d) => (
+                  <li key={`${d.day} ${d.game}`} className="flex flex-wrap items-center gap-1.5">
+                    <ToneMark tone={TONE[d.stage]} /><span className="font-medium">{dayOf(d.day)}</span> · {GAME_LABELS[d.game][lang]} · {t.stage(d.stage, d.ready, d.wanted)}
+                    {d.stage === 'waiting' && d.waitsFor && <span className="text-slate-600">{t.waitsFor[d.waitsFor]}</span>}
+                    <span className="w-full break-words pl-4 text-slate-500 sm:w-auto sm:pl-0">{d.topic}</span>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          ))}
+        </section>
+      )}
+
+      {(data.topics ?? []).length > 0 && (
+        <section aria-label={t.topicsTitle} className="space-y-2">
+          <h2 className="text-sm font-semibold text-slate-950">{t.topicsTitle}</h2>
+          {data.topics!.map((k) => (
+            <Panel key={k.id} className="space-y-2 p-4">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <p className="text-sm font-medium text-slate-950">{marketFlag(k.country)} · {k.title[lang]}</p>
+                  <p className="text-xs text-slate-600">{t.topicFar(k.questions, k.needs.questions, k.numbers, k.needs.numbers)} · {t.by(k.by)}</p>
+                  <p className="flex items-center gap-1.5 text-xs text-slate-800"><ToneMark tone={TONE[k.state === 'filling' ? 'making' : k.state === 'open' ? 'done' : k.state === 'short' ? 'trouble' : 'cancelled']} />{t.topicState[k.state]}</p>
+                </div>
+                {k.canStop && onStopTopic && stopping !== k.id && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setStopping(k.id)}>{t.topicStop}</Button>}
+              </div>
+              {stopping === k.id && k.canStop && onStopTopic && (
+                <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950">
+                  <span className="min-w-0 flex-1">{t.topicStopSays}</span>
+                  <Button type="button" size="sm" disabled={busy} onClick={() => void run(k.id, async () => { await onStopTopic(k.id); setStopping(null); return null; })} className="bg-slate-950 text-white hover:bg-slate-800">{spin(k.id)}{t.stopSure}</Button>
+                  <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setStopping(null)}>{t.stopNo}</Button>
+                </div>
+              )}
+            </Panel>
+          ))}
+        </section>
       )}
 
       <section aria-label={t.ordersTitle} className="space-y-2">

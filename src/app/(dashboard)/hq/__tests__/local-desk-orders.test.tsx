@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { LocalDesk } from '../local/local-desk';
 import { ORDERS_COPY } from '../local/local-desk-orders.copy';
-import type { DeskIdea, LocalDeskData, LocalDeskOrder } from '../local/local-desk.types';
+import type { DeskCampaign, DeskTopic, DeskTopicIdea, DeskCampaignIdea, DeskIdea, LocalDeskData, LocalDeskOrder } from '../local/local-desk.types';
 
 // The browser's memory, which this test environment may lack.
 const store = new Map<string, string>();
@@ -36,6 +36,109 @@ const show = (over: Partial<LocalDeskData> = {}, h = handlers()) => {
   return h;
 };
 const button = (name: string | RegExp) => screen.getByRole('button', { name }) as HTMLButtonElement;
+
+describe('Kick Off topics', () => {
+  const topic = (over: Partial<DeskTopicIdea> = {}): DeskTopicIdea => ({ id: 't1', kind: 'topic', day: '2026-12-30', country: 'ge', topicId: 'x1', back: true, title: { en: 'Tarnwick heroes', ka: 'გმირები' }, why: { en: 'Fans ask for it.', ka: 'ითხოვენ.' }, imageUrl: 'https://pictures.example/ge.webp', needs: { questions: 30, numbers: 12 }, ...over });
+  const begun = (over: Partial<DeskTopic> = {}): DeskTopic => ({ id: 'x1', country: 'ge', title: { en: 'Tarnwick heroes', ka: 'გმირები' }, state: 'filling', by: 'Tarn Editor', needs: { questions: 30, numbers: 20 }, questions: 18, numbers: 5, canStop: true, ...over });
+
+  it('an idea says what a yes does, and is taken also when the helper for orders is away', async () => {
+    const h = show({ ideas: [topic()], makers: [] });
+    expect(screen.getByText(/It was there before and was switched off/)).not.toBeNull();
+    expect(screen.getByText(/30 questions with four options/)).not.toBeNull();
+    expect(screen.queryByRole('button', { name: 'Change' })).toBeNull();
+    fireEvent.click(button('Accept'));
+    await waitFor(() => expect(h.onConfirmIdea).toHaveBeenCalledWith('t1', {}));
+    await waitFor(() => expect(screen.getByText('Begun. Below you see how far it is.')).not.toBeNull());
+  });
+
+  it('how far it is, that it opens by itself, and a stop that asks once more', async () => {
+    const onStopTopic = vi.fn().mockResolvedValue({});
+    show({ topics: [begun(), begun({ id: 'x2', title: { en: 'Orvel abroad', ka: 'უცხოეთში' }, state: 'open', questions: 31, numbers: 20, canStop: false })] }, { ...handlers(), onStopTopic } as never);
+    expect(screen.getByText(/18 of 30 questions, 5 of 20 number questions/)).not.toBeNull();
+    expect(screen.getByText(/opens by itself when it is full/)).not.toBeNull();
+    expect(screen.getByText('Open for players')).not.toBeNull();
+    fireEvent.click(button('Stop'));
+    expect(onStopTopic).not.toHaveBeenCalled();
+    fireEvent.click(button('Yes, stop it'));
+    await waitFor(() => expect(onStopTopic).toHaveBeenCalledWith('x1'));
+  });
+
+  it('while orders are off a topic can still be stopped, and the page says what a stop does', async () => {
+    const onStopTopic = vi.fn().mockResolvedValue({});
+    show({ canOrder: false, ideas: [], topics: [begun()] }, { ...handlers(), onStopTopic } as never);
+    fireEvent.click(button('Stop'));
+    expect(screen.getByText(/What an AI is writing right now is still finished, but players never see it/)).not.toBeNull();
+    fireEvent.click(button('Yes, stop it'));
+    await waitFor(() => expect(onStopTopic).toHaveBeenCalledWith('x1'));
+  });
+
+  it('one without numbers enough says so; "de" is Germany and Austria; a kind from a newer server is passed by', () => {
+    show({ ideas: [topic({ country: 'de' }), { id: 'z', kind: 'riddle', country: 'ge' } as never], topics: [begun({ state: 'short', canStop: false })] });
+    expect(screen.getByText(/Not enough number questions passed/)).not.toBeNull();
+    expect(screen.getByText(/Germany and Austria/)).not.toBeNull();
+    expect(screen.getByRole('tab', { name: /ideas and orders \(1\)/i })).not.toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Accept' })).toHaveLength(1);
+  });
+
+  it('a server from before, which knows no topics', () => { show({}); expect(screen.queryByText('Kick Off topics')).toBeNull(); });
+});
+
+describe('campaigns', () => {
+  const event = { what: 'Tarnwick plays Orvel', day: '2027-01-10', past: false, url: 'https://orvel.example/calendar', also: 'https://tarnwick.example/games' };
+  const plan = (over: Partial<DeskCampaignIdea> = {}): DeskCampaignIdea => ({
+    id: 'c1', kind: 'campaign', day: '2026-12-30', country: 'ge', event, starts: '2027-01-09', ends: '2027-01-10', title: { en: 'Derby week', ka: 'დერბის კვირა' }, why: { en: 'The derby is near.', ka: 'დერბი ახლოსაა.' }, examples: idea().examples,
+    days: [{ day: '2027-01-09', game: 'moneyDrop', count: 2, difficulty: 'mixed', topic: 'Old derbies' }, { day: '2027-01-10', game: 'moneyDrop', count: 2, difficulty: 'mixed', topic: 'Derby heroes' }], ...over,
+  });
+  const running = (over: Partial<DeskCampaign> = {}): DeskCampaign => ({
+    id: 'k1', country: 'ge', title: { en: 'Derby week', ka: 'დერბის კვირა' }, event, starts: '2027-01-09', ends: '2027-01-10', by: 'Tarn Editor', stopped: false, canStop: true,
+    days: [{ day: '2027-01-09', game: 'moneyDrop', topic: 'Old derbies', wanted: 2, ready: 2, stage: 'done', waitsFor: null }, { day: '2027-01-10', game: 'moneyDrop', topic: 'Derby heroes', wanted: 2, ready: 0, stage: 'waiting', waitsFor: 'account' }], ...over,
+  });
+
+  it('an idea shows its days, the day it is about and the page that says it, and is taken as a whole', async () => {
+    const h = show({ ideas: [plan({ starts: new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10) })] });
+    expect(screen.getByText(/A day runs from 04:00 to 04:00, Georgian time/)).not.toBeNull();
+    expect(screen.getByText(/4 questions over 2 days/)).not.toBeNull();
+    expect(screen.getByText(/Derby heroes/)).not.toBeNull();
+    expect(screen.getByRole('link', { name: 'Page that says it' }).getAttribute('href')).toBe('https://orvel.example/calendar');
+    expect(screen.getByRole('link', { name: 'Second page' }).getAttribute('href')).toBe('https://tarnwick.example/games');
+    expect(screen.queryByRole('button', { name: 'Change' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Accept' }));
+    await waitFor(() => expect(h.onConfirmIdea).toHaveBeenCalledWith('c1', {}));
+  });
+
+  it('only an address of a page is a link, and one that is missing leaves no empty word', () => {
+    const its = plan({}).event;
+    show({ ideas: [plan({ event: { ...its, url: 'javascript:alert(1)', also: undefined } })] });
+    expect(screen.getByText(/Tarnwick plays Orvel/)).not.toBeNull();
+    expect(screen.queryByText('Page that says it')).toBeNull();
+    expect(screen.queryByText('Second page')).toBeNull();
+    expect(screen.queryAllByRole('link').filter((l) => /^javascript/.test(l.getAttribute('href') ?? ''))).toEqual([]);
+  });
+
+  it('cannot be taken without room for all of it, or when it would begin today', () => {
+    const at = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+    const shut = () => (screen.getByRole('button', { name: 'Accept' }) as HTMLButtonElement).disabled;
+    show({ ideas: [plan({ starts: at(3) })], nightlyCap: { ...data().nightlyCap, remainingTotal: 3 } });
+    expect(shut()).toBe(true);
+    expect(screen.getByText('Not enough questions are left tonight for all of it.')).not.toBeNull();
+    cleanup();
+    show({ ideas: [plan({ id: 'c2', starts: at(0) })] });
+    expect(shut()).toBe(true);
+    expect(screen.getByText('It would begin too soon now.')).not.toBeNull();
+  });
+
+  it('shows how far it is and is stopped as one, after a second click', async () => {
+    const onStopCampaign = vi.fn().mockResolvedValue({});
+    render(<LocalDesk data={data({ campaigns: [running(), running({ id: 'k2', stopped: true, canStop: false })] })} {...handlers()} onStopCampaign={onStopCampaign} />);
+    fireEvent.click(screen.getByRole('tab', { name: /ideas and orders/i }));
+    expect(screen.getAllByText(/2 of 4 questions ready/)).toHaveLength(2);
+    expect(screen.getAllByText('The AI accounts are used up or busy.')).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Stop all of it' }));
+    expect(onStopCampaign).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, stop it' }));
+    await waitFor(() => expect(onStopCampaign).toHaveBeenCalledWith('k1'));
+  });
+});
 
 describe('ideas and orders', () => {
   it('while they are shut the page only checks: no tab, no word of them', () => {

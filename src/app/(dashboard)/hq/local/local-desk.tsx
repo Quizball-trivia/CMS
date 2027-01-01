@@ -35,7 +35,7 @@ import type {
   ReviewableGameKey,
 } from './local-desk.types';
 import { DeskOrders } from './local-desk-orders';
-import { ORDERS_COPY } from './local-desk-orders.copy';
+import { knownIdeas, ORDERS_COPY } from './local-desk-orders.copy';
 import { LangSwitch } from './player-preview';
 import { ReviewCard, isBlocked, type ReviewStep } from './review-card';
 
@@ -82,6 +82,8 @@ export function LocalDesk({
   onAskPress,
   onGiveUpPress,
   onCancelOrder,
+  onStopCampaign,
+  onStopTopic,
   onConfirmIdea,
   onDeclineIdea,
   manage,
@@ -138,9 +140,10 @@ export function LocalDesk({
   const [undoing, setUndoing] = useState<boolean>(false);
   const [reviewAction, setReviewAction] = useState<ReviewStep>('none');
 
+  const ideas = knownIdeas(data.ideas).length;
   // Orders are shown as soon as they are open, and as long as there are any.
-  const hasOrders = Boolean(data.canOrder) || data.orders.length > 0;
-  const [chosenTab, setTab] = useState<'check' | 'orders' | 'manage'>(() => (goesLive && !data.countries.some((c) => c.gate !== 'spot_check' && (data.openCountsByCountry?.[c.code] ?? 0) > 0) && data.ideas?.length ? 'orders' : 'check'));
+  const hasOrders = Boolean(data.canOrder) || data.orders.length > 0 || (data.topics ?? []).length > 0 || (data.campaigns ?? []).length > 0;
+  const [chosenTab, setTab] = useState<'check' | 'orders' | 'manage'>(() => (goesLive && !data.countries.some((c) => c.gate !== 'spot_check' && (data.openCountsByCountry?.[c.code] ?? 0) > 0) && ideas ? 'orders' : 'check'));
   const tab = (chosenTab === 'orders' && !hasOrders) || (chosenTab === 'manage' && !manage) ? 'check' : chosenTab;
   const managing = tab === 'manage';
   const checking = tab === 'check';
@@ -407,7 +410,7 @@ export function LocalDesk({
 
       {(hasOrders || manage) && (
         <div role="tablist" aria-label={t.pageTitle} className="inline-flex max-w-full flex-wrap rounded-lg border border-slate-200 bg-white p-0.5 text-[13px] font-medium sm:text-sm">
-          {([['check', live?.tabCheck ?? ORDERS_COPY[lang].tabCheck], ...(hasOrders ? [['orders', `${ORDERS_COPY[lang].tabOrders}${data.ideas?.length ? ` (${data.ideas.length})` : ''}`] as const] : []), ...(manage ? [['manage', t.tabManage] as const] : [])] as const).map(([key, label]) => (
+          {([['check', live?.tabCheck ?? ORDERS_COPY[lang].tabCheck], ...(hasOrders ? [['orders', `${ORDERS_COPY[lang].tabOrders}${ideas ? ` (${ideas})` : ''}`] as const] : []), ...(manage ? [['manage', t.tabManage] as const] : [])] as const).map(([key, label]) => (
             <button key={key} type="button" role="tab" aria-selected={tab === key} disabled={mutating} onClick={() => setTab(key)} className={cn('min-h-9 rounded-md px-2.5 transition-colors sm:px-3', tab === key ? 'bg-slate-950 text-white' : 'text-slate-600 hover:text-slate-950')}>
               {label}
             </button>
@@ -422,7 +425,7 @@ export function LocalDesk({
         </div>
       )}
       {tab === 'orders' && (
-        <DeskOrders data={data} lang={lang} busy={busy} onBusy={setOrdering} onRefresh={onRefresh} onCreateOrder={onCreateOrder} onAskPress={onAskPress} onGiveUpPress={onGiveUpPress} onCancelOrder={onCancelOrder} onConfirmIdea={onConfirmIdea} onDeclineIdea={onDeclineIdea} />
+        <DeskOrders data={data} lang={lang} busy={busy} onBusy={setOrdering} onRefresh={onRefresh} onCreateOrder={onCreateOrder} onAskPress={onAskPress} onGiveUpPress={onGiveUpPress} onCancelOrder={onCancelOrder} onStopCampaign={onStopCampaign} onStopTopic={onStopTopic} onConfirmIdea={onConfirmIdea} onDeclineIdea={onDeclineIdea} />
       )}
 
       {tab !== 'orders' && (<>
