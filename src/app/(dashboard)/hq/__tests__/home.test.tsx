@@ -2,14 +2,14 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { HarnessGame, HarnessGames, HarnessOverview, HqAnalytics, HqMainNumbers } from '@/types';
 
-const h = vi.hoisted(() => ({ overview: undefined as unknown, games: undefined as unknown, gamesError: null as unknown, analytics: undefined as unknown, fixes: [] as unknown[], fixesError: null as unknown, main: undefined as unknown, mainError: null as unknown, online: undefined as unknown, onlineError: null as unknown }));
+const h = vi.hoisted(() => ({ overview: undefined as unknown, games: undefined as unknown, gamesError: null as unknown, analytics: undefined as unknown, fixes: [] as unknown[], fixesError: null as unknown, main: undefined as unknown, mainError: null as unknown, online: undefined as unknown, onlineError: null as unknown, onlineAge: 0 }));
 vi.mock('@/providers', () => ({ useAuth: () => ({ user: { role: 'admin', email: 'a@quizball.io' } }) }));
 vi.mock('@/hooks', () => ({
   useHarnessOverview: () => ({ data: h.overview, error: null }),
   useHarnessGames: () => ({ data: h.games, error: h.gamesError }),
   useHqAnalytics: () => ({ data: h.analytics, error: null }),
   useHqMainNumbers: () => ({ data: h.main, error: h.mainError }),
-  useHqOnlineNow: () => ({ data: h.online, error: h.onlineError }),
+  useHqOnlineNow: () => ({ data: h.online, error: h.onlineError, dataUpdatedAt: Date.parse('2026-11-27T10:00:00Z') - h.onlineAge }),
   useHqClock: () => new Date('2026-11-27T10:00:00Z'),
   useSetSeatEmail: () => ({ mutate: vi.fn(), isPending: false }),
   useRefreshAccounts: () => ({ mutate: vi.fn(), isPending: false }),
@@ -57,6 +57,7 @@ afterEach(() => {
   h.mainError = null;
   h.online = undefined;
   h.onlineError = null;
+  h.onlineAge = 0;
 });
 
 it('lists what needs a person in order of urgency, and says so when nothing does', () => {
@@ -178,6 +179,11 @@ it('opens with who is online now and what they are doing', () => {
   rerender(<HqHomePage />);
   expect(within(card).getByText('Not updating right now. This is the last count.')).toBeTruthy();
   h.onlineError = null;
+  // The same when nothing failed but no answer has come for a while (offline, or a request that hangs).
+  h.onlineAge = 21_000;
+  rerender(<HqHomePage />);
+  expect(within(card).getByText('Not updating right now. This is the last count.')).toBeTruthy();
+  h.onlineAge = 0;
   h.online = { at: '', online: null, activity: null };
   rerender(<HqHomePage />);
   expect(within(card).getByText('—')).toBeTruthy();

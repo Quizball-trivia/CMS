@@ -1,6 +1,6 @@
 'use client';
 
-import { useHqOnlineNow } from '@/hooks';
+import { useHqClock, useHqOnlineNow } from '@/hooks';
 import { cn } from '@/lib/utils';
 import type { HqOnlineActivity } from '@/types';
 import { HQ_LABEL, Panel } from './hq-ui';
@@ -9,6 +9,8 @@ import { HQ_LABEL, Panel } from './hq-ui';
 
 const n = (v: number) => v.toLocaleString('en-US');
 const TOP_GAMES = 6;
+/** Four missed answers: after this the count is no longer "now", whatever stopped it (no internet, a request that hangs). */
+const LIVE_MS = 20_000;
 
 /** "61 in a match · 9 searching · 12 in a room", leaving out what nobody is doing. */
 export function doingLine(a: HqOnlineActivity): string {
@@ -18,10 +20,11 @@ export function doingLine(a: HqOnlineActivity): string {
 
 export function OnlineNow() {
   const q = useHqOnlineNow();
+  const clock = useHqClock(5_000).getTime();
   const d = q.data;
   const known = d?.online ?? null;
   // A number that stopped updating is not "now": say so instead of showing it as live.
-  const stuck = !!q.error;
+  const stuck = !!q.error || (!!d && clock - q.dataUpdatedAt > LIVE_MS);
   const live = known !== null && !stuck;
   const games = d?.activity?.games ?? [];
   const rest = games.slice(TOP_GAMES).reduce((sum, g) => sum + g.players, 0);
@@ -37,7 +40,7 @@ export function OnlineNow() {
         <p className="text-sm text-slate-800">
           {stuck
             ? d ? 'Not updating right now. This is the last count.' : 'Could not load who is online. Trying again.'
-            : !d ? 'Counting…' : known === null ? 'Could not be counted right now.' : d.activity ? doingLine(d.activity) : 'What they are doing could not be counted right now.'}
+            : !d ? 'Counting…' : known === null ? 'Could not be counted right now.' : d.activity ? doingLine(d.activity) : 'What they are doing is not counted yet.'}
         </p>
         {games.length > 0 && (
           <ul className="flex flex-wrap gap-1.5" aria-label="Players in each game">
