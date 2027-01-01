@@ -21,9 +21,9 @@ describe('the switches of a game', () => {
   });
 
   it('each game shows its own switch, never another one', () => {
-    const all = [policy(true), policy(false, { key: 'types.on' }), policy(true, { key: 'types.partner' }), policy(40, { key: 'types.per_day' })];
+    const all = [policy(true), policy(false, { key: 'types.on' }), policy(true, { key: 'types.partner' }), policy(40, { key: 'types.per_day' }), policy(false, { key: 'types.missing_xi' }), policy(false, { key: 'types.pass_chain' })];
     const shown = (game: string) => switchesOf(game, all).map((s) => [s.key, s.isOn]);
-    expect(shown('daily-challenges')).toEqual([['types.on', false]]);
+    expect(shown('daily-challenges')).toEqual([['types.on', false], ['types.missing_xi', false], ['types.pass_chain', false]]);
     expect(shown('partner-games')).toEqual([['types.partner', true]]);
     expect(shown('aproximado')).toEqual([[KEY, true]]);
   });

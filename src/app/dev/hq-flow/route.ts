@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 // Local only, for /dev/hq/content?tab=map: saved API responses from the gitignored .local/hq-<name>.json. A file is read
 // on every request, so a script that keeps it fresh makes the page live.
-const NAMES = new Set(['flow', 'makers', 'football', 'checks', 'refused', 'agents-work', 'agent-latest', 'transfers', 'transfer-scout', 'made', 'made-texts', 'question-checker', 'countries', 'goal-boards']);
+const NAMES = new Set(['flow', 'makers', 'football', 'checks', 'refused', 'agents-work', 'agent-latest', 'transfers', 'transfer-scout', 'made', 'made-texts', 'question-checker', 'doubt-checker', 'countries', 'goal-boards', 'desk', 'local-desk', 'editor-goals', 'editor-answers', 'kick-off-copies', 'agents-review']);
 export const dynamic = 'force-dynamic';
 
 const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -36,6 +36,11 @@ export async function GET(request: Request) {
   // The backend's own reader, on this computer: ops script try-server.mts of the private content store.
   if (name === 'try') return fetch('http://127.0.0.1:3118', { method: 'POST', body: params.get('body') ?? '{}' }).catch(() => new Response(null, { status: 503 }));
   // The games as they are now, from a small server on this computer (ops script games-server.mts of the private content store).
+  if (name === 'games') {
+    // A saved answer first: the same numbers in every picture, and no read of the live game.
+    const asked = (params.get('path') ?? '').replace(/^\/+/, '');
+    if (/^[\w-]*$/.test(asked)) try { return Response.json(await local(asked ? `hq-game-${asked}.json` : 'hq-games.json')); } catch { /* not saved */ }
+  }
   if (name === 'games') return fetch(`http://127.0.0.1:3119/${(params.get('path') ?? '').replace(/^\/+/, '')}`, { cache: 'no-store' }).catch(() => new Response(null, { status: 503 }));
   if (name === 'football-people') return Response.json(await people(params.get('q') ?? ''));
   if (!NAMES.has(name) || (club && !/^\w{1,40}$/.test(club))) return new Response(null, { status: 404 });

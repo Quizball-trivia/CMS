@@ -5222,7 +5222,7 @@ export interface paths {
                     status?: "draft" | "published" | "archived";
                     difficulty?: "easy" | "medium" | "hard";
                     type?: "mcq_single" | "true_false" | "input_text" | "countdown_list" | "clue_chain" | "put_in_order" | "imposter_multi_select" | "career_path" | "high_low" | "football_logic" | "missing_xi" | "pass_chain" | "stat_sniper";
-                    visibility?: "public" | "wl_private";
+                    visibility?: "public" | "wl_private" | "local";
                     search?: string;
                     page?: number;
                     limit?: number;
@@ -10973,7 +10973,7 @@ export interface components {
             /** @enum {string} */
             status: "draft" | "published" | "archived";
             /** @enum {string} */
-            visibility: "public" | "wl_private";
+            visibility: "public" | "wl_private" | "local";
             prompt: components["schemas"]["I18nField"];
             explanation: components["schemas"]["I18nField"] & unknown;
             payload: components["schemas"]["QuestionPayload"] | null;

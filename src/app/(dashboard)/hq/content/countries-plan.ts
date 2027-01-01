@@ -55,5 +55,5 @@ export function usualChance(game: Pick<CountryGame, 'rows'>): number | null {
   return all.length ? all[Math.floor(all.length / 2)]! : null;
 }
 
-/** Which questions an order for this game can bring. */
-export const ORDER_FOR: Readonly<Record<string, 'kick-off' | 'quiz'>> = { 'zone-match': 'kick-off' };
+/** The other quiz games are one line on the page of a country; questions for them are asked for under this one. */
+export const askIn = (game: string): string => (game === 'quiz' ? 'party-quiz' : game);

@@ -1,10 +1,10 @@
 import { useEffect, useRef } from 'react';
-import { infiniteQueryOptions, type InfiniteData, useInfiniteQuery, useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { infiniteQueryOptions, type InfiniteData, useInfiniteQuery, useIsMutating, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { harnessApi } from '@/lib/harness-api';
 import { ApiClientError } from '@/services';
 import { categoryKeys } from './use-categories';
-import type { HarnessComedianReaction, HarnessCreateEvent, HarnessCreateRequest, HarnessEngTaskStatus, HarnessIdeaKind, HarnessItemAction, HarnessMarket, HarnessPriority, HarnessUpdateSettingsRequest, HarnessOutreachUpdate, HarnessReplyDecision, HarnessGameLineDetail, HarnessGameLines, HarnessMade, HarnessMadeQuery, HarnessShelfPage, HarnessTransfersQuery, GoalDecision } from '@/types';
+import type { HarnessHurtDay, HarnessCreateEvent, HarnessCreateRequest, HarnessEngTaskStatus, HarnessIdeaKind, HarnessItemAction, HarnessMarket, HarnessPriority, HarnessUpdateSettingsRequest, HarnessOutreachUpdate, HarnessReplyDecision, HarnessGameLineDetail, HarnessGameLines, HarnessMade, HarnessMadeQuery, HarnessShelfPage, HarnessTransfersQuery, GoalDecision, KickOffCopyFound } from '@/types';
 
 // The Content tab polls: agents work in the background.
 export const HARNESS_REFETCH_MS = 10_000;
@@ -17,6 +17,11 @@ export const harnessKeys = {
 /** The Games hub. Its play counts are recomputed every five minutes on the server, so it refreshes at that pace. */
 export function useHarnessGames() {
   return useQuery({ queryKey: [...harnessKeys.all, 'games'] as const, queryFn: () => harnessApi.games(), refetchInterval: 300_000, staleTime: 60_000 });
+}
+
+/** Who is online this second. The server reads one counter for it, so it can be asked this often. Asked offline too: it then fails and says so. */
+export function useHqOnlineNow() {
+  return useQuery({ queryKey: [...harnessKeys.all, 'online-now'] as const, queryFn: () => harnessApi.onlineNow(), refetchInterval: 5_000, staleTime: 0, retry: 1, networkMode: 'always' });
 }
 
 export function useHarnessOverview() {
@@ -60,6 +65,10 @@ function useHarnessMutation<V, R>(fn: (v: V) => Promise<R>, opts: { touchesCateg
 
 export function useSetSeatEmail() {
   return useHarnessMutation((v: { id: string; email: string | null }) => harnessApi.setSeatEmail(v.id, v.email));
+}
+
+export function useRefreshAccounts() {
+  return useHarnessMutation(() => harnessApi.refreshAccounts());
 }
 
 export function useSetHarnessSteering() {
@@ -273,23 +282,6 @@ export function useArchiveReport() {
   return useHarnessMutation((id: string) => harnessApi.archiveReport(id));
 }
 
-/** The comedian who opens the home page. Refreshes quickly while he is writing. */
-export function useHarnessComedian() {
-  return useQuery({
-    queryKey: [...harnessKeys.all, 'comedian'] as const,
-    queryFn: () => harnessApi.comedian(),
-    refetchInterval: (q) => (q.state.data?.writing ? HARNESS_REFETCH_MS : 5 * 60_000),
-  });
-}
-
-export function useAskComedian() {
-  return useHarnessMutation<void, unknown>(() => harnessApi.askComedian());
-}
-
-export function useReactToComedian() {
-  return useHarnessMutation((v: { id: string; reaction: HarnessComedianReaction | null }) => harnessApi.reactToComedian(v.id, v.reaction));
-}
-
 /** Work on the game that the engineers build by hand. */
 export function useHarnessEngineering() {
   return useQuery({
@@ -405,6 +397,8 @@ export function useSetHarnessMark(game: string, shelf: string) {
         queryClient.setQueryData<HarnessGameLineDetail>(gameLineQuery(game).queryKey, (old) => (old?.first?.shelf === list ? { ...old, first: { ...old.first, page: marked(old.first.page) } } : old));
       }
       void queryClient.invalidateQueries({ queryKey: marksKey });
+      // A mark settles what players reported, and moves it to another page of that list.
+      void queryClient.invalidateQueries({ queryKey: [...harnessKeys.all, 'player-reports'] });
       void queryClient.invalidateQueries({ queryKey: agentLatestKey });
     },
   });
@@ -415,8 +409,8 @@ export function useSettleHarnessMark() {
 }
 
 /** Our football database. It changes once a night. */
-export function useHarnessFootball() {
-  return useQuery({ queryKey: [...harnessKeys.all, 'football'] as const, queryFn: () => harnessApi.football(), staleTime: 5 * 60_000, retry: 1 });
+export function useHarnessFootball(enabled = true) {
+  return useQuery({ queryKey: [...harnessKeys.all, 'football'] as const, queryFn: () => harnessApi.football(), enabled, staleTime: 5 * 60_000, retry: 1 });
 }
 /** The same without the clubs, for the pages that only show totals. */
 export function useHarnessFootballSummary() {
@@ -426,8 +420,19 @@ export function useHarnessFootballSummary() {
 export function useHarnessRefused() {
   return useQuery({ queryKey: [...harnessKeys.all, 'refused'] as const, queryFn: () => harnessApi.refused(), staleTime: 60_000, retry: 1 });
 }
+/** The refused answers of one game: the page of all games holds only the newest of each kind. */
+export function useHarnessRefusedOf(game: string) {
+  return useQuery({ queryKey: [...harnessKeys.all, 'refused', game] as const, queryFn: () => harnessApi.refused(game), enabled: game !== '', staleTime: 60_000, retry: 1 });
+}
 export function useDecideRefused() {
   return useHarnessMutation((v: { id: string; state: 'ready' | 'held' }) => harnessApi.decideRefused(v.id, v.state), { onError: (e) => toast.error(e.message || 'Could not save it') });
+}
+/** What players reported. The page before stays on screen while the next one loads. */
+export function useHarnessPlayerReports(page: number, on: boolean) {
+  return useQuery({ queryKey: [...harnessKeys.all, 'player-reports', page] as const, queryFn: () => harnessApi.playerReports(page), enabled: on, staleTime: 60_000, retry: 1, placeholderData: (prev) => prev });
+}
+export function usePlayerReportFine() {
+  return useHarnessMutation((v: { game: string; shelf: string; itemId: string; reports?: string[] }) => harnessApi.playerReportFine(v), { onError: (e) => toast.error(e.message || 'Could not save it') });
 }
 /** This season's transfers. The list before stays on screen while another one loads. */
 export function useHarnessTransfers(query: HarnessTransfersQuery) {
@@ -494,6 +499,28 @@ export function useUndoGoal() {
 export function useHarnessMakers() {
   return useQuery({ queryKey: [...harnessKeys.all, 'makers'] as const, queryFn: () => harnessApi.makers(), refetchInterval: HARNESS_REFETCH_MS, retry: 1 });
 }
+/** What really came out for every game. An older server has no such page, so it is asked once. */
+export function useHarnessOutput() {
+  return useQuery({ queryKey: [...harnessKeys.all, 'output'] as const, queryFn: () => harnessApi.output(), refetchInterval: 5 * 60_000, retry: false });
+}
+/** How much was read. Counted every half hour; an older server has no such page. */
+export function useHarnessReads() {
+  return useQuery({ queryKey: [...harnessKeys.all, 'reads'] as const, queryFn: () => harnessApi.reads(), refetchInterval: 30 * 60_000, retry: false });
+}
+export function useHarnessHurtDays() {
+  return useQuery({ queryKey: [...harnessKeys.all, 'hurt-days'] as const, queryFn: () => harnessApi.hurtDays(), refetchInterval: 5 * 60_000, retry: false });
+}
+/** Kick Off's copies against the question bank. */
+export function useKickOffCopies() {
+  return useQuery({ queryKey: [...harnessKeys.all, 'kick-off-copies'] as const, queryFn: () => harnessApi.kickOffCopies(), refetchInterval: 3 * 60_000, retry: false });
+}
+/** One kind of them, a page at a time. Not read again by itself: a row somebody works on would leave. */
+export function useKickOffCopyList(found: KickOffCopyFound) {
+  return useInfiniteQuery({ queryKey: ['kick-off-copy-list', found] as const, queryFn: ({ pageParam }) => harnessApi.kickOffCopies({ found, after: pageParam }), initialPageParam: '', getNextPageParam: (last) => last.next ?? undefined, retry: false, staleTime: 60_000, refetchOnWindowFocus: false });
+}
+export function useChangeHurtDay() {
+  return useHarnessMutation((v: { day: HarnessHurtDay; what: 'remake' | 'undo' }) => harnessApi.changeHurtDay(v.day, v.what));
+}
 export function useSwitchMaker() {
   return useHarnessMutation((v: { id: string; on: boolean }) => harnessApi.switchMaker(v.id, v.on));
 }
@@ -512,6 +539,13 @@ export function useHarnessAgentsWork() {
 export const questionCheckerKey = [...harnessKeys.all, 'question-checker'] as const;
 export function useQuestionChecker() {
   return useQuery({ queryKey: questionCheckerKey, queryFn: () => harnessApi.questionChecker(), staleTime: 60_000, refetchInterval: 60_000, retry: 1 });
+}
+/** The Doubt Checker: what looks untrue, looked up by two AIs. */
+export function useDoubtChecker() {
+  return useQuery({ queryKey: [...harnessKeys.all, 'doubt-checker'] as const, queryFn: () => harnessApi.doubtChecker(), staleTime: 60_000, refetchInterval: 60_000, retry: 1 });
+}
+export function useDecideDoubt() {
+  return useHarnessMutation(({ id, action }: { id: string; action: 'fine' | 'out' | 'undo' }) => harnessApi.decideDoubt(id, action));
 }
 /** What the agents wrote on a day. A new filter keeps the old list on screen until the new one is here. */
 export function useHarnessMade(query: Omit<HarnessMadeQuery, 'page'>) {
@@ -532,6 +566,14 @@ export function useHarnessMadeTexts(id: string | null) {
 /** One agent's latest work, asked for once somebody opens it. */
 export function useHarnessAgentLatest(slug: string | null) {
   return useQuery({ queryKey: [...agentLatestKey, slug] as const, queryFn: () => harnessApi.agentLatest(slug!), enabled: slug !== null, refetchInterval: 30_000, retry: 1 });
+}
+
+/** The latest of several agents at once, each read as on its own panel. */
+export function useHarnessAgentsLatest(slugs: readonly string[]) {
+  return useQueries({
+    queries: slugs.map((slug) => ({ queryKey: [...agentLatestKey, slug] as const, queryFn: () => harnessApi.agentLatest(slug), refetchInterval: 30_000, retry: 1 })),
+    combine: (all) => ({ outputs: all.flatMap((q) => q.data?.outputs.map((o) => ({ ...o, agent: q.data.agent })) ?? []), pending: all.some((q) => q.isPending), failed: all.length > 0 && all.every((q) => q.isError) }),
+  });
 }
 
 /** One day of one game, fetched once a person opens it, and again when the map says the day has changed (`state`). */

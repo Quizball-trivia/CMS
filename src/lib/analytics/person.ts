@@ -1,3 +1,4 @@
+import { gameLabel } from '@/lib/audience-labels';
 import type { ActivityEntry } from '@/services/admin-persons.service';
 import type { PersonEvent, PropValue } from './types';
 
@@ -48,6 +49,7 @@ export function activitySummary(type: string, meta: Record<string, unknown>): st
     if (meta.delta != null) parts.push(`${Number(meta.delta) > 0 ? '+' : ''}${meta.delta} coins`);
     if (meta.reason) parts.push(String(meta.reason));
   } else {
+    if (meta.game) parts.push(gameLabel(String(meta.game)));
     if (meta.challenge) parts.push(String(meta.challenge));
     if (meta.stake != null) parts.push(`stake ${meta.stake}`);
     if (meta.payout != null) parts.push(`payout ${meta.payout}`);
@@ -56,7 +58,7 @@ export function activitySummary(type: string, meta: Record<string, unknown>): st
     if (meta.points != null) parts.push(`${meta.points} pts`);
     if (meta.correct != null) parts.push(meta.correct ? 'correct' : 'wrong');
     if (meta.country) parts.push(String(meta.country));
-    if (meta.first_mode) parts.push(String(meta.first_mode));
+    if (meta.first_mode) parts.push(gameLabel(String(meta.first_mode)));
     if (meta.link_type) parts.push(String(meta.link_type));
   }
   return parts.filter(Boolean).join(' · ');

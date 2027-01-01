@@ -39,8 +39,8 @@ export function PersonDetailView({ kind, id }: { kind: PersonDetailKind; id: str
   }, [mergedInto, router]);
 
   const back = (
-    <Link href="/analytics/persons" className="mb-3 inline-flex items-center gap-1.5 text-sm text-[#5B5E6B] hover:text-[#1d4aff]">
-      <ArrowLeft className="h-4 w-4" />Persons
+    <Link href="/users" className="mb-3 inline-flex items-center gap-1.5 text-sm text-[#5B5E6B] hover:text-[#1d4aff]">
+      <ArrowLeft className="h-4 w-4" />Players
     </Link>
   );
 

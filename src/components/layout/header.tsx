@@ -17,7 +17,8 @@ import { fcLangForRole, fcText } from '@/lib/freecroco/i18n';
 export function Header() {
   const { user, logout } = useAuth();
   const { t } = fcText(fcLangForRole(user?.role));
-  const roleLabel = cmsRole(user?.role) === 'partner_staff' ? t('Freecroco staff member') : user?.role || 'Administrator';
+  const role = cmsRole(user?.role);
+  const roleLabel = role === 'partner_staff' ? t('Freecroco staff member') : role === 'local_editor' ? 'Editor' : user?.role || 'Administrator';
 
   const initials = user?.nickname
     ? user.nickname

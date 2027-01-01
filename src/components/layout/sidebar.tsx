@@ -3,14 +3,16 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
+import { onDeskLang, readDeskLang } from '@/lib/local-desk-lang';
+import { editorHome, editorPages, type EditorRight } from '@/lib/editor-pages';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/providers';
-import { cmsRole, FREECROCO_ROOT, navGroupsForRole, navItemsForRole } from '@/lib/freecroco/access';
+import { cmsRole, FREECROCO_ROOT, NO_ACCESS, navGroupsForRole, navItemsForRole } from '@/lib/freecroco/access';
 import { fcLangForRole, fcText } from '@/lib/freecroco/i18n';
 import { DEPARTMENT_LOOK, HQ_ANALYTICS_TOOLS, HQ_DEPARTMENTS, canSeeTool, toolsForUser } from '@/lib/hq-departments';
 import type { HqDepartmentKey } from '@/types';
-import { BarChart3, Bot, ChevronRight, LayoutDashboard, LogOut, MessagesSquare, PanelLeftClose, PanelLeftOpen, Wallet, Wrench, type LucideIcon } from 'lucide-react';
+import { BarChart3, Bot, ChevronRight, CircleHelp, Globe, Goal, LayoutDashboard, LogOut, MessagesSquare, PanelLeftClose, PanelLeftOpen, Wallet, Wrench, type LucideIcon } from 'lucide-react';
 
 type NavItem = {
   title: string;
@@ -20,9 +22,13 @@ type NavItem = {
   exact?: boolean;
   /** What the page is for, shown on hover. */
   hint?: string;
+  /** How much waits there. */
+  count?: number | null;
   /** Other routes that light this item up (Team covers Agents and People). */
   alsoActive?: string[];
 };
+
+const EDITOR_ICONS: Record<EditorRight, LucideIcon> = { desk: Globe, goals: Goal, answers: CircleHelp };
 
 type DepartmentGroup = {
   key: HqDepartmentKey;
@@ -38,11 +44,11 @@ type DepartmentGroup = {
 // The pages that look across the whole company. Everything else belongs to a department.
 const hqItems: NavItem[] = [
   { title: 'Home', href: '/hq', icon: LayoutDashboard, exact: true, hint: 'How we are doing, what the agents are doing, what needs a person' },
-  { title: 'Analytics', href: '/hq/analytics', icon: BarChart3, hint: 'Players, growth, retention and games' },
+  { title: 'Analytics', href: '/analytics', icon: BarChart3, hint: 'Dashboards and app health' },
   { title: 'Revenue', href: '/hq/revenue', icon: Wallet, hint: 'What players pay us, who bought what, and what Stripe holds and charges' },
   { title: 'Feedback', href: '/hq/feedback', icon: MessagesSquare, hint: 'What players write to us, with a recap and translations' },
   { title: 'Engineering', href: '/hq/engineering', icon: Wrench, hint: 'Work on the game that is built by hand: each task comes with a prompt for Claude Code' },
-  { title: 'Agents', href: '/hq/agents', icon: Bot, hint: 'Every agent in the company, running and suggested, and the subscriptions they run on' },
+  { title: 'Agents', href: '/hq/agents', icon: Bot, hint: 'Every agent in the company, and the subscriptions they run on' },
 ];
 
 /** A department's top-level tool routes — sub-pages of another tool (e.g. /freecroco/staff) are left out. */
@@ -74,6 +80,8 @@ function matches(pathname: string, route: string): boolean {
 
 function isItemActive(pathname: string, item: NavItem): boolean {
   if (item.alsoActive?.some((r) => matches(pathname, r))) return true;
+  // A player's own page is opened from Players.
+  if (item.href === '/users' && matches(pathname, '/analytics/persons')) return true;
   if (item.href === '/analytics' && ['/analytics/persons', '/analytics/app-health'].some((r) => matches(pathname, r))) return false;
   return item.exact ? pathname === item.href : matches(pathname, item.href);
 }
@@ -92,9 +100,12 @@ function wasNarrow(): boolean {
 export function Sidebar({ variant = 'rail' }: { variant?: 'rail' | 'drawer' }) {
   const pathname = usePathname();
   const { user, logout } = useAuth();
-  const isAdmin = cmsRole(user?.role) === 'admin';
+  const role = cmsRole(user?.role);
+  const isAdmin = role === 'admin';
+  const isLocalEditor = role === 'local_editor';
   // Freecroco staff read Georgian; everyone else sees the menu in English.
   const { t } = fcText(fcLangForRole(user?.role));
+  const georgian = useSyncExternalStore(onDeskLang, readDeskLang, () => 'en') === 'ka' && isLocalEditor;
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
 
   const [narrow, setNarrow] = useState(wasNarrow);
@@ -105,20 +116,26 @@ export function Sidebar({ variant = 'rail' }: { variant?: 'rail' | 'drawer' }) {
   const toggleLabel = t(narrow ? 'Open the menu' : 'Collapse the menu');
   const ToggleIcon = narrow ? PanelLeftOpen : PanelLeftClose;
 
-  const top = navItemsForRole(hqItems, user?.role);
-  const analyticsTools = navItemsForRole(
-    HQ_ANALYTICS_TOOLS.filter((tool) => canSeeTool(tool, user?.email)).map((tool) => ({
-      title: tool.title,
-      href: tool.href,
-      icon: tool.icon,
-      exact: tool.exact,
-    })),
-    user?.role
-  );
-  const groups = navGroupsForRole(departmentGroups(user?.email, t), user?.role)
-    .map((group) => ({ ...group, children: navItemsForRole(group.children, user?.role) }))
-    .filter((group) => group.children.length > 0);
-  const inAnalytics = matches(pathname, '/hq/analytics') || analyticsTools.some((i) => isItemActive(pathname, i));
+  const top: NavItem[] = isLocalEditor
+    ? editorPages(user?.editor).map((p) => ({ title: georgian ? p.georgian : p.title, href: p.href, icon: EDITOR_ICONS[p.right], exact: true, count: user?.editor?.waiting[p.right] }))
+    : navItemsForRole(hqItems, user?.role);
+  const analyticsTools = isLocalEditor
+    ? []
+    : navItemsForRole(
+        HQ_ANALYTICS_TOOLS.filter((tool) => canSeeTool(tool, user?.email)).map((tool) => ({
+          title: tool.title,
+          href: tool.href,
+          icon: tool.icon,
+          exact: tool.exact,
+        })),
+        user?.role
+      );
+  const groups = isLocalEditor
+    ? []
+    : navGroupsForRole(departmentGroups(user?.email, t), user?.role)
+        .map((group) => ({ ...group, children: navItemsForRole(group.children, user?.role) }))
+        .filter((group) => group.children.length > 0);
+  const inAnalytics = analyticsTools.some((i) => isItemActive(pathname, i));
   const analyticsExpanded = openGroups.analytics ?? inAnalytics;
   const name = user?.nickname || user?.email || 'Signed in';
   const initial = (user?.nickname || user?.email || '?').trim()[0]?.toUpperCase() ?? '?';
@@ -132,14 +149,16 @@ export function Sidebar({ variant = 'rail' }: { variant?: 'rail' | 'drawer' }) {
     >
       <div className="flex shrink-0 flex-col items-center navwide:flex-row">
         <Link
-          href={cmsRole(user?.role) === 'partner_staff' ? FREECROCO_ROOT : '/hq'}
+          href={role === 'partner_staff' ? FREECROCO_ROOT : isLocalEditor ? editorHome(user?.editor) ?? NO_ACCESS : '/hq'}
           aria-label="QuizBall HQ home"
           className="flex h-16 min-w-0 items-center justify-center gap-3 px-3 navwide:flex-1 navwide:justify-start navwide:gap-2 navwide:pl-4 navwide:pr-0"
         >
           <Image src="/assets/brand/quizball-logo.webp" alt="QuizBall" width={181} height={148} priority className="h-9 w-auto object-contain navwide:h-8" />
           <span className="hidden leading-tight navwide:block">
             <span className="block font-display text-[15px] font-semibold tracking-tight text-white">QuizBall HQ</span>
-            <span className="block whitespace-nowrap text-[11px] font-medium text-slate-500">{isAdmin ? 'Run by agents, steered by us' : t('Partner workspace')}</span>
+            <span className="block whitespace-nowrap text-[11px] font-medium text-slate-500">
+              {isAdmin ? 'Run by agents, steered by us' : isLocalEditor ? (georgian ? 'რედაქტორი' : 'Editor') : t('Partner workspace')}
+            </span>
           </span>
         </Link>
         {/* On smaller screens the menu is narrow anyway. */}
@@ -154,7 +173,7 @@ export function Sidebar({ variant = 'rail' }: { variant?: 'rail' | 'drawer' }) {
         {top.length > 0 && (
           <div className="space-y-0.5 pt-2">
             {top.map((item) => {
-              if (item.href === '/hq/analytics' && analyticsTools.length > 0) {
+              if (item.href === '/analytics' && analyticsTools.length > 0) {
                 return (
                   <div key={item.href}>
                     <div className={cn('group', ROW, inAnalytics ? ROW_ACTIVE : ROW_IDLE)}>
@@ -256,7 +275,9 @@ export function Sidebar({ variant = 'rail' }: { variant?: 'rail' | 'drawer' }) {
         </span>
         <span className="hidden min-w-0 flex-1 leading-tight navwide:block">
           <span className="block truncate text-[13px] font-semibold text-white">{name}</span>
-          <span className="block truncate text-[11px] text-slate-500">{isAdmin ? 'Admin' : t('Freecroco staff member')}</span>
+          <span className="block truncate text-[11px] text-slate-500">
+            {isAdmin ? 'Admin' : isLocalEditor ? (georgian ? 'რედაქტორი' : 'Editor') : t('Freecroco staff member')}
+          </span>
         </span>
         <button
           type="button"
@@ -308,12 +329,13 @@ function NavLink({ item, active }: { item: NavItem; active: boolean }) {
     <Link
       href={item.href}
       title={item.hint ? `${item.title} — ${item.hint}` : item.title}
-      aria-label={item.title}
+      aria-label={item.count ? `${item.title}, ${item.count} waiting` : item.title}
       className={cn('relative justify-center gap-3 px-3 navwide:justify-start', ROW, active ? ROW_ACTIVE : ROW_IDLE)}
     >
       {active && <span className="absolute inset-y-2 left-0 hidden w-0.5 rounded-full bg-brand navwide:block" aria-hidden />}
       <Icon className={cn('size-4 shrink-0', active && 'text-brand')} />
       <span className="hidden min-w-0 flex-1 truncate navwide:block">{item.title}</span>
+      {Boolean(item.count) && <span className="shrink-0 rounded-full bg-brand px-1.5 text-[11px] font-semibold leading-5 tabular-nums text-ink max-md:static">{item.count! > 999 ? '999+' : item.count}</span>}
     </Link>
   );
 }

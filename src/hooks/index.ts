@@ -16,5 +16,6 @@ export * from './use-freecroco';
 export * from './use-debounced-value';
 export * from './use-hq';
 export * from './use-harness';
+export * from './use-shorts';
 export * from './use-content-gaps';
 export * from './use-auction-packs';

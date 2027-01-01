@@ -57,6 +57,23 @@ export interface HarnessNeedsYouItem {
   tries?: number;
 }
 
+export interface HarnessSecondReader {
+  on: boolean;
+  waiting: number;
+  since: string | null;
+  red: boolean;
+  /** The oldest has waited two days. */
+  late: boolean;
+  /** Names of the categories it leaves with less than 30 days of questions. */
+  short: string[];
+  /** Items, rounds and daily drafts set aside after hitting the wait deadline in the last 30 days. */
+  timedOut?: number;
+  setAsideTotal: number;
+  setAsideCapped?: boolean;
+  /** `languages`: every one somebody objected to. */
+  setAside: Array<HarnessNeedsYouItem & { languages: string[] }>;
+}
+
 export interface HarnessLiveItem {
   id: string;
   version: number;
@@ -182,7 +199,7 @@ export interface HarnessCreateEvent {
   difficulty: 'easy' | 'medium' | 'hard' | 'mixed';
 }
 
-export type HarnessItemAction = 'flag' | 'approve' | 'reject' | 'send_back' | 'again';
+export type HarnessItemAction = 'flag' | 'approve' | 'reject' | 'send_back' | 'again' | 'use';
 
 export interface HarnessCreateRequest {
   categoryId: string;
@@ -202,7 +219,9 @@ export interface HarnessAccount {
   softPct: number;
   state: 'ok' | 'limit' | 'auth';
   blockedUntil: string | null;
-  windows: Record<string, { status: string; utilization: number | null; resets_at: string | null; seen_at?: string }>;
+  windows: Record<string, { status: string; utilization: number | null; resets_at: string | null; seen_at?: string; /** Kinds of work whose own share of the week is used, so they wait. */ waits?: string[] }>;
+  /** On the GPT account, the last 7 days: questions a second Claude read in its place, how many of a sample GPT read again, and to how many it objected. */
+  gap?: { instead: number; again: number; objected: number; /** Checks of the last 24 hours, and those where a Claude checked a Claude. */ checks: number; oneMaker: number } | null;
   lastError: string | null;
   /** The login of the seat (who it is on claude.ai / ChatGPT), set by the team on its card; null = not set. Absent from an older backend. */
   email?: string | null;
@@ -210,6 +229,22 @@ export interface HarnessAccount {
   maxParallel?: number;
   running?: number;
   runsToday?: number;
+  /** Only on the subscription that also checks players' answers while they play. */
+  liveChecks?: LiveChecks | null;
+}
+
+/** What a memory check and a web search are: the model answers from what it knows or from our stored page, or looks on the web. Counted per UTC day. */
+export interface LiveChecks {
+  memory: number;
+  searches: number;
+  /** Whether it takes checks now; if not, why and until when. */
+  open: boolean;
+  why: 'limit' | 'login' | null;
+  until: string | null;
+  running: number;
+  games: Array<{ game: string; memory: number; searches: number }>;
+  /** The last seven days that had checks, newest first. */
+  days: Array<{ day: string; memory: number; searches: number }>;
 }
 
 export interface HarnessAgent {
@@ -361,6 +396,8 @@ export interface HarnessOverview {
   asks: HarnessAsk[];
   /** The newest 30 stuck questions; the full count is the escalated stage count. */
   needsYou: HarnessNeedsYouItem[];
+  /** Corrected translations that wait for the second reader, and those it refused twice. Missing on an older server. */
+  secondReader?: HarnessSecondReader;
   recentLive: HarnessLiveItem[];
   requests: HarnessRequest[];
   classic: { viewCap: number; shortCategories: number; totalShortage: number; categories: HarnessCategoryHealth[] };
@@ -416,6 +453,26 @@ export interface HarnessGames {
   /** The two weeks compared, as Georgian days [first, last]; the last 7 whole days end yesterday. */
   weeks?: { before: [string, string]; now: [string, string] };
   games: HarnessGame[];
+}
+
+// ── Online now ─────────────────────────────────────────────────────────────
+
+export interface HqOnlineActivity {
+  /** When it was worked out: at most half a minute ago, or up to two when the server could not refresh it. */
+  at: string;
+  playing: number;
+  searching: number;
+  /** In a room that has not started. */
+  waiting: number;
+  /** Players in each game, most first. */
+  games: Array<{ name: string; players: number }>;
+}
+
+export interface HqOnlineNow {
+  at: string;
+  /** Null when the server could not count. */
+  online: number | null;
+  activity: HqOnlineActivity | null;
 }
 
 // ── Changes to a game ──────────────────────────────────────────────────────
@@ -511,50 +568,6 @@ export interface HarnessReports {
   agents: Array<{ slug: string; department: import('./hq').HqDepartmentKey; every: 'week' | 'month' | null }>;
   /** What the agents are told about the company. */
   profile: string;
-}
-
-// ── The comedian (HQ home page) ────────────────────────────────────────────
-
-export type HarnessComedianReaction = 'laughed' | 'crickets';
-
-/** One stand-up set: the bits in order, and what is true behind them. */
-export interface HarnessComedianSet {
-  id: string;
-  /** The Tbilisi day it was written, YYYY-MM-DD. */
-  day: string;
-  /** His best line of the set. */
-  teaser: string;
-  lines: string[];
-  facts: string[];
-  laughed: number;
-  crickets: number;
-  /** Who on the team marked it, in the order they did. Everyone sees these. */
-  laughedBy: string[];
-  cricketsBy: string[];
-  /** The reader's own mark. */
-  mine: HarnessComedianReaction | null;
-  /** His voice, when the roast was recorded: the sound, and when in it each sentence (in the order they are said) begins. */
-  audio?: HarnessComedianAudio | null;
-}
-
-export interface HarnessComedianAudio {
-  url: string;
-  /** One per sentence, in seconds from the start. `laughAt`: when, after a punchline, he starts laughing. */
-  beats: Array<{ at: number; laughAt?: number }>;
-  /** Other sounds for the room around him than the site's own (its murmur, the chuckles as a punchline comes, the big laugh). Normally absent. */
-  crowd?: { room?: string; chuckle?: string; laugh?: string } | null;
-}
-
-export interface HarnessComedian {
-  /** His stage name; empty until the owners pick one. */
-  name: string;
-  /** null: the agent is not set up on this server. */
-  status: 'on' | 'paused' | null;
-  writing: boolean;
-  /** Why his newest try did not work, when it did not. */
-  failed: string | null;
-  /** Newest first. */
-  sets: HarnessComedianSet[];
 }
 
 // ── Feedback from players ──────────────────────────────────────────────────
@@ -654,7 +667,7 @@ export interface HarnessFeedback {
   items: HarnessFeedbackItem[];
   total: number;
   /** Counted over all the feedback, not only what is listed. */
-  stats: { last7Days: number; last30Days: number; bugs: number; translated: number };
+  stats: { last7Days: number; last30Days: number; bugs: number; translated: number; /** Written with a report in a game in the last 30 days, and not about our content. Missing on an older server. */ inReports?: number };
   /** Not read by the Feedback Reader yet. */
   waiting: number;
   /** Arrived since the recap was written. */
@@ -1031,6 +1044,8 @@ export interface HarnessGameLine {
   /** Of those, how many the agents made; null when it cannot be told apart. */
   byAgents: number | null;
   stock: number;
+  /** Of the stock, what players can get. Missing: this server does not say. */
+  playable?: number | null;
   groups: number;
   groupWord: [string, string];
   lastMadeAt: string | null;
@@ -1042,15 +1057,23 @@ export interface HarnessGameLine {
   quality?: HarnessGameQuality | null;
   /** The Quality Reader reads this game. */
   qualityRead?: boolean;
+  /** What every game needs to run without a person. Missing: this server does not know. */
+  needs?: HarnessGameNeed[];
 }
+/** none: this game does not need it. */
+export interface HarnessGameNeed { key: 'made' | 'checked' | 'answers' | 'reports'; state: 'ok' | 'missing' | 'none'; says: string }
 export type HarnessReadVerdict = 'good' | 'medium' | 'bad';
 export interface HarnessGameQuality {
   read: number;
   good: number;
   medium: number;
   bad: number;
-  /** Something in it looks untrue. */
+  /** Something in it looks untrue, and nobody has settled it. */
   doubts: number;
+  /** Of them: two AIs look them up (none while that is off), only a person can decide, the program that makes them corrects them. Missing: this server has no Doubt Checker. */
+  checking?: number;
+  person?: number;
+  maker?: number;
   lastAt: string;
   /** Why the weak ones are weak, the most common first. */
   why: Array<{ reason: string; n: number }>;
@@ -1112,9 +1135,42 @@ export interface HarnessShelfItem {
   /** What the team said about it. Missing: this server cannot keep marks, or could not read them. */
   marks?: HarnessItemMark[];
   /** What the AI editor said. `right`: of 100 fans, how many would get it right. `doubt`: what looks untrue in it. */
-  quality?: { verdict: HarnessReadVerdict; reasons: string[]; right: number | null; doubt: string; why: string; at: string };
+  quality?: { verdict: HarnessReadVerdict; reasons: string[]; right: number | null; doubt: string; why: string; at: string; /** What became of the doubt. */ check?: HarnessDoubtCheck };
   /** The list it is kept in, where it is shown in another one. */
   shelf?: string;
+  /** The agent or person that wrote it, and who checked it. Missing: this server does not say. */
+  writer?: string;
+  checkers?: string[];
+}
+/** One doubt of the Quality Reader, looked up by two AIs of different makers. */
+export interface HarnessDoubtCheck {
+  id: string;
+  /** wrong: both say so, and it is being put right. late: its day began first. maker: the program that makes it corrects it. */
+  state: 'checking' | 'wrong' | 'fine' | 'fixed' | 'late' | 'person' | 'maker' | 'dropped';
+  round: number;
+  doubt: string;
+  note: string;
+  opinions: Array<{ round: number; model: string; verdict: 'fine' | 'wrong' | 'unsure'; why: string; right: string; links: Array<{ url: string; says: string }> }>;
+  /** The person who had the last word. */
+  by: string | null;
+  canOut: boolean;
+  canUndo: boolean;
+  at: string;
+}
+export interface HarnessDoubtRow extends HarnessDoubtCheck { game: string; name: string; shelf: string; item: string; title: string }
+/** GET /admin/doubt-checker. */
+export interface HarnessDoubtChecker {
+  on: boolean;
+  perDay: number;
+  /** How many of its two agents are switched on. */
+  agents: number;
+  /** waiting: not taken up yet. The last three: ever. */
+  counts: { waiting: number; checking: number; person: number; maker: number; fine: number; fixed: number; late: number };
+  /** Games the Play page does not show: their doubts are not looked up. */
+  leftOut?: string[];
+  person: HarnessDoubtRow[];
+  maker: HarnessDoubtRow[];
+  done: HarnessDoubtRow[];
 }
 export interface HarnessItemMark { mark: 'good' | 'bad'; reasons: string[]; note: string; by: string; at: string; /** The reader's own. */ mine: boolean }
 /** GET /admin/harness/content/marks. */
@@ -1238,6 +1294,8 @@ export interface HarnessFootballTest {
   title: string;
   ok: boolean;
   detail: string;
+  /** Of one that is not ok: does it still ask for a person? Missing: this server does not say. */
+  state?: 'new' | 'solved' | 'known' | 'off';
 }
 /** One night of the gap fixer: what it proved, and what it left alone. */
 export interface HarnessFootballFixes {
@@ -1392,6 +1450,119 @@ export interface HarnessAnswerTester {
   counts: Partial<Record<HarnessAnswerFind['state'], number>>;
 }
 
+/** What really came out for one game: a stored day, a live question, an added answer. Never what a job says of itself. */
+export interface HarnessOutput {
+  key: string;
+  name: string;
+  unit: [string, string];
+  /** missing: today, or a day between two others, has no round. seen: only the last one is known. */
+  state: 'missing' | 'ok' | 'full' | 'stopped' | 'person' | 'off' | 'seen';
+  lastAt: string | null;
+  have: number | null;
+  want: number | null;
+  waiting: number;
+  waitingSince: string | null;
+  since: string | null;
+  why: string;
+}
+/** How much of one part of a game a checker has read. Null in a number: it could not be counted, or nobody reads the other languages there. */
+export interface HarnessReadRow {
+  key: string;
+  game: string;
+  name: string;
+  unit: 'question' | 'day';
+  live: number | null;
+  english: number | null;
+  languages: number | null;
+  /** The oldest that nobody has read, when the game is read again, and when all of it is, as things go now. */
+  oldest: string | null;
+  turn: string | null;
+  doneBy: string | null;
+  why: string;
+  bad: boolean;
+}
+/** `old`: the last count failed, and this is the one before. */
+export interface HarnessReadsBoard { at: string; on: boolean; old?: boolean; rows: HarnessReadRow[] }
+/** Stored days still to come that today's facts say are wrong. */
+export interface HarnessHurtDay {
+  game: string;
+  label: string;
+  day: string;
+  version: string;
+  /** The remake that stands now: what Undo takes back. */
+  plan: string | null;
+  what: string[];
+  state: 'found' | 'asked' | 'done' | 'person' | 'gone';
+  note: string;
+  foundAt: string;
+  canRemake: boolean;
+  canUndo: boolean;
+}
+export interface HarnessHurtBoard {
+  auto: boolean;
+  /** Games nothing can be held against. */
+  without: string[];
+  /** `unseen`: puzzles of those days that could not be compared in full. An older server does not say. */
+  games: Array<{ game: string; label: string; remake: boolean; lookedAt: string | null; days: number; unseen?: number; failed: boolean }>;
+  /** With a mistake too, but not in the list. */
+  more: number;
+  days: HarnessHurtDay[];
+}
+/** gone, off: its question was deleted, or is not played. answer: what is right in one is wrong in the other. wording: the right answer reads differently. texts: other words in `languages`. unclear: the two cannot be compared. */
+export type KickOffCopyFound = 'gone' | 'off' | 'answer' | 'wording' | 'texts' | 'unclear';
+export type KickOffCopyMode = 'off' | 'dry' | 'on';
+/** A copy in Kick Off that does not fit its question in the bank. `kept`: a person called it good, so it does not go out by itself. */
+export interface KickOffCopy { id: string; questionId: string | null; found: KickOffCopyFound; says: string | null; languages: string[]; kept: boolean; ask?: boolean; foundAt: string | null; question: string }
+export interface KickOffCopies {
+  /** The numbers are not those of all copies yet; `says` tells how far it is. */
+  counting: boolean;
+  says: string;
+  mode: KickOffCopyMode;
+  /** So many go out by themselves in 24 hours, no more. */
+  most: number;
+  markedAt: string | null;
+  /** Null: it never looked. */
+  walk: { night: string; after: string; done: boolean } | null;
+  /** It switched itself off. */
+  stopped: { at: string; off: number; more: number } | null;
+  off24: number;
+  /** Live copies by what was found, also `same`, `alone` (never had a question) and `not looked at yet`. */
+  counts: Array<{ found: string; kept: boolean; /** Marked Good once, nobody knows for which version: the daily check reads it, it does not go out. */ ask?: boolean; n: number }>;
+  copies: KickOffCopy[];
+  next: string | null;
+  /** What the reader may do: keep copies and take them out, and move the switch. An older server does not say: then nothing. */
+  can?: { decide: boolean; switch: boolean };
+}
+export interface KickOffCopyText { prompt: Record<string, string | undefined>; options: Array<{ text: Record<string, string | undefined>; right: boolean }> }
+/** kept: with Keep it · person: against the checkers, or put back by hand · good: a Good mark in HQ. */
+export interface KickOffCopyProtection { how: 'kept' | 'person' | 'good'; by: string }
+/** One copy beside its question, as both are now. A decision about it is sent with `hash` and `revision`: the server refuses it for any other version. */
+export interface KickOffCopyPair {
+  id: string;
+  enabled: boolean;
+  hash: string;
+  revision: string;
+  /** A person kept this very version here: that can be taken back. */
+  kept: boolean;
+  /** What keeps it in the game now, and whose word that is. Null: nothing. An older server does not say. */
+  protection?: KickOffCopyProtection | null;
+  /** Null: the question was deleted. */
+  bank: (KickOffCopyText & { status: string }) | null;
+  copy: KickOffCopyText & { value: number | null; unit: Record<string, string | undefined> };
+}
+export interface HarnessOutputBoard {
+  at: string;
+  /** When the slow numbers were counted: what is still wanted, and the lists of names. */
+  countedAt: string;
+  paused: boolean;
+  outputs: HarnessOutput[];
+  seats: Array<{ id: string; name: string; provider: string; state: 'ok' | 'empty' | 'refused'; since: string | null; backAt: string | null; waiting: number }>;
+  /** The list of names each game's new days are made with. `days`, `rooms`: stored on an older one, which they keep. `lacks`: these games have no list with all its names. */
+  lists: { games: Array<{ key: string; name: string; kind: string; newest: string; days: number; rooms: number; wrong: boolean; byHand: boolean }>; unfinished: { id: string; at: string } | null; lacks?: { list: string | null; games: string[] } | null };
+  /** What Telegram says too. */
+  alarms: Array<{ key: string; name: string; level: 'red' | 'orange'; text: string }>;
+}
+
 export interface HarnessMakers {
   at: string;
   makers: HarnessMaker[];
@@ -1407,7 +1578,50 @@ export interface HarnessRefusedDay {
   right: number;
   unsure: number;
   spentCents: number;
+  // Null or missing on a day before every refusal was read (28 December 2026).
+  different?: number | null;
+  /** Of the right ones: the game accepts them now, or still refuses them. */
+  fixed?: number | null;
+  open?: number | null;
+  /** Nobody could say who was meant: no wrong refusal. */
+  unclear?: number | null;
+  /** A random part read by outside readers, and how many of it were right. */
+  sampled?: number | null;
+  sampleRight?: number | null;
+  /** Of the judged: read by one outside reader, by two. The others were clear from our own football database. */
+  readOnce?: number | null;
+  readTwice?: number | null;
+  /** Why this game was not read that day. */
+  notRead?: string;
 }
+/** What watches the checking itself, once a day. */
+export interface HarnessRefusedChecks {
+  day: string;
+  wrongMen: number;
+  wrongMenIn: number;
+  tests: number;
+  testsBroken: number;
+  skipped: number;
+  skippedRight: number;
+  late: number;
+  /** The random check over all games, each weighted by how many refusals it has: percent, with the range the true share lies in. */
+  sample?: { days: number; read: number; wrong: HarnessRefusedShare; open: HarnessRefusedShare } | null;
+  /** Games whose refused answers nobody collects yet. */
+  notCollected?: Array<{ game: string; why: string }>;
+  /** What went into the games by itself last night. */
+  loads?: HarnessRefusedLoads | null;
+}
+export interface HarnessRefusedLoads {
+  on: boolean;
+  spellings: number;
+  facts: number;
+  undone: number;
+  /** Proven, for another night. */
+  waiting: number;
+  note: string;
+  items: Array<{ answer: string; means: string; game: string; state: 'in' | 'undone' | 'left out'; why: string }>;
+}
+export interface HarnessRefusedShare { share: number; low: number; high: number }
 export interface HarnessRefusedAnswer {
   id: string;
   day: string;
@@ -1420,6 +1634,8 @@ export interface HarnessRefusedAnswer {
   reason: string;
   cause: string;
   action: string;
+  /** Who or what mends it. */
+  owner?: string;
   state: 'found' | 'ready' | 'added' | 'held' | 'rejected';
   stateAt: string;
   stateBy: string | null;
@@ -1432,11 +1648,66 @@ export interface HarnessRefusedCause {
   added: number;
   ready: number;
 }
+/** One thing players reported, a question or a whole match or day, and what became of it. */
+export type HarnessWordClass = 'fact_or_question_wrong' | 'wrong_answer_accepted' | 'answer_refused' | 'translation' | 'picture_or_name' | 'app_fault' | 'unclear' | 'not_about_content';
+export interface HarnessOutstandingReport {
+  id: string;
+  kind: string | null;
+  /** The player's own words. Null: only a button, or forgotten after 90 days. */
+  comment: string | null;
+  at: string;
+  /** What an AI made of it; empty: nobody has read it. */
+  complaints: Array<{ class: string; english: string | null; name: string | null; language: string | null; why: string | null }>;
+}
+export interface HarnessReportedItem {
+  game: string;
+  shelf: string;
+  itemId: string;
+  kinds: string[];
+  players: number;
+  state: 'waiting' | 'asked' | 'out' | 'fine' | 'person' | 'gone';
+  title: string;
+  said: string;
+  lastAt: string;
+  /** The latest few. */
+  comments: string[];
+  /** Every report of it that nobody has answered, however many: `id` names it when a person closes it. Missing on an older server. */
+  outstanding?: HarnessOutstandingReport[];
+  /** What players wrote, thing by thing, by an AI that read it: what is open first. The sentence goes after 90 days. Missing on an older server. */
+  complaints?: Array<{ class: HarnessWordClass; english: string | null; name: string | null; language: string | null; open: boolean }>;
+  /** It is out of the game already, and only waits for what players say besides. Missing on an older server. */
+  out?: boolean;
+  /** Only where players' answers themselves look wrong (`strange`): how many chose our answer, the commonest other one, and any. */
+  picked?: { right: number; wrong: number; all: number } | null;
+  /** It is an item of ours that a Bad mark does something to. */
+  canMark: boolean;
+}
+export interface HarnessReportedPage {
+  total: number;
+  page: number;
+  pageSize: number;
+  items: HarnessReportedItem[];
+}
+export interface HarnessPlayerReports {
+  on: boolean;
+  week: number;
+  players: number;
+  answersWaiting: number;
+  oldTaken: number;
+  states: Partial<Record<HarnessReportedItem['state'], number>>;
+  spentCents: number;
+  dayCents: number;
+  /** Whether AIs read what players write; how many reports were closed in the last 30 days because they had nothing to do with our content; what the reading cost today, of at most how much; and what still waits to be read. Missing on an older server. */
+  words?: { on: boolean; notAbout: number; spentCents: number; dayCents: number; unread: number; /** Different reports the AI was given today, to read once or twice, of how many; and only what was written since then is ever shown to it. */ reports: number; dayReports: number; since: string | null };
+}
 export interface HarnessRefused {
   days: HarnessRefusedDay[];
   answers: HarnessRefusedAnswer[];
   causes?: HarnessRefusedCause[];
-  totals: { refused: number; judged: number; right: number; unsure: number; spentCents: number; states: Partial<Record<HarnessRefusedAnswer['state'], number>> };
+  checks?: HarnessRefusedChecks[];
+  totals: { refused: number; judged: number; right: number; unsure: number; spentCents: number; /** Wrong refusals a game still refuses: all, and by game. */ open?: number; openByGame?: Record<string, number>; states: Partial<Record<HarnessRefusedAnswer['state'], number>> };
+  /** Missing on a server that does not take reports yet. */
+  reports?: HarnessPlayerReports | null;
 }
 
 /**
@@ -1452,6 +1723,8 @@ export interface HarnessTransfer {
   league: string | null;
   kind: 'move' | 'loan';
   day: string | null;
+  /** news: only the day of the story the list cites, not of the move. An older server does not say. */
+  dayKind?: 'moved' | 'news' | null;
   games: number;
   state: HarnessTransferState;
   /** What he is not counted for, in words. */
@@ -1539,9 +1812,10 @@ export interface HarnessMade {
   line: Record<HarnessMadeStepKey, number>;
   /** Who threw out the day's questions. `rule`: our own program. */
   out: Array<{ by: 'facts' | 'quality' | 'languages' | 'person' | 'rule' | 'nobody' | 'clip'; n: number }>;
-  /** The last two weeks, newest first; a day without any is left out. */
-  days: Array<{ day: string; n: number; live: number; out: number }>;
-  games: Array<{ key: string; name: string; n: number; live: number }>;
+  /** The last two weeks, newest first; a day without any is left out. `person`: waiting for a person (optional on older servers). */
+  days: Array<{ day: string; n: number; live: number; out: number; person?: number }>;
+  /** `moving`, `out`: missing on a server that does not tell them apart by game. `taken`: of the ones that passed, how many are in this very game, how many it takes in later, and how many are not for it. */
+  games: Array<{ key: string; name: string; n: number; live: number; moving?: number; out?: number; taken?: { in: number; waits: number; not: number } }>;
   total: number;
   page: number;
   items: HarnessMadeItem[];
@@ -1557,8 +1831,8 @@ export interface CountryList {
   to: string | null;
   counted: number;
   days: number;
-  /** `share`: 0-1 of all people. `changed`: levels set. `orders`: still being made. The country "other" is everywhere else. */
-  countries: Array<{ code: string; name: string; countries: string[]; people: number; share: number; changed: number; orders: number }>;
+  /** `share`: 0-1 of all people. `changed`: levels set. `orders`: still being made. `missing`: games with nothing yet (optional). The country "other" is everywhere else. */
+  countries: Array<{ code: string; name: string; countries: string[]; people: number; share: number; changed: number; orders: number; missing?: number; making?: number }>;
 }
 export interface CountryOrder {
   id: string;
@@ -1586,7 +1860,40 @@ export interface CountryView {
   games: Array<{ key: string; name: string; people: number; plays: number; share: number; everyone: number; steer: 'category' | null; why: string; changed: number }>;
   orders: CountryOrder[];
   /** The categories about this country. */
-  own: Array<{ id: string; name: string; questions: number; inKickOff: boolean }>;
+  own: Array<{ id: string; name: string; questions: number; /** Null: could not be read. */ inKickOff: boolean | null }>;
+  /** What there is about it in each game. Null: everywhere else, or it could not be read. Not there: the server is older. */
+  local?: CountryLocal | null;
+}
+/** `open`: Kick Off offers it. `filling`: too few questions there yet. `bank`: in use, but not in Kick Off. `off`: switched off. */
+export interface CountryCategory {
+  id: string;
+  name: string;
+  state: 'open' | 'filling' | 'bank' | 'off';
+  /** In Kick Off, and in the question bank. */
+  questions: number;
+  bank: number;
+  /** What it lacks before Kick Off can open it. */
+  /** `checked` false: Kick Off has none of its questions yet and takes only those that pass its checks, so `questions` is the least it needs. */
+  needs: { checked: boolean; questions: number; numbers: number; picture: boolean; names: boolean };
+  /** Whether an order from this country can go to it. Null: could not be read. */
+  takes: Record<'kick-off' | 'quiz', boolean> | null;
+}
+export interface CountryLocal {
+  /** When it was read. `old`: it could not be read again since. */
+  at: string;
+  old: boolean;
+  days: number;
+  /** How many countries, and national teams, it stands for. */
+  countries: number;
+  teams: number;
+  /** Null: could not be read. */
+  categories: CountryCategory[] | null;
+  /** Its categories in each quiz game, with the questions that game can deal. Null or not there: could not be read. */
+  quiz?: Partial<Record<'free-kicks' | 'party-quiz' | 'daily-challenges', Array<{ id: string; name: string; questions: number }> | null>>;
+  boards: number;
+  packs: Array<{ name: string; footballers: number; /** Also for people who play in its language. */ languages: boolean }>;
+  /** How many of the next `days` days have something about it. */
+  ahead: Record<'grid-daily' | 'tenable' | 'football-race' | 'shared-player', number>;
 }
 interface CountryCounts { offered: number; picked: number; banned: number; answered: number; correct: number; plays: number }
 export interface CountryRow extends CountryCounts {
@@ -1603,10 +1910,55 @@ export interface CountryRow extends CountryCounts {
   everyone: CountryCounts;
   /** 'card': the one World Cup card, in every match. 'part': a category whose questions it can bring. */
   worldCup?: 'card' | 'part' | null;
+  /** Whether an order for questions from this country can go to it. Null or not there: not known. */
+  orderable?: boolean | null;
 }
 /** GET /admin/harness/countries/:market/games/:game. `offered`: how many categories one match offers. */
 export interface CountryGame { at: string; code: string; key: string; name: string; days: number; counted: number; steer: 'category' | null; offered: number | null; rows: CountryRow[] }
-export interface CountryOrderBody { about: string; game: 'kick-off' | 'quiz'; categoryId?: string; difficulty?: 'easy' | 'medium' | 'hard' | 'mixed'; count: number }
+
+/** What a person can ask for in one game. */
+export interface ContentOffer {
+  /** Null: nothing, and `says` tells why. */
+  kind: 'questions' | 'people' | 'days' | null;
+  order: 'kick-off' | 'quiz' | null;
+  /** One and many: question, day, footballer. */
+  unit: [string, string];
+  amounts: number[];
+  /** It takes words, or only a country. */
+  words: boolean;
+  /** The countries that can be chosen, with how many are left for each (null: no limit). Null: any country, or everybody. */
+  markets: Array<{ market: string; left: number | null }> | null;
+  says: string;
+  /** What is asked for one country goes to its players alone: there is no category to choose. */
+  alone?: boolean;
+}
+export interface AskedContent {
+  id: string;
+  kind: 'questions' | 'people' | 'days';
+  game: string;
+  market: string | null;
+  about: string;
+  category: string | null;
+  unit: [string, string];
+  wanted: number;
+  made: number;
+  ready: number;
+  out: number;
+  days: string[];
+  /** Days a board is held for that is not in the game yet. */
+  held: number;
+  /** How many of its days are like any other: too little about the country was left. */
+  plain: number;
+  status: 'planned' | 'writing' | 'done' | 'cancelled';
+  by: string | null;
+  at: string;
+}
+/** GET /admin/harness/content/desk. `keeps`: how many days HQ keeps ready by itself; null when it does not fill the game's days. */
+export interface ContentDesk { games: Record<string, { name: string; offer: ContentOffer; keeps: number | null }>; markets: Array<{ code: string; name: string }>; asked: AskedContent[] }
+/** GET /admin/harness/countries/:market/asked. `peopleLately`: footballers were asked for in the last 14 days, also when the list stops before them. */
+export interface CountryAsked { asked: AskedContent[]; peopleLately: boolean }
+export interface AskContentBody { game: string; market: string | null; amount: number; about?: string; categoryId?: string; difficulty?: 'easy' | 'medium' | 'hard' | 'mixed' }
+export interface AskCategory { id: string; name: string; home: string | null; only: boolean; questions: number }
 
 /** GET /admin/question-checker: the question bank, answered blind by two agents every night. */
 export interface QuestionCheckerNight {
@@ -1639,6 +1991,8 @@ export interface QuestionCheckerText {
   right: number;
 }
 /** `left`: what is still to do after a question was put back, as words to follow "but", or null. */
+/** One question as a person may take it out: `why` says why not, `taken` who did and when (the undo names that very removal). */
+export interface QuestionByHand { id: string; status: string; can: boolean; why: string | null; taken: { by: string; at: string } | null; version?: string; /** How Kick Off's copy reads, when it was asked for by the copy's id. */ reads?: { title: string; options: Array<{ text: string; right: boolean }> }; /** Whether Kick Off asks that copy now. */ copyOn?: boolean }
 export interface QuestionPutBack {
   id: string;
   left: string | null;

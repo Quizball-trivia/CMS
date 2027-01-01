@@ -18,8 +18,8 @@ export default function NoAccessPage() {
   useEffect(() => {
     if (isLoading) return;
     if (!isAuthenticated) router.replace('/login');
-    else if (hasAccess) router.replace(homeForRole(user?.role));
-  }, [isLoading, isAuthenticated, hasAccess, router, user?.role]);
+    else if (hasAccess) router.replace(homeForRole(user?.role, user?.editor));
+  }, [isLoading, isAuthenticated, hasAccess, router, user?.role, user?.editor]);
 
   if (isLoading || !isAuthenticated || hasAccess) return null;
 

@@ -84,7 +84,7 @@ function ManagerDialog({ manager, styles, packs, onClose }: { manager: AuctionMa
           <label className="block space-y-1">
             <span className="font-medium text-slate-700">Picture address <span className="font-normal text-slate-400">(optional)</span></span>
             <Input value={image} onChange={(event) => setImage(event.target.value)} maxLength={2000} placeholder="https://…" />
-            {imageOk ? <span className="block text-xs text-slate-500">Only a picture we are free to show. He can be put up without one.</span>
+            {imageOk ? <span className="block text-xs text-slate-500">Only a picture we are free to show, of him alone: one with more than one face is refused. He can be put up without one.</span>
               : <span className="block text-xs text-red-600">The address must start with https://</span>}
           </label>
           {packs ? (

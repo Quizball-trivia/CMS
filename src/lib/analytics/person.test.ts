@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  buildFeed, formatMoney, georgiaDay, georgiaTime, groupByDay, trustedAvatar,
+  activitySummary, buildFeed, formatMoney, georgiaDay, georgiaTime, groupByDay, trustedAvatar,
 } from '@/lib/analytics/person';
 import type { PersonEvent } from '@/lib/analytics/types';
 
@@ -51,5 +51,10 @@ describe('person helpers', () => {
     expect(trustedAvatar('https://evil-googleusercontent.com/x')).toBeNull();
     expect(trustedAvatar('https://someone-else.supabase.co/storage/v1/object/public/a.png')).toBeNull();
     expect(trustedAvatar('not a url')).toBeNull();
+  });
+
+  it('shows Kick Off instead of raw zone_match in room and guest journey summaries', () => {
+    expect(activitySummary('room', { game: 'zone_match', points: 4 })).toBe('Kick Off · 4 pts');
+    expect(activitySummary('guest_journey_started', { first_mode: 'room:zone_match' })).toBe('Kick Off');
   });
 });

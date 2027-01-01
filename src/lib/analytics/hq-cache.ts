@@ -1,7 +1,6 @@
 /**
- * Georgia-day-scoped browser snapshot cache for HQ Analytics (`/hq` main
- * numbers, `/hq/analytics` Players & Website views). Hydrates React Query
- * immediately on open/tab switch/reload (0ms) while refreshing in the
+ * Georgia-day-scoped browser snapshot cache for the numbers on the HQ home
+ * page (`/hq`). Hydrates React Query immediately on open/reload (0ms) while refreshing in the
  * background when stale (20 seconds). Cleared on sign-out via `clearHqAnalyticsStorage()`.
  */
 

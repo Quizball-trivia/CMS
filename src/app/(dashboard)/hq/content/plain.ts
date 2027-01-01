@@ -1,7 +1,7 @@
 // Plain-language helpers for the Content tab: the tab is read by the content
 // team, not engineers, so stages, events and rates are put in their words.
 
-import type { HarnessCategoryHealth, HarnessOverview } from '@/types';
+import type { HarnessCategoryHealth, HarnessOverview, HarnessSecondReader } from '@/types';
 
 export const LANGUAGES: Array<{ code: string; label: string }> = [
   { code: 'en', label: 'English' },
@@ -92,7 +92,7 @@ export function allowanceRows(a: Pick<Seat, 'provider' | 'windows' | 'softPct'>,
     const row = (used: number | null, resets: string | null, note: string | null): AllowanceRow => ({ key, label: windowLabel(key), used, left: used === null ? null : 100 - used, resets, note, high: false });
     if (!w) return row(null, null, 'no reading yet');
     // Past its reset with no newer reading: most likely untouched, but that is a guess, so no number is shown.
-    if (!live(key)) return row(null, null, 'no run since it reset');
+    if (!live(key)) return row(null, null, 'not used yet since it began again');
     // When Claude gives no reset time the worker stores one 15 minutes after the reading, so it reads again then.
     const guessed = !!w.resets_at && !!w.seen_at && Date.parse(w.resets_at) - Date.parse(w.seen_at) === 15 * 60_000;
     const extra = guessed ? { resetGuessed: true } : {};
@@ -125,6 +125,47 @@ function usedUpUntil(a: Seat, now: number): string | null | undefined {
   return times.length ? new Date(Math.max(...times)).toISOString() : null;
 }
 
+const MAX_CLOCK_SKEW_MS = 5 * 60_000;
+
+function formatAge(ageMs: number): { label: string; stale: boolean } {
+  const ageMin = Math.max(0, Math.floor(ageMs / 60_000));
+  if (ageMin < 2) return { label: 'just now', stale: false };
+  if (ageMin < 60) return { label: `${ageMin} min ago`, stale: false };
+  if (ageMin < 24 * 60) return { label: `${Math.floor(ageMin / 60)} h ago`, stale: true };
+  return { label: `${Math.floor(ageMin / (24 * 60))} d ago`, stale: true };
+}
+
+/**
+ * How fresh the displayed usage readings on a seat are. Evaluates only the windows displayed on the card
+ * (for Claude: five_hour & seven_day plus live extra windows; for Codex: live windows), uses the oldest
+ * reading so a fresh 5-hour reading never masks a stale weekly one, and flags future clock skew.
+ */
+export function lastSeenInfo(a: Pick<Seat, 'provider' | 'windows'>, now: number = Date.now()): { text: string; stale: boolean } {
+  const stored = a.windows ?? {};
+  const live = (key: string) => !stored[key]?.resets_at || Date.parse(stored[key]!.resets_at as string) > now;
+  const displayedKeys =
+    a.provider === 'claude'
+      ? [...CLAUDE_WINDOWS, ...Object.keys(stored).filter((k) => !CLAUDE_WINDOWS.includes(k) && live(k))]
+      : Object.keys(stored).filter(live);
+  const present = displayedKeys
+    .filter((k) => stored[k]?.seen_at)
+    .map((key) => ({ key, ms: Date.parse(stored[key]!.seen_at as string) }))
+    .filter((e) => Number.isFinite(e.ms));
+  if (!present.length) return { text: 'Not checked yet', stale: true };
+  // If any displayed window has a future timestamp past skew tolerance, never report the card as fresh.
+  if (present.some((e) => e.ms > now + MAX_CLOCK_SKEW_MS)) return { text: 'Not checked yet', stale: true };
+  const oldest = present.reduce((min, cur) => (cur.ms < min.ms ? cur : min));
+  const newest = present.reduce((max, cur) => (cur.ms > max.ms ? cur : max));
+  const oldFmt = formatAge(now - oldest.ms);
+  const newFmt = formatAge(now - newest.ms);
+  // If one window is fresh while another (e.g. weekly) is stale, call out the stale one explicitly.
+  if (!newFmt.stale && oldFmt.stale) {
+    const which = oldest.key === 'seven_day' ? 'Weekly' : oldest.key === 'five_hour' ? '5-hour' : oldest.key;
+    return { text: `${which} reading ${oldFmt.label}`, stale: true };
+  }
+  return { text: `Updated ${oldFmt.label}`, stale: oldFmt.stale };
+}
+
 /** One subscription in plain words: off, needs a login, used up (until when), working, or free. */
 export function seatState(a: Seat, now: number = Date.now()): SeatState {
   if (a.reservedForPeople || a.status !== 'active') return { kind: 'off', label: 'Not used by agents', until: null };
@@ -134,7 +175,7 @@ export function seatState(a: Seat, now: number = Date.now()): SeatState {
   if (until !== undefined) return { kind: 'used-up', label: until ? `Used up until ${georgianDateTime(until)}` : 'Used up for now', until };
   const running = a.running ?? 0;
   if (running > 0) return { kind: 'working', label: `Working: ${running} of ${a.maxParallel ?? running} at once`, until: null };
-  return { kind: 'free', label: 'Free', until: null };
+  return { kind: 'free', label: 'Has room', until: null };
 }
 
 export type AgentsNow = { tone: 'working' | 'paused' | 'waiting' | 'idle'; headline: string; detail: string };
@@ -177,4 +218,14 @@ export function agentsNow(o: HarnessOverview, now: number = Date.now()): AgentsN
   const missing = o.classic?.totalShortage ?? 0;
   if (missing > 0) return { tone: 'idle', headline: 'Between rounds', detail: `${missing.toLocaleString()} questions are still missing; the planner starts the next batch within minutes.` };
   return { tone: 'idle', headline: 'Nothing to do right now', detail: 'Every Kickoff category is full; new questions start when one runs short. Daily games are on the Runway.' };
+}
+
+/** Pure: why the wait is bad, or null. The home page says the same. */
+export function readerAlarm(r: HarnessSecondReader | undefined): string | null {
+  if (!r?.red) return null;
+  const why = [
+    r.late ? 'the oldest has waited more than two days' : null,
+    r.short.length ? `${r.short.slice(0, 3).join(', ')}${r.short.length > 3 ? ` and ${r.short.length - 3} more` : ''} ${r.short.length === 1 ? 'has' : 'have'} less than 30 days of questions` : null,
+  ].filter(Boolean);
+  return `${r.waiting.toLocaleString('en-US')} ${r.waiting === 1 ? 'question waits' : 'questions wait'} for the second reader: ${why.join(', and ')}.`;
 }

@@ -671,6 +671,7 @@ export function QuestionList() {
                 <SelectItem value="all" className="text-xs font-medium">Pool</SelectItem>
                 <SelectItem value="public" className="text-xs font-medium">Public</SelectItem>
                 <SelectItem value="wl_private" className="text-xs font-medium text-purple-600">Weekend League</SelectItem>
+                <SelectItem value="local" className="text-xs font-medium">One country</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -882,6 +883,9 @@ export function QuestionList() {
                       </div>
                       {question.visibility === 'wl_private' && (
                         <span className="rounded-md bg-purple-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-purple-700">WL</span>
+                      )}
+                      {question.visibility === 'local' && (
+                        <span title="Only the players of one country get it" className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-700">One country</span>
                       )}
                       <div className="flex items-center gap-2">
                         <DifficultySignal difficulty={question.difficulty} size="sm" />

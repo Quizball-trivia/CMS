@@ -4,15 +4,15 @@ import Link from 'next/link';
 import { ArrowRight, Loader2 } from 'lucide-react';
 import { useContentFixes, useHarnessDays, useHarnessFeedback, useHarnessGames, useHarnessOverview, useHarnessReports, useHqAnalytics, useHqClock } from '@/hooks';
 import { formatRelative } from '@/lib/hq-time';
-import { agentsOf, atWork, readyToStart } from '@/lib/hq-agents';
+import { agentsOf, atWork } from '@/lib/hq-agents';
 import { DEPARTMENT_LOOK, HQ_DEPARTMENTS, type HqDepartmentInfo } from '@/lib/hq-departments';
 import { cn } from '@/lib/utils';
 import type { HarnessGames, HarnessOverview } from '@/types';
-import { Comedian } from './comedian';
 import { agentsNow, seatState } from './content/plain';
 import { worthALook } from './games/games';
 import { needsYou, pulse } from './home';
 import { MainNumbers } from './main-numbers';
+import { OnlineNow } from './online-now';
 import { Delta, EmptyState, Hero, HeroStat, HQ_PAGE, Panel, Section, Stat } from './hq-ui';
 
 // HQ home: the one overview. What the agents are doing right now, what needs
@@ -55,8 +55,7 @@ function Department({ d, o, g, failed }: { d: HqDepartmentInfo; o: HarnessOvervi
   const look = DEPARTMENT_LOOK[d.key];
   const Icon = look.icon;
   const team = agentsOf(d.key, o?.agents);
-  const ready = readyToStart(team.suggested).length;
-  const work = atWork(team.running, o?.settings.paused);
+  const work = atWork(team, o?.settings.paused);
   return (
     <Link href={d.home} className="hq-card group relative flex flex-col gap-3 overflow-hidden p-5" aria-label={`Open ${d.name}`}>
       <span className="absolute inset-x-0 top-0 h-1" style={{ background: look.hex }} aria-hidden />
@@ -81,7 +80,6 @@ function Department({ d, o, g, failed }: { d: HqDepartmentInfo; o: HarnessOvervi
             ) : (
               ' '
             )}
-            {o && team.suggested.length > 0 && <span> · {team.suggested.length} suggested</span>}
           </p>
         </div>
         <ArrowRight className="size-4 shrink-0 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-slate-900" aria-hidden />
@@ -103,20 +101,7 @@ function Department({ d, o, g, failed }: { d: HqDepartmentInfo; o: HarnessOvervi
             </div>
           ))}
         </dl>
-      ) : (
-        o &&
-        team.suggested.length > 0 && (
-          <p className="mt-auto rounded-xl bg-slate-50 px-3 py-2.5 text-[13px] text-slate-700">
-            {ready > 0 ? (
-              <>
-                <b className="font-semibold text-slate-950">{ready}</b> of its suggested agents can start with what HQ already has.
-              </>
-            ) : (
-              'Its suggested agents each need one thing from us first.'
-            )}
-          </p>
-        )
-      )}
+      ) : null}
     </Link>
   );
 }
@@ -130,7 +115,7 @@ export default function HqHomePage() {
   const now = o ? agentsNow(o, clock) : null;
   const seats = o ? o.accounts.filter((a) => !a.reservedForPeople && a.status === 'active') : [];
   const usable = seats.filter((a) => ['working', 'free'].includes(seatState(a, clock).kind)).length;
-  const fixes = useContentFixes({ status: 'held', limit: 50 });
+  const fixes = useContentFixes({ status: 'held', limit: 100 });
   // The newest things the desk agents finished, whichever department they are for.
   const fresh = (useHarnessReports().data?.items ?? []).filter((r) => r.status === 'ready').slice(0, 4);
   // Two more places a person may be needed: days the builder has ready, and what players report as broken. They are
@@ -150,14 +135,13 @@ export default function HqHomePage() {
   const a = analytics.data;
   const today = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Tbilisi' }).format(new Date(clock));
   // Whole days only for the trend lines: today is not over.
-  const series = a?.series.slice(0, -1) ?? [];
+  const series = a?.series?.slice(0, -1) ?? [];
   const work = o ? atWork(o.agents, o.settings.paused) : { on: 0, paused: 0 };
 
   return (
     <div className={HQ_PAGE}>
-      {/* First a laugh: the comedian's set for today. */}
-      <Comedian />
-      {/* Then the main numbers: everyone who came, played and registered, and where they are from. */}
+      <OnlineNow />
+      {/* Then the main numbers: everyone who came, played and registered. */}
       <MainNumbers />
       {/* The one line that matters first: are the agents working, and is anything stopping them. */}
       <Hero
@@ -255,7 +239,7 @@ export default function HqHomePage() {
         title="This week"
         description={p ? `The last 7 whole days (${shortDay(p.from)} to ${shortDay(p.to)}), against the 7 before. The lines show 30 days.` : 'New players and games.'}
         actions={
-          <Link href="/hq/analytics" className="inline-flex items-center gap-1 text-sm font-medium text-slate-700 underline-offset-2 hover:underline">
+          <Link href="/analytics" className="inline-flex items-center gap-1 text-sm font-medium text-slate-700 underline-offset-2 hover:underline">
             Open analytics <ArrowRight className="h-3.5 w-3.5" aria-hidden />
           </Link>
         }

@@ -36,7 +36,7 @@ const ago = (iso: string) => {
 const open = (request: { state: string } | null | undefined): request is { state: string; questions: number; made: number } =>
   request?.state === 'waiting' || request?.state === 'working';
 
-function Library({ library }: { library: NonNullable<HarnessRunwayRow['library']> }) {
+export function Library({ library }: { library: NonNullable<HarnessRunwayRow['library']> }) {
   const client = useQueryClient();
   // The runway is cached on the server for a few minutes; the request itself is read live (every minute while open).
   const live = useQuery({ queryKey: ['sky-shot', 'builder'], queryFn: () => skyShotApi.builder(), refetchInterval: (q) => (open(q.state.data?.request) ? 60_000 : false) });

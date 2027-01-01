@@ -12,6 +12,7 @@
 
 import { apiClient } from '@/services';
 import type {
+  AgentReviewSeen,
   AgentActivity,
   AgentBudget,
   AgentEvent,
@@ -110,8 +111,9 @@ export const agentsApi = {
     return apiClient.get<{ count: number }>(`${BASE}/review/count`);
   },
 
-  approveQuestion(questionId: string): Promise<void> {
-    return apiClient.post<void>(`${BASE}/review/${questionId}/approve`);
+  /** `seen`: what was on the screen. The server refuses (409) when that is not what it would publish. */
+  approveQuestion(questionId: string, seen?: AgentReviewSeen): Promise<void> {
+    return seen ? apiClient.post<void>(`${BASE}/review/${questionId}/approve`, { seen }) : apiClient.post<void>(`${BASE}/review/${questionId}/approve`);
   },
 
   rejectQuestion(questionId: string): Promise<void> {

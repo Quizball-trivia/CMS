@@ -11,6 +11,8 @@ export interface TdEnvInput {
   NEXT_PUBLIC_TD_API_MOCK?: string;
   /** Set to "1" by Vercel on every build it hosts. */
   VERCEL?: string;
+  /** Set by Railway on every build and server it hosts. */
+  RAILWAY_PROJECT_ID?: string;
 }
 
 export interface TdConfig {
@@ -31,8 +33,8 @@ function parseFlag(name: string, raw: string | undefined): boolean {
   throw new Error(`${name} must be "1", "0" or unset, got "${raw}"`);
 }
 
-/** Vercel sets VERCEL on every build it hosts; any value counts, empty included. */
-const isHosted = (env: TdEnvInput) => env.VERCEL !== undefined;
+/** Vercel and Railway each set their own variable on every build they host; any value counts, empty included. */
+const isHosted = (env: TdEnvInput) => env.VERCEL !== undefined || env.RAILWAY_PROJECT_ID !== undefined;
 
 /** The product environment; Vercel's own environment says nothing about it (staging has a production slot too). */
 function resolveDeployEnv(env: TdEnvInput): TdDeployEnv {
@@ -61,7 +63,7 @@ export function resolveTdConfig(env: TdEnvInput): TdConfig {
     // never in a build that is hosted or names a product environment.
     // A product environment variable that is present at all (even empty) marks a deployment, not a developer's machine.
     if (deployEnv !== 'local' || isHosted(env) || env.NEXT_PUBLIC_CMS_ENV !== undefined) {
-      throw new Error('NEXT_PUBLIC_TD_API_MOCK=1 is for local development only: not on Vercel and not with NEXT_PUBLIC_CMS_ENV set');
+      throw new Error('NEXT_PUBLIC_TD_API_MOCK=1 is for local development only: not on a hosted build and not with NEXT_PUBLIC_CMS_ENV set');
     }
     return { deployEnv, apiUrl: MOCK_API_URL, apiOrigin: null, mock };
   }

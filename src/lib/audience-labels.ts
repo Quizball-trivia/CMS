@@ -5,9 +5,10 @@ const GAME_LABELS: Record<string, string> = {
   name_chain: 'Name Chain', football_race: 'Football Horserace', codenames: 'Football Codenames', dato_falso: 'Odd One Out',
   conexiones: 'Football Connections', darts501: 'Football Darts 501', grid_daily: 'Daily Grid', squad_spin: 'Squad Spin',
   trivia_mines: 'Trivia Mines', free_kicks: 'Free Kicks', road_to_goal: 'Road to Goal', aproximado: 'Closest Wins',
-  moneyDrop: 'Money Drop', trueFalse: 'True or False', countdown: 'Countdown', careerPath: 'Career Path',
+  moneyDrop: 'Money Drop', trueFalse: 'True or False', countdown: 'Countdown', careerPath: 'Career Path', career_path: 'Career Path',
   cardDetective: 'Card Detective', missingXi: 'Missing XI', passChain: 'Pass Chain', statSniper: 'Stat Sniper',
   clues: 'Who Am I?', imposter: 'Imposter', highLow: 'Higher or Lower', footballLogic: 'Football Logic', draft: 'Football Draft',
+  zone_match: 'Kick Off', room_zone_match: 'Kick Off', football_treble: 'Football Treble', sky_shot: 'Sky Shot',
   // Game ids as guest journey and match events name them.
   football_grid: 'Tic Tac Toe', grid: 'Tic Tac Toe', fifaCards: 'FIFA Cards', putInOrder: 'Put in Order',
 };
@@ -18,7 +19,7 @@ export function gameLabel(mode: string): string {
   // Guest journey events name games in camelCase (sharedPlayer); the rollup uses snake_case (shared_player).
   const name = GAME_LABELS[game] ?? GAME_LABELS[game.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)] ?? game;
   if (surface === 'daily') return `${name} (daily)`;
-  if (surface === 'room') return `${name} (friends room)`;
+  if (surface === 'room') return game === 'zone_match' ? name : `${name} (friends room)`;
   if (surface === 'duel') return `${name} (duel)`;
   return name;
 }

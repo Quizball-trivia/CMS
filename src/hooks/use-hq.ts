@@ -1,17 +1,16 @@
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useEffect, useMemo, useState } from 'react';
 import { readHqSnapshot, writeHqSnapshot } from '@/lib/analytics/hq-cache';
 import { hqApi } from '@/lib/hq-api';
-import type { HqAnalytics, HqMainNumbers, HqPosthog, PurchaseFilter } from '@/types';
+import type { HqAnalytics, HqMainNumbers, PurchaseFilter } from '@/types';
 
-// Product analytics for HQ (players, growth, retention, website) with instant
-// Georgia-day browser snapshot hydration + hover/tab prefetching.
+// Product analytics for the HQ home page, with instant Georgia-day browser
+// snapshot hydration.
 
 export const hqKeys = {
   all: ['hq'] as const,
   analytics: (days: number) => [...hqKeys.all, 'analytics', days] as const,
   mainNumbers: () => [...hqKeys.all, 'main-numbers'] as const,
-  posthog: (days: number) => [...hqKeys.all, 'posthog', days] as const,
   tableDerby: () => [...hqKeys.all, 'partners', 'table-derby'] as const,
   money: (days: number) => [...hqKeys.all, 'money', days] as const,
   purchases: (filter: PurchaseFilter, page: number) => [...hqKeys.all, 'money', 'purchases', filter, page] as const,
@@ -21,44 +20,27 @@ export const hqKeys = {
 const STALE_MS = 20_000;
 const GC_MS = 30 * 60_000;
 
-function snapshotInterval(data: HqAnalytics | HqMainNumbers | HqPosthog | undefined) {
-  return data && 'engine' in data && data.engine === 'clickhouse' ? STALE_MS : false;
+function snapshotInterval(data: HqAnalytics | HqMainNumbers | undefined) {
+  return data?.engine === 'clickhouse' ? STALE_MS : false;
 }
 
-function playersQuery(days: number, fresh = false) {
+function playersQuery(days: number) {
   return {
     queryKey: hqKeys.analytics(days),
     queryFn: async ({ signal }: { signal: AbortSignal }) => {
-      const data = await hqApi.analytics(days, { fresh, signal });
+      const data = await hqApi.analytics(days, { signal });
       signal.throwIfAborted();
       writeHqSnapshot(`players:${days}`, data);
       return data;
     },
-    staleTime: fresh ? 0 : STALE_MS,
+    staleTime: STALE_MS,
   };
 }
 
-function websiteQuery(days: number, fresh = false) {
-  return {
-    queryKey: hqKeys.posthog(days),
-    queryFn: async ({ signal }: { signal: AbortSignal }) => {
-      const data = await hqApi.posthog(days, { fresh, signal });
-      signal.throwIfAborted();
-      // A configured source can report failure in a successful HTTP response.
-      // Keep the last good data and its engine so snapshot polling continues.
-      if (data.connected && data.error !== undefined) throw new Error('Could not load website stats.');
-      if (data.connected) writeHqSnapshot(`website:${days}`, data);
-      return data;
-    },
-    staleTime: fresh ? 0 : STALE_MS,
-  };
-}
-
-export function useHqAnalytics(days: number, enabled = true) {
+export function useHqAnalytics(days: number) {
   const scope = `players:${days}`;
   const snapshot = useMemo(() => readHqSnapshot<HqAnalytics>(scope), [scope]);
   return useQuery({
-    enabled,
     ...playersQuery(days),
     initialData: snapshot?.data,
     initialDataUpdatedAt: snapshot?.updatedAt,
@@ -83,59 +65,6 @@ export function useHqMainNumbers() {
     gcTime: GC_MS,
     refetchInterval: (query) => snapshotInterval(query.state.data),
   });
-}
-
-export function useHqPosthog(days: number) {
-  const scope = `website:${days}`;
-  const snapshot = useMemo(() => readHqSnapshot<HqPosthog>(scope), [scope]);
-  return useQuery({
-    ...websiteQuery(days),
-    initialData: snapshot?.data,
-    initialDataUpdatedAt: snapshot?.updatedAt,
-    gcTime: GC_MS,
-    refetchInterval: (query) => snapshotInterval(query.state.data),
-  });
-}
-
-export function usePrefetchHqAnalytics() {
-  const qc = useQueryClient();
-  const prefetchPlayers = useCallback(
-    (days: number) => { void qc.prefetchQuery(playersQuery(days)); },
-    [qc],
-  );
-  const prefetchWebsite = useCallback(
-    (days: number) => { void qc.prefetchQuery(websiteQuery(days)); },
-    [qc],
-  );
-  return { prefetchPlayers, prefetchWebsite };
-}
-
-export function useRefreshHqAnalytics() {
-  const qc = useQueryClient();
-  const [isRefreshing, setIsRefreshing] = useState(false);
-
-  const refresh = useCallback(
-    async (tab: 'players' | 'website', days: number) => {
-      setIsRefreshing(true);
-      try {
-        // Supersede in-flight polls and hover requests for this tab and period only.
-        const queryKey = tab === 'players' ? hqKeys.analytics(days) : hqKeys.posthog(days);
-        await qc.cancelQueries({ queryKey, exact: true });
-        if (tab === 'players') {
-          await qc.fetchQuery({ ...playersQuery(days, true), retry: false });
-        } else {
-          await qc.fetchQuery({ ...websiteQuery(days, true), retry: false });
-        }
-      } catch {
-        // The query owns the warning and clears it on the next successful fetch.
-      } finally {
-        setIsRefreshing(false);
-      }
-    },
-    [qc],
-  );
-
-  return { refresh, isRefreshing };
 }
 
 /**

@@ -12,8 +12,8 @@ import { stateOf } from './makers';
 
 export const STEP_STATE: Record<StepState, { label: string; dot: string; ink: string }> = {
   works: { label: 'Works', dot: 'bg-emerald-500', ink: 'text-brand' },
-  partly: { label: 'Works in part', dot: 'bg-amber-500', ink: 'text-amber-300' },
-  building: { label: 'Built, not started', dot: 'bg-slate-400', ink: 'text-white/70' },
+  partly: { label: 'Being fixed', dot: 'bg-amber-500', ink: 'text-amber-300' },
+  building: { label: 'Waits for you', dot: 'bg-slate-400', ink: 'text-white/70' },
 };
 const BY: Record<FlowStep['by'], string> = { code: 'Code, no AI', ai: 'AI', both: 'Code and AI' };
 const DOT = { good: 'bg-brand', bad: 'bg-red-400', warn: 'bg-amber-400', quiet: 'bg-white/35', live: 'bg-brand animate-pulse' } as const;
@@ -95,7 +95,7 @@ function CaseDetails({ index }: { index: number }) {
               <span className="font-semibold tabular-nums text-brand">{i + 1}</span>
               <span>
                 {s.does}
-                {step.state === 'building' && <span className="text-amber-300"> (not started)</span>}
+                {step.state === 'building' && <span className="text-amber-300"> (waits for you)</span>}
               </span>
             </li>
           );

@@ -10,6 +10,7 @@ import { everybody, type Team, type Worker } from './agents-team';
 import { anyWorking, current, elsewhere, factsOf, hereNow, isResting, lowest, perSquare, placeOf, ranToday, restLine, stagesOf, working, type Current } from './board-plan';
 import { noSwitch, switchDead, Toggle, type MakerActions } from './makers';
 import { byDay, sumOf, weeksOf } from './refused';
+import { jobImpact, jobsOf } from './trouble';
 
 // HQ → Content → Now: the way of a question as a board. Every agent stands in the box it works in, with its switch; one
 // square is one question; a line between two boxes moves while somebody works at its end.
@@ -169,7 +170,7 @@ export function NowBoard({ team, made, games: known, football, refused, checker,
   // Those at work or in trouble stand first; then the ones that ran last, as many as the box has room for.
   const factsShown = Math.max(4, facts.filter((w) => w.state === 'working' || w.state === 'failed').length);
   const rebuilt = facts.find((w) => w.id === 'career-store');
-  const empty = (football?.check?.watch ?? []).filter((w) => !w.ok).length;
+  const watchJobs = jobsOf(football?.check?.watch ?? [], team).filter((j) => j.state !== 'fine');
   const also = elsewhere(team);
   const busy = working(team);
 
@@ -183,7 +184,21 @@ export function NowBoard({ team, made, games: known, football, refused, checker,
         <Box title="Football database" live={anyWorking(facts)} className="xl:col-start-1 xl:row-span-3">
           {rebuilt?.lastAt && rebuilt.state !== 'failed' && <p className="font-display text-lg font-semibold leading-6 text-white">Updated {formatRelative(rebuilt.lastAt, now)}</p>}
           {football?.totals.people ? <p className="text-[12px] leading-4 text-white/75">{n(football.totals.people)} footballers{football.totals.clubs ? `, ${n(football.totals.clubs)} clubs` : ''}</p> : null}
-          {empty > 0 && <button type="button" onClick={() => onPage('football', { view: 'programs' })} className="mt-2 w-fit rounded text-left text-[13px] font-semibold text-red-300 hover:underline focus-visible:outline-2 focus-visible:outline-brand">{empty} {empty === 1 ? 'job' : 'jobs'} brought nothing new</button>}
+          {watchJobs.length > 0 && (
+            <ul className="mt-2 space-y-1.5">
+              {watchJobs.map((j) => {
+                const impact = jobImpact(j);
+                return (
+                  <li key={j.id}>
+                    <button type="button" onClick={() => onPage('football', { view: 'programs' })} className="block w-full rounded text-left text-[12px] leading-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand">
+                      <b className={cn('font-semibold', impact.needsAction ? 'text-red-300' : 'text-white')}>{impact.name}:</b>{' '}
+                      <span className="text-white/80">{impact.forPlayers} {impact.action}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
           <div className="mt-2.5"><People list={facts.slice(0, factsShown)} rest={facts.slice(factsShown)} more={(k) => `${k} more programs`} {...person} /></div>
           {facts.length === 0 && <p className="text-[12px] text-white/70">Its programs are not known now.</p>}
           <More onClick={() => onPage('football')}>Clubs and gaps</More>
@@ -201,8 +216,8 @@ export function NowBoard({ team, made, games: known, football, refused, checker,
           <div className="mt-2"><People {...resting(at.check)} {...person} /></div>
           {out > 0 && (
             <button type="button" onClick={() => onPage('questions', { state: 'out' })} className="mt-auto rounded pt-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
-              <Squares count={out} per={per} tone="out" label={`${out} thrown out today`} />
-              <span className="mt-1.5 block text-[12px] leading-4 text-white/75"><b className="font-semibold text-red-300">{n(out)} thrown out today</b>{made!.out.length > 0 && `: ${made!.out.map((o) => `${n(o.n)} ${THREW[o.by]}`).join(', ')}`}</span>
+              <Squares count={out} per={per} tone="out" label={`${out} removed today`} />
+              <span className="mt-1.5 block text-[12px] leading-4 text-white/75"><b className="font-semibold text-red-300">{n(out)} removed today</b>{made!.out.length > 0 && `: ${made!.out.map((o) => `${n(o.n)} ${THREW[o.by]}`).join(', ')}`}</span>
             </button>
           )}
         </Box>
@@ -253,7 +268,7 @@ export function NowBoard({ team, made, games: known, football, refused, checker,
               {checker ? (
                 <>
                   <span className="mt-2 flex h-5 overflow-hidden rounded bg-white/10" aria-hidden><span className="bg-brand/80" style={{ width: `${Math.min(100, (100 * checker.asked) / Math.max(1, checker.total))}%` }} /></span>
-                  <span className="mt-1.5 block text-[12px] leading-4 text-white/75"><b className="font-semibold text-white">{n(checker.asked)} of {n(checker.total)}</b> so far, by two AIs. {n(checker.counts.off)} taken out, {n(checker.counts.repaired)} repaired and back.</span>
+                  <span className="mt-1.5 block text-[12px] leading-4 text-white/75"><b className="font-semibold text-white">{n(checker.asked)} of {n(checker.total)}</b> so far, by two AIs. {n(checker.counts.off)} removed, {n(checker.counts.repaired)} repaired and back.</span>
                 </>
               ) : <span className="mt-1.5 block text-[12px] text-white/70">Not known now.</span>}
             </button>
@@ -272,7 +287,7 @@ export function NowBoard({ team, made, games: known, football, refused, checker,
 
         <Wire on={current(anyWorking(at.repair), repaired > 0)} way="left" className="xl:col-start-4 xl:row-start-3" />
         <Box title="5. Repair" live={anyWorking(at.repair)} className="xl:col-start-3 xl:row-start-3">
-          <p className="text-[12px] leading-4 text-white/75">What was taken out is written right, then checked again by both AIs.</p>
+          <p className="text-[12px] leading-4 text-white/75">What was removed is written right, then checked again by both AIs.</p>
           <div className="mt-2"><People {...split(at.repair, () => false)} more={() => ''} {...person} /></div>
         </Box>
         <p className="mt-2.5 flex items-center justify-center gap-1.5 text-[12px] text-white/70 xl:hidden"><CornerLeftUp className="h-3.5 w-3.5" aria-hidden />Repaired questions go back to 1. Write</p>
@@ -280,7 +295,7 @@ export function NowBoard({ team, made, games: known, football, refused, checker,
         <div className="mt-4 flex flex-wrap items-center justify-between gap-x-8 gap-y-2 text-[12px] text-white/70 max-xl:hidden xl:col-span-full xl:row-start-4">
           <p className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
             One square is {per === 1 ? 'one question' : `${per} questions`}
-            {([['way', 'on its way'], ['live', 'in a game'], ['out', 'thrown out']] as const).map(([k, text]) => <span key={k} className="flex items-center gap-1.5"><span className={cn('h-[9px] w-[9px] rounded-[2px]', SQUARE[k])} aria-hidden />{text}</span>)}
+            {([['way', 'on its way'], ['live', 'in a game'], ['out', 'removed']] as const).map(([k, text]) => <span key={k} className="flex items-center gap-1.5"><span className={cn('h-[9px] w-[9px] rounded-[2px]', SQUARE[k])} aria-hidden />{text}</span>)}
           </p>
           {also.length > 0 && (
             <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-[13px]">

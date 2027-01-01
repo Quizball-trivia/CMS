@@ -7,10 +7,12 @@ import { Button } from '@/components/ui/button';
 import { useHarnessGameItems, useHarnessGameLine, useHarnessGameLines, useHqClock, useWarmHarnessGames } from '@/hooks';
 import { formatRelative, formatTbilisi } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
-import type { HarnessGameLine, HarnessGameLineDetail, HarnessGameLines, HarnessGameRecipe, HarnessLineMaker, HarnessLineStep, HarnessLineTone, HarnessShelf, HarnessShelfGroup, HarnessShelfItem, HarnessShelfPage } from '@/types';
+import { sayMatch } from './say-match';
+import type { HarnessGameLine, HarnessGameLineDetail, HarnessGameRecipe, HarnessLineMaker, HarnessLineStep, HarnessLineTone, HarnessShelf, HarnessShelfGroup, HarnessShelfItem, HarnessShelfPage } from '@/types';
 import { EmptyState, LoadErrorState, Panel, RefreshErrorBanner, Section } from '../hq-ui';
 import { MarkedBad, MarkItem, TeamMarks } from './marks';
 import { GameSwitches } from './game-switches';
+import { GameActions, GamesDesk, todayOf, totalOf } from './games-list';
 import { ItemQuality, QualityPanel } from './quality';
 
 // HQ → Content → Live map → Each game: who makes what a game asks, whether that is running or stuck, how much it made,
@@ -18,12 +20,8 @@ import { ItemQuality, QualityPanel } from './quality';
 
 const n = (v: number) => v.toLocaleString('en-US');
 const some = (v: number, [one, more]: [string, string]) => `${n(v)} ${v === 1 ? one : more}`;
-/** Pure: "claude-opus-5-6" as "Opus 5.6", "gpt-6.1-sol" as "GPT 6.1". */
-export function modelVersion(model: string): string {
-  const [, family, major, minor] = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-|$)/.exec(model) ?? [];
-  if (family) return `${upper(family)} ${[major, minor].filter(Boolean).join('.')}`;
-  return /^gpt-[\d.]+/.exec(model)?.[0].replace('gpt-', 'GPT ') ?? model;
-}
+/** Pure: which of our two AIs a model is. Its number says nothing to who reads this. */
+export const aiWord = (model: string): string => (model.startsWith('claude') ? 'Claude' : model.startsWith('gpt') ? 'GPT' : model);
 const upper = (s: string) => s.replace(/^./, (c) => c.toUpperCase());
 
 const TONE: Record<HarnessLineTone, { dot: string; ink: string }> = {
@@ -36,20 +34,8 @@ const TONE: Record<HarnessLineTone, { dot: string; ink: string }> = {
   off: { dot: 'bg-amber-500', ink: 'text-amber-800' },
   waste: { dot: 'bg-amber-500', ink: 'text-amber-800' },
 };
-const LOOK: readonly HarnessLineTone[] = ['stuck', 'short', 'waste', 'off'];
 /** The server may know a state before this page does. */
 const toneOf = (tone: HarnessLineTone) => TONE[tone] ?? TONE.quiet;
-
-/** Pure: the games in the order a person should read them, and the ones that only play another game's questions named under it. */
-export function gameGroups(games: readonly HarnessGameLine[]): Array<{ key: string; title: string; note: string; games: Array<HarnessGameLine & { also: HarnessGameLine[] }> }> {
-  const own = games.filter((g) => !g.sameAs || !games.some((x) => x.key === g.sameAs)).map((g) => ({ ...g, also: games.filter((x) => x.sameAs === g.key) }));
-  const by = (tones: readonly HarnessLineTone[]) => own.filter((g) => tones.includes(g.status.tone)).sort((a, b) => tones.indexOf(a.status.tone) - tones.indexOf(b.status.tone));
-  return [
-    { key: 'look', title: 'Needs a look', note: 'Stuck, switched off, running out, or made for nothing', games: by(LOOK) },
-    { key: 'runs', title: 'Runs by itself', note: 'Agents or code add to it without anyone starting them', games: [...by(['working', 'ok', 'quiet']), ...own.filter((g) => !TONE[g.status.tone])] },
-    { key: 'hand', title: 'Made by hand', note: 'Nothing is added until a person runs a script', games: by(['hand']) },
-  ].filter((g) => g.games.length > 0);
-}
 
 type StepState = 'running' | 'stuck' | 'failing' | 'waits' | 'done' | 'off' | 'idle';
 /** Pure: how one step is doing, the worst thing first. */
@@ -61,127 +47,61 @@ export function stepState(s: HarnessLineStep): StepState {
   if (s.queued > 0) return 'waits';
   return s.done24h > 0 ? 'done' : 'idle';
 }
-const STEP_DOT: Record<StepState, string> = {
-  running: 'bg-emerald-500 animate-pulse', stuck: 'bg-red-500', failing: 'bg-red-500', waits: 'bg-sky-500', done: 'bg-emerald-500', off: 'bg-amber-500', idle: 'bg-slate-300',
-};
-const RUN_BY: Record<HarnessLineMaker['run'], string> = { agents: 'HQ agents', code: 'Code, no AI', outside: 'A program outside HQ', person: 'A person starts it' };
+const RUN_BY: Record<HarnessLineMaker['run'], string> = { agents: 'HQ agents', code: 'Code, no AI', outside: 'A program outside HQ', person: 'By a person' };
 const stepText = (s: HarnessLineStep) => (s.stuck ? 'stuck' : s.running ? `${s.running} running` : s.off ? 'switched off' : s.queued ? `${s.queued} waiting` : s.done24h ? `${n(s.done24h)} done in 24 h` : 'nothing in 24 h');
 
-/** The steps as a row of joined dots, for a line of the list. */
-function Chain({ maker }: { maker: HarnessLineMaker }) {
-  const models = [...new Set(maker.steps.map((s) => modelVersion(s.model)))];
-  return (
-    <div className="min-w-0">
-      <p className={cn('truncate text-[13px]', maker.state === 'off' ? 'text-slate-500' : 'text-slate-900')}>{maker.name}{maker.state === 'off' && ' (off)'}</p>
-      {maker.steps.length > 0 ? (
-        <ol className="mt-1 flex items-center" aria-label={`Steps of the ${maker.name}`}>
-          {maker.steps.map((s, i) => (
-            <li key={s.name} className="flex items-center" title={`${s.name}, ${s.agentName}: ${stepText(s)}`}>
-              {i > 0 && <span className="h-px w-4 bg-slate-300" aria-hidden />}
-              <span className={cn('h-2 w-2 rounded-full', maker.state === 'off' ? 'bg-slate-300' : STEP_DOT[stepState(s)])} aria-hidden />
-              <span className="sr-only">{s.name}: {stepText(s)}</span>
-            </li>
-          ))}
-        </ol>
-      ) : (
-        <p className="truncate text-[12px] text-slate-500">{RUN_BY[maker.run]}</p>
-      )}
-      {models.length > 0 && <p className="mt-1 truncate text-[12px] text-slate-500">{models.join(', ')}</p>}
-    </div>
-  );
-}
-
-function MiniBars({ made }: { made: HarnessGameLine['made'] }) {
-  const top = Math.max(1, ...made.map((d) => d.n));
-  return (
-    <span className="flex h-8 w-full max-w-36 items-end gap-[2px] border-b border-slate-300" aria-hidden>
-      {made.map((d) => <span key={d.day} className="min-w-0 flex-1 rounded-t-[2px] bg-sky-600" style={{ height: d.n ? `${Math.max(8, (100 * d.n) / top)}%` : 0 }} />)}
-    </span>
-  );
-}
-
-const COLUMNS = 'xl:grid-cols-[11rem_minmax(0,1fr)_10rem_9.5rem_6.5rem]';
-const totalOf = (g: HarnessGameLine) => g.made.reduce((t, d) => t + d.n, 0);
-
-const todayOf = (g: HarnessGameLine) => g.made[g.made.length - 1]?.n ?? 0;
-
-export function GameListView({ data, onOpen, onPoint }: { data: HarnessGameLines; onOpen: (game: string) => void; onPoint?: (game: string) => void }) {
-  return (
-    <div className="space-y-8">
-      {gameGroups(data.games).map((group) => (
-        <Section key={group.key} title={group.title} count={group.games.length} countTone={group.key === 'look' ? 'attention' : 'neutral'} description={group.note}>
-          <Panel className="overflow-hidden">
-              <div className={cn('hidden gap-x-5 border-b border-slate-200 px-4 py-2 text-[13px] font-medium text-slate-600 xl:grid', COLUMNS)} aria-hidden>
-                <span>Game</span><span>How it is doing</span><span>Made by</span><span>New in 14 days</span><span className="text-right">In the game</span>
-              </div>
-              <ul>
-                {group.games.map((g) => (
-                  <li key={g.key} onPointerEnter={() => onPoint?.(g.key)} onFocus={() => onPoint?.(g.key)} className={cn('relative grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-5 gap-y-1.5 border-b border-slate-100 px-4 py-3 last:border-b-0 hover:bg-slate-50', COLUMNS)}>
-                    <div className="min-w-0">
-                      <button type="button" onClick={() => onOpen(g.key)} className="rounded text-left text-sm font-semibold text-slate-950 after:absolute after:inset-0 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">{g.name}</button>
-                      {g.also.length > 0 && (
-                        <p className="text-[12px] leading-snug text-slate-500">
-                          Same questions also in {g.also.map((x, i) => <span key={x.key}>{i > 0 && ', '}<button type="button" onClick={() => onOpen(x.key)} className="relative z-10 rounded text-left underline decoration-slate-300 underline-offset-2 hover:text-slate-950 focus-visible:outline-2 focus-visible:outline-brand">{x.name}</button></span>)}
-                        </p>
-                      )}
-                    </div>
-                    <div className="min-w-0 text-[13px] max-xl:col-span-2 max-xl:row-start-2">
-                      <p className={cn('flex items-center gap-2 font-semibold', toneOf(g.status.tone).ink)}><span className={cn('h-2 w-2 shrink-0 rounded-full', toneOf(g.status.tone).dot)} aria-hidden />{g.status.label}</p>
-                      <p className="mt-0.5 leading-snug text-slate-600">{g.status.says}</p>
-                    </div>
-                    <div className="space-y-2 max-xl:col-span-2">{g.makers.filter((m, _i, all) => m.run !== 'person' || all.length === 1).map((m) => <Chain key={m.key} maker={m} />)}</div>
-                    <div className="max-xl:col-span-2 max-xl:flex max-xl:items-end max-xl:gap-3">
-                      <MiniBars made={g.made} />
-                      <p className="mt-1 whitespace-nowrap text-[12px] tabular-nums text-slate-600">{totalOf(g) ? <span className="max-xl:hidden">{n(totalOf(g))}</span> : 'Nothing new'}{totalOf(g) > 0 && <span className="xl:hidden">{some(totalOf(g), g.unit)} in 14 days</span>}{todayOf(g) > 0 && <span className="font-semibold text-slate-950">, {n(todayOf(g))} today</span>}</p>
-                    </div>
-                    <div className="text-right text-[13px] tabular-nums max-xl:col-start-2 max-xl:row-start-1">
-                      {g.daysLeft !== null ? (
-                        <><p className={cn('font-semibold', g.status.tone === 'short' ? 'text-red-700' : 'text-slate-950')}>{some(g.daysLeft, ['day', 'days'])}</p><p className="text-[12px] text-slate-600">ready</p></>
-                      ) : (
-                        <><p className="font-semibold text-slate-950">{n(g.stock)}</p><p className="text-[12px] text-slate-600">{g.stock === 1 ? g.unit[0] : g.unit[1]}</p></>
-                      )}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-          </Panel>
-        </Section>
-      ))}
-    </div>
-  );
-}
+/** Names of the server that do not say what somebody does. */
+const PLAIN_NAME: ReadonlyArray<[string, string]> = [
+  ['Localizer', 'Translator'], ['Locale Checker', 'Translation Checker'], ['Refusal Reader', 'Refused Answer Reader'], ['Goal Looker', 'Goal Watcher'],
+  ['Answer Tester’s checker', 'Answer Tester Checker'], ["Answer Tester's checker", 'Answer Tester Checker'], [' (Codex)', ' GPT'], [' (Claude)', ' Claude'],
+];
+/** Pure: one name for one agent on all these pages. Two agents do the same on two AIs; their names say which. */
+export const agentName = (name: string): string => PLAIN_NAME.reduce((t, [from, to]) => t.replaceAll(from, to), name);
 
 // ── one game ──
 
 function Wire({ state }: { state: 'live' | 'today' | 'still' | 'broken' }) {
   const stroke = state === 'broken' ? { stroke: '#f87171' } : undefined;
   return (
-    <svg viewBox="0 0 28 4" preserveAspectRatio="none" className="h-1 w-5 shrink-0 self-center max-lg:mx-auto max-lg:h-5 max-lg:w-1 max-lg:self-auto" aria-hidden>
+    <><span className={cn('mx-auto h-4 w-0.5 lg:hidden', state === 'broken' ? 'bg-red-400' : state === 'still' ? 'bg-white/20' : 'bg-brand')} aria-hidden />
+    <svg viewBox="0 0 28 4" preserveAspectRatio="none" className="h-1 w-5 shrink-0 self-center max-lg:hidden" aria-hidden>
       <path d="M0 2H28" className="hq-wire" data-on={state === 'live' ? 'working' : state === 'today' ? 'today' : 'still'} data-kind={state === 'still' || state === 'broken' ? 'hand' : undefined} style={stroke} vectorEffect="non-scaling-stroke" />
       {(state === 'live' || state === 'today') && <path d="M0 2H28" className="hq-spark" data-on={state === 'live' ? 'working' : 'today'} vectorEffect="non-scaling-stroke" />}
-    </svg>
+    </svg></>
   );
 }
 
 const BOX = 'min-w-0 rounded-lg border bg-ink-2 px-3 py-2.5 lg:flex-1';
-function StepBox({ step, off }: { step: HarnessLineStep; off: boolean }) {
+function StepBox({ step, off, brief }: { step: HarnessLineStep; off: boolean; brief?: boolean }) {
   const state = off ? 'off' : stepState(step);
+  const says = brief && !step.running && !step.queued && !step.off ? (step.done24h ? some(step.done24h, ['time', 'times']) : 'not today') : stepText(step);
+  const name = (brief ? agentName(step.agentName) : step.agentName).replace(/^Answer Checker GPT, Answer Checker Claude$/, 'Two Answer Checkers, GPT and Claude');
   const line: Record<StepState, string> = {
     running: 'border-brand hq-node-live', stuck: 'border-red-400', failing: 'border-red-400/70', waits: 'border-white/25', done: 'border-white/25', off: 'border-dashed border-white/20', idle: 'border-white/15',
   };
   const ink: Record<StepState, string> = { running: 'text-brand', stuck: 'text-red-300', failing: 'text-red-300', waits: 'text-white', done: 'text-white/80', off: 'text-amber-300', idle: 'text-white/50' };
   return (
     <li className={cn(BOX, line[state])}>
-      <p className="truncate text-sm font-semibold text-white">{step.name}</p>
-      <p className="truncate text-[12px] text-white/70" title={step.agentName}>{step.agentName}</p>
-      <p className={cn('truncate text-[12px]', step.standIn ? 'text-amber-300' : 'text-white/50')} title={step.standIn ? 'Stands in for the AI it is set to' : undefined}>{modelVersion(step.model)}{step.standIn && ', standing in'}</p>
-      <p className={cn('mt-1.5 truncate text-[13px] font-medium tabular-nums', ink[state])}>{state === 'stuck' ? `${step.queued} stuck` : off ? 'off' : stepText(step)}</p>
+      <p className="truncate text-sm font-semibold text-white">{plainMaker(step.name)}</p>
+      <p className="text-[12px] text-white/70 lg:truncate" title={name}>{name}</p>
+      {/* Two of them on two AIs: their names say which. */}
+      {!/GPT|Claude/.test(name) && <p className={cn('truncate text-[12px]', step.standIn ? 'text-amber-300' : 'text-white/50')} title={step.standIn ? 'Stands in for the AI it is set to' : undefined}>{aiWord(step.model)}{step.standIn && ', standing in'}</p>}
+      <p className={cn('mt-1.5 truncate text-[13px] font-medium tabular-nums', ink[state])}>{state === 'stuck' ? `${step.queued} stuck` : off ? 'off' : says}</p>
       {step.failed24h > 0 && <p className="truncate text-[12px] tabular-nums text-red-300">{step.failed24h} failed</p>}
     </li>
   );
 }
 
-function Lane({ maker, game, now }: { maker: HarnessLineMaker; game: HarnessGameLine; now: number }) {
+/** Pure: the server's words about a maker, for somebody who is no programmer. */
+export const plainMaker = (text: string): string => text
+  .replace('Questions loaded in bulk before HQ took over.', 'Many questions at once, from the time before HQ.').replace(/ Number questions are counted outside HQ and leave no jobs here\./, '')
+  .replace(/^Answer blind$/, 'Answer it too').replace(/answer each one blind before it goes live/, 'answer each one without seeing our answer, before players get it').replace(/^Web pages, read live$/, 'Web pages, read while writing')
+  .replace(/^AI memory$/, 'What the AI knew').replace('with the gate on, one goes in by itself', 'one can go in by itself');
+
+/** Pure: a way into the game by who makes it, not by what it is called inside. */
+export const makerName = (name: string): string => ({ 'Question line': 'What the Question Maker writes', 'Kick Off line': 'What the Kick Off Writer writes', 'Older question loads': 'Older questions' } as Record<string, string>)[name] ?? name;
+
+export function Lane({ maker, game, now, brief }: { maker: HarnessLineMaker; game: HarnessGameLine; now: number; /** The 24 hours are said once over the drawing, not in every box. */ brief?: boolean }) {
   const off = maker.state === 'off';
   const states = maker.steps.map(stepState);
   const wire = (i: number): 'live' | 'today' | 'still' | 'broken' => {
@@ -193,26 +113,26 @@ function Lane({ maker, game, now }: { maker: HarnessLineMaker; game: HarnessGame
   const last = maker.steps.length ? (off || !maker.steps[maker.steps.length - 1].done24h ? 'still' : 'today') : maker.state === 'working' ? 'live' : maker.state === 'today' ? 'today' : 'still';
   return (
     <div>
-      <p className="mb-2 text-[13px] text-white/70"><b className="font-semibold text-white">{maker.name}</b>{off ? ', switched off' : ''}. {maker.what}</p>
+      <p className="mb-2 text-[13px] text-white/70"><b className="font-semibold text-white">{makerName(maker.name)}</b>{off ? ', switched off' : ''}. {plainMaker(maker.what)}</p>
       <ol className="flex flex-col lg:flex-row" aria-label={maker.name}>
         <li className={cn(BOX, 'border-white/15 lg:flex-none lg:basis-36')}>
           <p className="text-sm font-semibold text-white">Reads</p>
-          {maker.reads.map((r) => <p key={r} className="text-[12px] leading-snug text-white/70">{r}</p>)}
+          {maker.reads.map((r) => <p key={r} className="text-[12px] leading-snug text-white/70">{plainMaker(r)}</p>)}
         </li>
-        {maker.steps.map((s, i) => [<Wire key={`w${s.name}`} state={wire(i)} />, <StepBox key={s.name} step={s} off={off} />])}
+        {maker.steps.map((s, i) => [<Wire key={`w${s.name}`} state={wire(i)} />, <StepBox key={s.name} step={s} off={off} brief={brief} />])}
         {maker.steps.length === 0 && [
           <Wire key="w" state={last} />,
           <li key="box" className={cn(BOX, maker.state === 'working' ? 'hq-node-live border-brand' : maker.run === 'person' || off ? 'border-dashed border-white/30' : 'border-white/25')}>
-            <p className="text-sm font-semibold text-white">{maker.run === 'person' ? 'A person runs a script' : maker.name}</p>
+            <p className="text-sm font-semibold text-white">{maker.run === 'person' ? 'Added by hand' : maker.name}</p>
             <p className="text-[12px] text-white/70">{RUN_BY[maker.run]}</p>
-            <p className={cn('mt-1.5 text-[13px]', maker.state === 'working' ? 'text-brand' : 'text-white/80')}>{maker.doing ?? (maker.lastAt ? `Last added ${formatRelative(maker.lastAt, now)}` : 'No sign of its last run')}</p>
+            <p className={cn('mt-1.5 text-[13px]', maker.state === 'working' ? 'text-brand' : 'text-white/80')}>{maker.doing ?? (maker.lastAt ? `Last added ${formatRelative(maker.lastAt, now)}` : 'HQ does not know when the last came')}</p>
           </li>,
         ]}
         <Wire state={last} />
         <li className={cn(BOX, 'border-white/15 lg:flex-none lg:basis-36')}>
           <p className="truncate text-sm font-semibold text-white">In the game</p>
-          <p className="font-display text-xl font-semibold leading-tight tabular-nums text-white">{n(game.daysLeft ?? game.stock)}</p>
-          <p className="text-[12px] text-white/70">{game.daysLeft !== null ? 'days ready after today' : game.unit[game.stock === 1 ? 0 : 1]}</p>
+          {brief ? <p className="text-[12px] text-white/70">Players can get it</p> : <><p className="font-display text-xl font-semibold leading-tight tabular-nums text-white">{n(game.daysLeft ?? game.stock)}</p>
+          <p className="text-[12px] text-white/70">{game.daysLeft !== null ? 'days ready after today' : game.unit[game.stock === 1 ? 0 : 1]}</p></>}
         </li>
       </ol>
     </div>
@@ -220,7 +140,7 @@ function Lane({ maker, game, now }: { maker: HarnessLineMaker; game: HarnessGame
 }
 
 const dayLabel = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
-function MadeChart({ game }: { game: HarnessGameLine }) {
+export function MadeChart({ game }: { game: HarnessGameLine }) {
   const [at, setAt] = useState<number | null>(null);
   const rows = game.made;
   const top = Math.max(1, ...rows.map((r) => r.n));
@@ -251,25 +171,50 @@ function MadeChart({ game }: { game: HarnessGameLine }) {
   );
 }
 
-const host = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; } };
-export function ItemCard({ item, children }: { item: HarnessShelfItem; children?: ReactNode }) {
+export const host = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; } };
+export interface Board { across: string[]; down: Array<{ name: string; answers: number[] }> }
+/** Pure: a 3×3 board out of its text, "A, B, C × D, E, F" and a line for each row, "A: D 5, E 7, F 9". Null: something else. */
+export function boardOf(item: Pick<HarnessShelfItem, 'title' | 'lines'>): Board | null {
+  const [left, top, more] = item.title.split(' × ');
+  if (!left || !top || more !== undefined || item.lines.length !== 3) return null;
+  const across = top.split(', ');
+  const down = left.split(', ').map((name, i) => {
+    const parts = item.lines[i]?.text.startsWith(`${name}: `) ? item.lines[i]!.text.slice(name.length + 2).split(', ') : [];
+    return { name, answers: parts.map((p, k) => (across[k] !== undefined && p.startsWith(`${across[k]} `) ? Number(p.slice(across[k].length + 1).replace(/,/g, '')) : NaN)) };
+  });
+  return across.length === 3 && down.length === 3 && down.every((d) => d.answers.length === 3 && d.answers.every(Number.isFinite)) ? { across, down } : null;
+}
+function BoardTable({ board }: { board: Board }) {
+  return (
+    <table className="w-full table-fixed border-separate border-spacing-1 text-center text-[13px] text-slate-950">
+      <caption className="pb-2 text-left text-[13px] text-slate-600">In each square: how many footballers are a right answer.</caption>
+      <colgroup><col className="w-[21%]" /><col /><col /><col /></colgroup>
+      <thead><tr><td />{board.across.map((c) => <th key={c} scope="col" className="pb-1 align-bottom text-[11px] font-semibold tracking-tight [overflow-wrap:anywhere] sm:px-1 sm:text-[13px]">{c}</th>)}</tr></thead>
+      <tbody>{board.down.map((d) => <tr key={d.name}><th scope="row" className="pr-1 text-left text-[11px] font-semibold tracking-tight [overflow-wrap:anywhere] sm:pr-2 sm:text-[13px]">{d.name}</th>{d.answers.map((v, i) => <td key={i} className="h-14 rounded-lg bg-slate-100 text-base font-semibold tabular-nums">{n(v)}</td>)}</tr>)}</tbody>
+    </table>
+  );
+}
+
+export function ItemCard({ item, facts, children }: { item: HarnessShelfItem; /** Who made it and when, line by line, in place of the small print. */ facts?: ReadonlyArray<readonly [string, ReactNode]>; children?: ReactNode }) {
   const choices = item.lines.some((l) => l.mark === 'wrong');
+  const board = boardOf(item);
   return (
     <li className="border-b border-slate-100 px-4 py-3.5 last:border-b-0">
-      <p className="text-sm font-semibold leading-snug text-slate-950">{item.title}</p>
-      {item.lines.length > 0 && (
+      {board ? <BoardTable board={board} /> : <p className="text-sm font-semibold leading-snug text-slate-950">{sayMatch(item.title)}</p>}
+      {!board && item.lines.length > 0 && (
         <ul className={cn('mt-1.5 text-[13px] leading-snug', choices ? 'grid gap-x-6 gap-y-1 sm:grid-cols-2' : 'space-y-1')}>
           {item.lines.map((l, i) => (
             <li key={i} className={cn('flex items-start gap-1.5', l.mark === 'right' ? 'text-emerald-800' : 'text-slate-600', l.mark === 'right' && choices && 'font-semibold')}>
               {l.mark === 'right' ? <Check className="mt-px h-3.5 w-3.5 shrink-0" aria-label="Right" /> : choices && <span className="mt-px w-3.5 shrink-0" aria-hidden />}
-              <span className="min-w-0 break-words">{l.text}</span>
+              <span className="min-w-0 break-words">{choices ? l.text : sayMatch(l.text).replace(/^[a-z]/, (c) => c.toUpperCase())}</span>
             </li>
           ))}
         </ul>
       )}
-      {item.note && <p className="mt-1.5 text-[13px] leading-snug text-amber-800">{item.note}</p>}
+      {item.note && <p className="mt-1.5 text-[13px] leading-snug text-slate-700">{item.note.replace(/^the official record has the same minute$/, 'The answer is the minute of this goal. HQ does not show it here yet.').replace(/^[a-z]/, (c) => c.toUpperCase())}</p>}
+      {facts && <dl className="mt-3 grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3 gap-y-1 border-t border-slate-100 pt-3 text-[13px] leading-snug sm:grid-cols-[7rem_minmax(0,1fr)]">{facts.map(([label, text]) => [<dt key={label} className="font-semibold text-slate-950">{label}</dt>, <dd key={`${label}-text`} className="min-w-0 text-slate-800 [overflow-wrap:anywhere]">{text}</dd>])}</dl>}
       <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[12px] text-slate-500">
-        {[...item.tags, item.madeBy, item.madeAt && formatTbilisi(item.madeAt)].filter(Boolean).map((t, i) => <span key={i}>{t}</span>)}
+        {(facts ? [] : [...item.tags, item.madeBy, item.madeAt && formatTbilisi(item.madeAt)]).filter(Boolean).map((t, i) => <span key={i}>{t}</span>)}
         {item.missing.length > 0 && <span className="text-amber-800">Not written in {item.missing.join(', ')}</span>}
         {item.sources.map((u) => <a key={u} href={u} target="_blank" rel="noreferrer" className="text-sky-700 underline decoration-sky-300 underline-offset-2 hover:decoration-sky-700">{host(u)}</a>)}
       </p>
@@ -289,13 +234,13 @@ function Find({ value, onChange, label }: { value: string; onChange: (v: string)
   );
 }
 
-const groupNote = (g: HarnessShelfGroup) => [g.note, g.split.map((s) => `${n(s.n)} ${s.name}`).join(', '), g.fresh > 0 && g.live + g.off > 1 ? `${n(g.fresh)} new in 14 days` : ''].filter(Boolean).join('. ');
-const isCalendar = (shelf: HarnessShelf) => shelf.key === 'days' || shelf.key === 'show';
+export const groupNote = (g: HarnessShelfGroup) => [g.note, g.split.map((s) => `${n(s.n)} ${s.name}`).join(', '), g.fresh > 0 && g.live + g.off > 1 ? `${n(g.fresh)} new in 14 days` : ''].filter(Boolean).join('. ');
+export const isCalendar = (shelf: HarnessShelf) => shelf.key === 'days' || shelf.key === 'show';
 /** What the AI editor said: one question can stand in two of its groups, so the groups are not added up. */
-const isJudged = (shelf: HarnessShelf) => shelf.key === 'judged';
+export const isJudged = (shelf: HarnessShelf) => shelf.key === 'judged';
 /** Pure: what is opened first: today for a calendar, what looks wrong for the editor's word, else everything, the newest first. */
-export const firstGroup = (shelf: HarnessShelf): string => (isCalendar(shelf) ? (shelf.groups.find((g) => g.note === 'Today') ?? shelf.groups[0])?.key ?? '' : isJudged(shelf) ? shelf.groups[0]?.key ?? '' : '');
-const sizeOf = (shelf: HarnessShelf) => shelf.groups.filter((g) => !isJudged(shelf) || g.key !== 'doubt').reduce((t, g) => t + g.live + g.off, 0);
+export const firstGroup = (shelf: HarnessShelf): string => (isCalendar(shelf) ? (shelf.groups.find((g) => g.note.split(' · ')[0] === 'Today') ?? shelf.groups[0])?.key ?? '' : isJudged(shelf) ? shelf.groups[0]?.key ?? '' : '');
+export const sizeOf = (shelf: HarnessShelf) => shelf.groups.filter((g) => !isJudged(shelf) || g.key !== 'doubt').reduce((t, g) => t + g.live + g.off, 0);
 
 function Shelf({ game, maker, shelf, first, open: opened }: { game: string; /** Who makes it, for an item that does not say. */ maker: string; shelf: HarnessShelf; first?: { group: string; page: HarnessShelfPage; at: string }; /** The group to start with. */ open?: string }) {
   const warm = useWarmHarnessGames();
@@ -401,7 +346,7 @@ export function HowMade({ makers, recipe }: { makers: readonly HarnessLineMaker[
               {m.steps.map((s, i) => (
                 <li key={s.name} className="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-2 text-[13px]">
                   <span className="font-semibold tabular-nums text-slate-500">{i + 1}</span>
-                  <div><p className="text-slate-950"><b className="font-semibold">{s.name}</b> <span className="text-slate-500">{s.agentName}, {modelVersion(s.model)}</span></p><p className="mt-0.5 leading-snug text-slate-700">{s.does}</p></div>
+                  <div><p className="text-slate-950"><b className="font-semibold">{s.name}</b> <span className="text-slate-500">{s.agentName}, {aiWord(s.model)}</span></p><p className="mt-0.5 leading-snug text-slate-700">{s.does}</p></div>
                 </li>
               ))}
             </ol>
@@ -424,7 +369,7 @@ export function HowMade({ makers, recipe }: { makers: readonly HarnessLineMaker[
   );
 }
 
-export function GameLineView({ game, now, onBack, waiting = false }: { game: HarnessGameLineDetail; now: number; onBack: () => void; /** Its questions are still on their way. */ waiting?: boolean }) {
+export function GameLineView({ game, now, onBack, waiting = false, actions }: { game: HarnessGameLineDetail; now: number; onBack: () => void; actions?: ReactNode; /** Its questions are still on their way. */ waiting?: boolean }) {
   const [shelf, setShelf] = useState(game.shelves[0]?.key);
   /** Opened from above the list; `asked` counts, so the same button works again after another group was picked. */
   const [group, setGroup] = useState<{ key: string; asked: number }>();
@@ -437,7 +382,7 @@ export function GameLineView({ game, now, onBack, waiting = false }: { game: Har
     <div className="space-y-8">
       <div>
         <button type="button" onClick={onBack} className="flex items-center gap-1.5 rounded text-[13px] font-medium text-slate-600 hover:text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"><ArrowLeft className="h-4 w-4" aria-hidden /> All games</button>
-        <h2 className="mt-2 font-display text-2xl font-semibold tracking-tight text-slate-950">{game.name}</h2>
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-x-6 gap-y-2"><h2 className="font-display text-2xl font-semibold tracking-tight text-slate-950">{game.name}</h2>{actions}</div>
         <p className="mt-1 flex flex-wrap items-center gap-x-2 text-sm">
           <span className={cn('h-2.5 w-2.5 shrink-0 rounded-full', toneOf(game.status.tone).dot)} aria-hidden />
           <span className={cn('font-semibold', toneOf(game.status.tone).ink)}>{game.status.label}</span>
@@ -504,14 +449,15 @@ function OneGame({ game, onBack }: { game: string; onBack: () => void }) {
   const { data, error, refetch, isPlaceholderData } = useHarnessGameLine(game);
   const now = useHqClock();
   if (!data) return error ? <LoadErrorState error={error} fallback="This game could not be loaded" onRetry={() => void refetch()} /> : <Loading />;
-  return <>{error && <RefreshErrorBanner className="mb-4" />}<GameLineView game={data} now={now.getTime()} onBack={onBack} waiting={isPlaceholderData} /></>;
+  return <>{error && <RefreshErrorBanner className="mb-4" />}<GameLineView game={data} now={now.getTime()} onBack={onBack} waiting={isPlaceholderData} actions={<GameActions game={data} />} /></>;
 }
 
 function AllGames({ onOpen }: { onOpen: (game: string) => void }) {
   const { data, error, refetch } = useHarnessGameLines();
+  const now = useHqClock(30_000).getTime();
   const warm = useWarmHarnessGames();
   if (!data) return error ? <LoadErrorState error={error} fallback="The games could not be loaded" onRetry={() => void refetch()} /> : <Loading />;
-  return <>{error && <RefreshErrorBanner className="mb-4" />}<MarkedBad names={new Map(data.games.map((g) => [g.key, g.name]))} onOpen={onOpen} /><GameListView data={data} onOpen={onOpen} onPoint={warm.game} /></>;
+  return <>{error && <RefreshErrorBanner className="mb-4" />}<MarkedBad names={new Map(data.games.map((g) => [g.key, g.name]))} onOpen={onOpen} /><GamesDesk data={data} now={now} onOpen={onOpen} onPoint={warm.game} /></>;
 }
 
 export function EachGame({ game, onGame }: { game: string | null; onGame: (game: string | null) => void }) {

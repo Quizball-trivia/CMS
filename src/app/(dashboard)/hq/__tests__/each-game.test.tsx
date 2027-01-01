@@ -5,7 +5,7 @@ import type { HarnessGameLine, HarnessGameLineDetail, HarnessLineMaker, HarnessL
 const items = vi.fn((..._args: unknown[]) => ({ data: { pages: [{ total: 1, items: [thing()] }] }, isPending: false, isError: false, hasNextPage: false }));
 vi.mock('@/hooks', () => ({ useHarnessGameItems: (...a: unknown[]) => items(...a), useHarnessGameLine: vi.fn(), useHarnessGameLines: vi.fn(), useHqClock: () => Date.now(), useWarmHarnessGames: () => vi.fn(), useHarnessMarks: () => ({}), useSetHarnessMark: () => ({}), useSettleHarnessMark: () => ({}) }));
 
-const { gameGroups, GameLineView, GameListView, HowMade, ItemCard, modelVersion, stepState } = await import('../content/each-game');
+const { firstGroup, GameLineView, HowMade, ItemCard, aiWord, stepState } = await import('../content/each-game');
 const { shareText } = await import('../content/quality');
 
 // Invented games.
@@ -25,32 +25,6 @@ const detail = (over: Partial<HarnessGameLineDetail> = {}): HarnessGameLineDetai
 
 afterEach(() => { cleanup(); items.mockClear(); });
 
-describe('the list of games', () => {
-  it('puts what needs a look first, the worst on top, and names a game that plays the same questions under it', () => {
-    const groups = gameGroups([game('a', 'ok'), game('b', 'off'), game('c', 'stuck'), game('d', 'hand'), game('e', 'ok', { sameAs: 'a' })]);
-    expect(groups.map((g) => [g.key, g.games.map((x) => x.key)])).toEqual([['look', ['c', 'b']], ['runs', ['a']], ['hand', ['d']]]);
-    expect(groups[1].games[0].also.map((x) => x.key)).toEqual(['e']);
-  });
-
-  it('opens a game named under another one by itself', () => {
-    const open = vi.fn();
-    render(<GameListView data={{ at: AT, paused: false, games: [game('a', 'ok'), game('e', 'quiet', { sameAs: 'a' })] }} onOpen={open} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Game e' }));
-    expect(open.mock.calls).toEqual([['e']]);
-  });
-
-  it('says how many were made today, warms a game up when it is pointed at, and opens it', () => {
-    const [open, point] = [vi.fn(), vi.fn()];
-    render(<GameListView data={{ at: AT, paused: false, games: [game('a', 'ok')] }} onOpen={open} onPoint={point} />);
-    expect(screen.getByText(/2 today/)).toBeTruthy();
-    expect(screen.getAllByText(/Opus 5\.6/).length).toBeGreaterThan(0);
-    fireEvent.pointerEnter(screen.getByRole('button', { name: 'Game a' }).closest('li')!);
-    expect(point).toHaveBeenCalledWith('a');
-    fireEvent.click(screen.getByRole('button', { name: 'Game a' }));
-    expect(open).toHaveBeenCalledWith('a');
-  });
-});
-
 describe('one game', () => {
   it('reads the worst thing about a step first', () => {
     expect(stepState(step({ stuck: 'no seat', running: 1 }))).toBe('stuck');
@@ -63,7 +37,7 @@ describe('one game', () => {
   });
 
   it('names a model as people do', () => {
-    expect(['claude-opus-5-6', 'claude-haiku-5-5-20260101', 'claude-fable-6', 'gpt-6.1-sol', 'other'].map(modelVersion)).toEqual(['Opus 5.6', 'Haiku 5.5', 'Fable 6', 'GPT 6.1', 'other']);
+    expect(['claude-opus-5-6', 'claude-haiku-5-5-20260101', 'claude-fable-6', 'gpt-6.1-sol', 'other'].map(aiWord)).toEqual(['Claude', 'Claude', 'Claude', 'GPT', 'other']);
   });
 
   it('shows why it is stuck and what failed', () => {
@@ -110,7 +84,7 @@ describe('how good the questions are', () => {
     expect(items.mock.calls.at(-1)![2]).toEqual({ group: 'good', q: undefined });
     fireEvent.click(screen.getByRole('button', { name: 'See 3' }));
     expect(items.mock.calls.at(-1)![2]).toEqual({ group: 'bad', q: undefined });
-    fireEvent.click(screen.getByRole('button', { name: 'Check it' }));
+    fireEvent.click(screen.getByRole('button', { name: 'See it' }));
     expect(items.mock.calls.at(-1)![2]).toEqual({ group: 'doubt', q: undefined });
     fireEvent.click(screen.getByRole('button', { name: /^room/ }));
     expect(items.mock.calls.at(-1)!.slice(0, 3)).toEqual(['a', 'room', { group: undefined, q: undefined }]);
@@ -123,7 +97,7 @@ describe('how good the questions are', () => {
 
   it('says at a question what the editor said of it', () => {
     render(<ul><ItemCard item={thing({ quality: { verdict: 'bad', reasons: ['too obvious'], right: 95, doubt: 'Moon Rovers wear blue', why: 'Everybody knows it.', at: AT } })} /></ul>);
-    expect(screen.getByText('AI editor: weak, too obvious.')).toBeTruthy();
+    expect(screen.getByText('The Quality Reader: weak, too obvious.')).toBeTruthy();
     expect(screen.getByText(/About 95 of 100 fans/)).toBeTruthy();
     expect(screen.getByText(/Moon Rovers wear blue/)).toBeTruthy();
   });
@@ -148,5 +122,14 @@ describe('how it is made', () => {
     expect(screen.queryByText(/not switched on/)).toBeNull();
     rerender(<HowMade makers={[maker()]} recipe={null} />);
     expect(container.innerHTML).toBe('');
+  });
+});
+
+describe('which day of a calendar HQ opens first', () => {
+  const days = (...notes: string[]) => ({ key: 'days', title: 'Days', group: ['day', 'days'] as [string, string], item: ['part', 'parts'] as [string, string], href: null, search: false,
+    groups: notes.map((note, i) => ({ key: `2027-03-0${i + 1}`, name: `Day ${i + 1}`, live: 1, off: 0, fresh: 0, lastAt: null, split: [], note })) });
+  it('is today, also when today holds a weak puzzle', () => {
+    expect(firstGroup(days('Played', 'Today', ''))).toBe('2027-03-02');
+    expect(firstGroup(days('Played', 'Today · One weak puzzle', 'One weak puzzle'))).toBe('2027-03-02');
   });
 });

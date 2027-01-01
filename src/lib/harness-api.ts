@@ -1,10 +1,30 @@
 // Data layer for the HQ Content tab (`/admin/harness`), through the shared apiClient like hq-api.ts.
+import type {
+  LocalDeskCancelOrderResult,
+  LocalDeskConfirmIdeaResult,
+  LocalDeskStopCampaignResult,
+  LocalDeskStopTopicResult,
+  LocalDeskCreateOrderPayload,
+  LocalDeskCreateOrderResult,
+  LocalDeskData,
+  LocalDeskEditorItem,
+  LocalDeskIdeaChange,
+  LocalDeskOrder,
+  DeskLook,
+  DeskQueueFilter, LocalDeskBringBackPayload, LocalDeskBringBackResult, LocalDeskReadItPayload, LocalDeskReadItResult, LocalDeskReviewPayload,
+  LocalDeskReviewResult,
+  LocalDeskUndoResult,
+} from '@/app/(dashboard)/hq/local/local-desk.types';
 import { apiClient } from '@/services';
-import type { HarnessAgentLatest, HarnessAgentsWork, HarnessMade, HarnessMadeQuery, HarnessMadeText, HarnessGameLines, HarnessGameLineDetail, HarnessShelfPage, HarnessAnswerChecks, HarnessTransfers, HarnessTransferScout, HarnessTransfersQuery, HarnessTriedAnswer, HarnessFlow, HarnessFootball, HarnessFootballClubDetail, HarnessFootballPeople, HarnessMakers, HarnessRefused, HarnessRefusedAnswer, HarnessShowEmail, HarnessContentDay, HarnessContentMap, HarnessComedian, HarnessComedianReaction, HarnessEngTask, HarnessEngTaskStatus, HarnessEngTasks, HarnessDayRound, HarnessDays, HarnessFeedback, HarnessFeedbackPastEmails, HarnessFeedbackRead, HarnessIdeaKind, HarnessMarket, HarnessGameChange, HarnessGameChanges, HarnessGames, HarnessReport, HarnessReports, HarnessCreateEvent, HarnessCreateRequest, HarnessItemAction, HarnessOverview, HarnessPriority, HarnessSettings, HarnessUpdateSettingsRequest, HarnessOutreach, HarnessOutreachMessage, HarnessOutreachSettings, HarnessOutreachUpdate, HarnessInvestorStatus, HarnessReplyDecision, HarnessItemMark, HarnessMarks, HarnessShelfItem, QuestionChecker, QuestionPutBack, HarnessAnswerFind, HarnessAnswerTester, HarnessTrial, HarnessTrialGame, HarnessTrialTitle, CountryGame, CountryLevel, CountryList, CountryOrder, CountryOrderBody, CountryView, GoalBoards, GoalDecision, GoalState } from '@/types';
+import type { EditorAccess, EditorRight } from '@/lib/editor-pages';
+import type { HqOnlineNow, EditorAnswers, EditorAnswerWord, EditorGoals, EditorGoalWord, HarnessHurtBoard, HarnessHurtDay, HarnessOutputBoard, HarnessReadsBoard, HarnessAgentLatest, HarnessAgentsWork, HarnessMade, HarnessMadeQuery, HarnessMadeText, HarnessGameLines, HarnessGameLineDetail, HarnessShelfPage, HarnessAnswerChecks, HarnessTransfers, HarnessTransferScout, HarnessTransfersQuery, HarnessTriedAnswer, HarnessFlow, HarnessFootball, HarnessFootballClubDetail, HarnessFootballPeople, HarnessMakers, HarnessRefused, HarnessRefusedAnswer, HarnessReportedPage, HarnessShowEmail, HarnessContentDay, HarnessContentMap, HarnessEngTask, HarnessEngTaskStatus, HarnessEngTasks, HarnessDayRound, HarnessDays, HarnessFeedback, HarnessFeedbackPastEmails, HarnessFeedbackRead, HarnessIdeaKind, HarnessMarket, HarnessGameChange, HarnessGameChanges, HarnessGames, HarnessReport, HarnessReports, HarnessCreateEvent, HarnessCreateRequest, HarnessItemAction, HarnessOverview, HarnessPriority, HarnessSettings, HarnessUpdateSettingsRequest, HarnessOutreach, HarnessOutreachMessage, HarnessOutreachSettings, HarnessOutreachUpdate, HarnessInvestorStatus, HarnessReplyDecision, HarnessItemMark, HarnessMarks, HarnessShelfItem, QuestionChecker, QuestionByHand, QuestionPutBack, HarnessAnswerFind, HarnessAnswerTester, HarnessTrial, HarnessTrialGame, HarnessTrialTitle, CountryGame, CountryLevel, CountryList, CountryView, AskCategory, AskContentBody, AskedContent, ContentDesk, CountryAsked, GoalBoards, GoalDecision, GoalState, HarnessDoubtChecker, KickOffCopies, KickOffCopyFound, KickOffCopyPair, KickOffCopyProtection } from '@/types';
 
 const BASE = '/admin/harness';
 
 export const harnessApi = {
+  onlineNow(): Promise<HqOnlineNow> {
+    return apiClient.get<HqOnlineNow>(`${BASE}/online-now`);
+  },
   games(): Promise<HarnessGames> {
     return apiClient.get<HarnessGames>(`${BASE}/games`);
   },
@@ -50,7 +70,7 @@ export const harnessApi = {
     return apiClient.get<HarnessShelfPage>(`${BASE}/content/games/${encodeURIComponent(game)}/${encodeURIComponent(shelf)}?${params}`);
   },
   /** One person's word on one item; `mark: null` takes it back. */
-  setMark(game: string, shelf: string, body: { itemId: string; mark: 'good' | 'bad' | null; reasons?: string[]; note?: string } & Partial<Pick<HarnessShelfItem, 'title' | 'lines' | 'tags' | 'madeBy'>>) {
+  setMark(game: string, shelf: string, body: { itemId: string; mark: 'good' | 'bad' | null; reasons?: string[]; note?: string; /** Reports of players that were shown with it: the mark answers these and no others. */ reports?: string[]; } & Partial<Pick<HarnessShelfItem, 'title' | 'lines' | 'tags' | 'madeBy'>>) {
     return apiClient.put<{ itemId: string; marks: HarnessItemMark[] }>(`${BASE}/content/games/${encodeURIComponent(game)}/${encodeURIComponent(shelf)}/mark`, body);
   },
   marks(query: { game?: string; open?: boolean } = {}): Promise<HarnessMarks> {
@@ -69,11 +89,19 @@ export const harnessApi = {
     return apiClient.get<Omit<HarnessFootball, 'clubs'>>(`${BASE}/football/summary`);
   },
   /** Answers players typed and a game refused, read again every day. */
-  refused(): Promise<HarnessRefused> {
-    return apiClient.get<HarnessRefused>(`${BASE}/refused`);
+  refused(game = ''): Promise<HarnessRefused> {
+    return apiClient.get<HarnessRefused>(`${BASE}/refused${game ? `?game=${encodeURIComponent(game)}` : ''}`);
   },
   decideRefused(id: string, state: 'ready' | 'held'): Promise<HarnessRefusedAnswer> {
     return apiClient.put<HarnessRefusedAnswer>(`${BASE}/refused/${encodeURIComponent(id)}/state`, { state });
+  },
+  /** What players reported in the games, a page at a time: what waits for a person first. */
+  playerReports(page: number): Promise<HarnessReportedPage> {
+    return apiClient.get<HarnessReportedPage>(`${BASE}/player-reports?page=${page}`);
+  },
+  /** "It is fine": closes the reports the person was shown (`reports`), and with the last of them the row. `left`: what is open still. An older server closes the row, and takes no `reports`. */
+  playerReportFine(body: { game: string; shelf: string; itemId: string; reports?: string[] }): Promise<{ state: string; said: string; left?: number }> {
+    return apiClient.put<{ state: string; said: string; left?: number }>(`${BASE}/player-reports/fine`, body);
   },
   /** This season's transfers, and whether the games count each footballer for his new club. */
   transfers(query: HarnessTransfersQuery): Promise<HarnessTransfers> {
@@ -139,9 +167,112 @@ export const harnessApi = {
   putQuestionBack(id: string) {
     return apiClient.post<QuestionPutBack>(`/admin/question-checker/questions/${encodeURIComponent(id)}/back`, {});
   },
+  /** May a person take this question out here, and has one done it. */
+  questionByHand(id: string) {
+    return apiClient.get<QuestionByHand>(`/admin/question-checker/questions/${encodeURIComponent(id)}`);
+  },
+  /** `version`: the question as the person read it; one corrected since is not taken out. */
+  takeQuestionOut(id: string, version?: string) {
+    return apiClient.post<QuestionByHand>(`/admin/question-checker/questions/${encodeURIComponent(id)}/out`, version ? { version } : {});
+  },
+  undoTakeQuestionOut(id: string, removedAt: string) {
+    return apiClient.post<QuestionPutBack>(`/admin/question-checker/questions/${encodeURIComponent(id)}/undo-out`, { removedAt });
+  },
+  /** What the Quality Reader found untrue, looked up by two AIs: what waits for a person, and what they did. */
+  doubtChecker(): Promise<HarnessDoubtChecker> {
+    return apiClient.get<HarnessDoubtChecker>('/admin/doubt-checker');
+  },
+  decideDoubt(id: string, action: 'fine' | 'out' | 'undo') {
+    return apiClient.put<{ state: string; note: string }>(`/admin/doubt-checker/${encodeURIComponent(id)}/decision`, { action });
+  },
   /** What the players of each country play, and what they are shown more or less of. */
   countries(days: number): Promise<CountryList> {
     return apiClient.get<CountryList>(`${BASE}/countries?days=${days}`);
+  },
+  /** HQ -> Local content (Tato's desk): access probe, fast prepared read, review/undo, orders, and ideas. */
+  /** `rights` and `waiting`: missing on an older server. */
+  localDeskMe(): Promise<{ localEditor: boolean; role: string } & Partial<EditorAccess>> {
+    return apiClient.get(`${BASE}/local-desk/me`);
+  },
+  /** An editor's two other pages. */
+  editorGoals(): Promise<EditorGoals> {
+    return apiClient.get<EditorGoals>(`${BASE}/local-desk/goals`);
+  },
+  editorDecideGoal({ id, ...body }: { id: string; word: EditorGoalWord; at: string; note?: string }): Promise<{ state: string }> {
+    return apiClient.post(`${BASE}/local-desk/goals/${encodeURIComponent(id)}`, body);
+  },
+  editorAnswers(): Promise<EditorAnswers> {
+    return apiClient.get<EditorAnswers>(`${BASE}/local-desk/answers`);
+  },
+  editorDecideAnswer({ kind, id, word }: { kind: 'doubts' | 'refused'; id: string; word: EditorAnswerWord }): Promise<{ note: string }> {
+    return apiClient.post(`${BASE}/local-desk/answers/${kind}/${encodeURIComponent(id)}`, { word });
+  },
+  editorUndo(page: 'goals' | 'answers', decisionId: string): Promise<{ undone: true; /** What became of it, when it does not wait here again. */ note: string }> {
+    return apiClient.delete(`${BASE}/local-desk/${page}/decisions/${encodeURIComponent(decisionId)}`);
+  },
+  localDesk(
+    country?: string,
+    filter?: DeskQueueFilter,
+    game?: 'moneyDrop' | 'careerPath' | 'missingXi' | 'countdown',
+    look: DeskLook = {},
+  ): Promise<LocalDeskData> {
+    const params = new URLSearchParams();
+    if (country) params.set('country', country);
+    if (filter) params.set('filter', filter);
+    if (game) params.set('game', game);
+    for (const [key, value] of Object.entries(look)) if (value) params.set(key, value);
+    const qs = params.toString();
+    return apiClient.get<LocalDeskData>(`${BASE}/local-desk${qs ? `?${qs}` : ''}`);
+  },
+  localDeskReview(itemId: string, body: LocalDeskReviewPayload): Promise<LocalDeskReviewResult> {
+    return apiClient.post(`${BASE}/local-desk/review/${encodeURIComponent(itemId)}`, body);
+  },
+  localDeskBringBack(itemId: string, body: LocalDeskBringBackPayload): Promise<LocalDeskBringBackResult> {
+    return apiClient.post(`${BASE}/local-desk/bring-back/${encodeURIComponent(itemId)}`, body);
+  },
+  localDeskReadIt(itemId: string, body: LocalDeskReadItPayload): Promise<LocalDeskReadItResult> {
+    return apiClient.post(`${BASE}/local-desk/read-it/${encodeURIComponent(itemId)}`, body);
+  },
+  localDeskUndoDecision(decisionId: string): Promise<LocalDeskUndoResult> {
+    return apiClient.delete(`${BASE}/local-desk/decisions/${encodeURIComponent(decisionId)}`);
+  },
+  localDeskCreateOrder(body: LocalDeskCreateOrderPayload): Promise<LocalDeskCreateOrderResult> {
+    return apiClient.post(`${BASE}/local-desk/orders`, body);
+  },
+  localDeskPress(requestKey: string): Promise<{ order: LocalDeskOrder | null; givenUp: boolean }> {
+    return apiClient.get(`${BASE}/local-desk/presses/${encodeURIComponent(requestKey)}`);
+  },
+  localDeskGiveUpPress(requestKey: string): Promise<{ order: LocalDeskOrder | null; givenUp: boolean }> {
+    return apiClient.post(`${BASE}/local-desk/presses/${encodeURIComponent(requestKey)}/give-up`, {});
+  },
+  localDeskCancelOrder(orderId: string): Promise<LocalDeskCancelOrderResult> {
+    return apiClient.post(`${BASE}/local-desk/orders/${encodeURIComponent(orderId)}/cancel`, {});
+  },
+  localDeskStopCampaign(campaignId: string): Promise<LocalDeskStopCampaignResult> {
+    return apiClient.post(`${BASE}/local-desk/campaigns/${encodeURIComponent(campaignId)}/stop`, {});
+  },
+  localDeskStopTopic(topicId: string): Promise<LocalDeskStopTopicResult> {
+    return apiClient.post(`${BASE}/local-desk/topics/${encodeURIComponent(topicId)}/stop`, {});
+  },
+  localDeskConfirmIdea(ideaId: string, change: LocalDeskIdeaChange): Promise<LocalDeskConfirmIdeaResult> {
+    return apiClient.post(`${BASE}/local-desk/ideas/${encodeURIComponent(ideaId)}/confirm`, change);
+  },
+  localDeskDeclineIdea(ideaId: string, reason?: string): Promise<{ ideaId: string; status: 'declined' }> {
+    return apiClient.post(`${BASE}/local-desk/ideas/${encodeURIComponent(ideaId)}/decline`, reason ? { reason } : {});
+  },
+  /** Admin-only management of people who can work on /hq/local. */
+  localDeskEditors(): Promise<{ items: LocalDeskEditorItem[] }> {
+    return apiClient.get<{ items: LocalDeskEditorItem[] }>(`${BASE}/local-desk-editors`);
+  },
+  localDeskEditorsAdd(email: string): Promise<{ editor: LocalDeskEditorItem; alreadyActive: boolean }> {
+    return apiClient.post(`${BASE}/local-desk-editors`, { email });
+  },
+  /** One page of one person, on or off; the others stay as they are. */
+  localDeskEditorsRight(userId: string, right: EditorRight, on: boolean): Promise<{ userId: string; rights: EditorAccess['rights'] }> {
+    return apiClient.put(`${BASE}/local-desk-editors/${encodeURIComponent(userId)}/right`, { right, on });
+  },
+  localDeskEditorsDisable(userId: string): Promise<{ userId: string; active: false; changed: boolean }> {
+    return apiClient.delete(`${BASE}/local-desk-editors/${encodeURIComponent(userId)}`);
   },
   country(market: string, days: number): Promise<CountryView> {
     return apiClient.get<CountryView>(`${BASE}/countries/${market}?days=${days}`);
@@ -152,15 +283,52 @@ export const harnessApi = {
   setCountryLevels(market: string, game: string, body: { keys: string[]; level: CountryLevel }, days: number): Promise<CountryGame> {
     return apiClient.put<CountryGame>(`${BASE}/countries/${market}/games/${game}/levels?days=${days}`, body);
   },
-  orderForCountry(market: string, body: CountryOrderBody): Promise<CountryOrder> {
-    return apiClient.post<CountryOrder>(`${BASE}/countries/${market}/orders`, body);
+  desk(): Promise<ContentDesk> {
+    return apiClient.get<ContentDesk>(`${BASE}/content/desk`);
   },
-  cancelCountryOrder(market: string, id: string): Promise<CountryOrder> {
-    return apiClient.post<CountryOrder>(`${BASE}/countries/${market}/orders/${id}/cancel`, {});
+  /** What was asked for one country: the desk stops at the newest of all countries. */
+  countryAsked(market: string): Promise<CountryAsked> {
+    return apiClient.get<CountryAsked>(`${BASE}/countries/${market}/asked`);
+  },
+  askCategories(order: 'kick-off' | 'quiz'): Promise<{ categories: AskCategory[] }> {
+    return apiClient.get<{ categories: AskCategory[] }>(`${BASE}/content/wishes/categories?order=${order}`);
+  },
+  askForContent(body: AskContentBody): Promise<AskedContent> {
+    return apiClient.post<AskedContent>(`${BASE}/content/wishes`, body);
+  },
+  cancelAsked(id: string): Promise<AskedContent> {
+    return apiClient.post<AskedContent>(`${BASE}/content/wishes/${id}/cancel`, {});
   },
   /** Everything that makes content outside HQ's own agents, with its switch and its last runs. */
   makers(): Promise<HarnessMakers> {
     return apiClient.get<HarnessMakers>(`${BASE}/makers`);
+  },
+  /** What really came out for every game, and what stands still. */
+  output(): Promise<HarnessOutputBoard> {
+    return apiClient.get<HarnessOutputBoard>(`${BASE}/output`);
+  },
+  /** How much of what players get was read by a checker. */
+  reads(): Promise<HarnessReadsBoard> {
+    return apiClient.get<HarnessReadsBoard>(`${BASE}/reads`);
+  },
+  /** Stored days with an old mistake; one is made again, or put back as it was. */
+  hurtDays(): Promise<HarnessHurtBoard> {
+    return apiClient.get<HarnessHurtBoard>(`${BASE}/hurt-days`);
+  },
+  changeHurtDay({ game, day, version, plan }: Pick<HarnessHurtDay, 'game' | 'day' | 'version' | 'plan'>, what: 'remake' | 'undo') {
+    return apiClient.post<{ asked?: boolean; undone?: boolean }>(`${BASE}/hurt-days/${encodeURIComponent(game)}/${encodeURIComponent(day)}/${what}`, what === 'undo' ? { version, plan } : { version });
+  },
+  /** How Kick Off's copies stand against the question bank, and with `found` a page of those. */
+  kickOffCopies(query: { found?: KickOffCopyFound; after?: string } = {}): Promise<KickOffCopies> {
+    const params = new URLSearchParams({ ...(query.found ? { found: query.found } : {}), ...(query.after ? { after: query.after } : {}) });
+    return apiClient.get<KickOffCopies>(`${BASE}/kick-off-copies${params.size ? `?${params}` : ''}`);
+  },
+  kickOffCopy(id: string) {
+    return apiClient.get<KickOffCopyPair>(`${BASE}/kick-off-copies/${encodeURIComponent(id)}`);
+  },
+  /** `hash`: the version that was on the screen. */
+  keepKickOffCopy(id: string, hash: string, keep: boolean) {
+    return apiClient.put<{ id: string; kept: boolean; protection?: KickOffCopyProtection | null }>(`${BASE}/kick-off-copies/${encodeURIComponent(id)}/keep`, { hash, keep });
   },
   switchMaker(id: string, on: boolean) {
     return apiClient.put<{ id: string; on: boolean }>(`${BASE}/makers/${encodeURIComponent(id)}/on`, { on });
@@ -236,15 +404,6 @@ export const harnessApi = {
   archiveReport(id: string) {
     return apiClient.post<{ id: string; status: 'archived' }>(`${BASE}/reports/${encodeURIComponent(id)}/archive`, {});
   },
-  comedian(): Promise<HarnessComedian> {
-    return apiClient.get<HarnessComedian>(`${BASE}/comedian`);
-  },
-  askComedian() {
-    return apiClient.post<HarnessReport>(`${BASE}/comedian`, {});
-  },
-  reactToComedian(id: string, reaction: HarnessComedianReaction | null) {
-    return apiClient.post<{ id: string; laughed: number; crickets: number; mine: HarnessComedianReaction | null }>(`${BASE}/comedian/${encodeURIComponent(id)}/reaction`, { reaction });
-  },
   buildGameChange(id: string) {
     return apiClient.post<HarnessGameChange>(`${BASE}/games/changes/${encodeURIComponent(id)}/build`, {});
   },
@@ -263,6 +422,9 @@ export const harnessApi = {
   },
   setSeatEmail(id: string, email: string | null): Promise<{ id: string; email: string | null }> {
     return apiClient.put(`${BASE}/accounts/${encodeURIComponent(id)}/email`, { email });
+  },
+  refreshAccounts(): Promise<{ requestedAt: string; accepted?: boolean; cooldownSeconds?: number }> {
+    return apiClient.post(`${BASE}/accounts/refresh`, {});
   },
   setPolicy(key: string, value: unknown): Promise<{ key: string; value: unknown }> {
     return apiClient.put(`${BASE}/policies/${encodeURIComponent(key)}`, { value });

@@ -5,10 +5,11 @@ import { Button } from '@/components/ui/button';
 import { formatRelative } from '@/lib/hq-time';
 import { cn } from '@/lib/utils';
 import type { HarnessGameQuality, HarnessReadVerdict, HarnessShelfItem } from '@/types';
+import { DoubtCheck } from './doubt-checker';
 import { Panel, Section } from '../hq-ui';
 
 // How good a game's questions are, as an AI editor (the Quality Reader) says: it reads a part of every game each day.
-// It only says so; a question leaves a game by a person or by the checkers of facts.
+// It only says so: what looks untrue goes to the Doubt Checker (doubt-checker.tsx), and a question leaves a game by the checkers or a person.
 
 const WORD: Record<HarnessReadVerdict, { name: string; bar: string; ink: string }> = {
   good: { name: 'Good', bar: 'bg-emerald-600', ink: 'text-emerald-800' },
@@ -20,6 +21,21 @@ const n = (v: number) => v.toLocaleString('en-US');
 
 /** Pure: a share in whole percent, and "under 1%" for a few of very many. */
 export const shareText = (part: number, of: number) => (part > 0 && part / of < 0.005 ? 'under 1%' : `${Math.round((100 * part) / Math.max(1, of))}%`);
+
+/** Pure: who settles what looks untrue. */
+export function doubtLine({ doubts, checking, person, maker = 0 }: Pick<HarnessGameQuality, 'doubts' | 'checking' | 'person' | 'maker'>): string {
+  const found = doubts === 1 ? 'One has something that looks untrue.' : `${n(doubts)} have something that looks untrue.`;
+  if (checking === undefined || person === undefined) return found;
+  const idle = doubts - checking - person - maker;
+  const which = (k: number) => (k === doubts ? (k === 1 ? 'it' : 'them') : n(k));
+  return [
+    found,
+    checking > 0 && `Two AIs look ${which(checking)} up, some every day.`,
+    maker > 0 && `The Darts maker corrects ${which(maker)}.`,
+    person > 0 && (person === doubts ? `Only a person can decide about ${which(person)}.` : `${n(person)} ${person === 1 ? 'is' : 'are'} left for a person.`),
+    idle > 0 && `The Doubt Checker is switched off, so nobody checks ${idle === doubts ? which(idle) : idle === 1 ? 'the other one' : `the other ${n(idle)}`}.`,
+  ].filter(Boolean).join(' ');
+}
 
 export function QualityBar({ quality, className }: { quality: HarnessGameQuality; className?: string }) {
   return (
@@ -34,7 +50,7 @@ export function QualityPanel({ quality, unit, now, onOpen }: { quality: HarnessG
   if (!quality) return <Section title="How good they are"><Panel><p className="px-4 py-4 text-sm text-slate-600">The Quality Reader has not read any of these yet.</p></Panel></Section>;
   const top = Math.max(1, ...quality.why.map((w) => w.n));
   return (
-    <Section title="How good they are" description={`An AI editor read ${n(quality.read)} of them, the last ${formatRelative(quality.lastAt, now)}. It takes nothing out of the game.`}>
+    <Section title="How good they are" description={`The Quality Reader, an AI agent, read ${n(quality.read)} of them, the last ${formatRelative(quality.lastAt, now)}. It takes nothing out of the game.`}>
       <Panel className="grid gap-x-10 gap-y-5 p-4 lg:grid-cols-[1.3fr_1fr]">
         <div className="min-w-0">
           <QualityBar quality={quality} className="h-3" />
@@ -49,8 +65,8 @@ export function QualityPanel({ quality, unit, now, onOpen }: { quality: HarnessG
           </ul>
           {quality.doubts > 0 && (
             <p className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-[13px] text-slate-800">
-              <span className="flex items-center gap-1.5"><CircleAlert className="h-4 w-4 shrink-0 text-red-600" aria-hidden />{quality.doubts === 1 ? 'One has something that looks untrue.' : `${n(quality.doubts)} have something that looks untrue.`} A person has to check.</span>
-              {onOpen && <Button size="sm" variant="outline" onClick={() => onOpen('doubt')}>Check {quality.doubts === 1 ? 'it' : 'them'}</Button>}
+              <span className="flex items-center gap-1.5"><CircleAlert className="h-4 w-4 shrink-0 text-red-600" aria-hidden />{doubtLine(quality)}</span>
+              {onOpen && <Button size="sm" variant="outline" onClick={() => onOpen('doubt')}>See {quality.doubts === 1 ? 'it' : 'them'}</Button>}
             </p>
           )}
         </div>
@@ -79,10 +95,11 @@ export function ItemQuality({ quality: q }: { quality: NonNullable<HarnessShelfI
   return (
     <div className="mt-1.5 space-y-0.5 text-[13px] leading-snug">
       <p className="text-slate-700">
-        <span className={cn('font-semibold', word.ink)}>AI editor: {[word.name.toLowerCase(), ...q.reasons].join(', ')}.</span> {q.why}
+        <span className={cn('font-semibold', word.ink)}>The Quality Reader: {[word.name.toLowerCase(), ...q.reasons].join(', ')}.</span> {q.why}
         {q.right !== null && <span className="text-slate-500"> About {q.right} of 100 fans would get it right.</span>}
       </p>
       {q.doubt && <p className="flex items-start gap-1.5 text-red-700"><CircleAlert className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden /><span><b className="font-semibold">Looks untrue:</b> {q.doubt}</span></p>}
+      {q.check && <DoubtCheck check={q.check} closed={!q.doubt} />}
     </div>
   );
 }

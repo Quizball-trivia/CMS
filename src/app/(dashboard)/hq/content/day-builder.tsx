@@ -394,7 +394,7 @@ export function DayBuilder({ allPaused = false }: { allPaused?: boolean }) {
   return (
     <Section
       title="Day Builder"
-      description="An agent chooses what each round is about (a footballer for Who Am I?, a list for Último, a goal for Minuto) and writes it with the pages it comes from. A second model checks it against the web. A third translates, and the second reads every translation against the English. Finished rounds are put together into days. What cannot be confirmed is removed; a round left too thin, or a list that may be incomplete, is dropped. Minuto's goals are never written by an agent: they come from goals two sources and official match data agree on, and the checker must find the same minute on the official match record."
+      description="An agent chooses what each round is about (a footballer for Who Am I?, a list for Last Answer Standing, a goal for What Minute?) and writes it with the pages it comes from. A second model checks it against the web. A third translates, and the second reads every translation against the English. Finished rounds are put together into days. What cannot be confirmed is removed; a round left too thin, or a list that may be incomplete, is dropped. What Minute?'s goals are never written by an agent: they come from goals two sources and official match data agree on, and the checker must find the same minute on the official match record."
     >
       <div className="space-y-3">
         {/* The numbers below are the last ones that loaded, the storing switch included. */}
@@ -404,7 +404,7 @@ export function DayBuilder({ allPaused = false }: { allPaused?: boolean }) {
         ))}
       </div>
       <p className="text-[12.5px] text-slate-500">
-        Built this way so far: {data.games.map((g) => g.label).join(', ')}. The other daily games still need their days made by hand.
+        Built this way so far: {data.games.map((g) => g.label).join(', ')}. The other daily games are made by our program every night. Only Darts 501 still needs a person.
       </p>
     </Section>
   );

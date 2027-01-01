@@ -66,26 +66,9 @@ export interface HqMainNumbers {
   played: { total: number; since: string | null };
   registered: number;
   active: { last30Days: number; last7Days: number; last24Hours: number };
-  /** The ten countries with the most registered players; `played` is ever, `active30` the last 30 days. */
-  countries: Array<{ country: string; registered: number; played: number; active30: number }>;
-  countriesCount: number;
-  /** Registered players with no country on the account. */
-  noCountry: number;
+  /** Visitors of the last 30 days in the 15 biggest countries; null when it could not be read, absent in an answer saved before this existed. */
+  visitorCountries?: Array<{ country: string; visitors: number }> | null;
+  /** Every country with registered players. Accounts only, so these add up to less than the totals above. */
+  countries: Array<{ country: string; registered: number; played: number; active30: number; active7: number | null }>;
 }
 
-export type HqPosthog =
-  | { connected: false }
-  | {
-      connected: true;
-      engine?: 'clickhouse';
-      generatedAt?: string;
-      source?: 'own' | 'posthog';
-      visitorsByDay: Array<{ date: string; visitors: number; pageviews: number }>;
-      topCountries: Array<{ country: string; visitors: number }>;
-      topReferrers: Array<{ source: string; visitors: number }>;
-      topPages: Array<{ path: string; views: number }>;
-      funnel: { visitors: number; signups: number; firstMatch: number };
-      error?: undefined;
-    }
-  /** Configured, but query failed this time. */
-  | { connected: true; error: string };

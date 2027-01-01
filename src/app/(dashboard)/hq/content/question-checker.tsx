@@ -55,9 +55,9 @@ function QuestionLink({ id, children }: { id: string; children: string | null })
   return <Link href={`/questions/${id}`} className="font-semibold text-slate-950 underline decoration-slate-300 underline-offset-2 hover:decoration-slate-900">{children ?? 'No English text'}</Link>;
 }
 
-type Ask = { title: string; text: string; yes: string; go: () => void };
+export type Ask = { title: string; text: string; yes: string; go: () => void };
 /** What changes the live games is asked twice. */
-function AskDialog({ ask, onClose }: { ask: Ask | null; onClose: () => void }) {
+export function AskDialog({ ask, onClose }: { ask: Ask | null; onClose: () => void }) {
   return (
     <Dialog open={ask !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
@@ -192,7 +192,7 @@ export function QuestionCheckerView({ data, busy, onSwitch, onBack }: { data: Qu
         <Section title="Night by night" description="The last 14 nights. Each checker is asked every planted question.">
           <Panel className="overflow-x-auto">
             <table className="w-full min-w-[40rem] text-left text-[13px]">
-              <thead><tr className={cn(HQ_LABEL, 'border-b border-slate-200 [&>th]:px-4 [&>th]:py-2.5')}><th>Night of</th><th className="text-right">Checked</th><th className="text-right">Taken out</th><th className="text-right">Repaired</th><th className="text-right">Codex noticed</th><th className="text-right">Claude noticed</th></tr></thead>
+              <thead><tr className={cn(HQ_LABEL, 'border-b border-slate-200 [&>th]:px-4 [&>th]:py-2.5')}><th>Night of</th><th className="text-right">Checked</th><th className="text-right">Removed</th><th className="text-right">Repaired</th><th className="text-right">Codex noticed</th><th className="text-right">Claude noticed</th></tr></thead>
               <tbody>
                 {data.nights.map((x) => (
                   <tr key={x.day} className="border-b border-slate-100 text-slate-700 last:border-b-0 [&>td]:px-4 [&>td]:py-2 [&>td]:tabular-nums">
