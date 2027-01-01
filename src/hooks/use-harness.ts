@@ -19,6 +19,11 @@ export function useHarnessGames() {
   return useQuery({ queryKey: [...harnessKeys.all, 'games'] as const, queryFn: () => harnessApi.games(), refetchInterval: 300_000, staleTime: 60_000 });
 }
 
+/** Who is online this second. The server reads one counter for it, so it can be asked this often. Asked offline too: it then fails and says so. */
+export function useHqOnlineNow() {
+  return useQuery({ queryKey: [...harnessKeys.all, 'online-now'] as const, queryFn: () => harnessApi.onlineNow(), refetchInterval: 5_000, staleTime: 0, retry: 1, networkMode: 'always' });
+}
+
 export function useHarnessOverview() {
   return useQuery({ queryKey: harnessKeys.overview(), queryFn: () => harnessApi.overview(), refetchInterval: HARNESS_REFETCH_MS });
 }

@@ -12,6 +12,7 @@ import { agentsNow, seatState } from './content/plain';
 import { worthALook } from './games/games';
 import { needsYou, pulse } from './home';
 import { MainNumbers } from './main-numbers';
+import { OnlineNow } from './online-now';
 import { Delta, EmptyState, Hero, HeroStat, HQ_PAGE, Panel, Section, Stat } from './hq-ui';
 
 // HQ home: the one overview. What the agents are doing right now, what needs
@@ -139,7 +140,8 @@ export default function HqHomePage() {
 
   return (
     <div className={HQ_PAGE}>
-      {/* The main numbers first: everyone who came, played and registered, and where they are from. */}
+      <OnlineNow />
+      {/* Then the main numbers: everyone who came, played and registered. */}
       <MainNumbers />
       {/* The one line that matters first: are the agents working, and is anything stopping them. */}
       <Hero
