@@ -1,5 +1,5 @@
 import { DASHBOARDS as RAW_DASHBOARDS } from './dashboards.generated';
-import type { DashboardDef, SeriesSetting, TileDef, TileDisplay } from './types';
+import type { DashboardDef, InsightTileDef, SeriesSetting, TileDef, TileDisplay } from './types';
 
 /**
  * Curated, zero-redundancy HQ Analytics dashboard catalog (consolidated from 16
@@ -128,6 +128,34 @@ function rawBoard(slug: string): DashboardDef {
   if (!found) throw new Error(`Missing raw dashboard: ${slug}`);
   return found;
 }
+
+/** Ours from the start (backend tiles/graphics.ts), so it has no PostHog board or insight behind it. */
+const graphicsTile = (id: string, name: string, description: string, y: number, h: number, more: Partial<InsightTileDef> = {}): InsightTileDef => ({
+  kind: 'insight', id, name, description, layout: { x: 0, y, w: 12, h }, display: 'table', needs: 'web', ...more,
+});
+const GRAPHICS_BOARD: DashboardDef = {
+  slug: 'graphics-2d-3d',
+  posthogId: 0,
+  name: '2D or 3D',
+  description: 'Who plays our games in 3D, who gets the 2D version instead, on which device and browser, and why. Website only.',
+  tags: ['gameplay', 'reliability'],
+  pinned: false,
+  createdAt: '2027-01-02T00:00:00Z',
+  tiles: [
+    graphicsTile('graphics-days', 'Players not in 3D, % per day', 'Share of the day’s players who had at least one game without 3D, last 30 days.', 0, 5, {
+      display: 'stackedBar', x: 'day', legend: true,
+      y: [
+        { column: 'flat', label: '2D from the start', color: '#1D4AFF' },
+        { column: 'dropped', label: '3D, then 2D', color: '#E03E3E' },
+        { column: 'none', label: '3D never came', color: '#9A9CA6' },
+      ],
+    }),
+    graphicsTile('graphics-games', 'By game', 'How each game was shown, and the share that did not get 3D.', 5, 5),
+    graphicsTile('graphics-reasons', 'Who gets 2D and why', 'Every combination of reason, device, browser and graphics card.', 10, 6),
+    graphicsTile('graphics-devices', 'By device and browser', 'All players, so a small group with a big share stands out.', 16, 6),
+    graphicsTile('graphics-troubles', 'What went wrong during a game', 'Switches to 2D, lowered quality, lost graphics card and 3D that came too late.', 22, 5),
+  ],
+};
 
 export const DASHBOARDS: DashboardDef[] = [
   {
@@ -262,6 +290,7 @@ export const DASHBOARDS: DashboardDef[] = [
     tags: ['reliability'],
     tiles: pickTiles(['8967889', '8967892', '11459136', '8967893', '8967895', '8967894', '11349681', '11414954']),
   },
+  GRAPHICS_BOARD,
   {
     ...rawBoard('freecroco-players'),
     name: 'Freecroco',
