@@ -31,7 +31,7 @@ export const stepOf = (w: Pick<Worker, 'id' | 'group'>): WayKey => STEP[w.id] ??
 /** working: at this minute. fine: does its work. needs: a person has to look. off: switched off, or nothing here works by itself. */
 export type Light = 'working' | 'fine' | 'needs' | 'off';
 /** Pure: green runs, red needs a person, grey is off. A run that found nothing new is no fault. */
-export function lightOf(w: Pick<Worker, 'state' | 'agent' | 'failing'>): Light {
+export function lightOf(w: Pick<Worker, 'state' | 'agent' | 'failing' | 'heals'>): Light {
   if (w.state === 'working') return 'working';
   if (isBroken(w)) return 'needs';
   return w.state === 'off' || w.state === 'hand' || w.state === 'unknown' ? 'off' : 'fine';

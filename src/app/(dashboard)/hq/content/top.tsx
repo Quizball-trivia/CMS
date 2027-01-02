@@ -26,6 +26,7 @@ const FIX_LOOK: Record<FixOwner, string> = {
   fixing: 'border-sky-200 bg-sky-50 text-sky-900',
   nobody: 'border-red-200 bg-red-50 text-red-800',
   'ask-again': 'border-slate-300 bg-slate-100 text-slate-800',
+  again: 'border-orange-300 bg-orange-50 text-orange-900',
 };
 /** Plain mark on every red or orange item: You, Being fixed (+ when), Nobody yet, or Ask again. Colour never alone. */
 export function FixBadge({ mark, className }: { mark: FixMark; className?: string }) {

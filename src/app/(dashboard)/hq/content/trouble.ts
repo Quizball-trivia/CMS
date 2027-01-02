@@ -1,5 +1,6 @@
 import type { HarnessFootball, HarnessFootballTest } from '@/types';
 import { asksForPerson, BEHIND, jobImpact, oldSources, plainTitle, SQUADS, type Job, type JobState } from './faults';
+import { healSays } from './heal';
 import { everybody, type Group, type Team, type Worker } from './agents-team';
 
 // What is broken now and needs a hand, told apart from what a person has solved, what is switched off, and old sources
@@ -118,14 +119,14 @@ export function settled(team: Team, check: HarnessFootball['check'] | undefined)
     if (job.state === 'solved' && w.state === 'failed') return { ...named, state: 'waiting', failing: null, detail: 'The last run failed and a person solved it' };
     if (job.state === 'known') {
       const impact = jobImpact(job);
-      if (impact.needsAction) return { ...named, state: 'failed', failing: job.detail, detail: job.detail };
+      if (impact.needsAction) return { ...named, state: 'failed', failing: job.detail, heals: healSays(job.detail), detail: job.detail };
       return { ...named, ...(w.state === 'failed' && { state: 'waiting' as const, failing: null }), detail: `${impact.forPlayers} ${impact.action}` };
     }
-    return job.state === 'new' && w.state !== 'failed' ? { ...named, state: 'failed', failing: job.detail, detail: job.detail } : named;
+    return job.state === 'new' && w.state !== 'failed' ? { ...named, state: 'failed', failing: job.detail, heals: healSays(job.detail), detail: job.detail } : named;
   });
   const lost = jobs.filter((j) => j.state === 'new' && !j.worker).map((j): Worker => ({
     id: `job:${j.id}`, group: 'facts', name: j.title, does: 'A job that fills the football database.', steps: [], reads: '', checkedBy: '', ai: 'No AI, a program', brand: 'none', instead: null,
-    state: 'failed', detail: j.detail, now: [], made: [], failed: 0, failing: j.detail, told: true, lastAt: check!.at, games: new Set(),
+    state: 'failed', detail: j.detail, now: [], made: [], failed: 0, failing: j.detail, heals: healSays(j.detail), told: true, lastAt: check!.at, games: new Set(),
   }));
   if (lost.length === 0) return { ...team, programs };
   const facts = programs.find((g) => g.key === 'facts');
@@ -139,6 +140,6 @@ export const leftOver = (w: Pick<Worker, 'state' | 'failing'>): string | null =>
   : /\bIt runs, but has brought nothing new\b/.test(w.failing ?? '') ? 'It runs, but brings nothing new'
     : /^Looked for every \w+, last on [^.]*\. \d+ pairs? needs? a person\b/.test(w.failing ?? '') ? 'It runs. A person has to decide' : null);
 /** Pure: is somebody broken so that a person has to do something? The one place that decides what is red. */
-export const isBroken = (w: Pick<Worker, 'state' | 'agent' | 'failing'>): boolean => w.state === 'failed' && !comesBack(w) && !leftOver(w);
+export const isBroken = (w: Pick<Worker, 'state' | 'agent' | 'failing' | 'heals'>): boolean => w.state === 'failed' && !w.heals && !comesBack(w) && !leftOver(w);
 /** Pure: of these, who needs a hand. */
 export const needHand = (workers: readonly Worker[]): Worker[] => workers.filter(isBroken);

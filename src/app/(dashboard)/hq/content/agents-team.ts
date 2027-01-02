@@ -3,6 +3,7 @@ import type { HarnessAgent, HarnessAgentsWork, HarnessAgentWork, HarnessFlow, Ha
 import { AGENT_GROUPS, AGENT_PLAN, isTestCopy, NOT_CONTENT, PROGRAM_GROUPS, PROGRAM_PLAN, type AgentGroup, type ProgramPlan, type Serves } from './agents-plan';
 import { agentName, aiWord } from './each-game';
 import { plainWords } from './faults';
+import { healsNow } from './heal';
 import { isWaiting, stateOf } from './makers';
 import { listed, ownGames } from './play';
 
@@ -32,6 +33,8 @@ export interface Worker {
   made: HarnessAgentWork['made'];
   failed: number;
   failing: string | null;
+  /** When it is started again by itself after a failure: then nobody has to do anything yet. */
+  heals?: string | null;
   /** False when HQ could not say what was made in a day: an empty `made` then means nothing. */
   told: boolean;
   lastAt: string | null;
@@ -126,7 +129,7 @@ function programWorker(m: HarnessMaker, { overview, flow, now }: TeamInput): Wor
     ai: used.length ? [...new Set(used.map(aiName))].join(' + ') : m.ai ? 'Uses AI' : 'No AI, a program', brand: used[0] ? brandOf(used[0]) : m.ai ? 'ai' : 'none', instead: null,
     state, detail: state === 'waiting' ? `${IDLE}. ${stateOf(m, now).text}` : stateOf(m, now).text,
     now: state === 'working' ? [{ id: m.id, doing: m.says || 'Running', game: null, since: m.startedAt ?? m.seenAt ?? '' }] : [],
-    made: [], failed: 0, failing: state === 'failed' ? m.says || stateOf(m, now).text : null, told: true, lastAt: m.finishedAt ?? m.seenAt, games: gamesOf(plan.serves, flow?.games ?? []), program: m,
+    made: [], failed: 0, failing: state === 'failed' ? m.says || stateOf(m, now).text : null, heals: state === 'failed' ? healsNow(m, now) : null, told: true, lastAt: m.finishedAt ?? m.seenAt, games: gamesOf(plan.serves, flow?.games ?? []), program: m,
   };
 }
 

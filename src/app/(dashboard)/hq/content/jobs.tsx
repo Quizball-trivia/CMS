@@ -8,6 +8,7 @@ import { Panel, Section } from '../hq-ui';
 import { some } from './numbers';
 import { FixBadge } from './top';
 import { jobImpact, oldSources, type Job, type JobState } from './trouble';
+import { healSays } from './heal';
 import { whoFixes } from './who-fixes';
 
 // HQ → Content → Football data: what the watchman found at each job. What needs a person is open and red; what was
@@ -33,7 +34,7 @@ const Detail = ({ text, fold = false }: { text: string; fold?: boolean }) =>
 const Line = ({ job, now }: { job: Job; now?: number }) => {
   const impact = jobImpact(job);
   return (
-    <li className={cn('px-4 py-2.5', job.state === 'new' && 'bg-red-50/60')}>
+    <li className={cn('px-4 py-2.5', job.state === 'new' && !healSays(job.detail) && 'bg-red-50/60')}>
       <p className="text-sm font-semibold text-slate-950">{impact.name}</p>
       <p className="text-[13px] leading-relaxed text-slate-800">{impact.forPlayers}</p>
       <p className={cn('text-[13px] leading-relaxed', impact.needsAction ? 'font-medium text-red-700' : 'text-slate-600')}>{impact.action}</p>

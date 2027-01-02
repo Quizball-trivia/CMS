@@ -12,6 +12,7 @@ import type { HarnessAgent, HarnessMaker, HarnessMakerState } from '@/types';
 import { errorMessage, LoadErrorState, Panel, RefreshErrorBanner, Section } from '../hq-ui';
 import { modelName } from '../agents-ui';
 import { Watch } from './football';
+import { healsNow } from './heal';
 
 // HQ → Content → Live map → Makers: everything that makes, checks or loads game content, HQ's agents and the timers
 // and loops outside them, each with a switch, what it is, and what it did last.
@@ -41,7 +42,7 @@ export function stateOf(m: HarnessMaker, now: number): { text: string; tone: 'go
     asked: ['Starting', 'live'],
     ok: [`Worked ${ago(m.finishedAt ?? m.seenAt)}`, 'good'],
     nothing: [`Ran ${ago(m.finishedAt)}, brought nothing`, 'warn'],
-    failed: [neverEnded(m) ? `Started ${ago(m.startedAt)}, never finished` : `Failed ${ago(m.finishedAt)}`, 'bad'],
+    failed: healsNow(m, now) ? [`Failed ${ago(m.finishedAt)}, tries again by itself`, 'warn'] : [neverEnded(m) ? `Started ${ago(m.startedAt)}, never finished` : `Failed ${ago(m.finishedAt)}`, 'bad'],
     late: [`Silent since ${ago(m.seenAt)}`, 'bad'],
     off: [neverEnded(m) ? 'Switched off, may still be running' : 'Switched off', neverEnded(m) ? 'warn' : 'quiet'],
     silent: [isWaiting(m) ? 'Built, not started yet' : m.connected ? 'Has not run yet' : m.host === 'game' ? 'Switched off by a programmer' : 'Not connected to HQ yet', 'quiet'],
