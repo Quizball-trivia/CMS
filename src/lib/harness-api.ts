@@ -248,6 +248,10 @@ export const harnessApi = {
   localDeskCancelOrder(orderId: string): Promise<LocalDeskCancelOrderResult> {
     return apiClient.post(`${BASE}/local-desk/orders/${encodeURIComponent(orderId)}/cancel`, {});
   },
+  /** What HQ ordered by itself. */
+  localDeskCancelRefill(orderId: string): Promise<LocalDeskCancelOrderResult> {
+    return apiClient.post(`${BASE}/local-desk/refill/${encodeURIComponent(orderId)}/cancel`, {});
+  },
   localDeskStopCampaign(campaignId: string): Promise<LocalDeskStopCampaignResult> {
     return apiClient.post(`${BASE}/local-desk/campaigns/${encodeURIComponent(campaignId)}/stop`, {});
   },

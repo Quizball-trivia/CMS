@@ -268,6 +268,31 @@ export interface AgentInfo {
   resetsAtKa?: string | null;
 }
 
+/** How long a game's own questions last in a country for somebody who plays it every day. At most `targetDays` are counted. */
+export interface DaysLeftLine { country: string; game: LocalGameKey; gameName: string; gameNameKa: string; days: number; players: number; low: boolean }
+/** What HQ ordered by itself in the last 30 days, by game and country, and what came of it. */
+export interface RefillLine {
+  game: LocalGameKey; market: string;
+  /** All of it is in one of the next five: nobody has brought it yet, nobody ever did, being checked, live, refused or taken out since. */
+  ordered: number; waiting: number; short: number; checking: number; live: number; refused: number;
+  /** Why the last order brought nothing (`reason` in English), and until when HQ orders none. */
+  ended: { state: 'nothing' | 'refused' | 'expired' | 'cancelled'; reason: string; until: string } | null;
+  /** The order nobody has brought anything for. */
+  open: string | null; orderedAt: string;
+}
+
+/** How long a country's own daily Tic Tac Toe boards last, and the last set HQ ordered by itself. */
+export interface BoardStockLine {
+  market: string;
+  /** Null: switched off, or not counted yet. `own`: how many of the next 30 days have a board of the country; the others have the world's. */
+  days: number | null; own: number | null; low: boolean; countedAt: string | null;
+  state: 'open' | 'made' | 'nothing' | 'expired' | null; boards: number | null;
+  /** In English. */
+  reason: string; orderedAt: string | null;
+  /** No other order before. */
+  until: string | null;
+}
+
 export interface LocalDeskData {
   /** Who is reading, when orders are open for them. */
   editorId?: string;
@@ -322,6 +347,12 @@ export interface LocalDeskData {
     failedQuestions: number;
   };
   madeBatches: MadeBatch[];
+  /** Missing: an older server, or not counted yet. */
+  daysLeft?: DaysLeftLine[];
+  /** `working`: what it brought is being checked now. */
+  refill?: { on: boolean; working: boolean; lines: RefillLine[] };
+  /** Missing: an older server. */
+  boardStock?: { on: boolean; lines: BoardStockLine[] };
 }
 
 export interface LocalDeskReviewPayload {
@@ -436,6 +467,8 @@ export interface DeskOrderHandlers {
   /** Only when a person says so: nothing will come of the press any more, or it had become an order already. */
   onGiveUpPress: (requestKey: string) => Promise<{ order: LocalDeskOrder | null; givenUp: boolean }>;
   onCancelOrder: (orderId: string) => Promise<LocalDeskCancelOrderResult>;
+  /** Takes back what HQ ordered by itself and nobody has brought yet. */
+  onCancelRefill?: (orderId: string) => Promise<unknown>;
   onConfirmIdea: (ideaId: string, change: LocalDeskIdeaChange) => Promise<LocalDeskConfirmIdeaResult>;
   /** Missing where nothing can be stopped, as in the preview. */
   onStopCampaign?: (campaignId: string) => Promise<LocalDeskStopCampaignResult>;

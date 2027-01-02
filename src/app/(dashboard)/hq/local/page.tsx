@@ -255,6 +255,12 @@ export default function HqLocalDeskPage() {
           await applyMutationDesk(res.desk, shownRef.current);
           return res;
         }}
+        onCancelRefill={async (orderId) => {
+          await queryClient.cancelQueries({ queryKey: ['hq', 'local-desk'] });
+          const res = await harnessApi.localDeskCancelRefill(orderId);
+          await applyMutationDesk(res.desk, shownRef.current);
+          return res;
+        }}
         onConfirmIdea={async (ideaId, change) => {
           await queryClient.cancelQueries({ queryKey: ['hq', 'local-desk'] });
           const res = await harnessApi.localDeskConfirmIdea(ideaId, change);
