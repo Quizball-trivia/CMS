@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { DASHBOARDS, LEGACY_DASHBOARD_REDIRECTS } from './dashboards';
 
 describe('consolidated analytics dashboards', () => {
-  it('defines 8 clean dashboards with unique slugs and zero broken accuracy tiles', () => {
-    expect(DASHBOARDS).toHaveLength(8);
+  it('defines 9 clean dashboards with unique slugs and zero broken accuracy tiles', () => {
+    expect(DASHBOARDS).toHaveLength(9);
     const slugs = new Set(DASHBOARDS.map((d) => d.slug));
     expect(slugs.size).toBe(DASHBOARDS.length);
 
