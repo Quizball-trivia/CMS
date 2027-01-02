@@ -55,6 +55,37 @@ describe('days left', () => {
     expect(screen.queryByText(/Every game counted here/)).toBeNull();
   });
 
+  describe('the boards of Tic Tac Toe', () => {
+    const board = { market: 'ge', days: 24, own: 17, low: false, countedAt: '2027-01-05T08:00:00Z', state: null, boards: null, reason: '', orderedAt: null, until: null };
+    const show = (over: object, on = true) => render(<DaysLeft lang="en" data={data({ daysLeft: [line({ days: 30 })], boardStock: { on, lines: [{ ...board, ...over }, { ...board, market: 'tr', days: 60, own: 30 }] } })} />);
+
+    it('stand beside the other games, up to the goal, and say on how many days the world’s board comes', () => {
+      show({});
+      expect(screen.getAllByRole('listitem').map((x) => x.textContent)).toEqual(['Career Path30 days', 'Tic Tac Toe24 days17 of the next 30 days have a board of this country. On the others its players get the world’s.']);
+      expect(screen.getByText('Under the goal: Georgia, Tic Tac Toe (24)')).toBeTruthy();
+    });
+
+    it('say what became of the last order, and until when none follows', () => {
+      show({ state: 'made', boards: 29, orderedAt: '2027-01-05T08:00:00Z' });
+      expect(screen.getByText(/^HQ ordered new boards on .*: 29 came in\.$/)).toBeTruthy();
+      cleanup();
+      show({ state: 'nothing', reason: 'Only 3 new boards fit the rules.', orderedAt: '2027-01-05T08:00:00Z', until: '2999-02-04T08:00:00Z' });
+      expect(screen.getByText(/^No new boards could be made: Only 3 new boards fit the rules\. HQ orders none before .*2999.*\.$/)).toBeTruthy();
+      cleanup();
+      show({ state: 'open', orderedAt: '2027-01-05T08:00:00Z' }, false);
+      expect(screen.getByText(/They are not made yet\.$/)).toBeTruthy();
+      expect(screen.getByText('HQ does not order Tic Tac Toe boards by itself: that is switched off.')).toBeTruthy();
+    });
+
+    it('a country without a number has no line, and nothing is said of boards when the server does not know them', () => {
+      show({ days: null, own: null });
+      expect(screen.getAllByRole('listitem')).toHaveLength(1);
+      cleanup();
+      render(<DaysLeft lang="en" data={data({ daysLeft: [line()] })} />);
+      expect(screen.queryByText(/Tic Tac Toe/)).toBeNull();
+    });
+  });
+
   it('with an older server there is nothing, and a country without a number says so', () => {
     const { container } = render(<DaysLeft lang="ka" data={data({})} />);
     expect(container.textContent).toBe('');

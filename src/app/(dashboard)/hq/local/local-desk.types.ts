@@ -281,6 +281,18 @@ export interface RefillLine {
   open: string | null; orderedAt: string;
 }
 
+/** How long a country's own daily Tic Tac Toe boards last, and the last set HQ ordered by itself. */
+export interface BoardStockLine {
+  market: string;
+  /** Null: switched off, or not counted yet. `own`: how many of the next 30 days have a board of the country; the others have the world's. */
+  days: number | null; own: number | null; low: boolean; countedAt: string | null;
+  state: 'open' | 'made' | 'nothing' | 'expired' | null; boards: number | null;
+  /** In English. */
+  reason: string; orderedAt: string | null;
+  /** No other order before. */
+  until: string | null;
+}
+
 export interface LocalDeskData {
   /** Who is reading, when orders are open for them. */
   editorId?: string;
@@ -339,6 +351,8 @@ export interface LocalDeskData {
   daysLeft?: DaysLeftLine[];
   /** `working`: what it brought is being checked now. */
   refill?: { on: boolean; working: boolean; lines: RefillLine[] };
+  /** Missing: an older server. */
+  boardStock?: { on: boolean; lines: BoardStockLine[] };
 }
 
 export interface LocalDeskReviewPayload {
