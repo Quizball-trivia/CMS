@@ -17,12 +17,13 @@ import { readerAlarm, seatState, stuckCount } from './plain';
 import { FixBadge } from './top';
 import { nameOf, needHand } from './trouble';
 import { forPlayers } from './way-plan';
+import { healSays } from './heal';
 import { whoFixes, type FixMark } from './who-fixes';
 
 // What only a person can settle: the first thing on Today, one line and one button each. What is broken now stands
 // first and is red; what waits for a decision is not red, because nothing is wrong with it.
 
-export interface Need { key: string; kind: 'broken' | 'decide'; /** How many things this line stands for. */ n: number; text: string; detail: string; to: PageKey; more?: Record<string, string>; /** What the button does. */ act: string; /** Said in "decide on …". */ what?: string; /** Worker IDs represented by an aggregate broken row. */ ids?: readonly string[]; /** Each of them in words, to tell who has it. */ each?: readonly string[] }
+export interface Need { key: string; kind: 'broken' | 'again' | 'decide'; /** How many things this line stands for. */ n: number; text: string; detail: string; to: PageKey; more?: Record<string, string>; /** What the button does. */ act: string; /** Said in "decide on …". */ what?: string; /** Worker IDs represented by an aggregate broken row. */ ids?: readonly string[]; /** Each of them in words, to tell who has it. */ each?: readonly string[] }
 
 const names = (list: ReadonlyArray<{ name: string }>) => listed([...list.slice(0, 3).map((x) => x.name), ...(list.length > 3 ? [`${list.length - 3} more`] : [])]);
 
@@ -53,6 +54,8 @@ export function needsList({ data, team, games, checker, check, makers = [], goal
   const low = games.filter((g) => g.daysLeft !== null && g.daysLeft < URGENT_DAYS && isShown(g.key)).sort((a, b) => a.daysLeft! - b.daysLeft!);
   // A refused build of the football database is one fault: its test, and the builder that says so itself, do not stand beside it once more.
   const broken = needHand([...everybody(team.agents), ...everybody(team.programs)].filter(forPlayers)).filter((w) => !refusedGate || !(w.id === 'facts-gate' || (w.id === 'career-store' && /\b(?:gate|refused|safety check)\b/i.test(w.failing ?? w.detail))));
+  // The data server starts these again by itself: said, but not red, and nothing to do.
+  const trying = [...everybody(team.agents), ...everybody(team.programs)].filter((w) => w.state === 'failed' && w.heals && forPlayers(w));
   const logins = data.accounts.filter((a) => seatState(a, now).kind === 'login');
   const stuck = stuckCount(data);
   const reader = readerAlarm(data.secondReader);
@@ -79,9 +82,10 @@ export function needsList({ data, team, games, checker, check, makers = [], goal
     ...(doubts ? [{ key: 'doubts', kind: 'decide' as const, n: 1, what: some(doubts, 'doubt'), text: `${some(doubts, 'question looks', 'questions look')} untrue`, detail: `Two AIs looked ${them(doubts, 'it', 'them')} up and could not settle it`, to: 'doubts' as const, act: them(doubts, 'Review 1 question', `Review ${num(doubts)} questions`) }] : []),
     ...(waits.length ? [{ key: 'waits', kind: 'decide' as const, n: 1, what: some(waits.length, 'new agent'), text: `${some(waits.length, 'new agent needs', 'new agents need')} approval`, detail: `${names(waits)}. ${waits.length === 1 ? 'It has never run. Read what it will change before you switch it on' : 'None has run yet. Read what they will change before you switch them on'}`, to: 'agents' as const, more: { state: 'yes' }, act: waits.length === 1 ? 'Review agent' : `Review ${num(waits.length)} agents` }] : []),
     ...(ideas ? [{ key: 'ideas', kind: 'decide' as const, n: 1, what: some(ideas, 'idea'), text: `${some(ideas, 'idea needs', 'ideas need')} a decision`, detail: 'From the agents and the team', to: 'ideas' as const, act: them(ideas, 'Review idea', 'Review ideas') }] : []),
+    ...(trying.length ? [{ key: 'again', kind: 'again' as const, n: trying.length, ids: trying.map((w) => w.id), text: trying.length === 1 ? `${trying[0]!.name} failed` : `${trying.length} agents failed`, detail: trying.length === 1 ? 'Nothing to do yet' : `${listed(trying.slice(0, 3).map((w) => `${w.name} ${w.heals}`))}${trying.length > 3 ? `, and ${trying.length - 3} more` : ''}`, each: trying.map((w) => `Tries again by itself ${w.heals}.`), to: 'agents' as const, more: trying.length === 1 ? { agent: trying[0]!.id } : {}, act: trying.length === 1 ? 'See it' : 'See the agents' }] : []),
   ];
   const stands = alarmNeeds(alarms, own, new Set(games.map((g) => g.key)));
-  return [...own.filter((x) => x.kind === 'broken'), ...stands, ...own.filter((x) => x.kind === 'decide')];
+  return [...own.filter((x) => x.kind === 'broken'), ...stands, ...own.filter((x) => x.kind === 'decide'), ...own.filter((x) => x.kind === 'again')];
 }
 /** Pure: how many things are broken. The dot over the page and this list say the same. */
 export const brokenIn = (needs: readonly Need[]): number => needs.reduce((t, x) => t + (x.kind === 'broken' ? x.n : 0), 0);
@@ -100,6 +104,7 @@ export const decisionsIn = (needs: readonly Need[]): number => needs.filter((x) 
 const marksOf = (x: Need, now?: number): FixMark[] => (x.kind === 'decide' ? [{ owner: 'you', label: 'You', note: '' }] : (x.each ?? [`${x.key} ${x.text} ${x.detail}`]).map((says) => whoFixes(says, now, x.key === 'login' ? 'you' : 'nobody')));
 /** Pure: one mark for the line. Of several faults the one nobody has counts. */
 const markOf = (x: Need, now?: number): FixMark => {
+  if (x.kind === 'again') return { owner: 'again', label: 'Tries again by itself', note: x.n === 1 ? healSays(x.each?.[0]) ?? '' : '' };
   const marks = marksOf(x, now);
   const open = marks.find((m) => m.owner !== 'fixing');
   const fixing = marks.filter((m) => m.owner === 'fixing').length;
@@ -122,7 +127,7 @@ export function Needs({ needs, known, old = false, now, onPage, onRetry }: { /**
         {(all || rest < 2 ? needs : needs.slice(0, FIRST)).map((x) => (
           <li key={x.key} className={cn('flex items-center gap-x-4 gap-y-2 px-4 py-3 max-sm:flex-col max-sm:items-stretch', x.kind === 'broken' && 'bg-red-50/60')}>
             <div className="min-w-0 flex-1 text-sm leading-snug text-slate-950">
-              <p>{x.kind === 'broken' && <span className="mr-2 inline-block h-2 w-2 rounded-full bg-red-600" role="img" aria-label="Broken" />}<b className="font-semibold">{x.text}</b><span className="block text-[13px] text-slate-700">{x.detail}</span></p>
+              <p>{x.kind === 'broken' && <span className="mr-2 inline-block h-2 w-2 rounded-full bg-red-600" role="img" aria-label="Broken" />}{x.kind === 'again' && <span className="mr-2 inline-block h-2 w-2 rounded-full bg-orange-500" role="img" aria-label="Tries again" />}<b className="font-semibold">{x.text}</b><span className="block text-[13px] text-slate-700">{x.detail}</span></p>
               {/* Under "What you have to do" only the exceptions are said: somebody else has it already. */}
               {markOf(x, now).owner !== 'you' && <FixBadge mark={markOf(x, now)} className="mt-1" />}
             </div>

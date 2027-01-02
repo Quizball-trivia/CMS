@@ -1,7 +1,9 @@
 // Present truth on who fixes each known red or orange item across HQ Content, used until the server sends a field of
 // its own. No secrets, no real questions or answers. Any line older than 7 days automatically asks to check again.
 
-export type FixOwner = 'you' | 'fixing' | 'nobody' | 'ask-again';
+import { healSays } from './heal';
+
+export type FixOwner = 'you' | 'fixing' | 'nobody' | 'ask-again' | 'again';
 
 export interface FixEntry {
   id: string;
@@ -18,7 +20,7 @@ export interface FixEntry {
 
 export interface FixMark {
   owner: FixOwner;
-  label: 'You' | 'Being fixed' | 'Nobody yet' | 'Ask again';
+  label: 'You' | 'Being fixed' | 'Nobody yet' | 'Ask again' | 'Tries again by itself';
   note: string;
   dated?: string;
 }
@@ -55,8 +57,10 @@ export function isStaleFix(dated: string, now: number): boolean {
   return !Number.isFinite(at) || now - at > STALE_DAYS * 86_400_000;
 }
 
-/** Pure: match against PRESENT_TRUTH only; null when no line matches. */
+/** Pure: what the data server says itself, else PRESENT_TRUTH; null when neither knows it. */
 export function knownFix(text: string, now: number = Date.now()): FixMark | null {
+  const again = healSays(text);
+  if (again) return { owner: 'again', label: 'Tries again by itself', note: again };
   const hit = PRESENT_TRUTH.find((e) => e.match.test(text));
   if (!hit) return null;
   // The day ends at midnight in Georgia, four hours before UTC.

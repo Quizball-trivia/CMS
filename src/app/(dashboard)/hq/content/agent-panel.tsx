@@ -108,9 +108,10 @@ function Runs({ m, now }: { m: HarnessMaker; now: number }) {
 }
 
 /** Pure: is one agent or program all right, in one sentence. */
-export function workerStand(w: Pick<Worker, 'state' | 'detail' | 'agent' | 'program' | 'failing'>): { tone: Tone; text: string } {
+export function workerStand(w: Pick<Worker, 'state' | 'detail' | 'agent' | 'program' | 'failing' | 'heals'>): { tone: Tone; text: string } {
   const why = w.detail ? `${w.detail.replace(/\.$/, '')}.` : '';
   if (leftOver(w)) return { tone: 'off', text: `${leftOver(w)}. ${w.failing ?? ''}` };
+  if (w.state === 'failed' && w.heals) return { tone: 'soon', text: `Its last try failed. ${why}` };
   if (w.state === 'failed') return comesBack(w) ? { tone: 'off', text: 'Its AI account is used up for now. It goes on by itself.' } : { tone: 'bad', text: `No. Its last try failed: ${why}` };
   if (w.state === 'off') return { tone: 'off', text: `It does nothing now. ${why}` };
   if (w.state === 'hand') return { tone: 'off', text: 'It works only when a person starts it.' };

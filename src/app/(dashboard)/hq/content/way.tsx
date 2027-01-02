@@ -37,7 +37,9 @@ const ON_WHITE: Record<Light | 'warn', { dot: string; ink: string }> = {
   off: { dot: 'h-2 w-2 rounded-full border border-slate-500 bg-white', ink: 'text-slate-600' },
 };
 const WORD: Record<Light | 'warn', string> = { working: 'At work now', fine: 'Runs', warn: 'Out of date', needs: 'Broken', off: 'Off' };
-export const LightDot = ({ light }: { light: Light | 'warn'; dark?: boolean }) => <span className={cn('inline-block shrink-0', ON_WHITE[light].dot)} role="img" aria-label={WORD[light]} />;
+export const LightDot = ({ light, word }: { light: Light | 'warn'; /** What it means here, when it is not the usual. */ word?: string; dark?: boolean }) => <span className={cn('inline-block shrink-0', ON_WHITE[light].dot)} role="img" aria-label={word ?? WORD[light]} />;
+/** Pure: orange while it is started again by itself. */
+const lookOf = (w: Worker): { light: Light | 'warn'; word?: string } => (w.state === 'failed' && w.heals ? { light: 'warn', word: 'Failed, tries again' } : { light: lightOf(w) });
 
 /** Pure: why a program broke off, without the words of the machine. */
 export const faultText = (text: string): string => text.replace(/^(Stopped|Failed):\s*/i, '').replace(/^exit-code, code (\d+)$/i, 'it ended with an error (code $1)');
@@ -46,6 +48,7 @@ export function lineOf(w: Worker, games: HarnessFlow['games'], ago: (iso: string
   if (w.now[0]) return `${w.agent ? doingText(w.now[0], games) : 'Running'}${w.now.length > 1 ? `, and ${w.now.length - 1} more` : ''}`;
   if (comesBack(w) && w.state === 'failed') return 'Its AI account is used up. It goes on by itself';
   const left = leftOver(w);
+  if (w.state === 'failed' && w.heals) return `Failed. Tries again by itself ${w.heals}`;
   if (left) return left;
   // Why stands in its window: a code of the machine helps nobody here.
   if (w.state === 'failed') return `Broken: its last try failed${w.lastAt ? ` ${ago(w.lastAt)}` : ''}`;
@@ -71,12 +74,12 @@ export function WorkerRow({ w, games, ago, now, onOpen, wide }: { w: Worker; gam
   const fixMark = light === 'needs' ? whoFixes(`${w.id} ${w.name} ${w.detail} ${w.failing ?? ''}`, now) : waitsForYes(w) ? { owner: 'you' as const, label: 'You' as const, note: '' } : null;
   return (
     <li className={cn('relative grid grid-cols-[0.625rem_minmax(0,1fr)] items-start gap-x-3 px-4 py-3 hover:bg-slate-50', wide && 'lg:grid-cols-[0.625rem_minmax(0,6fr)_minmax(0,5fr)]', light === 'needs' && 'bg-red-50/60 hover:bg-red-50')}>
-      <span className="flex h-5 items-center"><LightDot light={light} /></span>
+      <span className="flex h-5 items-center"><LightDot {...lookOf(w)} /></span>
       <div className="min-w-0">
         <button type="button" id={cardId(w.id)} onClick={() => onOpen(w.id)} className="block rounded text-left text-sm font-semibold leading-5 text-slate-950 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-brand">{w.name}</button>
         <p className="text-[13px] leading-snug text-slate-700"><span className="text-slate-600">{(() => { const scope = worksFor(w, games); return `${wide ? kindOf(w) : 'Works'} for ${scope}${/[?.!]$/.test(scope) ? ' ' : '. '}`; })()}</span>{w.does}</p>
       </div>
-      <div className={cn('col-start-2 text-[13px] leading-5 tabular-nums [overflow-wrap:anywhere]', wide && 'lg:col-start-3', ON_WHITE[light].ink)}>
+      <div className={cn('col-start-2 text-[13px] leading-5 tabular-nums [overflow-wrap:anywhere]', wide && 'lg:col-start-3', ON_WHITE[lookOf(w).light].ink)}>
         <p>{light === 'working' && <b className="font-semibold">Now: </b>}{light === 'working' ? lineOf(w, games, ago).replace(/^./, (c) => c.toLowerCase()) : lineOf(w, games, ago)}</p>
         {waitsForYes(w) && light !== 'needs' ? <span aria-hidden className="mt-2 inline-flex h-9 items-center gap-1.5 rounded-lg bg-slate-950 px-3 text-[13px] font-medium text-white">Review this {w.agent ? 'agent' : 'program'}<ChevronRight className="h-4 w-4" /></span> : fixMark && <FixBadge mark={fixMark} className="mt-1" />}
       </div>
@@ -90,9 +93,9 @@ export function WorkerLine({ w, games, ago, now, onOpen, hideYou = false }: Omit
   const fixMark = light === 'needs' ? whoFixes(`${w.id} ${w.name} ${w.detail} ${w.failing ?? ''}`, now) : !hideYou && waitsForYes(w) ? { owner: 'you' as const, label: 'You' as const, note: '' } : null;
   return (
     <li className={cn('relative grid min-h-11 grid-cols-[0.625rem_minmax(0,1fr)_1rem] items-center gap-x-3 gap-y-1 px-4 py-2 hover:bg-slate-50 sm:grid-cols-[0.625rem_15rem_minmax(0,1fr)_1rem]', light === 'needs' && 'bg-red-50/60 hover:bg-red-50')}>
-      <LightDot light={light} />
+      <LightDot {...lookOf(w)} />
       <button type="button" id={cardId(w.id)} onClick={() => onOpen(w.id)} className="min-w-0 rounded text-left text-sm font-semibold text-slate-950 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-brand">{w.name}</button>
-      <span className={cn('min-w-0 text-[13px] tabular-nums max-sm:col-start-2', ON_WHITE[light].ink)}>
+      <span className={cn('min-w-0 text-[13px] tabular-nums max-sm:col-start-2', ON_WHITE[lookOf(w).light].ink)}>
         <span className="block max-sm:line-clamp-3 sm:truncate">{lineOf(w, games, ago)}</span>
         {fixMark && <FixBadge mark={fixMark} className="mt-1" />}
       </span>
