@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { DaysLeft } from '../local/days-left';
 import type { DaysLeftLine, LocalDeskData } from '../local/local-desk.types';
 
@@ -19,18 +19,40 @@ describe('days left', () => {
     expect(screen.getByText('Under the goal: Turkey, Money Drop (1); Turkey, Career Path (8); Georgia, Career Path (16)')).toBeTruthy();
   });
 
-  it('says what HQ did by itself, and why when nothing could be made', () => {
-    const row = { market: 'ge', waiting: 0, orderedAt: '2027-01-03T02:00:00Z' };
-    render(<DaysLeft lang="en" data={data({ daysLeft: [line(), line({ game: 'missingXi', days: 13 })], refill: { on: false, lines: [
-      { ...row, game: 'careerPath', ordered: 10, live: 6, checking: 2, refused: 2, nothing: null }, { ...row, game: 'missingXi', ordered: 5, live: 0, checking: 0, refused: 0, nothing: 'no match is left that two sources tell alike' }] } })} />);
-    expect(screen.getByText('HQ ordered 10 in 30 days, 6 came in, 2 being checked, 2 refused')).toBeTruthy();
-    expect(screen.getByText('Nothing new could be made: no match is left that two sources tell alike')).toBeTruthy();
-    expect(screen.getByText('HQ does not order new ones by itself: that is switched off.')).toBeTruthy();
+  it('says what HQ ordered by itself so that the numbers add up, and why the last order brought nothing', () => {
+    const row = { market: 'ge', waiting: 0, short: 0, checking: 0, live: 0, refused: 0, ended: null, open: null, orderedAt: '2027-01-03T02:00:00Z' };
+    const shown = (on: boolean, working: boolean) => render(<DaysLeft lang="en" data={data({ daysLeft: [line(), line({ game: 'missingXi', days: 13 })], refill: { on, working, lines: [
+      { ...row, game: 'careerPath', ordered: 15, live: 6, checking: 2, refused: 2, short: 5 },
+      { ...row, game: 'missingXi', ordered: 5, short: 5, ended: { state: 'nothing', reason: 'no match is left that two sources tell alike', until: '2027-02-02T18:00:00Z' } }] } })} />);
+    shown(true, true);
+    expect(screen.getByText('HQ ordered 15 in 30 days: 6 came in, 2 being checked, 2 refused or taken out, 5 could not be made')).toBeTruthy();
+    expect(screen.getByText(/^Nothing new could be made: no match is left that two sources tell alike\. HQ orders none before .*2027.*\.$/)).toBeTruthy();
     cleanup();
-    // Some came before there was nothing left to make: both are said.
-    render(<DaysLeft lang="en" data={data({ daysLeft: [line()], refill: { on: true, lines: [{ ...row, game: 'careerPath', ordered: 8, live: 3, checking: 0, refused: 0, nothing: 'no footballer is left' }] } })} />);
-    expect(screen.getByText('HQ ordered 8 in 30 days, 3 came in')).toBeTruthy();
-    expect(screen.getByText('Nothing new could be made: no footballer is left')).toBeTruthy();
+    shown(false, false);
+    expect(screen.getByText('HQ ordered 15 in 30 days: 6 came in, 2 wait, the checks stand still, 2 refused or taken out, 5 could not be made')).toBeTruthy();
+    expect(screen.getByText('HQ does not order new ones by itself: that is switched off.')).toBeTruthy();
+  });
+
+  it('an order nobody brought anything for can be taken back, by who may order; when that fails it says so and looks again', async () => {
+    const open = { game: 'careerPath' as const, market: 'ge', ordered: 5, waiting: 5, short: 0, checking: 0, live: 0, refused: 0, ended: null, open: 'order-1', orderedAt: '2027-01-03T02:00:00Z' };
+    const view = data({ daysLeft: [line()], refill: { on: true, working: true, lines: [open] } });
+    render(<DaysLeft lang="en" data={view} />);
+    expect(screen.queryByRole('button')).toBeNull();
+    cleanup();
+    const cancel = vi.fn().mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('409')); const refresh = vi.fn();
+    render(<DaysLeft lang="en" data={view} onCancel={cancel} onRefresh={refresh} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Take back' }));
+    await waitFor(() => expect(cancel).toHaveBeenCalledWith('order-1'));
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Take back' }));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it('before anything is counted it never says that all is full', () => {
+    render(<DaysLeft lang="en" data={data({ daysLeft: [] })} />);
+    expect(screen.getByText('No country has been counted yet. HQ counts once an hour.')).toBeTruthy();
+    expect(screen.queryByText(/Every game counted here/)).toBeNull();
   });
 
   it('with an older server there is nothing, and a country without a number says so', () => {
@@ -38,6 +60,6 @@ describe('days left', () => {
     expect(container.textContent).toBe('');
     render(<DaysLeft lang="ka" data={data({ daysLeft: [line({ country: 'tr', days: 30 })] })} />);
     expect(screen.getByText('ეს ქვეყანა გამორთულია, ან ჯერ არ დათვლილა.')).toBeTruthy();
-    expect(screen.getByText('ყველა ჩართულ ქვეყანას ყველა თამაშში 30 დღე აქვს.')).toBeTruthy();
+    expect(screen.getByText('აქ დათვლილი ყველა თამაში ყველა ჩართულ ქვეყანაში 30 დღეს ეყოფა.')).toBeTruthy();
   });
 });

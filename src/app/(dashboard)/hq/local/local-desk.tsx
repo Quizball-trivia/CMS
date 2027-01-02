@@ -83,6 +83,7 @@ export function LocalDesk({
   onAskPress,
   onGiveUpPress,
   onCancelOrder,
+  onCancelRefill,
   onStopCampaign,
   onStopTopic,
   onConfirmIdea,
@@ -681,7 +682,7 @@ export function LocalDesk({
 
       {managing && (
         <>
-          <DaysLeft data={data} lang={lang} />
+          <DaysLeft data={data} lang={lang} busy={busy} onBusy={setOrdering} onCancel={data.canOrder ? onCancelRefill : undefined} onRefresh={onRefresh} />
           <Panel className="p-4">
             <h2 className="text-sm font-semibold text-slate-950">{t.madeTitle}</h2>
             <dl className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-4">
