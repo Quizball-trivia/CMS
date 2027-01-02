@@ -268,6 +268,11 @@ export interface AgentInfo {
   resetsAtKa?: string | null;
 }
 
+/** How long a game's own questions last in a country for somebody who plays it every day. At most `targetDays` are counted. */
+export interface DaysLeftLine { country: string; game: LocalGameKey; gameName: string; gameNameKa: string; days: number; players: number; low: boolean }
+/** What HQ ordered by itself in the last 30 days, by game and country, and what came of it. */
+export interface RefillLine { game: LocalGameKey; market: string; ordered: number; waiting: number; checking: number; live: number; refused: number; /** Why nothing could be made, in English. */ nothing: string | null; orderedAt: string }
+
 export interface LocalDeskData {
   /** Who is reading, when orders are open for them. */
   editorId?: string;
@@ -322,6 +327,9 @@ export interface LocalDeskData {
     failedQuestions: number;
   };
   madeBatches: MadeBatch[];
+  /** Missing: an older server, or not counted yet. */
+  daysLeft?: DaysLeftLine[];
+  refill?: { on: boolean; lines: RefillLine[] };
 }
 
 export interface LocalDeskReviewPayload {

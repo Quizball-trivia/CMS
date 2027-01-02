@@ -34,6 +34,7 @@ import type {
   ReviewItem,
   ReviewableGameKey,
 } from './local-desk.types';
+import { DaysLeft } from './days-left';
 import { DeskOrders } from './local-desk-orders';
 import { knownIdeas, ORDERS_COPY } from './local-desk-orders.copy';
 import { LangSwitch } from './player-preview';
@@ -680,6 +681,7 @@ export function LocalDesk({
 
       {managing && (
         <>
+          <DaysLeft data={data} lang={lang} />
           <Panel className="p-4">
             <h2 className="text-sm font-semibold text-slate-950">{t.madeTitle}</h2>
             <dl className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-4">
