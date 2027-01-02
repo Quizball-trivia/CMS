@@ -21,8 +21,9 @@ const COPY = {
     ended: (e: Ended) => ({ nothing: `Nothing new could be made: ${e.reason}`, refused: 'None of the last ones is in the game: refused by a check, or taken out', expired: 'Nobody brought the last ones', cancelled: e.reason })[e.state],
     until: (day: string) => `HQ orders none before ${day}.`,
     boardsOwn: (n: number) => `${n} of the next 30 days have a board of this country. On the others its players get the world’s.`,
-    boards: (b: BoardStockLine, day: string) => ({ open: `HQ ordered new boards on ${day}. They are not made yet.`, made: `HQ ordered new boards on ${day}: ${b.boards} came in.`, nothing: `No new boards could be made: ${b.reason}`, expired: 'Nobody made the last boards HQ ordered.' })[b.state!],
+    boards: (b: BoardStockLine, day: string) => ({ open: `HQ ordered new boards on ${day}. They are not made yet.`, made: `HQ ordered new boards on ${day}: ${b.boards} were made.`, nothing: `No new boards could be made. ${b.reason}`, expired: 'Nobody made the last boards HQ ordered.' })[b.state!],
     boardsOff: 'HQ does not order Tic Tac Toe boards by itself: that is switched off.',
+    onlyBoards: 'HQ orders new Tic Tac Toe boards by itself, but nothing for the other games: that is switched off.',
     cancel: 'Take back',
     failed: 'That did not work. Here is how it stands now.',
   },
@@ -38,9 +39,10 @@ const COPY = {
     ordered: (r: RefillLine, working: boolean) => `HQ-მ 30 დღეში შეუკვეთა ${r.ordered}: ${list([r.live && `შემოვიდა ${r.live}`, r.checking && (working ? `მოწმდება ${r.checking}` : `ელოდება ${r.checking}, შემოწმება გაჩერებულია`), r.waiting && `ჯერ არ დაწერილა ${r.waiting}`, r.refused && `უარი ან ამოღებული ${r.refused}`, r.short && `ვერ გაკეთდა ${r.short}`])}`,
     ended: (e: Ended) => ({ nothing: `ახლის გაკეთება ვერ მოხერხდა: ${e.reason}`, refused: 'ბოლოებიდან თამაშში არც ერთი არ არის: შემოწმებამ უარყო, ან ვინმემ ამოიღო', expired: 'ბოლოები არავინ მოიტანა', cancelled: 'ბოლო შეკვეთა გაუქმდა' })[e.state],
     until: (day: string) => `HQ ახალს ${day}-მდე არ შეუკვეთავს.`,
-    boardsOwn: (n: number) => `შემდეგი 30 დღიდან ${n} დღეს ამ ქვეყნის დაფა აქვს. დანარჩენ დღეებში მისი მოთამაშეები მსოფლიოს დაფას იღებენ.`,
-    boards: (b: BoardStockLine, day: string) => ({ open: `HQ-მ ახალი დაფები შეუკვეთა: ${day}. ჯერ არ გაკეთებულა.`, made: `HQ-მ ახალი დაფები შეუკვეთა: ${day}. შემოვიდა ${b.boards}.`, nothing: `ახალი დაფების გაკეთება ვერ მოხერხდა: ${b.reason}`, expired: 'HQ-ს ბოლო შეკვეთილი დაფები არავინ გააკეთა.' })[b.state!],
+    boardsOwn: (n: number) => `შემდეგი 30 დღიდან ${n} დღეს ამ ქვეყნის დაფა იქნება. დანარჩენ დღეებში მოთამაშეები მსოფლიოს დაფას მიიღებენ.`,
+    boards: (b: BoardStockLine, day: string) => ({ open: `HQ-მ ახალი დაფები შეუკვეთა: ${day}. ჯერ არ გაკეთებულა.`, made: `HQ-მ ახალი დაფები შეუკვეთა: ${day}. დამზადდა ${b.boards}.`, nothing: 'ახალი დაფების გაკეთება ვერ მოხერხდა: წესებს ძალიან ცოტა დაფა აკმაყოფილებს.', expired: 'HQ-ს მიერ ბოლოს შეკვეთილი დაფები არავინ დაამზადა.' })[b.state!],
     boardsOff: 'HQ „ჯვარედინის“ დაფებს თავისით არ უკვეთავს: ეს გამორთულია.',
+    onlyBoards: 'HQ თავისით მხოლოდ „ჯვარედინის“ დაფებს უკვეთავს. სხვა თამაშებისთვის ეს გამორთულია.',
     cancel: 'გაუქმება',
     failed: 'ვერ შესრულდა. აი, როგორ არის ახლა.',
   },
@@ -113,8 +115,8 @@ export function DaysLeft({ data, lang, busy = false, onBusy, onCancel, onRefresh
         <p className="mt-2 border-t border-slate-200 pt-2 text-[13px] text-slate-700">
           {all.length === 0 ? t.notCounted : short.length === 0 ? t.allFull(goal) : `${t.short}: ${short.map((l) => `${nameOf(l.country)}, ${GAME_LABELS[l.game][lang]} (${l.days})`).join('; ')}`}
         </p>
-        {data.refill && !data.refill.on && <p className="mt-1 text-[13px] text-slate-600">{t.off}</p>}
-        {data.boardStock && !data.boardStock.on && <p className="mt-1 text-[13px] text-slate-600">{t.boardsOff}</p>}
+        {data.refill && !data.refill.on && <p className="mt-1 text-[13px] text-slate-600">{data.boardStock?.on ? t.onlyBoards : t.off}</p>}
+        {data.boardStock && !data.boardStock.on && data.refill?.on !== false && <p className="mt-1 text-[13px] text-slate-600">{t.boardsOff}</p>}
       </section>
     </Panel>
   );

@@ -67,14 +67,22 @@ describe('days left', () => {
 
     it('say what became of the last order, and until when none follows', () => {
       show({ state: 'made', boards: 29, orderedAt: '2027-01-05T08:00:00Z' });
-      expect(screen.getByText(/^HQ ordered new boards on .*: 29 came in\.$/)).toBeTruthy();
+      expect(screen.getByText(/^HQ ordered new boards on .*: 29 were made\.$/)).toBeTruthy();
       cleanup();
       show({ state: 'nothing', reason: 'Only 3 new boards fit the rules.', orderedAt: '2027-01-05T08:00:00Z', until: '2999-02-04T08:00:00Z' });
-      expect(screen.getByText(/^No new boards could be made: Only 3 new boards fit the rules\. HQ orders none before .*2999.*\.$/)).toBeTruthy();
+      expect(screen.getByText(/^No new boards could be made\. Only 3 new boards fit the rules\. HQ orders none before .*2999.*\.$/)).toBeTruthy();
       cleanup();
       show({ state: 'open', orderedAt: '2027-01-05T08:00:00Z' }, false);
       expect(screen.getByText(/They are not made yet\.$/)).toBeTruthy();
       expect(screen.getByText('HQ does not order Tic Tac Toe boards by itself: that is switched off.')).toBeTruthy();
+    });
+
+    it('says once what is switched off: everything, or one of the two', () => {
+      const both = (refill: boolean, boards: boolean) => { cleanup(); render(<DaysLeft lang="en" data={data({ daysLeft: [line()], refill: { on: refill, working: true, lines: [] }, boardStock: { on: boards, lines: [] } })} />); return screen.queryAllByText(/switched off/).map((x) => x.textContent); };
+      expect(both(false, false)).toEqual(['HQ does not order new ones by itself: that is switched off.']);
+      expect(both(true, false)).toEqual(['HQ does not order Tic Tac Toe boards by itself: that is switched off.']);
+      expect(both(false, true)).toEqual(['HQ orders new Tic Tac Toe boards by itself, but nothing for the other games: that is switched off.']);
+      expect(both(true, true)).toEqual([]);
     });
 
     it('a country without a number has no line, and nothing is said of boards when the server does not know them', () => {
