@@ -26,6 +26,11 @@ describe('days left', () => {
     expect(screen.getByText('HQ ordered 10 in 30 days, 6 came in, 2 being checked, 2 refused')).toBeTruthy();
     expect(screen.getByText('Nothing new could be made: no match is left that two sources tell alike')).toBeTruthy();
     expect(screen.getByText('HQ does not order new ones by itself: that is switched off.')).toBeTruthy();
+    cleanup();
+    // Some came before there was nothing left to make: both are said.
+    render(<DaysLeft lang="en" data={data({ daysLeft: [line()], refill: { on: true, lines: [{ ...row, game: 'careerPath', ordered: 8, live: 3, checking: 0, refused: 0, nothing: 'no footballer is left' }] } })} />);
+    expect(screen.getByText('HQ ordered 8 in 30 days, 3 came in')).toBeTruthy();
+    expect(screen.getByText('Nothing new could be made: no footballer is left')).toBeTruthy();
   });
 
   it('with an older server there is nothing, and a country without a number says so', () => {

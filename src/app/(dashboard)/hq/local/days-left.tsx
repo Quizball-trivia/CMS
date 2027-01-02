@@ -55,7 +55,8 @@ export function DaysLeft({ data, lang }: { data: LocalDeskData; lang: DeskLang }
                       <span className="w-16 text-right tabular-nums text-slate-900">{t.days(l.days)}</span>
                     </span>
                   </div>
-                  {r && <p className="mt-0.5 text-[13px] text-slate-600">{r.nothing ? t.nothing(r.nothing) : t.ordered(r)}</p>}
+                  {r && (!r.nothing || r.live + r.checking + r.waiting + r.refused > 0) && <p className="mt-0.5 text-[13px] text-slate-600">{t.ordered(r)}</p>}
+                  {r?.nothing && <p className="mt-0.5 text-[13px] text-slate-600">{t.nothing(r.nothing)}</p>}
                 </li>
               );
             })}
